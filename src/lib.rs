@@ -94,6 +94,10 @@ pub use theme::{
     glass_palette, high_contrast_palette, obsidian_palette, solstice_palette, system_font_family,
     tonal_surface, vista_palette,
 };
+#[cfg(feature = "serde")]
+pub use theme::{
+    BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, resolve_builtin_theme,
+};
 #[cfg(feature = "overlays")]
 pub use theme::{ContextMenuTheme, PopoverTheme};
 
@@ -767,6 +771,10 @@ pub mod prelude {
 
     // Responsive size classes
     pub use crate::{Adaptive, Breakpoints, SizeClass, set_breakpoints};
+
+    // Theme serialization
+    #[cfg(feature = "serde")]
+    pub use crate::{CustomTheme, ShadowScale, ThemeConfig, ThemeError};
 
     // Overlay system
     #[cfg(feature = "overlays")]

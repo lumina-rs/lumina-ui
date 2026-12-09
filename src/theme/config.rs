@@ -1,0 +1,1472 @@
+//! Serializable theme configuration (`ThemeConfig`) and data-driven [`CustomTheme`].
+//!
+//! Enables loading and exporting complete `lumina-ui` themes — including
+//! colors, spacing/radius/type scales, platform abstractions, per-widget
+//! sub-themes, and rich optical [`MaterialConfig`] surfaces — from TOML or JSON.
+//!
+//! # Sparse Inheritance
+//!
+//! Theme files may set `base = "obsidian"` (or any other built-in theme name)
+//! and override only the fields they want to change. Any omitted section or
+//! field is inherited from the base theme.
+//!
+//! # Palette & Material References
+//!
+//! - Colors accept `"#RGB"`, `"#RRGGBB"`, `"#RRGGBBAA"`, `"rgb(r, g, b)"`,
+//!   `"rgba(r, g, b, a)"`, `"transparent"`, linear `{ r, g, b, a }` maps (for
+//!   HDR), or `"$name"` references into top-level `[palette]` / `[colors]`.
+//! - Optical surface fields (`panel.material`, `menu.material`,
+//!   `tooltip.material`) accept an inline `MaterialConfig` table or `"$name"`
+//!   referencing an entry in top-level `[materials.<name>]`.
+
+use std::collections::BTreeMap;
+use std::fmt;
+use std::time::Duration;
+
+use lumina::{Color, MaterialConfig};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+#[cfg(feature = "overlays")]
+use super::ContextMenuTheme;
+use super::{
+    AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme, CheckboxTheme,
+    ControlShape, DefaultTheme, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme,
+    FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme, IconButtonMetrics,
+    InteractionFeedback, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile,
+    ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
+    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
+    ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme, StatusBarTheme,
+    TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors, ThemeTiming,
+    ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme, system_font_family,
+};
+
+// =============================================================================
+// Errors
+// =============================================================================
+
+/// Errors returned when parsing, resolving, or serializing a [`ThemeConfig`].
+#[derive(Debug)]
+pub enum ThemeError {
+    /// Failed to parse TOML syntax.
+    TomlParse(String),
+    /// Failed to parse JSON syntax or deserialize theme fields.
+    JsonParse(String),
+    /// Failed to serialize a theme to TOML.
+    TomlSerialize(String),
+    /// Failed to serialize a theme to JSON.
+    JsonSerialize(String),
+    /// `base = "..."` did not match any built-in theme name.
+    UnknownBaseTheme(String),
+    /// A `"$name"` color reference was not found in `[palette]` or `[colors]`.
+    UnknownPaletteColor(String),
+    /// A `"$name"` material reference was not found in `[materials]`.
+    UnknownMaterial(String),
+    /// Failed to read or write a theme file on disk.
+    #[cfg(not(target_arch = "wasm32"))]
+    Io(std::io::Error),
+}
+
+impl fmt::Display for ThemeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::TomlParse(e) => write!(f, "invalid theme TOML: {e}"),
+            Self::JsonParse(e) => write!(f, "invalid theme JSON: {e}"),
+            Self::TomlSerialize(e) => write!(f, "failed to serialize theme to TOML: {e}"),
+            Self::JsonSerialize(e) => write!(f, "failed to serialize theme to JSON: {e}"),
+            Self::UnknownBaseTheme(name) => write!(
+                f,
+                "unknown base theme \"{name}\" (expected one of: {})",
+                BUILTIN_THEME_NAMES.join(", ")
+            ),
+            Self::UnknownPaletteColor(name) => {
+                write!(f, "unknown palette color reference \"${name}\"")
+            }
+            Self::UnknownMaterial(name) => {
+                write!(f, "unknown material reference \"${name}\"")
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Io(e) => write!(f, "theme I/O error: {e}"),
+        }
+    }
+}
+
+impl std::error::Error for ThemeError {}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl From<std::io::Error> for ThemeError {
+    fn from(err: std::io::Error) -> Self {
+        Self::Io(err)
+    }
+}
+
+/// Canonical names accepted by `base = "..."` and [`resolve_builtin_theme`].
+pub const BUILTIN_THEME_NAMES: &[&str] = &[
+    "frosted",
+    "obsidian",
+    "glass",
+    "default",
+    "ember",
+    "solstice",
+    "aqua",
+    "aqua_graphite",
+    "vista",
+    "vista_graphite",
+    "breeze_light",
+    "breeze_dark",
+    "high_contrast",
+    "high_contrast_dark",
+];
+
+/// Resolves a built-in theme by canonical name (case-insensitive; spaces and
+/// hyphens normalize to underscores).
+pub fn resolve_builtin_theme(name: &str) -> Option<Box<dyn Theme>> {
+    let normalized: String = name
+        .trim()
+        .chars()
+        .map(|c| match c {
+            '-' | ' ' => '_',
+            other => other.to_ascii_lowercase(),
+        })
+        .collect();
+    match normalized.as_str() {
+        "frosted" => Some(Box::new(FrostedTheme::new())),
+        "obsidian" => Some(Box::new(ObsidianTheme::new())),
+        "glass" => Some(Box::new(GlassTheme::new())),
+        "default" => Some(Box::new(DefaultTheme::new())),
+        "ember" => Some(Box::new(EmberTheme::new())),
+        "solstice" => Some(Box::new(SolsticeTheme::new())),
+        "aqua" => Some(Box::new(AquaTheme::new())),
+        "aqua_graphite" => Some(Box::new(AquaTheme::graphite())),
+        "vista" => Some(Box::new(VistaTheme::new())),
+        "vista_graphite" => Some(Box::new(VistaTheme::graphite())),
+        "breeze" | "breeze_light" => Some(Box::new(BreezeTheme::new())),
+        "breeze_dark" => Some(Box::new(BreezeTheme::dark())),
+        "high_contrast" | "high_contrast_light" => Some(Box::new(HighContrastTheme::new())),
+        "high_contrast_dark" => Some(Box::new(HighContrastTheme::dark())),
+        _ => None,
+    }
+}
+
+// =============================================================================
+// Serde Helpers: Colors, Durations, Materials
+// =============================================================================
+
+/// Human-friendly sRGB/CSS/HDR color serialization for theme files.
+pub(crate) mod theme_color {
+    use lumina::Color;
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Serialize, Deserialize)]
+    #[serde(untagged)]
+    enum ColorRepr {
+        Str(String),
+        Linear { r: f32, g: f32, b: f32, a: f32 },
+        Array([f32; 4]),
+    }
+
+    pub(crate) fn parse_color_str(raw: &str) -> Result<Color, String> {
+        let s = raw.trim();
+        if s.eq_ignore_ascii_case("transparent") {
+            return Ok(Color::TRANSPARENT);
+        }
+        if let Some(hex) = s.strip_prefix('#') {
+            return parse_hex(hex);
+        }
+        if let Some(inner) = s
+            .strip_prefix("rgba(")
+            .or_else(|| s.strip_prefix("RGBA("))
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            return parse_rgba_func(inner, true);
+        }
+        if let Some(inner) = s
+            .strip_prefix("rgb(")
+            .or_else(|| s.strip_prefix("RGB("))
+            .and_then(|rest| rest.strip_suffix(')'))
+        {
+            return parse_rgba_func(inner, false);
+        }
+        Err(format!(
+            "invalid color \"{raw}\" (expected #RGB, #RRGGBB, #RRGGBBAA, rgb(...), rgba(...), or transparent)"
+        ))
+    }
+
+    fn parse_hex(hex: &str) -> Result<Color, String> {
+        let bytes = hex.as_bytes();
+        let nibble = |b: u8| -> Result<u8, String> {
+            match b {
+                b'0'..=b'9' => Ok(b - b'0'),
+                b'a'..=b'f' => Ok(b - b'a' + 10),
+                b'A'..=b'F' => Ok(b - b'A' + 10),
+                _ => Err(format!("invalid hex digit in \"#{hex}\"")),
+            }
+        };
+        let byte = |hi: u8, lo: u8| -> Result<u8, String> { Ok((nibble(hi)? << 4) | nibble(lo)?) };
+        let (r, g, b, a) = match bytes.len() {
+            3 => (
+                nibble(bytes[0])? * 17,
+                nibble(bytes[1])? * 17,
+                nibble(bytes[2])? * 17,
+                255,
+            ),
+            4 => (
+                nibble(bytes[0])? * 17,
+                nibble(bytes[1])? * 17,
+                nibble(bytes[2])? * 17,
+                nibble(bytes[3])? * 17,
+            ),
+            6 => (
+                byte(bytes[0], bytes[1])?,
+                byte(bytes[2], bytes[3])?,
+                byte(bytes[4], bytes[5])?,
+                255,
+            ),
+            8 => (
+                byte(bytes[0], bytes[1])?,
+                byte(bytes[2], bytes[3])?,
+                byte(bytes[4], bytes[5])?,
+                byte(bytes[6], bytes[7])?,
+            ),
+            _ => {
+                return Err(format!(
+                    "hex color \"#{hex}\" must have 3, 4, 6, or 8 digits"
+                ));
+            }
+        };
+        Ok(Color::srgba(
+            f32::from(r) / 255.0,
+            f32::from(g) / 255.0,
+            f32::from(b) / 255.0,
+            f32::from(a) / 255.0,
+        ))
+    }
+
+    fn parse_rgba_func(inner: &str, expect_alpha: bool) -> Result<Color, String> {
+        let parts: Vec<&str> = inner.split(',').map(str::trim).collect();
+        let expected = if expect_alpha { 4 } else { 3 };
+        if parts.len() != expected {
+            return Err(format!(
+                "expected {expected} comma-separated components in color function"
+            ));
+        }
+        let parse_chan = |s: &str| -> Result<f32, String> {
+            let v: f32 = s
+                .parse()
+                .map_err(|_| format!("invalid color channel \"{s}\""))?;
+            Ok((v / 255.0).clamp(0.0, 1.0))
+        };
+        let r = parse_chan(parts[0])?;
+        let g = parse_chan(parts[1])?;
+        let b = parse_chan(parts[2])?;
+        let a = if expect_alpha {
+            parts[3]
+                .parse::<f32>()
+                .map_err(|_| format!("invalid alpha value \"{}\"", parts[3]))?
+                .clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        Ok(Color::srgba(r, g, b, a))
+    }
+
+    fn to_repr(c: Color) -> ColorRepr {
+        let sdr = c.r.is_finite()
+            && c.g.is_finite()
+            && c.b.is_finite()
+            && c.a.is_finite()
+            && (0.0..=1.0).contains(&c.r)
+            && (0.0..=1.0).contains(&c.g)
+            && (0.0..=1.0).contains(&c.b)
+            && (0.0..=1.0).contains(&c.a);
+        if !sdr {
+            return ColorRepr::Linear {
+                r: c.r,
+                g: c.g,
+                b: c.b,
+                a: c.a,
+            };
+        }
+        let s = c.to_srgba();
+        let r = (s[0].clamp(0.0, 1.0) * 255.0).round() as u8;
+        let g = (s[1].clamp(0.0, 1.0) * 255.0).round() as u8;
+        let b = (s[2].clamp(0.0, 1.0) * 255.0).round() as u8;
+        let a = (s[3].clamp(0.0, 1.0) * 255.0).round() as u8;
+        if a == 255 {
+            ColorRepr::Str(format!("#{r:02X}{g:02X}{b:02X}"))
+        } else {
+            ColorRepr::Str(format!("#{r:02X}{g:02X}{b:02X}{a:02X}"))
+        }
+    }
+
+    fn from_repr(repr: ColorRepr) -> Result<Color, String> {
+        match repr {
+            ColorRepr::Str(s) => parse_color_str(&s),
+            ColorRepr::Linear { r, g, b, a } => Ok(Color::linear(r, g, b, a)),
+            ColorRepr::Array([r, g, b, a]) => Ok(Color::linear(r, g, b, a)),
+        }
+    }
+
+    /// Wrapper type carrying `theme_color` serde for nested collections/tuples.
+    #[derive(Clone, Copy)]
+    pub(crate) struct ThemeColor(pub(crate) Color);
+
+    impl Serialize for ThemeColor {
+        fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+            to_repr(self.0).serialize(serializer)
+        }
+    }
+
+    impl<'de> Deserialize<'de> for ThemeColor {
+        fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let repr = ColorRepr::deserialize(deserializer)?;
+            from_repr(repr).map(Self).map_err(serde::de::Error::custom)
+        }
+    }
+
+    pub(crate) fn serialize<S: Serializer>(
+        color: &Color,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        ThemeColor(*color).serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Color, D::Error> {
+        ThemeColor::deserialize(deserializer).map(|c| c.0)
+    }
+
+    pub(crate) mod opt {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            color: &Option<Color>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            color.map(ThemeColor).serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<Color>, D::Error> {
+            Option::<ThemeColor>::deserialize(deserializer).map(|o| o.map(|c| c.0))
+        }
+    }
+
+    pub(crate) mod width_color {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            pair: &(f32, Color),
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            (pair.0, ThemeColor(pair.1)).serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<(f32, Color), D::Error> {
+            let (w, c) = <(f32, ThemeColor)>::deserialize(deserializer)?;
+            Ok((w, c.0))
+        }
+    }
+
+    pub(crate) mod opt_width_color {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            pair: &Option<(f32, Color)>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            pair.map(|(w, c)| (w, ThemeColor(c))).serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<(f32, Color)>, D::Error> {
+            Option::<(f32, ThemeColor)>::deserialize(deserializer).map(|o| o.map(|(w, c)| (w, c.0)))
+        }
+    }
+
+    pub(crate) mod opt_color_width {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            pair: &Option<(Color, f32)>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            pair.map(|(c, w)| (ThemeColor(c), w)).serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<(Color, f32)>, D::Error> {
+            Option::<(ThemeColor, f32)>::deserialize(deserializer).map(|o| o.map(|(c, w)| (c.0, w)))
+        }
+    }
+
+    pub(crate) mod opt_text_shadow {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            val: &Option<(Color, [f32; 2], f32)>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            val.map(|(c, off, blur)| (ThemeColor(c), off, blur))
+                .serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<(Color, [f32; 2], f32)>, D::Error> {
+            Option::<(ThemeColor, [f32; 2], f32)>::deserialize(deserializer)
+                .map(|o| o.map(|(c, off, blur)| (c.0, off, blur)))
+        }
+    }
+
+    pub(crate) mod stops {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            stops: &[(Color, f32)],
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            let wrapped: Vec<(ThemeColor, f32)> =
+                stops.iter().map(|&(c, p)| (ThemeColor(c), p)).collect();
+            wrapped.serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Vec<(Color, f32)>, D::Error> {
+            let wrapped = Vec::<(ThemeColor, f32)>::deserialize(deserializer)?;
+            Ok(wrapped.into_iter().map(|(c, p)| (c.0, p)).collect())
+        }
+    }
+
+    pub(crate) mod opt_stops {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            stops: &Option<Vec<(Color, f32)>>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            let wrapped = stops.as_ref().map(|v| {
+                v.iter()
+                    .map(|&(c, p)| (ThemeColor(c), p))
+                    .collect::<Vec<_>>()
+            });
+            wrapped.serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<Vec<(Color, f32)>>, D::Error> {
+            let wrapped = Option::<Vec<(ThemeColor, f32)>>::deserialize(deserializer)?;
+            Ok(wrapped.map(|v| v.into_iter().map(|(c, p)| (c.0, p)).collect()))
+        }
+    }
+
+    pub(crate) mod map {
+        use std::collections::BTreeMap;
+
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            map: &BTreeMap<String, Color>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            let wrapped: BTreeMap<&String, ThemeColor> =
+                map.iter().map(|(k, &v)| (k, ThemeColor(v))).collect();
+            wrapped.serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<BTreeMap<String, Color>, D::Error> {
+            let wrapped = BTreeMap::<String, ThemeColor>::deserialize(deserializer)?;
+            Ok(wrapped.into_iter().map(|(k, v)| (k, v.0)).collect())
+        }
+    }
+}
+
+/// Millisecond serialization for `std::time::Duration` fields in theme files.
+///
+/// Serializes as integer milliseconds (e.g. `200`). Deserializes from integer
+/// or float milliseconds, or from serde's `{ secs, nanos }` object format.
+pub(crate) mod duration_ms {
+    use std::time::Duration;
+
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum DurationRepr {
+        Millis(u64),
+        MillisFloat(f64),
+        Std { secs: u64, nanos: u32 },
+    }
+
+    pub(crate) fn serialize<S: Serializer>(
+        dur: &Duration,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let ms = u64::try_from(dur.as_millis()).unwrap_or(u64::MAX);
+        ms.serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Duration, D::Error> {
+        match DurationRepr::deserialize(deserializer)? {
+            DurationRepr::Millis(ms) => Ok(Duration::from_millis(ms)),
+            DurationRepr::MillisFloat(ms) => {
+                if !ms.is_finite() || ms < 0.0 {
+                    return Err(serde::de::Error::custom(
+                        "duration in milliseconds must be finite and non-negative",
+                    ));
+                }
+                Ok(Duration::from_secs_f64(ms / 1000.0))
+            }
+            DurationRepr::Std { secs, nanos } => Ok(Duration::new(secs, nanos)),
+        }
+    }
+}
+
+/// Canonical `MaterialConfig` serialization for `Option<Material>` theme slots.
+pub(crate) mod serde_material {
+    use lumina::{Material, MaterialConfig};
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub(crate) mod opt {
+        use super::*;
+
+        pub(crate) fn serialize<S: Serializer>(
+            mat: &Option<Material>,
+            serializer: S,
+        ) -> Result<S::Ok, S::Error> {
+            mat.as_ref().map(Material::to_config).serialize(serializer)
+        }
+
+        pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+            deserializer: D,
+        ) -> Result<Option<Material>, D::Error> {
+            Option::<MaterialConfig>::deserialize(deserializer)
+                .map(|opt| opt.as_ref().map(Material::from_config))
+        }
+    }
+}
+
+// =============================================================================
+// ShadowScale & MotionConfig
+// =============================================================================
+
+/// Concrete shadow parameters for all six [`ShadowLevel`] elevations.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ShadowScale {
+    /// No shadow (`ShadowLevel::None`).
+    pub none: ShadowPreset,
+    /// Extra-small shadow (`ShadowLevel::Xs`).
+    pub xs: ShadowPreset,
+    /// Small shadow (`ShadowLevel::Sm`).
+    pub sm: ShadowPreset,
+    /// Medium shadow (`ShadowLevel::Md`).
+    pub md: ShadowPreset,
+    /// Large shadow (`ShadowLevel::Lg`).
+    pub lg: ShadowPreset,
+    /// Extra-large shadow (`ShadowLevel::Xl`).
+    pub xl: ShadowPreset,
+}
+
+impl Default for ShadowScale {
+    fn default() -> Self {
+        Self::from_theme(&DefaultTheme::new())
+    }
+}
+
+impl ShadowScale {
+    /// Captures all six elevation presets from any [`Theme`].
+    pub fn from_theme(theme: &dyn Theme) -> Self {
+        Self {
+            none: theme.shadow_preset(ShadowLevel::None),
+            xs: theme.shadow_preset(ShadowLevel::Xs),
+            sm: theme.shadow_preset(ShadowLevel::Sm),
+            md: theme.shadow_preset(ShadowLevel::Md),
+            lg: theme.shadow_preset(ShadowLevel::Lg),
+            xl: theme.shadow_preset(ShadowLevel::Xl),
+        }
+    }
+
+    /// Returns the preset for the given elevation `level`.
+    pub const fn get(&self, level: ShadowLevel) -> ShadowPreset {
+        match level {
+            ShadowLevel::None => self.none,
+            ShadowLevel::Xs => self.xs,
+            ShadowLevel::Sm => self.sm,
+            ShadowLevel::Md => self.md,
+            ShadowLevel::Lg => self.lg,
+            ShadowLevel::Xl => self.xl,
+        }
+    }
+}
+
+/// Serializable spring motion config (using milliseconds for `spring_duration`).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+struct MotionSerde {
+    #[serde(with = "duration_ms")]
+    spring_duration: Duration,
+    spring_bounce: f32,
+}
+
+impl Default for MotionSerde {
+    fn default() -> Self {
+        let d = MotionProfile::default();
+        Self {
+            spring_duration: d.spring_duration,
+            spring_bounce: d.spring_bounce,
+        }
+    }
+}
+
+mod motion_serde {
+    use super::*;
+
+    pub(crate) fn serialize<S: Serializer>(
+        profile: &MotionProfile,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        MotionSerde {
+            spring_duration: profile.spring_duration,
+            spring_bounce: profile.spring_bounce,
+        }
+        .serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<MotionProfile, D::Error> {
+        let m = MotionSerde::deserialize(deserializer)?;
+        Ok(MotionProfile {
+            spring_duration: m.spring_duration,
+            spring_bounce: m.spring_bounce,
+        })
+    }
+}
+
+// =============================================================================
+// ThemeConfig
+// =============================================================================
+
+/// Complete, serializable configuration for a [`Theme`].
+///
+/// Captures every visual token, platform abstraction, elevation preset, and
+/// widget sub-theme queried through [`Theme`]. Load from TOML or JSON with
+/// [`ThemeConfig::from_toml`] / [`ThemeConfig::from_json`], or export any live
+/// theme with [`ThemeConfig::from_theme`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ThemeConfig {
+    /// Optional human-readable display name for this theme.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Optional built-in theme name used as the inheritance base when loading.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base: Option<String>,
+    /// Optional named color palette referenced via `"$name"` in color fields.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        with = "theme_color::map"
+    )]
+    pub palette: BTreeMap<String, Color>,
+    /// Optional named optical materials referenced via `"$name"` in widget
+    /// `material` fields (`panel.material`, `menu.material`, `tooltip.material`).
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub materials: BTreeMap<String, MaterialConfig>,
+    /// Optional explicit font family (`None` uses the platform system UI font).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub font_family: Option<String>,
+
+    // Core tokens
+    /// Semantic color palette.
+    pub colors: ThemeColors,
+    /// Spacing scale.
+    pub spacing: SpacingScale,
+    /// Border radius scale.
+    pub radii: RadiusScale,
+    /// Hover/tooltip delay timings (milliseconds).
+    pub timing: ThemeTiming,
+    /// Keyboard focus indicator styling.
+    pub focus_ring: FocusRingTheme,
+    /// Elevation shadow presets (`none` through `xl`).
+    pub shadows: ShadowScale,
+
+    // Platform abstractions
+    /// How hover/press interactions manifest.
+    pub interaction_feedback: InteractionFeedback,
+    /// Spacing and type density.
+    pub density: Density,
+    /// Control corner shape language.
+    pub control_shape: ControlShape,
+    /// Elevation rendering idiom.
+    pub elevation_style: ElevationStyle,
+    /// Scroll boundary overscroll physics.
+    pub scroll_overscroll: ScrollOverscroll,
+    /// Dialog action button ordering.
+    pub button_order: ButtonOrder,
+    /// List and table separator style.
+    pub separator_style: SeparatorStyle,
+    /// Structural variant for text inputs.
+    pub text_field_variant: TextFieldVariant,
+    /// Font weights and ten-tier type ramp.
+    pub type_scale: TypeScale,
+    /// Default spring motion personality.
+    #[serde(with = "motion_serde")]
+    pub motion_profile: MotionProfile,
+
+    // Widget sub-themes
+    /// Button styling.
+    pub button: ButtonTheme,
+    /// Text input and number input styling.
+    pub text_input: TextInputTheme,
+    /// Checkbox styling.
+    pub checkbox: CheckboxTheme,
+    /// Slider styling.
+    pub slider: SliderTheme,
+    /// Label styling.
+    pub label: LabelTheme,
+    /// Panel / card styling.
+    pub panel: PanelTheme,
+    /// List view styling.
+    pub list: ListTheme,
+    /// Select dropdown trigger styling.
+    pub select: SelectTheme,
+    /// Scrollbar styling.
+    pub scroll_view: ScrollViewTheme,
+    /// Tab bar styling.
+    pub tabs: TabsTheme,
+    /// Popup / dropdown menu styling.
+    pub menu: MenuTheme,
+    /// Context menu positioning and flip behavior.
+    #[cfg(feature = "overlays")]
+    pub context_menu: ContextMenuTheme,
+    /// Top / sidebar menu bar styling.
+    pub menu_bar: MenuBarTheme,
+    /// Toast notification styling.
+    pub toast: ToastTheme,
+    /// Toggle switch styling.
+    pub toggle: ToggleTheme,
+    /// Radio group styling.
+    pub radio: RadioTheme,
+    /// Progress bar and spinner styling.
+    pub progress: ProgressTheme,
+    /// Resizable split view divider styling.
+    pub split_view: SplitViewTheme,
+    /// Table / data grid styling.
+    pub table: TableTheme,
+    /// Badge and chip styling.
+    pub badge: BadgeTheme,
+    /// Toolbar styling.
+    pub toolbar: ToolbarTheme,
+    /// Breadcrumb styling.
+    pub breadcrumb: BreadcrumbTheme,
+    /// Status bar styling.
+    pub status_bar: StatusBarTheme,
+    /// Tooltip styling.
+    pub tooltip: TooltipTheme,
+    /// Popover panel styling.
+    pub popover: PopoverTheme,
+    /// Shortcut label and overlay styling.
+    pub shortcut: ShortcutTheme,
+    /// Drag-and-drop highlight styling.
+    pub drag: DragTheme,
+    /// Modal dialog styling.
+    pub dialog: DialogTheme,
+    /// Inline icon button sizing.
+    pub icon_button: IconButtonMetrics,
+}
+
+impl Default for ThemeConfig {
+    fn default() -> Self {
+        Self::from_theme(&DefaultTheme::new())
+    }
+}
+
+impl ThemeConfig {
+    /// Captures a complete, serializable snapshot of any [`Theme`].
+    pub fn from_theme(theme: &dyn Theme) -> Self {
+        let family = theme.font_family();
+        let font_family = if family == system_font_family() {
+            None
+        } else {
+            Some(family.to_string())
+        };
+        Self {
+            name: None,
+            base: None,
+            palette: BTreeMap::new(),
+            materials: BTreeMap::new(),
+            font_family,
+            colors: theme.colors().clone(),
+            spacing: *theme.spacing(),
+            radii: *theme.radii(),
+            timing: *theme.timing(),
+            focus_ring: theme.focus_ring().clone(),
+            shadows: ShadowScale::from_theme(theme),
+            interaction_feedback: theme.interaction_feedback(),
+            density: theme.density(),
+            control_shape: theme.control_shape(),
+            elevation_style: theme.elevation_style(),
+            scroll_overscroll: theme.scroll_overscroll(),
+            button_order: theme.button_order(),
+            separator_style: theme.separator_style(),
+            text_field_variant: theme.text_field_variant(),
+            type_scale: theme.type_scale(),
+            motion_profile: theme.motion_profile(),
+            button: theme.button().clone(),
+            text_input: theme.text_input().clone(),
+            checkbox: theme.checkbox().clone(),
+            slider: theme.slider().clone(),
+            label: theme.label().clone(),
+            panel: theme.panel().clone(),
+            list: theme.list().clone(),
+            select: theme.select().clone(),
+            scroll_view: theme.scroll_view().clone(),
+            tabs: theme.tabs().clone(),
+            menu: theme.menu().clone(),
+            #[cfg(feature = "overlays")]
+            context_menu: theme.context_menu(),
+            menu_bar: theme.menu_bar().clone(),
+            toast: theme.toast().clone(),
+            toggle: theme.toggle().clone(),
+            radio: theme.radio().clone(),
+            progress: theme.progress().clone(),
+            split_view: theme.split_view().clone(),
+            table: theme.table().clone(),
+            badge: theme.badge(),
+            toolbar: theme.toolbar(),
+            breadcrumb: theme.breadcrumb(),
+            status_bar: theme.status_bar(),
+            tooltip: theme.tooltip_theme(),
+            popover: theme.popover_theme(),
+            shortcut: theme.shortcut(),
+            drag: theme.drag(),
+            dialog: theme.dialog(),
+            icon_button: theme.icon_button().clone(),
+        }
+    }
+
+    /// Snapshots a built-in theme by name (see [`BUILTIN_THEME_NAMES`]).
+    pub fn from_builtin(name: &str) -> Option<Self> {
+        let theme = resolve_builtin_theme(name)?;
+        let mut cfg = Self::from_theme(theme.as_ref());
+        cfg.name = Some(name.to_string());
+        Some(cfg)
+    }
+
+    /// Parses a theme from TOML, applying `base` inheritance and `$palette` /
+    /// `$material` references.
+    pub fn from_toml(input: &str) -> Result<Self, ThemeError> {
+        let raw: serde_json::Value =
+            toml::from_str(input).map_err(|e| ThemeError::TomlParse(e.to_string()))?;
+        Self::from_json_value(raw)
+    }
+
+    /// Parses a theme from JSON, applying `base` inheritance and `$palette` /
+    /// `$material` references.
+    pub fn from_json(input: &str) -> Result<Self, ThemeError> {
+        let raw: serde_json::Value =
+            serde_json::from_str(input).map_err(|e| ThemeError::JsonParse(e.to_string()))?;
+        Self::from_json_value(raw)
+    }
+
+    /// Parses either JSON or TOML based on an optional file path/extension
+    /// hint or leading `{`.
+    pub fn from_str_auto(input: &str, path_hint: Option<&str>) -> Result<Self, ThemeError> {
+        let is_json = path_hint
+            .and_then(|p| p.rsplit('.').next())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+            || input.trim_start().starts_with('{');
+        if is_json {
+            Self::from_json(input)
+        } else {
+            Self::from_toml(input)
+        }
+    }
+
+    /// Serializes this theme to pretty-printed TOML.
+    pub fn to_toml(&self) -> Result<String, ThemeError> {
+        toml::to_string_pretty(self).map_err(|e| ThemeError::TomlSerialize(e.to_string()))
+    }
+
+    /// Serializes this theme to pretty-printed JSON.
+    pub fn to_json(&self) -> Result<String, ThemeError> {
+        serde_json::to_string_pretty(self).map_err(|e| ThemeError::JsonSerialize(e.to_string()))
+    }
+
+    /// Converts this configuration into a live [`CustomTheme`].
+    pub fn into_theme(self) -> CustomTheme {
+        CustomTheme::from_config(self)
+    }
+
+    /// Clones this configuration into a live [`CustomTheme`].
+    pub fn to_theme(&self) -> CustomTheme {
+        CustomTheme::from_config(self.clone())
+    }
+
+    fn from_json_value(overlay: serde_json::Value) -> Result<Self, ThemeError> {
+        let mut merged = if let Some(base_name) = overlay.get("base").and_then(|v| v.as_str()) {
+            let base_theme = resolve_builtin_theme(base_name)
+                .ok_or_else(|| ThemeError::UnknownBaseTheme(base_name.to_string()))?;
+            let base_cfg = Self::from_theme(base_theme.as_ref());
+            let mut base_val = serde_json::to_value(&base_cfg)
+                .map_err(|e| ThemeError::JsonSerialize(e.to_string()))?;
+            deep_merge(&mut base_val, overlay);
+            base_val
+        } else {
+            overlay
+        };
+
+        resolve_references(&mut merged)?;
+
+        serde_json::from_value(merged).map_err(|e| ThemeError::JsonParse(e.to_string()))
+    }
+}
+
+/// Deep-merges `overlay` into `target`: maps merge recursively by key, while
+/// scalars, arrays, and explicit `null` values replace the base entry.
+fn deep_merge(target: &mut serde_json::Value, overlay: serde_json::Value) {
+    match (target, overlay) {
+        (serde_json::Value::Object(dst), serde_json::Value::Object(src)) => {
+            for (k, v) in src {
+                if let Some(existing) = dst.get_mut(&k) {
+                    deep_merge(existing, v);
+                } else {
+                    dst.insert(k, v);
+                }
+            }
+        }
+        (dst, src) => *dst = src,
+    }
+}
+
+/// Expands `"$name"` references in color fields (against `[palette]` and
+/// `[colors]`) and in `material` fields (against `[materials]`).
+fn resolve_references(root: &mut serde_json::Value) -> Result<(), ThemeError> {
+    let Some(obj) = root.as_object() else {
+        return Ok(());
+    };
+
+    // Build lookup tables from top-level [palette], [colors], and [materials].
+    let mut color_refs: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    if let Some(colors) = obj.get("colors").and_then(|v| v.as_object()) {
+        for (k, v) in colors {
+            if !v.as_str().is_some_and(|s| s.starts_with('$')) {
+                color_refs.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    if let Some(palette) = obj.get("palette").and_then(|v| v.as_object()) {
+        for (k, v) in palette {
+            if !v.as_str().is_some_and(|s| s.starts_with('$')) {
+                color_refs.insert(k.clone(), v.clone());
+            }
+        }
+    }
+
+    let mut material_refs: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    if let Some(mats) = obj.get("materials").and_then(|v| v.as_object()) {
+        for (k, v) in mats {
+            material_refs.insert(k.clone(), v.clone());
+        }
+    }
+
+    resolve_value_tree(root, None, &color_refs, &material_refs)
+}
+
+fn resolve_value_tree(
+    value: &mut serde_json::Value,
+    parent_key: Option<&str>,
+    colors: &BTreeMap<String, serde_json::Value>,
+    materials: &BTreeMap<String, serde_json::Value>,
+) -> Result<(), ThemeError> {
+    match value {
+        serde_json::Value::Object(map) => {
+            // Leave raw definitions inside `[palette]` untouched except color expansion.
+            for (k, v) in map.iter_mut() {
+                if k == "name" || k == "base" || k == "font_family" || k == "separator" {
+                    continue;
+                }
+                resolve_value_tree(v, Some(k.as_str()), colors, materials)?;
+            }
+        }
+        serde_json::Value::Array(items) => {
+            for item in items.iter_mut() {
+                resolve_value_tree(item, parent_key, colors, materials)?;
+            }
+        }
+        serde_json::Value::String(s) => {
+            if let Some(ref_name) = s.strip_prefix('$') {
+                if parent_key == Some("material") {
+                    let mat = materials
+                        .get(ref_name)
+                        .ok_or_else(|| ThemeError::UnknownMaterial(ref_name.to_string()))?;
+                    let mut expanded = mat.clone();
+                    resolve_value_tree(&mut expanded, None, colors, materials)?;
+                    *value = expanded;
+                } else {
+                    let col = colors
+                        .get(ref_name)
+                        .ok_or_else(|| ThemeError::UnknownPaletteColor(ref_name.to_string()))?;
+                    *value = col.clone();
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+// =============================================================================
+// CustomTheme
+// =============================================================================
+
+/// A runtime [`Theme`] constructed from a serializable [`ThemeConfig`].
+///
+/// Once parsed, `CustomTheme` implements [`Theme`] with the same direct field
+/// access and zero runtime parsing overhead as built-in Rust themes.
+#[derive(Debug, Clone)]
+pub struct CustomTheme {
+    config: ThemeConfig,
+    widget_icons: Option<crate::icons::WidgetIcons>,
+}
+
+impl CustomTheme {
+    /// Creates a live theme from an owned [`ThemeConfig`].
+    pub fn from_config(config: ThemeConfig) -> Self {
+        Self {
+            config,
+            widget_icons: None,
+        }
+    }
+
+    /// Parses a TOML theme document into a live [`CustomTheme`].
+    pub fn from_toml(input: &str) -> Result<Self, ThemeError> {
+        ThemeConfig::from_toml(input).map(Self::from_config)
+    }
+
+    /// Parses a JSON theme document into a live [`CustomTheme`].
+    pub fn from_json(input: &str) -> Result<Self, ThemeError> {
+        ThemeConfig::from_json(input).map(Self::from_config)
+    }
+
+    /// Parses either JSON or TOML using an optional file path hint.
+    pub fn from_str_auto(input: &str, path_hint: Option<&str>) -> Result<Self, ThemeError> {
+        ThemeConfig::from_str_auto(input, path_hint).map(Self::from_config)
+    }
+
+    /// Loads a `.toml` or `.json` theme file from disk.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn from_file(path: impl AsRef<std::path::Path>) -> Result<Self, ThemeError> {
+        let path = path.as_ref();
+        let content = std::fs::read_to_string(path)?;
+        let hint = path.to_str();
+        Self::from_str_auto(&content, hint)
+    }
+
+    /// Installs widget chrome icons on this theme.
+    pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
+        self.widget_icons = Some(icons);
+        self
+    }
+
+    /// Returns the underlying serializable [`ThemeConfig`].
+    pub fn config(&self) -> &ThemeConfig {
+        &self.config
+    }
+
+    /// Returns the theme's optional display name.
+    pub fn name(&self) -> Option<&str> {
+        self.config.name.as_deref()
+    }
+}
+
+impl Theme for CustomTheme {
+    fn colors(&self) -> &ThemeColors {
+        &self.config.colors
+    }
+
+    fn spacing(&self) -> &SpacingScale {
+        &self.config.spacing
+    }
+
+    fn radii(&self) -> &RadiusScale {
+        &self.config.radii
+    }
+
+    fn timing(&self) -> &ThemeTiming {
+        &self.config.timing
+    }
+
+    fn focus_ring(&self) -> &FocusRingTheme {
+        &self.config.focus_ring
+    }
+
+    fn button(&self) -> &ButtonTheme {
+        &self.config.button
+    }
+
+    fn text_input(&self) -> &TextInputTheme {
+        &self.config.text_input
+    }
+
+    fn checkbox(&self) -> &CheckboxTheme {
+        &self.config.checkbox
+    }
+
+    fn slider(&self) -> &SliderTheme {
+        &self.config.slider
+    }
+
+    fn label(&self) -> &LabelTheme {
+        &self.config.label
+    }
+
+    fn panel(&self) -> &PanelTheme {
+        &self.config.panel
+    }
+
+    fn list(&self) -> &ListTheme {
+        &self.config.list
+    }
+
+    fn select(&self) -> &SelectTheme {
+        &self.config.select
+    }
+
+    fn scroll_view(&self) -> &ScrollViewTheme {
+        &self.config.scroll_view
+    }
+
+    fn tabs(&self) -> &TabsTheme {
+        &self.config.tabs
+    }
+
+    fn menu(&self) -> &MenuTheme {
+        &self.config.menu
+    }
+
+    #[cfg(feature = "overlays")]
+    fn context_menu(&self) -> ContextMenuTheme {
+        self.config.context_menu.clone()
+    }
+
+    fn menu_bar(&self) -> &MenuBarTheme {
+        &self.config.menu_bar
+    }
+
+    fn toast(&self) -> &ToastTheme {
+        &self.config.toast
+    }
+
+    fn toggle(&self) -> &ToggleTheme {
+        &self.config.toggle
+    }
+
+    fn radio(&self) -> &RadioTheme {
+        &self.config.radio
+    }
+
+    fn progress(&self) -> &ProgressTheme {
+        &self.config.progress
+    }
+
+    fn split_view(&self) -> &SplitViewTheme {
+        &self.config.split_view
+    }
+
+    fn table(&self) -> &TableTheme {
+        &self.config.table
+    }
+
+    fn badge(&self) -> BadgeTheme {
+        self.config.badge.clone()
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        self.config.toolbar.clone()
+    }
+
+    fn breadcrumb(&self) -> BreadcrumbTheme {
+        self.config.breadcrumb.clone()
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        self.config.status_bar.clone()
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        self.config.tooltip.clone()
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        self.config.popover.clone()
+    }
+
+    fn shortcut(&self) -> ShortcutTheme {
+        self.config.shortcut.clone()
+    }
+
+    fn drag(&self) -> DragTheme {
+        self.config.drag.clone()
+    }
+
+    fn dialog(&self) -> DialogTheme {
+        self.config.dialog.clone()
+    }
+
+    fn icon_button(&self) -> &IconButtonMetrics {
+        &self.config.icon_button
+    }
+
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.widget_icons
+            .or_else(crate::icons::WidgetIcons::current)
+    }
+
+    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
+        self.widget_icons = Some(icons);
+    }
+
+    fn interaction_feedback(&self) -> InteractionFeedback {
+        self.config.interaction_feedback
+    }
+
+    fn density(&self) -> Density {
+        self.config.density
+    }
+
+    fn control_shape(&self) -> ControlShape {
+        self.config.control_shape
+    }
+
+    fn elevation_style(&self) -> ElevationStyle {
+        self.config.elevation_style
+    }
+
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        self.config.scroll_overscroll
+    }
+
+    fn button_order(&self) -> ButtonOrder {
+        self.config.button_order
+    }
+
+    fn separator_style(&self) -> SeparatorStyle {
+        self.config.separator_style
+    }
+
+    fn text_field_variant(&self) -> TextFieldVariant {
+        self.config.text_field_variant
+    }
+
+    fn type_scale(&self) -> TypeScale {
+        self.config.type_scale
+    }
+
+    fn motion_profile(&self) -> MotionProfile {
+        self.config.motion_profile
+    }
+
+    fn shadow_preset(&self, level: ShadowLevel) -> ShadowPreset {
+        self.config.shadows.get(level)
+    }
+
+    fn font_family(&self) -> &str {
+        match self.config.font_family.as_deref() {
+            Some(family) => family,
+            None => system_font_family(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn color_close(a: Color, b: Color) -> bool {
+        const EPS: f32 = 0.01;
+        (a.r - b.r).abs() < EPS
+            && (a.g - b.g).abs() < EPS
+            && (a.b - b.b).abs() < EPS
+            && (a.a - b.a).abs() < EPS
+    }
+
+    #[test]
+    fn every_builtin_theme_roundtrips_through_toml_and_json() {
+        for &name in BUILTIN_THEME_NAMES {
+            let orig = resolve_builtin_theme(name).unwrap_or_else(|| panic!("missing {name}"));
+            let cfg = ThemeConfig::from_theme(orig.as_ref());
+
+            let toml_str = cfg
+                .to_toml()
+                .unwrap_or_else(|e| panic!("{name} to_toml failed: {e}"));
+            let from_toml = CustomTheme::from_toml(&toml_str)
+                .unwrap_or_else(|e| panic!("{name} from_toml failed: {e}"));
+
+            let json_str = cfg
+                .to_json()
+                .unwrap_or_else(|e| panic!("{name} to_json failed: {e}"));
+            let from_json = CustomTheme::from_json(&json_str)
+                .unwrap_or_else(|e| panic!("{name} from_json failed: {e}"));
+
+            for loaded in [&from_toml, &from_json] {
+                assert!(
+                    color_close(loaded.colors().primary, orig.colors().primary),
+                    "{name}: primary mismatch"
+                );
+                assert!(
+                    color_close(loaded.colors().background, orig.colors().background),
+                    "{name}: background mismatch"
+                );
+                assert!(
+                    color_close(loaded.colors().text, orig.colors().text),
+                    "{name}: text mismatch"
+                );
+                assert_eq!(loaded.spacing(), orig.spacing(), "{name}: spacing");
+                assert_eq!(loaded.radii(), orig.radii(), "{name}: radii");
+                assert_eq!(loaded.timing(), orig.timing(), "{name}: timing");
+                assert_eq!(loaded.density(), orig.density(), "{name}: density");
+                assert_eq!(
+                    loaded.control_shape(),
+                    orig.control_shape(),
+                    "{name}: control_shape"
+                );
+                assert_eq!(
+                    loaded.elevation_style(),
+                    orig.elevation_style(),
+                    "{name}: elevation_style"
+                );
+                assert_eq!(
+                    loaded.interaction_feedback(),
+                    orig.interaction_feedback(),
+                    "{name}: interaction_feedback"
+                );
+                assert_eq!(loaded.type_scale(), orig.type_scale(), "{name}: type_scale");
+                assert_eq!(
+                    loaded.motion_profile(),
+                    orig.motion_profile(),
+                    "{name}: motion_profile"
+                );
+                assert_eq!(
+                    loaded.panel().material.is_some(),
+                    orig.panel().material.is_some(),
+                    "{name}: panel material presence"
+                );
+                assert_eq!(
+                    loaded.menu().material.is_some(),
+                    orig.menu().material.is_some(),
+                    "{name}: menu material presence"
+                );
+                assert_eq!(
+                    loaded.tooltip_theme().material.is_some(),
+                    orig.tooltip_theme().material.is_some(),
+                    "{name}: tooltip material presence"
+                );
+                assert_eq!(
+                    loaded.button().primary_surface.is_some(),
+                    orig.button().primary_surface.is_some(),
+                    "{name}: button primary surface presence"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn sparse_toml_inherits_base_and_resolves_palette_and_material_refs() {
+        let toml = r##"
+name = "Midnight Amber"
+base = "obsidian"
+
+[palette]
+amber = "#F1CF88"
+amber_ring = "rgba(241, 207, 136, 0.5)"
+
+[materials.panel_glass]
+corner_smoothing = 0.6
+specular_intensity = 0.35
+
+[colors]
+primary = "$amber"
+focus_ring = "$amber_ring"
+
+[button]
+corner_radius = 12.0
+
+[panel]
+material = "$panel_glass"
+
+[timing]
+fast = 80
+"##;
+
+        let theme = CustomTheme::from_toml(toml).expect("sparse theme parses");
+        let obsidian = ObsidianTheme::new();
+
+        assert_eq!(theme.name(), Some("Midnight Amber"));
+        assert!(color_close(theme.colors().primary, Color::hex(0xF1CF88)));
+        assert!(color_close(
+            theme.colors().background,
+            obsidian.colors().background
+        ));
+        assert_eq!(theme.button().corner_radius, 12.0);
+        assert_eq!(theme.button().height, obsidian.button().height);
+        assert_eq!(theme.timing().fast, Duration::from_millis(80));
+        assert_eq!(theme.timing().normal, obsidian.timing().normal);
+        let panel_mat = theme
+            .panel()
+            .material
+            .as_ref()
+            .expect("panel material resolved")
+            .to_config();
+        assert!((panel_mat.corner_smoothing - 0.6).abs() < 1e-4);
+        assert!((panel_mat.specular_intensity - 0.35).abs() < 1e-4);
+    }
+
+    #[test]
+    fn unknown_base_or_ref_returns_clear_error() {
+        assert!(matches!(
+            ThemeConfig::from_toml(r#"base = "nonexistent""#),
+            Err(ThemeError::UnknownBaseTheme(_))
+        ));
+        assert!(matches!(
+            ThemeConfig::from_toml("[colors]\nprimary = \"$missing\"\n"),
+            Err(ThemeError::UnknownPaletteColor(_))
+        ));
+        assert!(matches!(
+            ThemeConfig::from_toml("[panel]\nmaterial = \"$missing\"\n"),
+            Err(ThemeError::UnknownMaterial(_))
+        ));
+    }
+
+    #[test]
+    fn auto_detect_parses_both_json_and_toml() {
+        let json = r##"{"name":"JsonDark","base":"obsidian","colors":{"primary":"#FF6600"}}"##;
+        let from_json = CustomTheme::from_str_auto(json, None).unwrap();
+        assert_eq!(from_json.name(), Some("JsonDark"));
+        assert!(color_close(
+            from_json.colors().primary,
+            Color::hex(0xFF6600)
+        ));
+
+        let toml = "name = \"TomlLight\"\nbase = \"frosted\"\n[colors]\nprimary = \"#00AA88\"\n";
+        let from_toml = CustomTheme::from_str_auto(toml, Some("custom.theme.toml")).unwrap();
+        assert_eq!(from_toml.name(), Some("TomlLight"));
+        assert!(color_close(
+            from_toml.colors().primary,
+            Color::hex(0x00AA88)
+        ));
+    }
+}

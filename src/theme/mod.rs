@@ -57,6 +57,8 @@
 
 mod aqua;
 mod breeze;
+#[cfg(feature = "serde")]
+mod config;
 mod ember;
 mod frosted;
 mod glass;
@@ -67,6 +69,10 @@ mod vista;
 
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
+#[cfg(feature = "serde")]
+pub use config::{
+    BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, resolve_builtin_theme,
+};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
 pub use glass::{GlassTheme, palette as glass_palette};
@@ -476,16 +482,33 @@ impl std::fmt::Debug for ThemeContext {
 /// };
 /// ```
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct InteractionStates<T: Clone> {
     /// Default/resting appearance.
     pub idle: T,
     /// Appearance when the pointer is over the widget. Falls back to `idle`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub hover: Option<T>,
     /// Appearance when the widget is being pressed/dragged. Falls back to `idle`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub pressed: Option<T>,
     /// Appearance when the widget is disabled. Falls back to `idle`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub disabled: Option<T>,
     /// Appearance when the widget has keyboard focus. Falls back to `idle`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub focused: Option<T>,
 }
 
@@ -529,6 +552,8 @@ impl<T: Clone> InteractionStates<T> {
 /// can use `Glass` to make the thumb translucent when pressed, revealing the
 /// track beneath it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ThumbMaterial {
     /// Solid opaque fill.
     #[default]
@@ -541,6 +566,7 @@ pub enum ThumbMaterial {
         /// Backdrop blur radius in pixels.
         blur_radius: f32,
         /// Tint color overlay on the blurred backdrop.
+        #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
         tint: Color,
     },
 }
@@ -551,23 +577,34 @@ pub enum ThumbMaterial {
 /// (idle, hover, pressed) can use different `ThumbVisuals` to create effects
 /// like the macOS slider handle that grows and becomes glass on press.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ThumbVisuals {
     /// Thumb diameter in logical pixels.
     pub size: f32,
     /// Thumb fill color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub color: Color,
     /// Thumb border width.
     pub border_width: f32,
     /// Thumb border color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub border_color: Color,
     /// Shadow blur radius (0 = no shadow).
     pub shadow_softness: f32,
     /// Shadow color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub shadow_color: Color,
     /// Shadow offset [x, y].
     pub shadow_offset: [f32; 2],
     /// Material type (solid or glass).
     pub material: ThumbMaterial,
+}
+
+impl Default for ThumbVisuals {
+    fn default() -> Self {
+        Self::solid(16.0, Color::WHITE)
+    }
 }
 
 impl ThumbVisuals {
@@ -638,12 +675,18 @@ impl ThumbVisuals {
 /// }]);
 /// ```
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Gloss {
     /// Vertical gradient stops `(color, position 0..=1)`, top → bottom.
     /// Two stops at the same position give the hard mid-split of a classic
     /// two-tone glass control.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color::stops"))]
     pub fill: Vec<(Color, f32)>,
     /// Shadow stack painted with the face, in paint order.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
     pub shadows: Vec<Shadow>,
 }
 
@@ -804,6 +847,8 @@ pub(crate) fn seed_text_color(root: View, color: Color) -> View {
 
 /// Vertical anchor for a [`SurfaceHighlight`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum HighlightAnchor {
     /// Offset from the button's top edge, logical px.
     Top(f32),
@@ -818,6 +863,7 @@ pub enum HighlightAnchor {
 /// button with highlights renders with `Overflow::Hidden`, so the blurred
 /// gradient dissolves against the button edge instead of bleeding past it.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SurfaceHighlight {
     /// Horizontal inset from each side edge, logical px. The highlight's
     /// width follows the button's content-driven width minus both insets.
@@ -831,6 +877,7 @@ pub struct SurfaceHighlight {
     /// exceed the band, so oversized "capsule" radii are fine as written.
     pub corner_radii: [f32; 4],
     /// Vertical gradient stops `(color, position 0..=1)`, top → bottom.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color::stops"))]
     pub fill: Vec<(Color, f32)>,
     /// Gaussian blur radius, logical px. `0.0` renders the band sharp.
     pub blur: f32,
@@ -840,12 +887,30 @@ pub struct SurfaceHighlight {
 }
 
 /// Label ink treatment for a [`ButtonSurface`].
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct SurfaceLabel {
     /// Outline color and width, logical px. The outline grows outward from
     /// the glyph edge.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_color_width"
+        )
+    )]
     pub outline: Option<(Color, f32)>,
     /// Blurred text shadow: color, `[x, y]` offset, blur radius.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_text_shadow"
+        )
+    )]
     pub shadow: Option<(Color, [f32; 2], f32)>,
     /// Letter spacing, logical px.
     pub letter_spacing: f32,
@@ -867,42 +932,86 @@ pub struct SurfaceLabel {
 /// shadows and gradients a surface is made of. The widget skips corner
 /// smoothing when a surface is active.
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ButtonSurface {
     /// Vertical fill gradient stops `(color, position 0..=1)`, top → bottom.
     /// Translucent stops are intentional — classic gel fills sit around 62%
     /// alpha and pick up the surface behind them.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color::stops"))]
     pub fill: Vec<(Color, f32)>,
     /// Resting shadow stack in paint order; outer and inset shadows mix freely.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
     pub shadows: Vec<Shadow>,
     /// Blurred decorative layers (shine, glow).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
     pub highlights: Vec<SurfaceHighlight>,
     /// Glow shadow appended to the stack on keyboard focus. When set, this
     /// halo *is* the focus indicator: the focus ring is not drawn.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub focus_shadow: Option<Shadow>,
     /// Fill gradient on hover, replacing [`fill`](Self::fill) rather than
     /// washing it. Brightness can only move a fill toward white or black; a
     /// state that changes *hue* — Aero's neutral button flooding blue under
     /// the pointer — has to restate the stops. Blends stop-wise with `fill`
     /// when the stop counts match.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_stops"
+        )
+    )]
     pub hover_fill: Option<Vec<(Color, f32)>>,
     /// Fill gradient while pressed. See [`hover_fill`](Self::hover_fill).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_stops"
+        )
+    )]
     pub pressed_fill: Option<Vec<(Color, f32)>>,
     /// Brightness delta on hover (`0.0` = none, positive lightens). Applied on
     /// top of [`hover_fill`](Self::hover_fill) when both are set.
+    #[cfg_attr(feature = "serde", serde(default))]
     pub hover_brightness: f32,
     /// Brightness delta while pressed (typically negative — gel darkens).
+    #[cfg_attr(feature = "serde", serde(default))]
     pub pressed_brightness: f32,
     /// Hover-state shadow stack. Brightness alone can only wash a fill toward
     /// white or black; a surface whose hover state changes *hue* — Aero's blue
     /// inner glow blooming inside a neutral button — needs to restate the
     /// stack. Same length as `shadows` animates element-wise; a different
     /// length swaps at the transition midpoint.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub hover_shadows: Option<Vec<Shadow>>,
     /// Pressed-state shadow stack (e.g. a deepened inset crease). The same
     /// length as `shadows` animates element-wise; a different length swaps at
     /// the transition midpoint.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub pressed_shadows: Option<Vec<Shadow>>,
     /// Label ink treatment.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub label: Option<SurfaceLabel>,
 }
 
@@ -967,47 +1076,68 @@ impl ButtonSurface {
 
 /// Theme colors for widget rendering.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ThemeColors {
     /// Primary brand color (buttons, selections).
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub primary: Color,
     /// Secondary/accent color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub secondary: Color,
     /// Background color for the page / app chrome.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub background: Color,
     /// Surface background for cards, panels, sidebars.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub surface: Color,
     /// Elevated surface background for popovers, dropdowns, modals.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub surface_elevated: Color,
     /// Primary text color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub text: Color,
     /// Secondary/muted text color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub text_secondary: Color,
     /// Tertiary text color for placeholders, timestamps, hints.
     /// Should meet WCAG 3:1 minimum on `background`.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub text_tertiary: Color,
     /// Disabled element color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub disabled: Color,
     /// Error/danger color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub error: Color,
     /// Success/positive color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub success: Color,
     /// Warning color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub warning: Color,
     /// Border color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub border: Color,
     /// Divider/separator color — thinner, lower-contrast than `border`.
     /// Used for horizontal rules, list separators, and internal panel divisions.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub divider: Color,
     /// Focus ring color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub focus_ring: Color,
     /// Selection background for text or items (typically accent at low alpha).
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub selection: Color,
     /// Hover overlay color (typically semi-transparent).
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub hover_overlay: Color,
     /// Press overlay color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub press_overlay: Color,
     /// The tint every other row of a striped list or table takes. A list or
     /// table theme's own `stripe_color` overrides it.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub row_stripe: Color,
 }
 
@@ -1046,18 +1176,24 @@ impl Default for ThemeColors {
 /// three steps are a scale a theme tunes as one personality: a patient theme
 /// stretches all three, a decisive one tightens them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ThemeTiming {
     /// Barely a pause — a hint that the interface waited at all.
+    #[cfg_attr(feature = "serde", serde(with = "config::duration_ms"))]
     pub fast: Duration,
     /// The default hesitation before a hover commits, as a submenu opens.
+    #[cfg_attr(feature = "serde", serde(with = "config::duration_ms"))]
     pub normal: Duration,
     /// A forgiving pause, long enough to cross a gap without losing what you left.
+    #[cfg_attr(feature = "serde", serde(with = "config::duration_ms"))]
     pub slow: Duration,
     /// How long the pointer must rest on a trigger before its tooltip appears.
     ///
     /// Off the fast/normal/slow scale on purpose: a tooltip waits far longer
     /// than any other delay, because it must not fire on a pointer passing
     /// through.
+    #[cfg_attr(feature = "serde", serde(with = "config::duration_ms"))]
     pub tooltip_delay: Duration,
 }
 
@@ -1093,6 +1229,8 @@ impl Default for ThemeTiming {
 /// };
 /// ```
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct FocusRingTheme {
     /// How the focus indicator is rendered.
     pub style: FocusIndicatorStyle,
@@ -1101,8 +1239,10 @@ pub struct FocusRingTheme {
     /// Offset from the element edge (positive = outward). Only used for `Ring`.
     pub offset: f32,
     /// Color of the focus indicator.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub color: Color,
     /// Color for destructive/danger elements (e.g., delete buttons).
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub danger_color: Color,
     /// Whether focus indicator should only show on keyboard navigation.
     /// When true, clicking an element won't show the indicator.
@@ -1127,6 +1267,8 @@ impl Default for FocusRingTheme {
 /// macOS and GNOME use outline rings; KDE Breeze and some Windows controls
 /// use a bottom underline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum FocusIndicatorStyle {
     /// Outline ring around the element (macOS, GNOME).
     #[default]
@@ -1153,6 +1295,8 @@ pub enum FocusIndicatorStyle {
 /// don't explicitly match a mode (e.g. slider, list) only respond to Tint
 /// and None.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum InteractionFeedback {
     /// Darken or lighten the background on hover/press (macOS/Windows default).
     #[default]
@@ -1177,6 +1321,8 @@ pub enum InteractionFeedback {
 /// macOS uses rounded rectangles, iOS uses pill/capsule shapes, Material uses
 /// a shape token system, and some designs use sharp corners or superellipses.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ControlShape {
     /// Fixed corner radius in logical pixels.
     Rounded {
@@ -1205,6 +1351,8 @@ impl Default for ControlShape {
 /// macOS uses drop shadows, Material 3 uses tonal surface tints,
 /// Windows uses acrylic/mica blur, and some designs are intentionally flat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ElevationStyle {
     /// Drop shadow with softness and offset (macOS default).
     #[default]
@@ -1234,6 +1382,8 @@ pub enum ElevationStyle {
 /// | `Lg` | ~12px | Dialogs, dropdowns, popovers |
 /// | `Xl` | ~16px | Dialogs, inspector panels, large overlays |
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ShadowLevel {
     /// No shadow.
     #[default]
@@ -1259,13 +1409,22 @@ pub enum ShadowLevel {
 /// style.shadow(preset.softness, preset.color, preset.offset)
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ShadowPreset {
     /// Blur radius in logical pixels.
     pub softness: f32,
     /// Shadow color (typically black at varying alpha).
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub color: Color,
     /// Offset `[x, y]` in logical pixels.
     pub offset: [f32; 2],
+}
+
+impl Default for ShadowPreset {
+    fn default() -> Self {
+        Self::NONE
+    }
 }
 
 impl ShadowPreset {
@@ -1292,6 +1451,8 @@ pub use lumina::OverscrollMode as ScrollOverscroll;
 /// Windows puts it on the leading (left) end, and iOS stacks buttons
 /// vertically with destructive actions last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ButtonOrder {
     /// Confirm/primary on the trailing end (macOS).
     #[default]
@@ -1304,6 +1465,8 @@ pub enum ButtonOrder {
 
 /// How list/table separators are rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SeparatorStyle {
     /// Full-width line (Android, Windows).
     #[default]
@@ -1322,6 +1485,8 @@ pub enum SeparatorStyle {
 /// macOS uses bordered rectangles, Windows Fluent uses underlined inputs,
 /// and Material offers both outlined and filled variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum TextFieldVariant {
     /// Bordered rectangle (macOS default).
     #[default]
@@ -1426,6 +1591,8 @@ macro_rules! assert_unit {
 
 /// Button widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ButtonTheme {
     /// Button height in logical pixels.
     pub height: f32,
@@ -1438,52 +1605,212 @@ pub struct ButtonTheme {
     /// Border width.
     pub border_width: f32,
     /// Primary variant background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub primary_background: Option<Color>,
     /// Primary variant hover background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub primary_hover: Option<Color>,
     /// Primary variant pressed background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub primary_pressed: Option<Color>,
     /// Primary variant text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub primary_text: Option<Color>,
     /// Primary variant border: `(width, color)`. `None` = no border (solid
     /// fill, the default idiom). For the "accent-rimmed face" idiom — the
     /// default-button style KDE Breeze uses — see `BreezeTheme`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub primary_border: Option<(f32, Color)>,
     /// Secondary variant background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub secondary_background: Option<Color>,
     /// Secondary variant text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub secondary_text: Option<Color>,
     /// Secondary variant hover background. `None` = the rest face darkened
     /// 6% (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub secondary_hover: Option<Color>,
     /// Secondary variant pressed background. `None` = the rest face darkened
     /// 12% (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub secondary_pressed: Option<Color>,
     /// Secondary variant border. `None` = accent border at `border_width`
     /// (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub secondary_border: Option<(f32, Color)>,
     /// Danger variant background. `None` = solid error fill (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub danger_background: Option<Color>,
     /// Danger variant hover background. `None` = the rest face adjusted
     /// 10% toward the light/dark side (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub danger_hover: Option<Color>,
     /// Danger variant pressed background. `None` = the rest face darkened
     /// 20% (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub danger_pressed: Option<Color>,
     /// Danger variant text color. `None` = contrast text on the background
     /// (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub danger_text: Option<Color>,
     /// Danger variant border. `None` = no border (default).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub danger_border: Option<(f32, Color)>,
     /// Ghost variant text color (defaults to theme text color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub ghost_text_color: Option<Color>,
     /// Ghost variant hover background.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub ghost_hover_background: Option<Color>,
     /// Ghost variant border color at rest (defaults to transparent — no border).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub ghost_border_color: Option<Color>,
     /// Disabled background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub disabled_background: Option<Color>,
     /// Disabled text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub disabled_text: Option<Color>,
     /// Ramp tier for the label.
     pub text: TextTier,
@@ -1493,10 +1820,22 @@ pub struct ButtonTheme {
     /// top edge relative to the background color (KDE Breeze style ~0.03).
     pub gradient_strength: f32,
     /// Decorated (gel) surface for the Primary variant. `None` = flat colors.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub primary_surface: Option<ButtonSurface>,
     /// Decorated (gel) surface for the Secondary variant. `None` = flat colors.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub secondary_surface: Option<ButtonSurface>,
     /// Decorated (gel) surface for the Danger variant. `None` = flat colors.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub danger_surface: Option<ButtonSurface>,
 }
 
@@ -1539,6 +1878,8 @@ impl Default for ButtonTheme {
 
 /// Text input widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct TextInputTheme {
     /// Input height in logical pixels.
     pub height: f32,
@@ -1551,18 +1892,74 @@ pub struct TextInputTheme {
     /// Border width.
     pub border_width: f32,
     /// Background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Border color when unfocused.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Border color when focused.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub focus_border_color: Option<Color>,
     /// Text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub text_color: Option<Color>,
     /// Placeholder text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub placeholder_color: Option<Color>,
     /// Selection background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selection_color: Option<Color>,
     /// Cursor color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub cursor_color: Option<Color>,
     /// Cursor width.
     pub cursor_width: f32,
@@ -1572,12 +1969,20 @@ pub struct TextInputTheme {
     pub text: TextTier,
     /// Line height multiplier for multi-line text areas.
     /// `None` uses the [`TextTier::Body`] leading.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub line_height_multiplier: Option<f32>,
     /// Width of number input stepper buttons.
     pub stepper_width: f32,
     /// Glossy face for the field, replacing [`background`](Self::background).
     /// A sunken field is this gloss carrying an inset crease along its top
     /// inside edge.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub field_gloss: Option<Gloss>,
     /// What a password field draws for each character of its text. • (U+2022,
     /// WebKit's and Flutter's) by default; ● (U+25CF) is Windows' and Qt's.
@@ -1612,6 +2017,8 @@ impl Default for TextInputTheme {
 
 /// Checkbox widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct CheckboxTheme {
     /// Size of the checkbox box.
     pub size: f32,
@@ -1622,20 +2029,68 @@ pub struct CheckboxTheme {
     /// Gap between checkbox and label.
     pub label_gap: f32,
     /// Unchecked background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub unchecked_background: Option<Color>,
     /// Unchecked border color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub unchecked_border: Option<Color>,
     /// Checked background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub checked_background: Option<Color>,
     /// Check mark color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub check_color: Option<Color>,
     /// Hover background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub hover_background: Option<Color>,
     /// Glossy face for the unchecked box, replacing
     /// [`unchecked_background`](Self::unchecked_background).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub unchecked_gloss: Option<Gloss>,
     /// Glossy face for the checked box, replacing
     /// [`checked_background`](Self::checked_background).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub checked_gloss: Option<Gloss>,
     /// Ramp tier for the label.
     pub text: TextTier,
@@ -1662,6 +2117,8 @@ impl Default for CheckboxTheme {
 
 /// Toggle/Switch widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ToggleTheme {
     /// Track width.
     pub track_width: f32,
@@ -1678,30 +2135,95 @@ pub struct ToggleTheme {
     /// Ramp tier for the label.
     pub text: TextTier,
     /// Track color when on.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub on_color: Option<Color>,
     /// Track color when off.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub off_color: Option<Color>,
     /// Knob color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub knob_color: Option<Color>,
     /// Track hover overlay color when off.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub off_hover_color: Option<Color>,
     /// Track hover color when on. `None` = auto-darken `on_color * 0.9`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub on_hover_color: Option<Color>,
     /// Knob shadow blur radius. `0.0` disables the shadow entirely.
     pub knob_shadow_softness: f32,
     /// Knob shadow color.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub knob_shadow_color: Color,
     /// Knob shadow offset `[x, y]`.
     pub knob_shadow_offset: [f32; 2],
     /// Track corner radius. `None` = pill shape (`height / 2`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub track_radius: Option<f32>,
     /// Knob corner radius. `None` = pill (`knob_height / 2`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub knob_radius: Option<f32>,
     /// Track border width. `0.0` = no border.
     pub track_border_width: f32,
     /// Track border color when off (e.g. Windows 11 toggle border).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub off_border_color: Option<Color>,
     /// Track border color when on.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub on_border_color: Option<Color>,
 }
 
@@ -1734,6 +2256,8 @@ impl Default for ToggleTheme {
 
 /// Radio group widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct RadioTheme {
     /// Outer circle diameter.
     pub circle_size: f32,
@@ -1748,25 +2272,69 @@ pub struct RadioTheme {
     /// Ramp tier for the label.
     pub text: TextTier,
     /// Unselected circle border color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub unchecked_border: Option<Color>,
     /// Selected circle border color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub checked_border: Option<Color>,
     /// Inner dot color when selected.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub dot_color: Option<Color>,
     /// Hover background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub hover_color: Option<Color>,
     /// Corner radius for the outer shape. `None` = fully round (`circle_size / 2`).
     ///
     /// Set to `Some(2.0)` for square/geometric radio buttons that match a sharp
     /// design language, or leave `None` for the standard circular shape.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub corner_radius: Option<f32>,
     /// Corner radius for the inner dot. `None` = fully round (`dot_size / 2`).
     ///
     /// Typically matches the outer shape language — square outer → square dot.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub dot_corner_radius: Option<f32>,
     /// Glossy face for the outer circle. The radio has no background color
     /// field to replace — it is transparent by default — so a gloss here
     /// fills a circle that was previously outline-only.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub circle_gloss: Option<Gloss>,
 }
 
@@ -1798,6 +2366,8 @@ impl Default for RadioTheme {
 ///
 /// This enum lets themes select the appropriate idiom.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum SpinnerStyle {
     /// Discrete dots arranged in a circle with a fading trail (macOS/iOS).
     Dots {
@@ -1827,21 +2397,48 @@ impl Default for SpinnerStyle {
 
 /// Progress bar and spinner widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ProgressTheme {
     /// Height of the progress bar track.
     pub bar_height: f32,
     /// Corner radius of the progress bar.
     pub bar_radius: f32,
     /// Track (unfilled) background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub track_color: Option<Color>,
     /// Fill (progress) color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub fill_color: Option<Color>,
     /// Glossy face for the track, replacing [`track_color`](Self::track_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub track_gloss: Option<Gloss>,
     /// Glossy face for the filled portion, replacing
     /// [`fill_color`](Self::fill_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub fill_gloss: Option<Gloss>,
     /// Border drawn around the track. `0.0` width = no border.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color::width_color"))]
     pub track_border: (f32, Color),
     /// Spinner diameter.
     pub spinner_size: f32,
@@ -1849,6 +2446,14 @@ pub struct ProgressTheme {
     /// ring thickness for [`SpinnerStyle::Arc`]).
     pub spinner_stroke_width: f32,
     /// Spinner color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub spinner_color: Option<Color>,
     /// Spinner visual style.
     pub spinner_style: SpinnerStyle,
@@ -1904,14 +2509,32 @@ impl Default for ProgressTheme {
 /// }
 /// ```
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct SliderTheme {
     /// Track height.
     pub track_height: f32,
     /// Track corner radius.
     pub track_radius: f32,
     /// Track background color (unfilled portion).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub track_background: Option<Color>,
     /// Track fill color (filled portion).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub track_fill: Option<Color>,
     /// Thumb visuals for each interaction state.
     pub thumb: InteractionStates<ThumbVisuals>,
@@ -1934,15 +2557,35 @@ impl Default for SliderTheme {
 /// Sizes come from the theme's [`TypeScale`] ramp; this struct carries only
 /// the colors a theme may pin instead of deriving from [`ThemeColors`].
 #[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct LabelTheme {
     /// Primary text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub color: Option<Color>,
     /// Secondary/muted text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub secondary_color: Option<Color>,
 }
 
 /// Panel/Card widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct PanelTheme {
     /// Default padding.
     pub padding: f32,
@@ -1953,12 +2596,36 @@ pub struct PanelTheme {
     /// Border width.
     pub border_width: f32,
     /// Background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Border color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Shadow softness (0 = no shadow).
     pub shadow: f32,
     /// Shadow color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub shadow_color: Option<Color>,
     /// Glass blur amount (0 = no blur).
     pub glass_blur: f32,
@@ -1971,6 +2638,14 @@ pub struct PanelTheme {
     /// material carries its own rim or shadow declares those as zero.
     ///
     /// Leave as `None` for the default flat-blur / shadow synthesis path.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
     pub material: Option<Material>,
 }
 
@@ -1993,6 +2668,8 @@ impl Default for PanelTheme {
 
 /// List widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ListTheme {
     /// Item height.
     pub item_height: f32,
@@ -2009,17 +2686,53 @@ pub struct ListTheme {
     /// Set to `0.0` for full-bleed highlights.
     pub highlight_inset: f32,
     /// Item background on hover.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub hover_background: Option<Color>,
     /// Selected item background.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selected_background: Option<Color>,
     /// Glossy face for the selected item, replacing
     /// [`selected_background`](Self::selected_background).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub selected_gloss: Option<Gloss>,
     /// Selected item text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selected_text: Option<Color>,
     /// Whether lists stripe alternate rows when the list doesn't say.
     pub striped: bool,
     /// Stripe colour, overriding [`ThemeColors::row_stripe`].
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub stripe_color: Option<Color>,
 }
 
@@ -2047,6 +2760,8 @@ impl Default for ListTheme {
 /// and context menus. The menu is a vertical list of items with optional
 /// shortcuts, checkmarks, separators, and section headers.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct MenuTheme {
     // Container
     /// Corner radius of the menu container.
@@ -2060,8 +2775,17 @@ pub struct MenuTheme {
     /// Shadow softness for the menu.
     pub shadow: f32,
     /// Shadow color for the menu.
+    #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub shadow_color: Color,
     /// Menu background color (falls back to `ThemeColors::surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Optional multi-stop gradient rendered as the menu container's inline
     /// gradient — e.g. Aqua's pinstripes via a px-period repeating gradient.
@@ -2069,8 +2793,20 @@ pub struct MenuTheme {
     /// Composes with the theme border and shadow (unlike [`Self::material`],
     /// which takes over the whole surface treatment). Painted over
     /// [`Self::background`], so an opaque gradient replaces it visually.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub background_gradient: Option<lumina::GradientDefinition>,
     /// Menu border color (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Backdrop blur radius for the menu container (`0.0` = no blur).
     ///
@@ -2088,6 +2824,14 @@ pub struct MenuTheme {
     /// material carries its own rim or shadow declares those as zero.
     ///
     /// Leave as `None` for the default flat-blur synthesis path.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
     pub material: Option<Material>,
 
     // Items
@@ -2104,29 +2848,93 @@ pub struct MenuTheme {
     /// Set to `0.0` for full-bleed highlights.
     pub highlight_inset: f32,
     /// Item background on hover (falls back to `ThemeColors::hover_overlay`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub hover_background: Option<Color>,
     /// Selected/active item background (falls back to `ThemeColors::primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selected_background: Option<Color>,
     /// Selected/active item text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selected_text: Option<Color>,
 
     // Shortcut text
     /// Color for right-aligned shortcut text (falls back to `ThemeColors::text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub shortcut_color: Option<Color>,
     /// Shortcut text color when the item is highlighted (hover/selected/submenu-open).
     /// Falls back to `selected_text` at 70% alpha.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selected_shortcut_color: Option<Color>,
 
     // Chevron
     /// Color for submenu chevron indicator in normal state (falls back to `shortcut_color`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub chevron_color: Option<Color>,
     /// Chevron color when the item is highlighted (falls back to `selected_text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub selected_chevron_color: Option<Color>,
 
     // Separator
     /// Height of separator lines.
     pub separator_height: f32,
     /// Separator color (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub separator_color: Option<Color>,
     /// Horizontal margin for separator lines.
     pub separator_inset: f32,
@@ -2141,6 +2949,14 @@ pub struct MenuTheme {
     /// Ramp tier for section header text.
     pub section_text: TextTier,
     /// Section header text color (falls back to `ThemeColors::text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub section_color: Option<Color>,
     /// Extra top padding above section headers.
     pub section_padding_top: f32,
@@ -2201,6 +3017,8 @@ impl Default for MenuTheme {
 /// item dimensions) is inherited from [`MenuTheme`].
 #[cfg(feature = "overlays")]
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ContextMenuTheme {
     /// Preferred placement relative to the click position.
     ///
@@ -2231,27 +3049,77 @@ impl Default for ContextMenuTheme {
 /// Controls the horizontal (or vertical) bar of menu titles. Each title
 /// opens a dropdown menu when clicked, with "armed" hover-to-switch behavior.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct MenuBarTheme {
     /// Height of the menu bar.
     pub height: f32,
     /// Background color (falls back to `ThemeColors::surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Width of the border on the edge facing the content: a horizontal
     /// bar's bottom, a vertical bar's trailing edge.
     pub border_width: f32,
     /// Color of that border (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Horizontal padding per title.
     pub title_padding_horizontal: f32,
     /// Ramp tier for title labels.
     pub title_text: TextTier,
     /// Title text color (falls back to `ThemeColors::text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub title_color: Option<Color>,
     /// Background color when the title's menu is open.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub active_background: Option<Color>,
     /// Text color when the title's menu is open.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub active_text: Option<Color>,
     /// Background color on hover (falls back to `ThemeColors::hover_overlay`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub hover_background: Option<Color>,
     /// Gap between title items.
     pub gap: f32,
@@ -2295,6 +3163,8 @@ impl Default for MenuBarTheme {
 /// [`TextInputTheme`] and the menu items theirs from [`ListTheme`]; this
 /// holds what is the select's own.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct SelectTheme {
     /// Minimum width of the trigger in its field form, so a short value
     /// still reads as a field beside the inputs around it. A trigger built
@@ -2312,6 +3182,8 @@ impl Default for SelectTheme {
 
 /// Tabs widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct TabsTheme {
     /// Tab bar height.
     pub height: f32,
@@ -2322,12 +3194,44 @@ pub struct TabsTheme {
     /// Active indicator height (bottom bar).
     pub indicator_height: f32,
     /// Active indicator color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub indicator_color: Option<Color>,
     /// Active tab text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub active_text: Option<Color>,
     /// Inactive tab text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub inactive_text: Option<Color>,
     /// Tab hover background.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub hover_background: Option<Color>,
     /// Top edge border for the tab bar container.
     ///
@@ -2337,12 +3241,44 @@ pub struct TabsTheme {
     /// on its own. Themes that want a divider beneath the bar should set
     /// [`border_bottom`](Self::border_bottom); themes that want a full
     /// enclosing box can set all four edges.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub border_top: Option<(f32, Color)>,
     /// Right edge border for the tab bar container. See [`border_top`](Self::border_top).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub border_right: Option<(f32, Color)>,
     /// Bottom edge border for the tab bar container. See [`border_top`](Self::border_top).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub border_bottom: Option<(f32, Color)>,
     /// Left edge border for the tab bar container. See [`border_top`](Self::border_top).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub border_left: Option<(f32, Color)>,
     /// Corner radius for the indicator.
     pub indicator_radius: f32,
@@ -2353,10 +3289,22 @@ pub struct TabsTheme {
     /// this together with [`tab_corner_radii`](Self::tab_corner_radii) and
     /// [`active_border`](Self::active_border), and usually zeroes
     /// [`indicator_height`](Self::indicator_height).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub active_gloss: Option<Gloss>,
     /// Open-bottom border `(width, color)` drawn around the top, left and
     /// right edges of a raised active tab so the tab body opens seamlessly
     /// through the tab bar's bottom border into its pane.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
     pub active_border: Option<(f32, Color)>,
     /// Per-corner radii `[top-left, top-right, bottom-right, bottom-left]` for
     /// a tab body. Only consulted when [`active_gloss`](Self::active_gloss) is
@@ -2392,6 +3340,8 @@ impl Default for TabsTheme {
 
 /// Toast notification theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ToastTheme {
     /// Toast height (minimum).
     pub min_height: f32,
@@ -2402,12 +3352,36 @@ pub struct ToastTheme {
     /// Corner radius.
     pub corner_radius: f32,
     /// Background color (used when no variant-specific background is set).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Text color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub text_color: Option<Color>,
     /// Shadow softness.
     pub shadow: f32,
     /// Shadow color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub shadow_color: Option<Color>,
     /// Ramp tier for the message.
     pub text: TextTier,
@@ -2418,12 +3392,44 @@ pub struct ToastTheme {
     /// Distance from the corner/edge for non-inline dismiss placement.
     pub dismiss_inset: f32,
     /// Background for info variant (None = use `background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub info_background: Option<Color>,
     /// Background for success variant (None = use `background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub success_background: Option<Color>,
     /// Background for warning variant (None = use `background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub warning_background: Option<Color>,
     /// Background for error variant (None = use `background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub error_background: Option<Color>,
 }
 
@@ -2452,6 +3458,8 @@ impl Default for ToastTheme {
 
 /// ScrollView widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ScrollViewTheme {
     /// Scrollbar width.
     pub scrollbar_width: f32,
@@ -2460,18 +3468,54 @@ pub struct ScrollViewTheme {
     /// Scrollbar corner radius.
     pub scrollbar_radius: f32,
     /// Track color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub track_color: Option<Color>,
     /// Thumb color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub thumb_color: Option<Color>,
     /// Thumb color on hover.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub thumb_hover_color: Option<Color>,
     /// Glossy face for the track, replacing [`track_color`](Self::track_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub track_gloss: Option<Gloss>,
     /// Glossy face for the thumb, replacing [`thumb_color`](Self::thumb_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub thumb_gloss: Option<Gloss>,
     /// Glossy face for the thumb on hover, replacing
     /// [`thumb_hover_color`](Self::thumb_hover_color). Falls back to
     /// [`thumb_gloss`](Self::thumb_gloss) when unset.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub thumb_hover_gloss: Option<Gloss>,
     /// Auto-hide scrollbar when not scrolling.
     pub auto_hide: bool,
@@ -2505,6 +3549,8 @@ impl Default for ScrollViewTheme {
 ///
 /// Uses Start/End instead of Left/Right so widgets can respect RTL layouts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ControlPlacement {
     /// Flows inline with content (e.g., at the end of a row).
     #[default]
@@ -2525,18 +3571,52 @@ pub enum ControlPlacement {
 
 /// Split view / resizable pane theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct SplitViewTheme {
     /// Width of the divider bar in logical pixels.
     pub divider_width: f32,
     /// Divider background color.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub divider_color: Option<Color>,
     /// Divider color when hovered.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub divider_hover_color: Option<Color>,
     /// Divider color when being dragged.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub divider_drag_color: Option<Color>,
     /// Whether to show a grab handle (dots/lines) on the divider.
     pub show_handle: bool,
     /// Color of the handle indicator dots/line.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub handle_color: Option<Color>,
     /// Handle length (height for horizontal divider, width for vertical).
     pub handle_length: f32,
@@ -2558,10 +3638,28 @@ impl Default for SplitViewTheme {
 
 /// Table / data grid theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct TableTheme {
     /// Background color for the header row.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub header_background: Option<Color>,
     /// Text color for header labels.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub header_text_color: Option<Color>,
     /// Ramp tier for header labels.
     pub header_text: TextTier,
@@ -2576,6 +3674,14 @@ pub struct TableTheme {
     /// Vertical padding inside cells.
     pub cell_padding_v: f32,
     /// Border color between cells/rows.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Border width for grid lines.
     pub border_width: f32,
@@ -2583,12 +3689,36 @@ pub struct TableTheme {
     pub striped: bool,
     /// Stripe colour for alternate rows, overriding
     /// [`ThemeColors::row_stripe`].
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub stripe_color: Option<Color>,
     /// Width of the invisible resize handle between header columns.
     pub resize_handle_width: f32,
     /// Color of the resize handle on hover.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub resize_handle_color: Option<Color>,
     /// Color of sort direction indicator arrows.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub sort_indicator_color: Option<Color>,
 }
 
@@ -2618,10 +3748,20 @@ impl Default for TableTheme {
 ///
 /// Controls the visual feedback for drag sources, drop targets, and drag previews.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct DragTheme {
     /// Opacity of the drag preview overlay (0.0–1.0).
     pub preview_opacity: f32,
     /// Border color applied to valid drop targets when a drag hovers over them.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub drop_highlight_color: Option<Color>,
     /// Border width for the drop target highlight.
     pub drop_highlight_border_width: f32,
@@ -2630,6 +3770,14 @@ pub struct DragTheme {
     /// Glow softness for the drop target highlight shadow.
     pub drop_highlight_glow: f32,
     /// Color used to indicate an invalid drop target or cancelled drag.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub invalid_indicator_color: Option<Color>,
     /// Scale applied to the drag source while being dragged (e.g., 0.95 for shrink).
     pub source_drag_scale: f32,
@@ -2657,6 +3805,8 @@ impl Default for DragTheme {
 /// Controls the layout and sizing of dialog content panels (title, body, action buttons).
 /// Button ordering comes from the theme's [`ButtonOrder`] via `button_order()`.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct DialogTheme {
     /// Dialog panel width.
     pub width: f32,
@@ -2675,12 +3825,44 @@ pub struct DialogTheme {
     /// Shadow softness.
     pub shadow: f32,
     /// Background color override (None = surface_elevated).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Title text color override (None = text).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub title_color: Option<Color>,
     /// Body text color override (None = text_secondary).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub body_color: Option<Color>,
     /// Border color override (None = border).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Border width.
     pub border_width: f32,
@@ -2712,12 +3894,18 @@ impl Default for DialogTheme {
 /// tags for filters and selections. They share a theme struct because they have
 /// similar sizing properties.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct BadgeTheme {
     /// Badge height.
     pub height: f32,
     /// Horizontal padding.
     pub padding_horizontal: f32,
     /// Corner radius. `None` = pill shape (`height / 2`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub corner_radius: Option<f32>,
     /// Ramp tier for badge text.
     pub text: TextTier,
@@ -2729,6 +3917,10 @@ pub struct BadgeTheme {
     /// Chip horizontal padding.
     pub chip_padding_horizontal: f32,
     /// Chip corner radius. `None` = pill shape.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub chip_corner_radius: Option<f32>,
     /// Ramp tier for chip text.
     pub chip_text: TextTier,
@@ -2756,20 +3948,46 @@ impl Default for BadgeTheme {
 
 /// Toolbar widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ToolbarTheme {
     /// Toolbar height.
     pub height: f32,
     /// Background color (falls back to `ThemeColors::surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Bottom border width.
     pub border_width: f32,
     /// Bottom border color (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Gap between items.
     pub item_gap: f32,
     /// Horizontal padding of the bar.
     pub padding_horizontal: f32,
     /// Separator line color (falls back to `ThemeColors::divider`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub separator_color: Option<Color>,
     /// Separator line width.
     pub separator_width: f32,
@@ -2785,10 +4003,26 @@ pub struct ToolbarTheme {
     pub item_radius: f32,
     /// Background behind an engaged toggle item (falls back to
     /// `ThemeColors::selection`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub active_background: Option<Color>,
     /// Label color of an engaged toggle item (falls back to
     /// `ThemeColors::text`, which suits the low-alpha default fill; a theme
     /// filling with a solid accent wants its own contrasting color here).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub active_text: Option<Color>,
 }
 
@@ -2816,16 +4050,42 @@ impl Default for ToolbarTheme {
 
 /// Status bar widget theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct StatusBarTheme {
     /// Bar height.
     pub height: f32,
     /// Background color (falls back to `ThemeColors::surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Top border width.
     pub border_width: f32,
     /// Top border color (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Text color (falls back to `ThemeColors::text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub text_color: Option<Color>,
     /// Horizontal padding.
     pub padding_horizontal: f32,
@@ -2852,10 +4112,28 @@ impl Default for StatusBarTheme {
 
 /// Tooltip theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct TooltipTheme {
     /// Background color (falls back to `ThemeColors::surface_elevated`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Text color (falls back to `ThemeColors::text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub text_color: Option<Color>,
     /// Ramp tier for tooltip text.
     pub text: TextTier,
@@ -2872,9 +4150,21 @@ pub struct TooltipTheme {
     /// Border width.
     pub border_width: f32,
     /// Border color (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Base width of the callout pointer, or `None` for one and a half
     /// times `arrow_size`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
     pub arrow_width: Option<f32>,
     /// When `Some`, the tooltip draws this material (e.g.
     /// [`Material::glass`]) in place of the style-level background and
@@ -2882,6 +4172,14 @@ pub struct TooltipTheme {
     /// do; the callout shape masks the material's backdrop like any other.
     /// A theme whose material carries its own rim or shadow declares those
     /// as zero.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
     pub material: Option<Material>,
 }
 
@@ -2916,12 +4214,30 @@ impl Default for TooltipTheme {
 /// to a control — hence the tooltip-scale corner radius and a shadow
 /// (not a border) as the primary depth cue.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct PopoverTheme {
     /// Background color (falls back to `ThemeColors::surface_elevated`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub background: Option<Color>,
     /// Border width. `0.0` = no border; the shadow carries depth alone.
     pub border_width: f32,
     /// Border color (falls back to `ThemeColors::border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub border_color: Option<Color>,
     /// Corner radius.
     pub corner_radius: f32,
@@ -2949,12 +4265,22 @@ impl Default for PopoverTheme {
 
 /// Keyboard shortcut display theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct ShortcutTheme {
     /// Ramp tier for shortcut labels.
     pub text: TextTier,
     /// Ramp tier for the shortcut overlay's title.
     pub overlay_title: TextTier,
     /// Text color for shortcut labels (falls back to `ThemeColors::text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
     pub text_color: Option<Color>,
     /// Width of the shortcut overlay panel.
     pub overlay_width: f32,
@@ -2982,6 +4308,8 @@ impl Default for ShortcutTheme {
 
 /// Breadcrumb navigation theme configuration.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct BreadcrumbTheme {
     /// Ramp tier for segments.
     pub text: TextTier,
@@ -3010,6 +4338,8 @@ impl Default for BreadcrumbTheme {
 /// On hover, the visible area gets a subtle circular background. The glyph is
 /// centered within `visual_size`.
 #[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
 pub struct IconButtonMetrics {
     /// Visual size of the button (width and height).
     pub visual_size: f32,
