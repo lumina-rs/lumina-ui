@@ -7,8 +7,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use lumina::{Color, Signal, Space, Style, View};
-use lumina_ui::{AppRunError, ButtonVariant, SnapConfig, button, label, vstack};
+use lumina::{Color, Key, Modifiers, Shortcut, Signal, Space, Style, View};
+use lumina_ui::{AppRunError, ButtonVariant, ScriptAction, SnapConfig, button, label, vstack};
 
 fn decode_png(bytes: &[u8]) -> (u32, u32, Vec<u8>) {
     let decoder = png::Decoder::new(Cursor::new(bytes));
@@ -211,5 +211,211 @@ fn render_to_png_virtual_clock_drives_setup_ticks_intervals_and_convergence() {
         "expected converged green fill at (100, 50), got rgb({r}, {g}, {b})"
     );
 
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn scripted_click_shortcut_resize_tree_trace_and_video() {
+    let count = Signal::new(0u32);
+    let shortcut_fired = Rc::new(Cell::new(false));
+
+    let dir = std::env::temp_dir().join(format!(
+        "lumina_ui_headless_tier2_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let mid_png = dir.join("mid.png");
+    let final_png = dir.join("final.png");
+    let tree_json = dir.join("tree.json");
+    let trace_jsonl = dir.join("trace.jsonl");
+    let video_dir = dir.join("video");
+
+    lumina_ui::app("Tier 2 Script")
+        .size(320, 200)
+        .scroll(false)
+        .shortcut(Shortcut::key_only(Key::R), "Reset", {
+            let shortcut_fired = shortcut_fired.clone();
+            move || shortcut_fired.set(true)
+        })
+        .build({
+            let count = count.clone();
+            move |_cx| {
+                let n = count.get();
+                let vp = lumina_ui::viewport().get();
+                vstack([
+                    View::from(label(format!(
+                        "Count: {n} ({}x{})",
+                        vp.width as u32, vp.height as u32
+                    )))
+                    .key("status-label"),
+                    button("Increment")
+                        .variant(ButtonVariant::Primary)
+                        .build()
+                        .on_click({
+                            let count = count.clone();
+                            move || count.update(|v| *v += 1)
+                        })
+                        .key("inc-btn"),
+                ])
+                .padding(Space::Md)
+                .gap(Space::Sm)
+                .into()
+            }
+        })
+        .run_headless(
+            SnapConfig::new(&final_png)
+                .fps(30)
+                .bundled_fonts_only(true)
+                .tree_out(&tree_json)
+                .trace_out(&trace_jsonl)
+                .video_dir(&video_dir)
+                .script(vec![
+                    ScriptAction::ClickKey {
+                        key: "inc-btn".to_owned(),
+                        button: 0,
+                    },
+                    ScriptAction::ClickLabel {
+                        label: "Increment".to_owned(),
+                        button: 0,
+                    },
+                    ScriptAction::Key {
+                        key: Key::R,
+                        modifiers: Modifiers::none(),
+                    },
+                    ScriptAction::Resize {
+                        width: 480,
+                        height: 260,
+                    },
+                    ScriptAction::Wait {
+                        duration: Duration::from_millis(60),
+                    },
+                    ScriptAction::Snap {
+                        path: mid_png.clone(),
+                    },
+                ]),
+        )
+        .expect("run_headless");
+
+    assert_eq!(
+        count.get(),
+        2,
+        "both ClickKey and ClickLabel must click the button"
+    );
+    assert!(
+        shortcut_fired.get(),
+        "Key::R shortcut must fire in headless script"
+    );
+
+    let (mw, mh, _) = decode_png(&std::fs::read(&mid_png).expect("read mid.png"));
+    assert_eq!(
+        (mw, mh),
+        (480, 260),
+        "resize must update rendered PNG dimensions"
+    );
+    let (fw, fh, _) = decode_png(&std::fs::read(&final_png).expect("read final.png"));
+    assert_eq!((fw, fh), (480, 260));
+
+    let tree_text = std::fs::read_to_string(&tree_json).expect("read tree.json");
+    assert!(
+        tree_text.contains("\"key\": \"inc-btn\""),
+        "tree must include keys"
+    );
+    assert!(
+        tree_text.contains("Count: 2 (480x260)"),
+        "tree must reflect clicks + resize"
+    );
+
+    let trace_text = std::fs::read_to_string(&trace_jsonl).expect("read trace.jsonl");
+    let lines: Vec<&str> = trace_text.lines().collect();
+    assert!(
+        lines.len() >= 5,
+        "trace should record multiple frames, got {}",
+        lines.len()
+    );
+    assert!(lines[0].contains("\"event\":\"init\""));
+    assert!(trace_text.contains("\"event\":\"resize\""));
+
+    let frame0 = video_dir.join("frame_0000.png");
+    let frame1 = video_dir.join("frame_0001.png");
+    assert!(
+        frame0.exists() && frame1.exists(),
+        "video frames must be written"
+    );
+    let (v0w, v0h, _) = decode_png(&std::fs::read(&frame0).expect("read frame_0000"));
+    assert_eq!(
+        (v0w, v0h),
+        (320, 200),
+        "initial video frame uses initial size"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn script_file_json_types_into_focused_text_input() {
+    let field = lumina_ui::TextFieldState::new("");
+    let revision = Signal::new(0u64);
+
+    let dir = std::env::temp_dir().join(format!(
+        "lumina_ui_headless_script_file_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let script_path = dir.join("type_flow.json");
+    let tree_path = dir.join("after_type.json");
+    std::fs::write(
+        &script_path,
+        r#"{
+            "actions": [
+                {"action": "click_key", "key": "name-input"},
+                {"action": "type", "text": "Lumina"},
+                {"action": "tree", "path": "after_type.json"}
+            ]
+        }"#,
+    )
+    .expect("write script");
+
+    lumina_ui::app("Type Script")
+        .size(360, 140)
+        .scroll(false)
+        .on_tick({
+            let field = field.clone();
+            let revision = revision.clone();
+            let mut last = 0u64;
+            move |_dt| {
+                let rev = field.revision();
+                if rev != last {
+                    last = rev;
+                    revision.set(rev);
+                }
+            }
+        })
+        .build({
+            let field = field.clone();
+            let revision = revision.clone();
+            move |_cx| {
+                let _ = revision.get();
+                vstack([lumina_ui::text_input(&field)
+                    .placeholder("Name")
+                    .build()
+                    .key("name-input")])
+                .padding(Space::Md)
+                .into()
+            }
+        })
+        .run_headless(
+            SnapConfig::default()
+                .script_file(&script_path)
+                .bundled_fonts_only(true),
+        )
+        .expect("run_headless");
+
+    assert_eq!(field.get(), "Lumina");
+    assert!(
+        tree_path.exists(),
+        "relative tree path inside script must resolve next to script"
+    );
     let _ = std::fs::remove_dir_all(&dir);
 }

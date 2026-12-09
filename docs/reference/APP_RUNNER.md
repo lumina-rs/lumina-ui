@@ -156,14 +156,16 @@ The Escape guard is Escape-scoped on purpose. For every other key, global shortc
 
 ---
 
-## Headless PNG rendering
+## Headless PNG rendering & scripted CLI
 
-On desktop (`not(target_arch = "wasm32")`), `AppBuilder` can render directly to PNG through `lumina::HeadlessContext` without opening an OS window or event loop:
+On desktop (`not(target_arch = "wasm32")`), `AppBuilder` can run headlessly through `lumina::HeadlessContext` without opening an OS window or event loop:
 
-- **Programmatic:** `builder.render_to_png(SnapConfig::new(path))` or `builder.render_to_png_bytes(config)`.
-- **CLI / env auto-dispatch inside `run()`:** `--snap <path>` (with optional `--scale <f32>`, `--size <W>x<H>`, `--after-ms <u64>`) or environment fallbacks `LUMINA_CAPTURE_PNG`, `LUMINA_CAPTURE_SCALE`, `LUMINA_CAPTURE_SIZE`, `LUMINA_CAPTURE_AFTER_MS`. Explicit CLI flags override env vars; when neither `--snap` nor `LUMINA_CAPTURE_PNG` is present, `run()` leaves all other arguments untouched for the app.
+- **Programmatic:** `builder.run_headless(config)`, `builder.render_to_png(SnapConfig::new(path))`, or `builder.render_to_png_bytes(config)` (with optional `ScriptAction`s on `SnapConfig::script`).
+- **CLI / env auto-dispatch inside `run()`:** activated whenever any headless trigger flag is present — `--snap <path>`, `--script <file.json>`, `--tree <path>`, `--trace <path>`, or `--video <dir>` — together with optional `--scale <f32>`, `--size <W>x<H>`, `--after-ms <u64>`, and `--fps <u32>` (and `LUMINA_CAPTURE_*` env fallbacks). Explicit CLI flags override env vars; when no trigger flag or env var is present, `run()` leaves all arguments untouched for the app.
+- **Scripted actions (`--script`):** JSON array (or `{"actions": [...]}`) supporting `move`, `press`, `release`, `click`, `click_key`, `click_label`, `drag`, `key`, `type`, `scroll`, `resize`, `wait`, `snap`, and `tree`. Relative output paths resolve against the script file's directory; `key` events share the runner's shortcut and system-back dispatch (`dispatch_app_key_core`).
+- **Tree & trace outputs:** `--tree` serializes the laid-out main `ViewTree` and active overlays (bounds, keys, text, accessibility attributes, focus/hover state) as JSON. `--trace` writes per-frame JSONL records (virtual time, rebuilds, partial patches, animation state, node/overlay counts, and motion discontinuities over `painted_regions()`). `--video` writes numbered PNG frames (`frame_0000.png`, …) for each virtual frame.
 
-The headless driver runs the same frame pipeline (steps 2, 4, 6–11, 14–19) on a deterministic virtual clock (`AppContext::elapsed()`, `on_interval`, widget timers, and 240 Hz fixed ticks all advance by virtual `dt`, never `Instant::now()`). After the initial layout (and after stepping `after`, if non-zero), it runs a bounded convergence pass (up to 4 passes) if `after_layout` or `apply_measured_sizes` dirtied signals or component subtrees, then resolves images and renders once on the GPU before writing the PNG atomically through a sibling `.partial` file.
+The headless driver runs the same frame pipeline (steps 2, 4, 6–11, 14–19) on a deterministic virtual clock (`AppContext::elapsed()`, `on_interval`, widget timers, and 240 Hz fixed ticks all advance by virtual `dt`, never `Instant::now()`). After initial layout and after scripted interactions, it runs a bounded convergence pass (up to 4 passes) if `after_layout` or `apply_measured_sizes` dirtied signals or component subtrees, resolving images before GPU rendering and writing output files atomically through a sibling `.partial` file.
 
 ---
 

@@ -47,7 +47,7 @@ use crate::theme::ThemeContext;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 #[cfg(not(target_arch = "wasm32"))]
-pub use headless::{SnapConfig, SnapError};
+pub use headless::{ScriptAction, SnapConfig, SnapError};
 
 /// Why an [`AppBuilder::run`] ended before the window closed normally.
 ///
@@ -1101,7 +1101,7 @@ impl AppBuilder {
 
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(snap) = headless::SnapConfig::from_args_and_env()? {
-            return self.render_to_png(snap);
+            return self.run_headless(snap);
         }
 
         let event_loop = EventLoop::new()?;
@@ -1245,13 +1245,25 @@ impl AppBuilder {
         Ok(())
     }
 
+    /// Runs the application headlessly on a deterministic virtual clock
+    /// without creating an OS window or event loop.
+    ///
+    /// Executes any configured `after` delay and scripted actions (`--script`),
+    /// optionally writing `--video` frames, `--tree` JSON, `--trace` JSONL, and
+    /// a final `--snap` PNG when `config.path` is set.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn run_headless(self, config: SnapConfig) -> Result<(), AppRunError> {
+        headless::run_headless(self, config)
+    }
+
     /// Renders the application directly to a PNG file without creating an OS
     /// window or event loop.
     ///
     /// Runs `on_setup`, builds the UI, executes the same frame pipeline as
-    /// [`run`](Self::run) on a deterministic virtual clock for `config.after`,
-    /// renders once via [`HeadlessContext`](lumina::HeadlessContext), and
-    /// writes the PNG atomically to `config.path`.
+    /// [`run`](Self::run) on a deterministic virtual clock for `config.after`
+    /// and any scripted actions, renders via
+    /// [`HeadlessContext`](lumina::HeadlessContext), and writes the PNG
+    /// atomically to `config.path`.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn render_to_png(self, config: SnapConfig) -> Result<(), AppRunError> {
         headless::render_to_png(self, config)
@@ -1465,83 +1477,36 @@ impl RunnerState {
     /// and system-back for both physical `WindowEvent::KeyboardInput` events and
     /// devtools-injected key events.
     fn dispatch_app_key(&mut self, key: Key, pressed: bool, mods: Modifiers, tree_consumed: bool) {
-        for f in &mut self.key_event_fns {
-            f(key, pressed, mods);
-        }
-
-        if !pressed {
-            return;
-        }
-
-        // F12 toggles inspector (works even during text editing)
-        #[cfg(feature = "inspector")]
-        if key == Key::F12 {
-            self.inspector_panel.toggle();
-            return;
-        }
-        // F9 toggles profiler
-        #[cfg(feature = "profiler")]
-        if key == Key::F9 {
-            self.profiler_panel.toggle();
-            return;
-        }
-        // The tree just consumed this Escape during dispatch (an
-        // overlay closed itself or swallowed the key, a drag was
-        // cancelled, a focused widget took it). Don't also run app
-        // shortcuts or system back — closing a sheet/modal must
-        // not trigger a global Escape-to-quit/back. Deliberately
-        // Escape-scoped: for other keys, global shortcuts keep
-        // firing even when a widget handled the key.
-        if key == Key::Escape && tree_consumed {
-            return;
-        }
-
-        let ctrl = mods.ctrl;
-        let shift = mods.shift;
-        let alt = mods.alt;
-        let cmd = mods.meta;
-
-        // The toast stack's focus shortcut moves keyboard focus
-        // onto the newest toast and back, whatever has focus.
-        #[cfg(feature = "toast")]
-        if crate::widgets::toast_host::handle_focus_shortcut(key, ctrl, shift, alt, cmd) {
-            return;
-        }
-
-        // Global shortcuts fire even when a text widget has focus
-        for entry in &mut self.shortcuts {
-            if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
-                (entry.handler)();
+        if pressed {
+            // F12 toggles inspector (works even during text editing)
+            #[cfg(feature = "inspector")]
+            if key == Key::F12 {
+                for f in &mut self.key_event_fns {
+                    f(key, pressed, mods);
+                }
+                self.inspector_panel.toggle();
+                return;
+            }
+            // F9 toggles profiler
+            #[cfg(feature = "profiler")]
+            if key == Key::F9 {
+                for f in &mut self.key_event_fns {
+                    f(key, pressed, mods);
+                }
+                self.profiler_panel.toggle();
                 return;
             }
         }
-
-        // Skip normal shortcuts when a text widget has focus
-        if let (Some(renderer), Some(tree)) = (&self.renderer, &self.view_tree)
-            && tree.focused_view_wants_ime(renderer.interaction_state())
-        {
-            return;
-        }
-
-        for entry in &mut self.shortcuts {
-            if !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
-                (entry.handler)();
-                return;
-            }
-        }
-
-        // Automatic system back: an Escape nothing else wanted —
-        // no overlay, no drag, no focused widget, no app shortcut
-        // — pops the most local back scope (a NavigationStack's
-        // registered handler). The overlay tier of dispatch_back
-        // is vacuous here: an open blocking overlay would have
-        // consumed the key during dispatch above. Apps opt into
-        // Escape-to-quit with a shortcut, which ran first.
-        if key == Key::Escape
-            && let Some(tree) = &mut self.view_tree
-        {
-            crate::back::dispatch_back(tree);
-        }
+        dispatch_app_key_core(
+            &mut self.key_event_fns,
+            &mut self.shortcuts,
+            self.view_tree.as_mut(),
+            self.renderer.as_ref().map(|r| r.interaction_state()),
+            key,
+            pressed,
+            mods,
+            tree_consumed,
+        );
     }
 
     /// Installs the pending view (produced by the build Effect) into the ViewTree.
@@ -1553,6 +1518,68 @@ impl RunnerState {
             &mut self.after_build_fns,
             self.renderer.as_mut().map(|r| r.interaction_state_mut()),
         );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn dispatch_app_key_core(
+    key_event_fns: &mut [Box<dyn FnMut(Key, bool, Modifiers)>],
+    shortcuts: &mut [ShortcutEntry],
+    view_tree: Option<&mut ViewTree>,
+    interaction_state: Option<&lumina::InteractionContext>,
+    key: Key,
+    pressed: bool,
+    mods: Modifiers,
+    tree_consumed: bool,
+) {
+    for f in key_event_fns {
+        f(key, pressed, mods);
+    }
+
+    if !pressed {
+        return;
+    }
+
+    // Escape consumed by the tree (e.g. closing an overlay or cancelling a drag)
+    // must not also fire app-level Escape shortcuts or system back.
+    if key == Key::Escape && tree_consumed {
+        return;
+    }
+
+    let ctrl = mods.ctrl;
+    let shift = mods.shift;
+    let alt = mods.alt;
+    let cmd = mods.meta;
+
+    #[cfg(feature = "toast")]
+    if crate::widgets::toast_host::handle_focus_shortcut(key, ctrl, shift, alt, cmd) {
+        return;
+    }
+
+    for entry in shortcuts.iter_mut() {
+        if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
+            (entry.handler)();
+            return;
+        }
+    }
+
+    if let (Some(state), Some(tree)) = (interaction_state, view_tree.as_deref())
+        && tree.focused_view_wants_ime(state)
+    {
+        return;
+    }
+
+    for entry in shortcuts.iter_mut() {
+        if !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
+            (entry.handler)();
+            return;
+        }
+    }
+
+    if key == Key::Escape
+        && let Some(tree) = view_tree
+    {
+        crate::back::dispatch_back(tree);
     }
 }
 
