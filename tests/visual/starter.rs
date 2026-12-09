@@ -31,10 +31,17 @@ fn starter_screen() {
     let destination = TextFieldState::new("/srv/backups");
     let schedule = TextFieldState::new("Daily at 02:00");
     let verify = Signal::new(true);
+    let saved = Signal::new(example::SavedSettings::new(
+        "Nightly archive",
+        "/srv/backups",
+        "Daily at 02:00",
+        true,
+    ));
+    let status = Signal::new(String::new());
     let scene = harness
         .render(
             "starter_screen",
-            example::screen(&name, &destination, &schedule, &verify),
+            example::screen(&name, &destination, &schedule, &verify, &saved, &status),
         )
         .expect("render");
     let tree = &scene.tree;

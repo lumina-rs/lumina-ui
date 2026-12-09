@@ -25,6 +25,23 @@ pub struct SavedSettings {
     verify: bool,
 }
 
+impl SavedSettings {
+    /// Captures a saved snapshot of the form fields.
+    pub fn new(
+        name: impl Into<String>,
+        destination: impl Into<String>,
+        schedule: impl Into<String>,
+        verify: bool,
+    ) -> Self {
+        Self {
+            name: name.into(),
+            destination: destination.into(),
+            schedule: schedule.into(),
+            verify,
+        }
+    }
+}
+
 /// The whole screen, as a pure function of its state.
 pub fn screen(
     name: &TextFieldState,
@@ -121,12 +138,7 @@ pub fn screen(
 }
 
 fn main() {
-    let initial = SavedSettings {
-        name: "Nightly archive".to_string(),
-        destination: "/srv/backups".to_string(),
-        schedule: "Daily at 02:00".to_string(),
-        verify: true,
-    };
+    let initial = SavedSettings::new("Nightly archive", "/srv/backups", "Daily at 02:00", true);
     let name = TextFieldState::new(&initial.name);
     let destination = TextFieldState::new(&initial.destination);
     let schedule = TextFieldState::new(&initial.schedule);
