@@ -6,7 +6,7 @@ Exact specifications for the lumina-ui theme system, matching the code in `src/t
 > *not* the same as lumina's plaintext TOML theme format (`lumina/src/tools/style_format.rs`,
 > per-`Style`). They're currently unconnected, and the TOML side can't express rich glass
 > optics (bevel/specular/vibrancy/tint) because those live only on `Material`, not `Style`.
-> The framing and the options for bridging them ("shareable liquid glass in a file") are in
+> The framing and the options for bridging them ("shareable refractive glass in a file") are in
 > `lumina/docs/implementation_plans/THEME_SERIALIZATION_PLAN.md`.
 
 ---
@@ -111,8 +111,8 @@ Each theme has **one** accent blue. All accent-derived values use that single hu
 | Theme | Accent | Rationale |
 |-------|--------|-----------|
 | Default | `#0066FF` | Clean, slightly deeper blue |
-| Frosted | `#007AFF` | Apple system blue |
-| Obsidian | `#0A84FF` | Apple dark-mode system blue |
+| Frosted | `#007AFF` | Vivid blue accent |
+| Obsidian | `#0A84FF` | Elevated dark-mode blue |
 
 Derived values:
 
@@ -305,7 +305,7 @@ render the flat path.
 | `corner_radius` | 8.0 | |
 | `border_width` | 1.0 | |
 | `cursor_width` | 2.0 | |
-| `cursor_blink_ms` | 530 | macOS default |
+| `cursor_blink_ms` | 530 | Standard blink rate |
 | `text` | `TextTier::Control` | Ramp tier for the field text |
 | `line_height_multiplier` | `None` | Multi-line leading; `None` = the `Body` tier's ratio |
 
@@ -387,7 +387,7 @@ carries only colors a theme may pin instead of deriving from `ThemeColors`.
 | `item_height` | 28.0 | Dense |
 | `item_padding` | 12.0 | |
 | `item_radius` | 4.0 | |
-| `highlight_inset` | 4.0 | Apple menu pill style |
+| `highlight_inset` | 4.0 | Inset pill highlight |
 | `separator_height` | 1.0 | |
 | `separator_inset` | 12.0 | |
 | `separator_padding` | 4.0 | |
@@ -628,15 +628,15 @@ let theme = DefaultTheme {
 
 `DefaultTheme::dark()` overrides only `ThemeColors` and `icon_button.hover_opacity` — all widget themes auto-derive correct dark-mode values from the dark palette.
 
-### FrostedTheme (Light, Apple-inspired)
+### FrostedTheme (Light, Frosted Glass)
 
-- Accent: `#007AFF` (Apple system blue)
+- Accent: `#007AFF` (vivid blue)
 - Glass: `glass_blur: 12.0` on panels
 - `with_accent(color)` propagates to all accent-derived values
 
-### ObsidianTheme (Dark, Apple-inspired)
+### ObsidianTheme (Dark, Frosted Glass)
 
-- Accent: `#0A84FF` (Apple dark system blue)
+- Accent: `#0A84FF` (elevated dark-mode blue)
 - Glass: `glass_blur: 12.0` on panels
 - `with_accent(color)` propagates to all accent-derived values
 

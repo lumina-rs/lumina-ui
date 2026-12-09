@@ -414,7 +414,7 @@ impl ScrollController {
 
     /// Scrolls to ensure the item at the given index is visible, with smooth animation.
     ///
-    /// Uses spring physics for an Apple-style smooth scroll transition.
+    /// Uses spring physics for a smooth scroll transition.
     pub fn scroll_to_item_animated(&mut self, index: usize, item_height: f32) {
         let mut state = self.scroll.get();
         state.scroll_to_item_ex(index, item_height, self.viewport_height, true);

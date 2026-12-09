@@ -10,7 +10,7 @@
 
 The rotation work in `342bc14` (and its clipped-path counterpart in `c79d1f6`) made every lens parameter in the material composite pipeline — SDF mask, gradient-based refraction, center magnification, displacement — respect per-quad rotation. The feature needs a forcing function: an interactive tool that exercises rotation end-to-end alongside every other lens parameter.
 
-That tool is the **Glass Workshop** — a lumina-ui example where the user manipulates layered glass panels over a patterned backdrop with live property controls. ("Lens" was the working title; the scope expanded during design to cover the full glass material surface, not just the lens/refraction subset, and the name followed.) The tool's guiding requirement is that **any glass material expressible in Lumina must be reachable from the workshop UI** — not just optical properties (displacement, IOR, edge refraction), but also composition (tint, glass fill, blur radius, noise, adaptive vibrancy) and surface lighting (specular, fresnel, light position, inset, surface effect). If a shipped preset (`Material::glass_clear`, `glass_regular`, `liquid_glass_lens`, `holographic`) can't be reconstructed parameter-for-parameter in the workshop, the workshop is incomplete.
+That tool is the **Glass Workshop** — a lumina-ui example where the user manipulates layered glass panels over a patterned backdrop with live property controls. ("Lens" was the working title; the scope expanded during design to cover the full glass material surface, not just the lens/refraction subset, and the name followed.) The tool's guiding requirement is that **any glass material expressible in Lumina must be reachable from the workshop UI** — not just optical properties (displacement, IOR, edge refraction), but also composition (tint, glass fill, blur radius, noise, adaptive vibrancy) and surface lighting (specular, fresnel, light position, inset, surface effect). If a shipped preset (`Material::glass_clear`, `glass_regular`, `glass_lens`, `holographic`) can't be reconstructed parameter-for-parameter in the workshop, the workshop is incomplete.
 
 This plan covers:
 
@@ -184,7 +184,7 @@ Every knob the inspector must expose, grouped by where it lives in Lumina's type
 
 | Field | Range | Notes |
 | --- | --- | --- |
-| `corner_smoothing` | 0..1 | Squircle blend for the mask; `0.0` = rounded rect, `0.6` = Apple squircle. Distinct from the backdrop's own `corner_smoothing` which governs SDF clipping. |
+| `corner_smoothing` | 0..1 | Squircle blend for the mask; `0.0` = rounded rect, `0.6` = continuous squircle. Distinct from the backdrop's own `corner_smoothing` which governs SDF clipping. |
 | `specular_intensity` | 0..1 (typ) | Highlight brightness. `glass_clear` = 0.15, `glass_regular` = 0.25. |
 | `specular_power` | 1..64 | Highlight tightness. Higher = sharper. |
 | `fresnel` | 0..1 | Rim-lighting strength. `glass_clear` = 0.5, `glass_regular` = 0.3. |
@@ -210,7 +210,7 @@ Every knob the inspector must expose, grouped by where it lives in Lumina's type
 | `brightness` | -1..1 | Multiplicative (`color *= 1 + brightness`). |
 | `effect_strength` | 0..1 | How much of the vibrancy/brightness/noise processing reaches the output. |
 | `glass_fill_color` | Color | Semi-opaque base blended *before* processing. |
-| `tint` | Color | Colour overlaid *after* all processing; alpha is its opacity — Apple's `.tint(.blue)` maps here. |
+| `tint` | Color | Colour overlaid *after* all processing; alpha is its opacity (e.g. a colored glass tint overlay). |
 | `noise_intensity` | 0..0.15 | Anti-banding dither. |
 | `noise_stable` | bool | Temporally stable (non-flickering) noise. |
 | `blue_noise` | bool | Blue-noise vs. white-noise distribution. |
@@ -343,7 +343,7 @@ Tabbed by category for compactness, always scrollable. Group labels match Lumina
 
 Collapsed-by-default groups: Surface Effect (when Static), Adaptive Vibrancy (when None), Advanced, Noise. This keeps the default inspector short while leaving every knob one click away.
 
-Preset buttons at the top of the panel, each writing the full `Material` atomically: **Glass Clear** (`Material::glass_clear`), **Glass Regular** (`Material::glass_regular`), **Glass Regular (Dark)** (`Material::glass_regular_dark`), **Liquid Glass Lens** (`Material::liquid_glass_lens`), **Holographic** (`Material::holographic`), **Custom** (no-op, preserves current state). Using the engine's real constructors — not redefined local copies — guarantees preset fidelity tracks upstream.
+Preset buttons at the top of the panel, each writing the full `Material` atomically: **Glass Clear** (`Material::glass_clear`), **Glass Regular** (`Material::glass_regular`), **Glass Regular (Dark)** (`Material::glass_regular_dark`), **Glass Lens** (`Material::glass_lens`), **Holographic** (`Material::holographic`), **Custom** (no-op, preserves current state). Using the engine's real constructors — not redefined local copies — guarantees preset fidelity tracks upstream.
 
 ### Backdrop patterns
 
@@ -469,7 +469,7 @@ The workshop is built across multiple commits to keep each reviewable and to de-
 5. ~~**Adaptive Vibrancy + Advanced tabs**~~ — landed at `93d50dc` (same commit, Composite-tab groups). Required lumina `665ec13`: `BackdropConfig::from_material` now round-trips noise flags, layer, fallback color, and the adaptive config through `QuadMaterial` (480 → 528 bytes; before that, every material-path write silently dropped them and the adaptive toggle un-ticked itself). The plan's `linear_space` field no longer exists in `BackdropConfig`.
 6. ~~**Presets + keyboard shortcuts**~~ — landed at `b999aca`. Five preset buttons via the engine's real constructors (the "Custom" no-op button is cut — without preset detection it does nothing); Shift+D / Delete / Backspace / [ / ] / Esc scoped to the focused element. Deltas: Tab cycling is selection-follows-focus rather than a custom Tab handler (the engine consumes Tab for focus traversal before view handlers see it), and the example's Escape-quit binding moved to Cmd/Ctrl+Q. `rotatable` now chains prior focus/key handlers like it chains pointer handlers.
 7. ~~**Remaining backdrops**~~ — landed at `baf79d9`. Linear gradient (vertical blue→red via the simple 2-color Style gradient), radial gradient (white→blue through an inline `Gradient` definition — the simple path is linear/conic only), and lorem-ipsum text block (dark-on-white body text; fine glyph strokes expose blur/displacement artifacts flat fields hide), plus a backdrop dropdown pinned to the canvas's bottom-left (chrome outside the scene frame, invisible to goldens; open signal on `WorkshopState` like the inspector selects). Delta: pattern parameters (colors, cell size, font size) are fixed defaults carried by the enum, not yet editable — the plan's per-pattern pickers can bind to them later without touching the selector. Image pattern remains v2.
-8. ~~**Golden baselines + round-trip test**~~ — landed at `74b77e0` (with lumina `1775796` deriving `PartialEq` for `QuadMaterial`/`BackdropConfig`). Seven goldens at scene-frame size via the new `scene_frame()` export: default, 45°-rotated, and one per preset (the glass_clear golden is intentionally identical to the default — the preset *is* the default construction). The round-trip unit test (`inspector::tests`) passes every preset through the inspector's read/write helpers with identity edits and asserts quad + config + shadows survive field-for-field. It caught a real bug fixed in the same commit: `update_backdrop` built its read copy without stripping box-shadows, so editing any Composite/Displacement field on a shadowed preset (`glass_regular`, `liquid_glass_lens`) tripped `Material::build()`'s debug assert.
+8. ~~**Golden baselines + round-trip test**~~ — landed at `74b77e0` (with lumina `1775796` deriving `PartialEq` for `QuadMaterial`/`BackdropConfig`). Seven goldens at scene-frame size via the new `scene_frame()` export: default, 45°-rotated, and one per preset (the glass_clear golden is intentionally identical to the default — the preset *is* the default construction). The round-trip unit test (`inspector::tests`) passes every preset through the inspector's read/write helpers with identity edits and asserts quad + config + shadows survive field-for-field. It caught a real bug fixed in the same commit: `update_backdrop` built its read copy without stripping box-shadows, so editing any Composite/Displacement field on a shadowed preset (`glass_regular`, `glass_lens`) tripped `Material::build()`'s debug assert.
 
 ---
 

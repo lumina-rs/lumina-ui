@@ -3,8 +3,8 @@
 //! Exercises the lumina-ui navigation runtime end to end:
 //! - A [`NavigationStack`] over three screens (Library → Item → Settings) with
 //!   push / back / set_root.
-//! - **Animated transitions**: drilling into or out of an item slides (iOS
-//!   push); lateral top-level moves (Library ↔ Settings via the drawer)
+//! - **Animated transitions**: drilling into or out of an item slides
+//!   horizontally; lateral top-level moves (Library ↔ Settings via the drawer)
 //!   cross-fade; back reverses the slide. A "Reduce motion" toggle in Settings
 //!   collapses every transition to an instant swap.
 //! - Per-entry scoped state: an item's tap count survives navigating away and
@@ -202,7 +202,7 @@ fn app_view(app: &App) -> View {
             }
         })
         .transition_for(|from, to| match (from, to) {
-            // Drilling into or back out of an item slides (iOS push).
+            // Drilling into or back out of an item slides horizontally.
             (_, Route::Item(_)) | (Route::Item(_), _) => NavTransition::SlidePush,
             // Lateral top-level moves (Library ↔ Settings via the drawer) fade.
             _ => NavTransition::Fade,

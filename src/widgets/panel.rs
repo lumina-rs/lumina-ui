@@ -337,7 +337,7 @@ impl Panel {
         let blur = match self.glass_blur {
             Some(explicit) => explicit,
             None if raised && tc.glass_blur > 0.0 => tc.glass_blur,
-            // Backdrop blur for vibrancy (macOS / Windows acrylic).
+            // Backdrop blur for translucent elevation (vibrancy / acrylic).
             None if raised && matches!(tc.elevation_style, ElevationStyle::Blur) => 20.0,
             None => 0.0,
         };
@@ -559,7 +559,7 @@ mod tests {
         let quad = panel_quad(
             panel()
                 .theme(&frosted)
-                .material(Material::liquid_glass_v2())
+                .material(Material::refractive_glass())
                 .build(vec![]),
         );
         assert_eq!(quad.style.background, Color::TRANSPARENT);
@@ -600,7 +600,7 @@ mod tests {
     fn explicit_material_honors_border_and_background_overrides() {
         let quad = panel_quad(
             panel()
-                .material(Material::liquid_glass_subtle())
+                .material(Material::glass_subtle())
                 .border(3.0, Color::RED)
                 .background(Color::BLUE)
                 .build(vec![]),

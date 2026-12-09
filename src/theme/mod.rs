@@ -465,8 +465,8 @@ impl std::fmt::Debug for ThemeContext {
 /// // Minimal: just an idle state, everything else falls back
 /// let simple = InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE));
 ///
-/// // macOS-style: thumb grows and becomes glass when pressed
-/// let macos = InteractionStates {
+/// // Glass-on-press: thumb grows and becomes glass when pressed
+/// let glass_on_press = InteractionStates {
 ///     idle: ThumbVisuals::solid(20.0, Color::WHITE),
 ///     hover: None,
 ///     pressed: Some(ThumbVisuals {
@@ -548,7 +548,7 @@ impl<T: Clone> InteractionStates<T> {
 
 /// Material type for a slider thumb.
 ///
-/// Most themes use `Solid` — the thumb is an opaque circle. macOS-style themes
+/// Most themes use `Solid` — the thumb is an opaque circle. Glass themes
 /// can use `Glass` to make the thumb translucent when pressed, revealing the
 /// track beneath it.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -575,7 +575,7 @@ pub enum ThumbMaterial {
 ///
 /// Each field describes the thumb's appearance. Different interaction states
 /// (idle, hover, pressed) can use different `ThumbVisuals` to create effects
-/// like the macOS slider handle that grows and becomes glass on press.
+/// like a slider handle that grows and becomes glass on press.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
@@ -622,7 +622,7 @@ impl ThumbVisuals {
         }
     }
 
-    /// Creates a glass thumb for macOS-style pressed state.
+    /// Creates a translucent glass thumb for pressed state.
     pub fn glass(size: f32, blur_radius: f32, tint: Color) -> Self {
         Self {
             size,
@@ -1154,9 +1154,9 @@ impl Default for ThemeColors {
             text_secondary: Color::hex(0x6B7280),             // Medium gray
             text_tertiary: Color::hex(0x9CA3AF),              // Light gray — placeholders
             disabled: Color::hex(0xD1D5DB),                   // Light gray
-            error: Color::hex(0xFF3B30),                      // Red — Apple system red
-            success: Color::hex(0x34C759),                    // Green — Apple system green
-            warning: Color::hex(0xFF9500),                    // Orange — Apple system orange
+            error: Color::hex(0xFF3B30),                      // Red
+            success: Color::hex(0x34C759),                    // Green
+            warning: Color::hex(0xFF9500),                    // Orange
             border: Color::hex(0xE5E7EB),                     // Light border
             divider: Color::hex(0xF3F4F6),                    // Very subtle separator
             focus_ring: Color::hex(0x0066FF).with_alpha(0.5), // Blue with alpha
@@ -1301,7 +1301,7 @@ pub enum InteractionFeedback {
     /// Darken or lighten the background on hover/press (macOS/Windows default).
     #[default]
     Tint,
-    /// Scale down slightly on press (iOS style).
+    /// Scale down slightly on press.
     Scale {
         /// Scale factor on press (e.g., 0.97).
         factor: f32,
@@ -1333,7 +1333,7 @@ pub enum ControlShape {
     Pill,
     /// No rounding — sharp 90° corners.
     Sharp,
-    /// Superellipse (Apple's actual shape — smoother than circular arcs).
+    /// Superellipse (continuous-curvature corners — smoother than circular arcs).
     Squircle {
         /// Approximate corner radius.
         radius: f32,
@@ -1354,7 +1354,7 @@ impl Default for ControlShape {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum ElevationStyle {
-    /// Drop shadow with softness and offset (macOS default).
+    /// Drop shadow with softness and offset.
     #[default]
     Shadow,
     /// Higher elevation = lighter surface tint, no shadow (Material 3).
@@ -1471,7 +1471,7 @@ pub enum SeparatorStyle {
     /// Full-width line (Android, Windows).
     #[default]
     FullWidth,
-    /// Inset from the leading edge (iOS style).
+    /// Inset from the leading edge.
     Inset {
         /// Leading inset in logical pixels (typically 16–20).
         leading: f32,
@@ -1488,7 +1488,7 @@ pub enum SeparatorStyle {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
 pub enum TextFieldVariant {
-    /// Bordered rectangle (macOS default).
+    /// Bordered rectangle.
     #[default]
     Outlined,
     /// Bottom border only (Windows Fluent).
@@ -1963,7 +1963,7 @@ pub struct TextInputTheme {
     pub cursor_color: Option<Color>,
     /// Cursor width.
     pub cursor_width: f32,
-    /// Cursor blink interval in milliseconds (0 = no blink). Default: 530ms (macOS).
+    /// Cursor blink interval in milliseconds (0 = no blink). Default: 530ms.
     pub cursor_blink_ms: u64,
     /// Ramp tier for the field text.
     pub text: TextTier,
@@ -2480,7 +2480,7 @@ impl Default for ProgressTheme {
 /// Slider widget theme configuration.
 ///
 /// The thumb uses [`InteractionStates<ThumbVisuals>`] to support per-state
-/// visual changes. For example, a macOS-style theme can make the thumb grow
+/// visual changes. For example, a glass theme can make the thumb grow
 /// and switch to a glass material when the user presses it.
 ///
 /// # Simple Usage
@@ -2493,7 +2493,7 @@ impl Default for ProgressTheme {
 /// }
 /// ```
 ///
-/// # macOS-Style
+/// # Glass-on-Press
 ///
 /// ```ignore
 /// // Thumb grows and becomes glass on press
@@ -2682,7 +2682,7 @@ pub struct ListTheme {
     /// Horizontal inset for hover/selection highlight.
     ///
     /// When non-zero, the highlight pill is inset from the row edges
-    /// by this many logical pixels on each side (Apple-style menus use ~4px).
+    /// by this many logical pixels on each side (inset pill lists use ~4px).
     /// Set to `0.0` for full-bleed highlights.
     pub highlight_inset: f32,
     /// Item background on hover.
@@ -2844,7 +2844,7 @@ pub struct MenuTheme {
     /// Horizontal inset for hover/selection highlight.
     ///
     /// When non-zero, the highlight pill is inset from the menu edges
-    /// by this many logical pixels on each side (Apple-style menus use ~4px).
+    /// by this many logical pixels on each side (inset pill menus use ~4px).
     /// Set to `0.0` for full-bleed highlights.
     pub highlight_inset: f32,
     /// Item background on hover (falls back to `ThemeColors::hover_overlay`).
@@ -3023,7 +3023,7 @@ pub struct ContextMenuTheme {
     /// Preferred placement relative to the click position.
     ///
     /// `BottomStart` (default) opens the menu with the cursor at the top-left
-    /// corner, matching macOS behavior. Use `BottomEnd` for RTL layouts.
+    /// corner, matching standard desktop behavior. Use `BottomEnd` for RTL layouts.
     pub placement: crate::overlay::Alignment,
 
     /// Offset from the click position in pixels (default: 0.0).
@@ -3147,8 +3147,7 @@ impl Default for MenuBarTheme {
             active_text: None,
             hover_background: None,
             gap: 0.0,
-            // 4 px clear of a 24 px bar's edges, as macOS sizes the icons
-            // in its 24 pt menu bar.
+            // 4 px clear of a 24 px bar's edges.
             icon_size: 16.0,
             // VS Code's activity bar: 48 px cells holding 24 px icons.
             sidebar_width: 48.0,
@@ -5896,8 +5895,8 @@ mod tests {
     }
 
     #[test]
-    fn slider_theme_macos_style() {
-        // Demonstrate macOS-style configuration: thumb grows and becomes glass on press
+    fn slider_theme_glass_on_press() {
+        // Demonstrate glass-on-press configuration: thumb grows and becomes glass on press
         let idle = ThumbVisuals::solid(20.0, Color::WHITE);
         let pressed = ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3));
 

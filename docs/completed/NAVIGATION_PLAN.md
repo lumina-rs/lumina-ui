@@ -46,7 +46,7 @@ instead of each hand-rolling a stack and overlay scaffolding.
 
 `SlidePush` / `Fade` / `Custom` animate via lumina's `ScreenTransition`
 primitive. The shipped design differs from a placeholder-and-commit-on-settle
-model in one decisive way, chosen because an opaque iOS slide *always covers the
+model in one decisive way, chosen because an opaque slide-push *always covers the
 viewport* (the two screens' union spans the whole width at every progress for
 parallax ≤ 1.0), so a placeholder would never be visible:
 
@@ -191,7 +191,7 @@ The "screen/page/scene" is an *authoring* concept; the stack and presentation
 are *runtime* primitives; code-generating builders (FlutterFlow, Interface
 Builder) emit calls into those primitives rather than synthesizing their own.
 lumina follows the same split: **`Screen` stays in the builder; `NavigationStack`
-and Presentation live here.** `NavigationStack` is the SwiftUI analog, deliberately.
+and Presentation live here.** `NavigationStack` owns the stack and transitions as a runtime primitive.
 
 ---
 
@@ -373,7 +373,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 /// instant swap.
 #[derive(Clone)]
 pub enum NavTransition {
-    SlidePush,                 // incoming slides from trailing edge, outgoing parallax-out (iOS)
+    SlidePush,                 // incoming slides from trailing edge, outgoing parallax-out
     Fade,                      // cross-fade (lateral / tab-style)
     None,                      // instant swap
     Custom(NavTransitionSpec), // app-defined slide/scale/fade curves per role
@@ -421,8 +421,7 @@ screen's first focusable and a screen-change announcement is emitted; the `back(
 affordance carries `Role::Button` and a localized "Back" label. (Completion
 criterion, per the project's a11y rules.)
 
-This mirrors SwiftUI, where `NavigationStack` owns the stack, transitions, and
-back behavior, but the visible bar/back button is composed by the caller.
+`NavigationStack` owns the stack, transitions, and back behavior, while the visible bar/back button is composed by the caller.
 
 ---
 
@@ -485,8 +484,7 @@ Presented::new(&show_filters)
     .build()   // headless: controlled entirely by the signal
 ```
 
-For the common cases, `View` gains modifier methods (sugar over `Presented`),
-matching SwiftUI's `.sheet`/`.fullScreenCover`:
+For the common cases, `View` gains modifier methods (sugar over `Presented`):
 
 ```rust
 content
@@ -541,7 +539,7 @@ confirmation modal over a settings sheet is free.
 A real app uses both: a `NavigationStack` for page-to-page history, presentations
 for modals/sheets/drawers over the current page. They are independent — a sheet
 presented over a `Detail` screen stays up while you would (if you let it)
-navigate underneath, exactly like iOS. The builder composes them in its exported
+navigate underneath. The builder composes them in its exported
 `view()` (see §1.5/§1.14 rewrite): the stack renders the page; presentations from
 the overlay stack layer on top.
 
@@ -590,7 +588,7 @@ nuance · ⬜ deliberate non-goal.
 | `navigate()` pop-to-existing-or-push | RN ≤6, go_router `go` | ⬜ omitted — RN 7 split this into `push` + `popTo` |
 
 The three ⬜ rows are intentional. A separate Presentation layer (rather than
-modals-as-routes) matches SwiftUI and keeps the back stack purely about pages;
+modals-as-routes) keeps the back stack purely about pages;
 chrome is a design decision the toolkit shouldn't dictate; and the magic
 `navigate()` was a documented footgun that React Navigation 7 itself removed.
 

@@ -994,7 +994,7 @@ const PRESETS: &[(&str, fn() -> Material)] = &[
     ("Menu Dark", || {
         Material::glass(GlassVariant::Menu, ColorScheme::Dark)
     }),
-    ("Liquid Lens", Material::liquid_glass_lens),
+    ("Glass Lens", Material::glass_lens),
     ("Holographic", Material::holographic),
 ];
 
@@ -1842,7 +1842,7 @@ mod tests {
                 "glass_menu_dark",
                 Material::glass(GlassVariant::Menu, ColorScheme::Dark),
             ),
-            ("liquid_glass_lens", Material::liquid_glass_lens()),
+            ("glass_lens", Material::glass_lens()),
             ("holographic", Material::holographic()),
         ]
     }
@@ -1867,7 +1867,7 @@ mod tests {
 
             // Identity edit through the backdrop write path. Also guards
             // the shadow-stripping fix: `glass_regular` and
-            // `liquid_glass_lens` carry a box-shadow, and an unstripped
+            // `glass_lens` carry a box-shadow, and an unstripped
             // `build()` inside the helper would debug-assert right here.
             update_backdrop(&sig, |_| {});
             // Identity edit through the material write path, shaped like

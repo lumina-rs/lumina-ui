@@ -258,7 +258,7 @@ fn reach(material: &Material) -> f32 {
 /// reaches the upper lens and only it; the frame changes nowhere beyond the
 /// lens and its shadow. Clear, which the lens already wears, changes nothing.
 /// Each scene is collected for review under its own name: holographic and
-/// the liquid glass lens draw over a backdrop nowhere else.
+/// the glass lens draw over a backdrop nowhere else.
 #[test]
 fn glass_workshop_presets() {
     let mut harness = harness(W, H).scroll(false);
@@ -281,10 +281,7 @@ fn glass_workshop_presets() {
             Material::glass(GlassVariant::Regular, ColorScheme::Dark),
         ),
         ("glass_workshop_preset_holographic", Material::holographic()),
-        (
-            "glass_workshop_preset_liquid_glass_lens",
-            Material::liquid_glass_lens(),
-        ),
+        ("glass_workshop_preset_glass_lens", Material::glass_lens()),
     ] {
         harness.reset_interaction_state();
         let reach = reach(&preset);

@@ -256,7 +256,7 @@ Widgets that use `ElevationStyle::Tonal` call `tonal_surface(theme.colors().surf
 **Priority**: Medium
 **Scope**: ~80 lines in `scroll_view.rs` and `list.rs`
 
-The scroll widgets already implement Apple-style bounce (`ScrollOverscroll::Bounce`). Two modes need adding.
+The scroll widgets already implement elastic bounce (`ScrollOverscroll::Bounce`). Two modes need adding.
 
 #### `ScrollOverscroll::Clamp`
 
@@ -332,7 +332,7 @@ let row_style = Style::new()
     // ...
 ```
 
-With `highlight_inset: 0.0` and `item_radius: 0.0` (current default), behavior is unchanged. An Apple-style theme sets `highlight_inset: 4.0` and `item_radius: 6.0` for inset pill highlights.
+With `highlight_inset: 0.0` and `item_radius: 0.0` (current default), behavior is unchanged. A theme with inset pill highlights sets `highlight_inset: 4.0` and `item_radius: 6.0`.
 
 #### Button gradient wiring (`button`)
 
@@ -399,7 +399,7 @@ After all phases complete, every variant of every theme property should be demon
 - [x] `ControlShape::Rounded` — 8px corner radius button
 - [x] `ControlShape::Pill` — capsule button
 - [x] `ControlShape::Sharp` — square-cornered button
-- [x] `ControlShape::Squircle` — iOS superellipse button
+- [x] `ControlShape::Squircle` — continuous-curvature superellipse button
 - [x] `ElevationStyle::Shadow` — panel with drop shadow
 - [x] `ElevationStyle::Tonal` — panel with tinted surface (Material 3)
 - [x] `ElevationStyle::Blur` — panel with backdrop blur
@@ -411,7 +411,7 @@ After all phases complete, every variant of every theme property should be demon
 - [x] `ButtonOrder::ConfirmLeading` — OK on the left (Windows)
 - [x] `ButtonOrder::Stacked` — vertical buttons (iOS)
 - [x] `SeparatorStyle::FullWidth` — full-width list divider
-- [x] `SeparatorStyle::Inset` — iOS-style inset divider
+- [x] `SeparatorStyle::Inset` — inset divider
 - [x] `SeparatorStyle::None` — no divider
 - [x] `TextFieldVariant::Outlined` — bordered input (existing)
 - [x] `TextFieldVariant::Underlined` — bottom-border-only input
@@ -421,6 +421,6 @@ After all phases complete, every variant of every theme property should be demon
 - [x] `FocusIndicatorStyle::Ring` — outline ring around focused element (existing)
 - [x] `FocusIndicatorStyle::Underline` — bottom line under focused element (KDE Breeze)
 - [x] `ButtonTheme::gradient_strength` — subtle top-to-bottom gradient on button (KDE Breeze)
-- [x] `ListTheme::highlight_inset` — inset pill highlight vs full-bleed (Apple menus)
+- [x] `ListTheme::highlight_inset` — inset pill highlight vs full-bleed
 
 All 32 items verified via `cargo run --example theme_verification` (added 2027-03-27).

@@ -53,7 +53,7 @@ Lumina UI is built on [Lumina](https://github.com/lumina-rs/lumina), a GPU-accel
 
 ### Completing the Visual Effects Story
 
-[Lumina's README](https://github.com/lumina-rs/lumina#consistent-visual-effects-everywhere) explains why macOS has beautiful materials while Windows and Linux have been stuck with inconsistent effects: Apple's vertical integration lets them mandate GPU capabilities and control the entire stack. Windows APIs keep changing. Linux compositors each do their own thing.
+[Lumina's README](https://github.com/lumina-rs/lumina#consistent-visual-effects-everywhere) explains why visual effects have historically varied across platforms: tightly integrated stacks can mandate GPU capabilities, while Windows APIs keep changing and Linux compositors each do their own thing.
 
 Lumina solves this at the compositor level—blur, backdrop effects, shadows, and materials work identically whether you're on KWin, Mutter, Sway, Windows, or macOS.
 
@@ -146,7 +146,7 @@ Tested with real IME input on macOS, Windows, and Linux.
 
 ### 3. Native Feel, Cross-Platform
 
-Spring physics animations that match iOS/macOS:
+Spring physics animations for responsive, tactile motion:
 
 ```rust
 // Button press animation uses spring physics
@@ -285,8 +285,8 @@ Widget themes use `Option<Color>` for fallback—unset values inherit from base 
 A Lumina theme is plain structured data — colors, spacing, radii, spring parameters. No code, no shaders, no platform bindings. This means themes can be shared as simple text files:
 
 ```toml
-# macos-sequoia.theme.toml — drop this in and your app matches macOS 15
-name = "Sequoia Light"
+# studio.theme.toml — drop this in for a clean light glass theme
+name = "Studio Light"
 dark = false
 
 [colors]
@@ -484,16 +484,16 @@ with no measured values — run:
 cargo run --example starter
 ```
 
-## Why Not Just Use Swift/SwiftUI?
+## Why Not Just Use Native Platform Toolkits?
 
-You could. SwiftUI is excellent. But:
+Platform-native toolkits (SwiftUI, WinUI, GTK) are strong choices when targeting a single OS. Lumina UI makes a different trade-off:
 
-- **Cross-platform**: Lumina targets macOS, Windows, Linux, and eventually WebAssembly
-- **Rust ecosystem**: Use any Rust library for business logic, networking, data processing
-- **Memory safety**: No nil pointer exceptions, no use-after-free, no data races
-- **Single codebase**: One UI codebase for all platforms
+- **Cross-platform**: Lumina targets macOS, Windows, Linux, and WebAssembly from a single codebase
+- **Rust ecosystem**: Use any Rust library for business logic, networking, and data processing
+- **Memory safety**: No null pointer exceptions, no use-after-free, no data races
+- **Single codebase**: One UI codebase and consistent rendering across every platform
 
-If you only target Apple platforms, SwiftUI is a great choice. If you want Rust's guarantees with native-quality UI everywhere, Lumina is for you.
+If you only target one OS, its native toolkit is a great choice. If you want Rust's guarantees with native-quality UI everywhere, Lumina is for you.
 
 ## How We Fit In
 

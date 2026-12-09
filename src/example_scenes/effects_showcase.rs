@@ -41,9 +41,9 @@ pub fn effect_catalog() -> Vec<EffectEntry> {
             see_through: true,
         },
         EffectEntry {
-            name: "Liquid Glass Lens",
+            name: "Refractive Glass Lens",
             description: "displacement (convex lens) + specular + cursor light",
-            material: Material::liquid_glass_lens(),
+            material: Material::glass_lens(),
             accent: Color::hex(0x4a7a9e),
             see_through: true,
         },

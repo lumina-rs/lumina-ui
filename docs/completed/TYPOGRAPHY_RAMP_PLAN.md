@@ -44,7 +44,7 @@ uniform scaling. Lumina's `View` already exposes `font_size`, `line_height`
 
 Two lessons carry over: **tiers are role names, not size names** (nobody
 writes `Text14`), and **density is a per-tier response, not a multiplier**:
-Apple shrinks control text with the control and leaves headings alone.
+compact controls shrink control text while document headings stay fixed.
 
 ## Design
 
@@ -72,9 +72,9 @@ the px moved per density step (see below). The neutral commit uses today's
 line-heights (1.2 for labels, the widget-local multipliers elsewhere); the
 values in this table are the shaped neutral ramp.
 
-`callout` follows the Apple name for "one step under body". `subtitle` sits
-between `title` and `heading` as in Fluent. `subheading` is what Apple calls
-`headline`: same size as body, emphasized.
+`callout` names the tier one step under body. `subtitle` sits
+between `title` and `heading` as in Fluent. `subheading` sits at body size with
+label weight.
 
 ### Types
 
@@ -160,11 +160,11 @@ Resolution: `size = tier.size + tier.density_step × step` where step is −1, 0
 (display, title, subtitle, footnote) are fixed: large text has no reason to
 track control density, and footnote is already at the legibility floor.
 Compact takes body 14→13 and control 14→13 while title stays 22, which is the
-behaviour the gap analysis asks for and what macOS control sizes do.
+behaviour the gap analysis asks for when controls compact without shrinking headings.
 
 Padding continues to use `scale`. The two axes are independent on purpose: a
 theme can pack controls tighter without shrinking text (Fluent compact), or
-shrink control text without changing spacing (Apple small controls).
+shrink control text without changing spacing (compact control text).
 
 ### Per-theme ramps (commit 2)
 

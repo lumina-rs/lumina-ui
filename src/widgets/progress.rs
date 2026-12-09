@@ -299,7 +299,7 @@ impl From<Spinner> for View {
 // Spinner Style Implementations
 // =============================================================================
 
-/// Build discrete dots in a circle with a fading trail (macOS/iOS style).
+/// Build discrete dots in a circle with a fading trail.
 ///
 /// Each dot carries its own [`ContinuousAnimation::Rotate`] with a
 /// `transform_origin` set to the container center. This makes each dot

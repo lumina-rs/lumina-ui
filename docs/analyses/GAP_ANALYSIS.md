@@ -8,7 +8,7 @@ But polished components don't automatically produce polished applications.
 
 A developer using lumina-ui today gets beautiful parts and no help assembling them. Page layout, information hierarchy, visual grouping, responsive adaptation, entrance choreography, and typographic rhythm are entirely manual. This is the same class of problem that makes Iced applications look like terminal UIs — not because the widgets are ugly, but because composition is left to developers who aren't designers.
 
-The goal is to raise the floor from "beautiful widgets, DIY layout" to "beautiful applications by default" — the SwiftUI standard where even a beginner's first app looks like it belongs.
+The goal is to raise the floor from "beautiful widgets, DIY layout" to "beautiful applications by default" — where even a beginner's first app looks coherent out of the box.
 
 ## Current State
 

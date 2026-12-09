@@ -29,7 +29,7 @@ The Lumina UI theme system encodes these answers as structured values. **Using t
 
 Each theme in Lumina UI is not just a color palette — it's a complete visual personality. The three built-in themes demonstrate this:
 
-### FrostedTheme (Apple / Light)
+### FrostedTheme (Light / Glass)
 - Soft, luminous surfaces with glass blur
 - System blue accent (`#007AFF`)
 - Tint-based interaction feedback
@@ -37,7 +37,7 @@ Each theme in Lumina UI is not just a color palette — it's a complete visual p
 - Shadow elevation
 - Rounded corners (not pills, not sharp)
 
-### ObsidianTheme (Apple / Dark)
+### ObsidianTheme (Dark / Glass)
 - Deep, recessed surfaces with glass blur
 - Bright blue accent (`#0A84FF`) tuned for dark backgrounds
 - Same interaction vocabulary as Frosted — they're siblings, not strangers
@@ -94,10 +94,10 @@ The ratio between nested spacing levels is what creates rhythm. A card with `lg`
 
 Every theme has a `control_shape()` that defines its shape vocabulary:
 
-- `Rounded(8.0)` — the default, Apple-influenced
+- `Rounded(8.0)` — the default rounded rectangle
 - `Pill` — fully rounded ends
 - `Sharp` — no rounding at all
-- `Squircle` — continuous curvature (iOS-style)
+- `Squircle` — continuous-curvature superellipse
 
 But shape language goes deeper than the enum. The theme also provides a `RadiusScale` with a scale from `none` to `full`. Widgets use specific tiers:
 
@@ -242,7 +242,7 @@ match elevation {
 }
 ```
 
-This means your widget automatically adapts its depth strategy to the design language. A Material-inspired theme might use tonal elevation; an Apple-inspired theme uses shadows and blur; a flat theme uses neither.
+This means your widget automatically adapts its depth strategy to the design language. A tonal theme might use surface tinting; a glass theme uses shadows and blur; a flat theme uses neither.
 
 ### The `with_accent()` Cascade
 
@@ -270,7 +270,7 @@ When adding a new widget or layout to an existing application, study what's alre
 
 ### Cargo-Culting Platform Aesthetics
 
-"macOS apps use glass, so I'll add `glass_blur: 12.0` to everything" misunderstands why glass exists. Glass is used on surfaces that overlay content — sidebars, toolbars, popovers — because it maintains spatial context. Glass on a standalone card in the middle of the page is decorative noise. Let the theme's `elevation_style()` guide where glass, shadows, and tonal shifts are appropriate.
+"Frosted themes use glass, so I'll add `glass_blur: 12.0` to everything" misunderstands why glass exists. Glass is used on surfaces that overlay content — sidebars, toolbars, popovers — because it maintains spatial context. Glass on a standalone card in the middle of the page is decorative noise. Let the theme's `elevation_style()` guide where glass, shadows, and tonal shifts are appropriate.
 
 ---
 

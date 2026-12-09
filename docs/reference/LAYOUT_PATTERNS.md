@@ -186,7 +186,7 @@ Three clusters of UI engines on this question:
 | **Taffy** (lumina-ui's underlying engine) | `stretch` (Flexbox) |
 | **Jetpack Compose** `Row` | `Alignment.Top` |
 
-lumina-ui's choice — center-by-default — matches SwiftUI and Flutter. The doc comment in `src/layout/mod.rs` even says "Default to vertical centering for hstack", so it's a deliberate alignment with SwiftUI's conventions, consistent with the rest of `layout/mod.rs` being "SwiftUI-inspired layout functions" per its module docstring.
+lumina-ui's choice — center-by-default — matches SwiftUI and Flutter. The doc comment in `src/layout/mod.rs` even says "Default to vertical centering for hstack", matching the ergonomics of declarative stack layouts.
 
 So **the default itself isn't unique**. What's unique to lumina-ui is the *interaction* between two conventions it borrows from different ecosystems:
 

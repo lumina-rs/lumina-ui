@@ -2,7 +2,7 @@
 //!
 //! The slider handles pointer events internally — click anywhere on the track
 //! to seek, or drag the thumb to scrub. Thumb appearance changes based on
-//! interaction state as defined by the theme (e.g., macOS glass-on-press).
+//! interaction state as defined by the theme (e.g., translucent glass-on-press).
 //!
 //! # Architecture
 //!

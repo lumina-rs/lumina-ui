@@ -1,6 +1,6 @@
 //! Layout helpers for composing Views.
 //!
-//! This module provides SwiftUI-inspired layout functions that return
+//! This module provides declarative stack layout functions that return
 //! `lumina::View` instances configured with flexbox styling.
 //!
 //! # Example

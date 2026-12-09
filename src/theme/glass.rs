@@ -13,7 +13,7 @@
 //!
 //! | Token | Value | Purpose |
 //! |-------|-------|---------|
-//! | Accent | `#0A84FF` | Apple's dark system blue |
+//! | Accent | `#0A84FF` | Elevated dark-mode blue |
 //! | Background | `#0E0E13` | Deep neutral fallback (gradient drawn on top in demos) |
 //! | Surface | `rgba(28, 28, 36, 0.55)` | Translucent card |
 //! | Surface Elevated | `rgba(40, 40, 48, 0.72)` | Translucent popover / menu |
@@ -49,7 +49,7 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent — Apple's dark system blue
+    // Accent — elevated dark-mode blue
     pub const ACCENT: Color = Color::hex(0x0A84FF);
     pub const ACCENT_HOVER: Color = Color::hex(0x1E90FF);
     pub const ACCENT_PRESSED: Color = Color::hex(0x0066CC);
@@ -184,8 +184,7 @@ impl GlassTheme {
                 primary_hover: Some(palette::ACCENT_HOVER),
                 primary_pressed: Some(palette::ACCENT_PRESSED),
                 primary_text: Some(Color::WHITE),
-                // Secondary buttons are translucent pills over the glass surface,
-                // matching the "Profiles" pill in the macOS reference.
+                // Secondary buttons are translucent pills over the glass surface.
                 secondary_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.10)),
                 secondary_text: Some(Color::WHITE),
                 ghost_text_color: Some(palette::TEXT_PRIMARY),
@@ -231,7 +230,7 @@ impl GlassTheme {
                     },
                     hover: None,
                     // On press, the thumb grows and becomes glass — you can see the
-                    // track value through it. Matches macOS slider behavior.
+                    // track value through it.
                     pressed: Some(ThumbVisuals {
                         size: 26.0,
                         color: Color::TRANSPARENT,
@@ -315,8 +314,7 @@ impl GlassTheme {
                 section_color: Some(palette::TEXT_SECONDARY),
                 ..Default::default()
             },
-            // Menu bar: transparent strip; the active item gets a translucent pill,
-            // matching the "Profiles" highlight in the macOS reference.
+            // Menu bar: transparent strip; the active item gets a translucent pill.
             menu_bar: MenuBarTheme {
                 background: Some(Color::TRANSPARENT),
                 border_width: 0.0,
@@ -536,7 +534,7 @@ impl Theme for GlassTheme {
         ElevationStyle::Blur
     }
 
-    /// Apple uses superellipse corners; match that.
+    /// Continuous-curvature superellipse corners for glass surfaces.
     fn control_shape(&self) -> ControlShape {
         ControlShape::Squircle {
             radius: self.radii.lg,

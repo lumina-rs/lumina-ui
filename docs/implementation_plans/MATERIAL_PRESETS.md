@@ -9,7 +9,7 @@ This document defines preset materials that ship with lumina-ui. Each preset dem
 
 ## Design Philosophy
 
-Lumina's material system uses **flat orthogonal effects** inspired by Apple's CALayer. Every effect is an independent property that can be freely combined:
+Lumina's material system uses **flat orthogonal effects** modeled on composited GPU layers. Every effect is an independent property that can be freely combined:
 
 | Effect | Properties |
 |--------|------------|
@@ -55,7 +55,7 @@ Lumina's material system uses **flat orthogonal effects** inspired by Apple's CA
 ## Glass & Transparency
 
 ### Frosted Glass (Classic)
-Apple-style translucent blur with enhanced vibrancy.
+Translucent frosted blur with enhanced vibrancy.
 
 ```rust
 pub fn frosted_glass() -> QuadMaterial {
@@ -129,7 +129,7 @@ pub fn smoked_glass() -> QuadMaterial {
 ```
 
 ### Ultra Thin
-Nearly invisible overlay like macOS menu bar.
+Nearly invisible translucent overlay for floating bars.
 
 ```rust
 pub fn ultra_thin() -> QuadMaterial {
@@ -504,7 +504,7 @@ pub fn fire(gradient_id: u32) -> QuadMaterial {
 ## Metal & Industrial
 
 ### Brushed Aluminum
-Apple-style brushed metal finish.
+Satin brushed metal finish.
 
 ```rust
 pub fn brushed_aluminum() -> QuadMaterial {

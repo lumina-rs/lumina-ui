@@ -1,6 +1,6 @@
 # Lumina UI Ergonomics Plan
 
-Building a Lumina app should feel like building a SwiftUI app: declare your views, bind your state, run. Today the `widgets_demo` is 1,539 lines — roughly 400 of those (26%) are framework ceremony that every app must copy-paste. The widget-building code that remains still carries per-line boilerplate (`.theme()`, `.build()`, click handler plumbing) that compounds into real friction.
+Building a Lumina app should feel declarative and direct: declare your views, bind your state, run. Today the `widgets_demo` is 1,539 lines — roughly 400 of those (26%) are framework ceremony that every app must copy-paste. The widget-building code that remains still carries per-line boilerplate (`.theme()`, `.build()`, click handler plumbing) that compounds into real friction.
 
 This plan eliminates that friction in three tiers, ordered by impact.
 
@@ -13,13 +13,6 @@ The highest-impact changes. These remove ~300 lines of ceremony from every Lumin
 ### 1.1 App Runner ✅
 
 **Problem.** Every Lumina app manually implements `ApplicationHandler`, creates a window, initializes a renderer, ticks animations, manages frame presentation, converts `wgpu::Color`, and calls `request_redraw()`. The `widgets_demo` spends 190 lines on this — identical boilerplate in every app.
-
-**SwiftUI equivalent:**
-```swift
-@main struct MyApp: App {
-    var body: some Scene { WindowGroup { ContentView() } }
-}
-```
 
 **Target API:**
 ```rust
@@ -79,9 +72,7 @@ fn main() {
 
 **Problem.** The `widgets_demo` has a 95-line `check_state_changes()` method that manually reads every signal, bit-packs values into integers, stores them in thread-local statics, and compares frame-to-frame to decide whether to rebuild. This is the antithesis of having a reactive signal system. Every new signal requires updating this method.
 
-**SwiftUI equivalent:** `@State` triggers rebuilds automatically. There is no manual dirty-checking.
-
-**Target behavior:** When a signal's value changes, the framework schedules a rebuild. The user never writes dirty-checking code.
+**Target behavior:** When a signal's value changes, the framework schedules a rebuild automatically. The user never writes manual dirty-checking code.
 
 **Design sketch:**
 

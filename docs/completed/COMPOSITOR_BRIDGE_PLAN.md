@@ -7,7 +7,7 @@
 
 ## Problem Statement
 
-Lumina has a powerful orthogonal material system: specular highlights, displacement, surface effects (shimmer, pulse, ripple), dynamic lighting, fresnel, inset shadows, multi-stop Oklab gradients, conic/radial gradients, UV displacement, and liquid glass. These are all available through the `Material` builder and compositor APIs.
+Lumina has a powerful orthogonal material system: specular highlights, displacement, surface effects (shimmer, pulse, ripple), dynamic lighting, fresnel, inset shadows, multi-stop Oklab gradients, conic/radial gradients, UV displacement, and refractive glass. These are all available through the `Material` builder and compositor APIs.
 
 lumina-ui widgets use `View` + `Style`, which covers standard UI needs. But an application developer who wants to mix rich visual effects with standard widgets hits several friction points:
 
@@ -233,7 +233,7 @@ Preset materials:
 
 | Preset | Description |
 |--------|-------------|
-| `Material::liquid_glass()` | Thick refractive glass (displacement + specular) |
+| `Material::refractive_glass()` | Thick refractive glass (displacement + specular) |
 | `Material::glass_regular()` | Standard frosted glass (backdrop blur + border) |
 | `Material::glass_regular_dark()` | Dark frosted glass |
 | `Material::glass_clear()` | Clear glass (minimal blur, high specular) |
@@ -331,7 +331,7 @@ Tasks 1 and 2 are independent and can be done in parallel. Task 3 validates that
 
 - **No new abstractions** — no `EffectsPanel` widget or `MaterialTheme` trait. The Material builder is already ergonomic.
 - **No compositor wrapper** — apps that need `compositor_mut()` use it directly from `Renderer`. lumina-ui doesn't wrap this.
-- **No material presets in lumina-ui** — the presets live in lumina's `Material::liquid_glass()` etc. lumina-ui re-exports the type, not the presets (they come for free with the type).
+- **No material presets in lumina-ui** — the presets live in lumina's `Material::refractive_glass()` etc. lumina-ui re-exports the type, not the presets (they come for free with the type).
 - **No changes to existing widgets** — widgets continue using `Style` and `Theme`. The bridge is for application-level custom effects, not widget internals.
 
 ---

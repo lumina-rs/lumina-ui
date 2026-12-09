@@ -8,7 +8,7 @@ lumina primitive.
 
 > **Form factor decision.** A **dock is a first-class widget** — `widgets/dock.rs` is a
 > planned deliverable (Phase 6), not a maybe. Docks recur far beyond this one screen:
-> macOS-style docks, tool palettes in creative apps, app launchers, media-control bars,
+> desktop docks, tool palettes in creative apps, app launchers, media-control bars,
 > tab strips that want presence. It earns its place in the toolkit the way a tab bar
 > does.
 >
@@ -36,8 +36,8 @@ The Unity launcher is a fixed vertical bar on the left screen edge:
   **focus arrow** (right edge, points at the active app), an optional **count badge**
   (e.g. unread mail), and an optional **progress bar** (across the tile bottom).
 
-**Non-goal / common mistake:** Unity does **not** magnify on hover like the macOS Dock.
-No fisheye. Its signature motion is the **fold** (§4, Phase 4). Building macOS
+**Non-goal / common mistake:** Unity does **not** magnify on hover (no fisheye dock zoom).
+Its signature motion is the **fold** (§4, Phase 4). Building hover
 magnification would be the wrong experience.
 
 ---
@@ -132,8 +132,8 @@ Notes:
 - **Pulse the icon layer, not the whole tile** — otherwise pips/badge/progress pulse too.
 - **Wiggle is now a primitive.** `ContinuousAnimation::Shake { frequency, amplitude,
   angle, phase }` was added to lumina (`api/view.rs`, applied in
-  `layout/view_tree_render.rs`). `angle: 0` = macOS-style horizontal attention shake;
-  `angle > 0` = iOS-style rotational jiggle; vary `phase` per icon index to desync a row
+  `layout/view_tree_render.rs`). `angle: 0` = horizontal attention shake;
+  `angle > 0` = rotational icon jiggle; vary `phase` per icon index to desync a row
   so it reads as alive, not robotic. Translation and rotation run a quarter-cycle apart.
   Note: this is the *continuous* shake. A one-shot error shake that decays to rest is a
   different mechanism (kicked `Spring`), not this. **The fold is now the only behavior

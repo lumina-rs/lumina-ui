@@ -9,14 +9,14 @@ This document outlines the development roadmap for **lumina-ui**, consolidating 
 - [x] **Layout Helpers**: `vstack`, `hstack`, `zstack`, `spacer`, `divider`, `label`
 - [x] **Basic Button**: Primary, Secondary, Ghost, Danger variants
 - [x] **Focus System**: Basic focus ring support
-- [x] **Frosted Theme**: Apple HIG colors
+- [x] **Frosted Theme**: Light frosted glass palette
 - [x] **Testing**: Visual regression testing — assertions and same-run reftests, no stored images
 - [x] **CI**: Workflow with artifact upload
 
 ## Phase 2: Dark Theme & Core Enhancements ✅
 **Status**: Mostly Complete
 
-- [x] **Dark Mode Colors**: `obsidian_palette` (Apple HIG dark)
+- [x] **Dark Mode Colors**: `obsidian_palette` (dark frosted glass palette)
 - [x] **Dark Theme**: `ObsidianTheme` struct
 - [x] **Theme Awareness**: `.theme()`, `.dark()`, `.light()` overrides
 - [x] **Testing**: Golden images for dark theme (7 scenes)
@@ -65,8 +65,8 @@ Lumina now provides:
 lumina-ui implementation:
 - [x] **ScrollState**: Momentum physics with spring bounce at edges
 - [x] **Inertial Scrolling**: Friction-based velocity decay (240Hz physics)
-- [x] **Physics**: Uses `spring_step()` for Apple-like bounce-back (a 0.36 s spring with no bounce)
-- [x] **Rubber-Band Resistance**: iOS formula `(d*c)/(d+c*x)` with c=0.55 during overscroll drag
+- [x] **Physics**: Uses `spring_step()` for elastic bounce-back (a 0.36 s spring with no bounce)
+- [x] **Rubber-Band Resistance**: Asymptotic formula `(d*c)/(d+c*x)` with c=0.55 during overscroll drag
 - [x] **OS Momentum Detection**: Trackpad (precise=true) vs mouse wheel handling
 - [x] **Interaction**: Mouse wheel support with proper delta handling
 - [x] **Scrollbars**: Auto-hiding, themable scrollbars with fade animation
@@ -105,7 +105,7 @@ lumina-ui implementation:
 - [x] **Tests**: 20 unit tests covering interpolation, animated values, and groups
 
 ### Phase 3.05: Interaction-State Theme System ✅
-**Goal**: Theme-driven per-state widget visuals for macOS-style interactions.
+**Goal**: Theme-driven per-state widget visuals for rich stateful interactions.
 **Status**: Complete
 
 - [x] **InteractionStates\<T\>**: Generic container for idle/hover/pressed/disabled/focused visuals
@@ -114,11 +114,11 @@ lumina-ui implementation:
 - [x] **ThumbVisuals**: Per-state slider thumb visual properties (size, color, border, shadow, material)
   - `ThumbVisuals::solid()` - solid fill constructor
   - `ThumbVisuals::glass()` - glass/backdrop-blur constructor
-- [x] **ThumbMaterial**: Solid vs Glass enum (supports macOS pressed-thumb-becomes-glass effect)
+- [x] **ThumbMaterial**: Solid vs Glass enum (supports pressed-thumb-becomes-glass effect)
 - [x] **SliderTheme updated**: Uses `InteractionStates<ThumbVisuals>` instead of flat thumb fields
-- [x] **FrostedTheme**: macOS-style slider — thumb grows 20→26px and switches to Glass on press
+- [x] **FrostedTheme**: Glass-on-press slider — thumb grows 20→26px and switches to Glass on press
 - [x] **ObsidianTheme**: Dark variant — glass thumb with lighter border tint on press
-- [x] **Tests**: 8 tests covering resolve priority, fallbacks, macOS-style configuration
+- [x] **Tests**: 8 tests covering resolve priority, fallbacks, glass-on-press configuration
 
 ### Phase 3.1: Core Widgets
 - [x] **Checkbox**: `checkbox(checked, label)` - View-based with hover/press transitions, focus ring, a11y

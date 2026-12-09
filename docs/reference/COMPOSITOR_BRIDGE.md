@@ -126,7 +126,7 @@ if let Some(cache) = renderer.compositor_mut().materials_mut() {
 
 | Preset | Description |
 |--------|-------------|
-| `Material::liquid_glass()` | Thick refractive glass (displacement + specular) |
+| `Material::refractive_glass()` | Thick refractive glass (displacement + specular) |
 | `Material::glass_regular()` | Standard frosted glass (backdrop blur + border) |
 | `Material::glass_regular_dark()` | Dark frosted glass |
 | `Material::glass_clear()` | Clear glass (minimal blur, high specular) |
@@ -195,7 +195,7 @@ All three tiers are implemented and re-exported from `lumina_ui::prelude::*`.
 | Border + Shadow | Working | Compositor material border/shadow |
 | Holographic preset | Working | Shimmer + chromatic aberration + fresnel |
 | Energy Field preset | Working | Shimmer + fresnel + dynamic lighting |
-| Liquid Glass preset | Working | Displacement + blur + specular |
+| Refractive Glass preset | Working | Displacement + blur + specular |
 | Machined Metal preset | Working | Specular + inset + cursor light |
 | Chrome Bar preset | Working | Backdrop blur + specular + inset |
 | Recessed Display preset | Working | Specular + deep inset + border |

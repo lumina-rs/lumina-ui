@@ -505,7 +505,7 @@ impl EmberTheme {
             },
 
             // ─── Progress ───────────────────────────────────────────
-            // Arc spinner (not dots — dots are macOS idiom).
+            // Arc spinner rather than radial dots.
             progress: ProgressTheme {
                 bar_height: 6.0,
                 bar_radius: 3.0,

@@ -34,7 +34,7 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent colors — all derived from Apple's dark system blue
+    // Accent colors — derived from elevated dark-mode blue
     pub const ACCENT: Color = Color::hex(0x0A84FF);
     pub const ACCENT_HOVER: Color = Color::hex(0x0C90FF);
     pub const ACCENT_PRESSED: Color = Color::hex(0x0877E7);

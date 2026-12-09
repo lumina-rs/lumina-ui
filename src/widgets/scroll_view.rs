@@ -6,7 +6,7 @@
 //! # Features
 //!
 //! - **Momentum scrolling**: Physics-based scroll with friction
-//! - **Spring bounce**: Apple-style bounce at edges using `spring_step()`
+//! - **Spring bounce**: Elastic bounce at edges using `spring_step()`
 //! - **Auto-hiding scrollbar**: Fades out when not scrolling
 //! - **Keyboard navigation**: Page Up/Down, Home/End support
 //! - **Themable**: Works with light and dark themes

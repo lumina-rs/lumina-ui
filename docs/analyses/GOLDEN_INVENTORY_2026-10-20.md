@@ -261,10 +261,10 @@ Two routes that should agree:
   - `menu_highlighted` by `menu_highlighted_paints_the_highlighted_row`.
 - **Repeated resting states.** `drag_and_drop_full` repeats `drag_sources` and `drop_zones` at
   rest. `toast_host_enter_03`/`_04` are the settle of `_05`.
-- **Three workshop presets.** Regular Dark, holographic and the liquid glass lens take the same
-  lumina-ui path as Regular. But holographic and `liquid_glass_lens` are the only renders of those
+- **Three workshop presets.** Regular Dark, holographic and the glass lens take the same
+  lumina-ui path as Regular. But holographic and `glass_lens` are the only renders of those
   presets over a backdrop anywhere: lumina's `optical/preset_holographic` uses the plain path, and
-  lumina never renders `liquid_glass_lens`. Their appearance belongs in lumina as captured scenes
+  lumina never renders `glass_lens`. Their appearance belongs in lumina as captured scenes
   with assertions, not deleted.
 
 Most existing widget unit tests only check that a view builds (`let _ = view.id()`). No existing

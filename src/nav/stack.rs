@@ -26,7 +26,7 @@ const SCREEN_TRANSITION_SPRING: Transition = Transition::SMOOTH;
 #[derive(Clone)]
 pub enum NavTransition {
     /// Incoming slides in from the trailing edge while the outgoing screen
-    /// parallaxes out beneath it (iOS-style drill-in).
+    /// parallaxes out beneath it (drill-in push).
     SlidePush,
     /// Cross-fade between screens — suits lateral / tab-style moves.
     Fade,
@@ -199,8 +199,8 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     }
 
     /// Sets how far from the leading edge (in logical pixels) the interactive
-    /// back-swipe arms (default [`lumina::DEFAULT_PAN_EDGE_WIDTH`], 20 px —
-    /// the iOS strip). Widen it on targets where the OS or browser owns the
+    /// back-swipe arms (default [`lumina::DEFAULT_PAN_EDGE_WIDTH`], 20 px).
+    /// Widen it on targets where the OS or browser owns the
     /// outermost edge: Android gesture navigation and mobile-browser history
     /// swipes both claim roughly the outer 20–30 px, so a web-deployed app
     /// needs its strip to start inside that. `0.0` disables the gesture.
