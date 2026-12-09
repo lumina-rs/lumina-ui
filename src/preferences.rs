@@ -188,6 +188,14 @@ pub fn follow_renderer(renderer: &mut Renderer<'_>) {
     follow(renderer.system_preferences(), renderer.preferences());
 }
 
+/// Brings this thread's UI in step with a [`HeadlessContext`](lumina::HeadlessContext):
+/// hands it the app's [overrides](set_preference_overrides), then takes its
+/// base and effective preferences as the ones in effect.
+pub fn follow_headless(ctx: &mut lumina::HeadlessContext) {
+    ctx.set_preference_overrides(overrides_signal().get_untracked());
+    follow(ctx.system_preferences(), ctx.preferences());
+}
+
 /// Takes `on_renderer`, overrides set on the renderer directly, as the
 /// app's, unless the app has already set some here: `on_setup` hands the app
 /// the renderer, and an override made there would otherwise be replaced by

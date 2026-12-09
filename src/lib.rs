@@ -130,7 +130,7 @@ pub use app::{AppBuilder, AppContext, AppRunError, SetupContext, app};
 #[cfg(feature = "app-runner")]
 mod app_root;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-pub use app::{FileDropEvent, MainThreadSender, request_close};
+pub use app::{FileDropEvent, MainThreadSender, SnapConfig, SnapError, request_close};
 #[cfg(feature = "app-runner")]
 pub use app_root::app_root;
 
@@ -283,7 +283,7 @@ pub fn current_timer() -> Option<TimerHandle> {
 
 mod preferences;
 pub use preferences::{
-    follow_preferences, follow_renderer, preference_overrides, preferences,
+    follow_headless, follow_preferences, follow_renderer, preference_overrides, preferences,
     set_preference_overrides, system_preferences, toggle_color_scheme,
 };
 

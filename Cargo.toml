@@ -272,6 +272,10 @@ required-features = ["example-scenes"]
 name = "review_page"
 required-features = ["testing"]
 
+[[test]]
+name = "headless_png"
+required-features = ["app-runner"]
+
 [[bench]]
 name = "tree_view_bench"
 harness = false

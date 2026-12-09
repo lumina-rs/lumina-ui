@@ -144,8 +144,8 @@ The Escape guard is Escape-scoped on purpose. For every other key, global shortc
 
 | Hook | Frame step | Access |
 |---|---|---|
-| `on_setup` | Once in `finish_init`, before the first build | `&mut Renderer`, window |
-| `build` | Immediately, then on any dependency change (installed at step 4 or 13) | `&AppContext` |
+| `on_setup` | Once in `finish_init` (or headless init), before the first build | `&mut SetupContext` (`size`, `scale_factor`, `compositor`, optional `renderer`/`window`) |
+| `build` | Immediately, then on any dependency change (installed at step 4 or 13) | `&AppContext` (`elapsed`, `shortcuts`, `set_title`, optional `window`, `main_thread_sender`) |
 | `after_build` | Step 4, after each root swap, before layout | `&mut ViewTree` |
 | `on_tick` | Step 7, per 240 Hz tick, after scroll physics | `dt` |
 | `on_interval` | Step 8, wall-clock, self-waking | — |
@@ -153,6 +153,17 @@ The Escape guard is Escape-scoped on purpose. For every other key, global shortc
 | `on_frame` | Step 11, once per frame before layout | `&ViewTree` |
 | `after_layout` | Step 17, after layout and scroll bounds | `&mut ViewTree` |
 | `on_window_event`, `on_key_event`, `shortcut`, `global_shortcut`, `on_close`, `on_file_drop` | Event dispatch, above | — |
+
+---
+
+## Headless PNG rendering
+
+On desktop (`not(target_arch = "wasm32")`), `AppBuilder` can render directly to PNG through `lumina::HeadlessContext` without opening an OS window or event loop:
+
+- **Programmatic:** `builder.render_to_png(SnapConfig::new(path))` or `builder.render_to_png_bytes(config)`.
+- **CLI / env auto-dispatch inside `run()`:** `--snap <path>` (with optional `--scale <f32>`, `--size <W>x<H>`, `--after-ms <u64>`) or environment fallbacks `LUMINA_CAPTURE_PNG`, `LUMINA_CAPTURE_SCALE`, `LUMINA_CAPTURE_SIZE`, `LUMINA_CAPTURE_AFTER_MS`. Explicit CLI flags override env vars; when neither `--snap` nor `LUMINA_CAPTURE_PNG` is present, `run()` leaves all other arguments untouched for the app.
+
+The headless driver runs the same frame pipeline (steps 2, 4, 6–11, 14–19) on a deterministic virtual clock (`AppContext::elapsed()`, `on_interval`, widget timers, and 240 Hz fixed ticks all advance by virtual `dt`, never `Instant::now()`). After the initial layout (and after stepping `after`, if non-zero), it runs a bounded convergence pass (up to 4 passes) if `after_layout` or `apply_measured_sizes` dirtied signals or component subtrees, then resolves images and renders once on the GPU before writing the PNG atomically through a sibling `.partial` file.
 
 ---
 

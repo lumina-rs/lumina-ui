@@ -41,9 +41,11 @@ fn main() {
         // Han-unification variant follows the browser's language.
         .on_setup(|ctx| {
             #[cfg(target_arch = "wasm32")]
-            ctx.renderer
-                .enable_font_fallback()
-                .expect("app runner always enables text support");
+            if let Some(renderer) = ctx.renderer() {
+                renderer
+                    .enable_font_fallback()
+                    .expect("app runner always enables text support");
+            }
             #[cfg(not(target_arch = "wasm32"))]
             let _ = ctx;
         })

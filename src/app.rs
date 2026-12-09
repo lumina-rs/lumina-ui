@@ -44,6 +44,11 @@ use winit::window::Window;
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
+#[cfg(not(target_arch = "wasm32"))]
+mod headless;
+#[cfg(not(target_arch = "wasm32"))]
+pub use headless::{SnapConfig, SnapError};
+
 /// Why an [`AppBuilder::run`] ended before the window closed normally.
 ///
 /// The happy path (window opened, ran, closed) returns `Ok(())`. These are
@@ -55,6 +60,12 @@ pub enum AppRunError {
     EventLoop(winit::error::EventLoopError),
     /// The renderer could not be initialized (window or GPU surface).
     Renderer(RenderError),
+    /// Headless GPU rendering or PNG output failed.
+    #[cfg(not(target_arch = "wasm32"))]
+    Headless(lumina::HeadlessError),
+    /// Headless snapshot configuration or layout failed.
+    #[cfg(not(target_arch = "wasm32"))]
+    Snap(SnapError),
     /// [`run`](AppBuilder::run) was called without a preceding
     /// [`build`](AppBuilder::build) — there is no view to render.
     NotBuilt,
@@ -65,6 +76,10 @@ impl std::fmt::Display for AppRunError {
         match self {
             Self::EventLoop(e) => write!(f, "event loop error: {e}"),
             Self::Renderer(e) => write!(f, "renderer initialization failed: {e}"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Headless(e) => write!(f, "headless rendering failed: {e}"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Snap(e) => write!(f, "headless snapshot failed: {e}"),
             Self::NotBuilt => write!(f, "run() called before build()"),
         }
     }
@@ -75,6 +90,10 @@ impl std::error::Error for AppRunError {
         match self {
             Self::EventLoop(e) => Some(e),
             Self::Renderer(e) => Some(e),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Headless(e) => Some(e),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Snap(e) => Some(e),
             Self::NotBuilt => None,
         }
     }
@@ -92,6 +111,20 @@ impl From<RenderError> for AppRunError {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl From<lumina::HeadlessError> for AppRunError {
+    fn from(e: lumina::HeadlessError) -> Self {
+        Self::Headless(e)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl From<SnapError> for AppRunError {
+    fn from(e: SnapError) -> Self {
+        Self::Snap(e)
+    }
+}
+
 /// A cloneable, `Send` handle for posting closures to the main thread.
 ///
 /// Background threads can use this to safely update signals after completing
@@ -103,11 +136,15 @@ impl From<RenderError> for AppRunError {
 #[derive(Clone)]
 pub struct MainThreadSender {
     tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>,
-    proxy: winit::event_loop::EventLoopProxy<()>,
+    proxy: Option<winit::event_loop::EventLoopProxy<()>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 impl MainThreadSender {
+    pub(crate) fn headless(tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>) -> Self {
+        Self { tx, proxy: None }
+    }
+
     /// Sends a closure to be executed on the main thread.
     ///
     /// The closure runs during the next frame's `RedrawRequested` handling,
@@ -118,7 +155,9 @@ impl MainThreadSender {
     pub fn send(&self, f: impl FnOnce() + Send + 'static) {
         let _ = self.tx.send(Box::new(f));
         // Wake the event loop so the callback is drained even when idle.
-        let _ = self.proxy.send_event(());
+        if let Some(proxy) = &self.proxy {
+            let _ = proxy.send_event(());
+        }
     }
 }
 
@@ -186,7 +225,7 @@ pub enum FileDropEvent {
 }
 
 /// Source for a custom window background color.
-enum BackgroundSource {
+pub(crate) enum BackgroundSource {
     /// A fixed color.
     Static(Color),
     /// A reactive color that updates when the signal changes.
@@ -194,31 +233,58 @@ enum BackgroundSource {
 }
 
 /// A registered keyboard shortcut with its handler.
-struct ShortcutEntry {
+pub(crate) struct ShortcutEntry {
     shortcut: Shortcut,
     name: String,
     handler: Box<dyn FnMut()>,
     global: bool,
 }
 
+#[derive(Clone)]
+pub(crate) enum AppClock {
+    Real(Instant),
+    #[cfg(not(target_arch = "wasm32"))]
+    Virtual(Rc<Cell<Duration>>),
+}
+
+impl AppClock {
+    fn elapsed(&self) -> Duration {
+        match self {
+            Self::Real(start) => start.elapsed(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Virtual(elapsed) => elapsed.get(),
+        }
+    }
+}
+
 /// Context passed to the build function each frame.
 pub struct AppContext {
-    window: Arc<Window>,
-    start_time: Instant,
+    window: Option<Arc<Window>>,
+    clock: AppClock,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
     #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
 }
 
 impl AppContext {
-    /// Returns the window.
-    pub fn window(&self) -> &Window {
-        &self.window
+    /// Returns the OS window, or `None` when rendering headlessly without a window.
+    pub fn window(&self) -> Option<&Window> {
+        self.window.as_deref()
+    }
+
+    /// Sets the OS window title when running windowed; a no-op when headless.
+    pub fn set_title(&self, title: &str) {
+        if let Some(window) = &self.window {
+            window.set_title(title);
+        }
     }
 
     /// Elapsed time since the app started, in seconds.
+    ///
+    /// Uses wall-clock time when running windowed and virtual time during
+    /// headless PNG rendering.
     pub fn elapsed(&self) -> f64 {
-        self.start_time.elapsed().as_secs_f64()
+        self.clock.elapsed().as_secs_f64()
     }
 
     /// Returns the shortcut registry for use with [`shortcut_overlay()`](crate::shortcut_overlay).
@@ -246,12 +312,126 @@ impl AppContext {
     }
 }
 
-/// Context passed to the setup function (runs once after window creation).
+enum SetupBackend<'a> {
+    Windowed {
+        renderer: &'a mut Renderer<'static>,
+        window: &'a Arc<Window>,
+    },
+    #[cfg(not(target_arch = "wasm32"))]
+    Headless(&'a mut lumina::HeadlessContext),
+}
+
+/// Context passed to the setup function (runs once after GPU initialization,
+/// before the first build — in both windowed and headless PNG runs).
 pub struct SetupContext<'a> {
-    /// The GPU renderer.
-    pub renderer: &'a mut Renderer<'static>,
-    /// The window.
-    pub window: &'a Arc<Window>,
+    backend: SetupBackend<'a>,
+}
+
+impl<'a> SetupContext<'a> {
+    fn windowed(renderer: &'a mut Renderer<'static>, window: &'a Arc<Window>) -> Self {
+        Self {
+            backend: SetupBackend::Windowed { renderer, window },
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn headless(context: &'a mut lumina::HeadlessContext) -> Self {
+        Self {
+            backend: SetupBackend::Headless(context),
+        }
+    }
+
+    /// Logical viewport dimensions `(width, height)` in logical pixels.
+    pub fn size(&self) -> (f32, f32) {
+        match &self.backend {
+            SetupBackend::Windowed { window, .. } => {
+                let size = window.inner_size();
+                let scale = window.scale_factor() as f32;
+                (size.width as f32 / scale, size.height as f32 / scale)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.logical_size(),
+        }
+    }
+
+    /// Current display scale factor.
+    pub fn scale_factor(&self) -> f32 {
+        match &self.backend {
+            SetupBackend::Windowed { window, .. } => window.scale_factor() as f32,
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.scale_factor(),
+        }
+    }
+
+    /// Returns `true` when running headlessly without an OS window.
+    pub fn is_headless(&self) -> bool {
+        match &self.backend {
+            SetupBackend::Windowed { .. } => false,
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(_) => true,
+        }
+    }
+
+    /// Shared access to the underlying [`Compositor`](lumina::Compositor).
+    pub fn compositor(&self) -> &lumina::Compositor {
+        match &self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.compositor(),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.compositor(),
+        }
+    }
+
+    /// Mutable access to the underlying [`Compositor`](lumina::Compositor).
+    pub fn compositor_mut(&mut self) -> &mut lumina::Compositor {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.compositor_mut(),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.compositor_mut(),
+        }
+    }
+
+    /// Sets the OpenType features every run in `family` is shaped with unless
+    /// overridden on the run itself.
+    pub fn set_family_default_features(
+        &mut self,
+        family: impl Into<String>,
+        features: lumina::FontFeatures,
+    ) -> Result<(), lumina::CompositorError> {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => {
+                renderer.set_family_default_features(family, features)
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.set_family_default_features(family, features),
+        }
+    }
+
+    /// Overrides display preferences axis-by-axis for this run.
+    pub fn set_preference_overrides(&mut self, overrides: lumina::PreferenceOverrides) {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.set_preference_overrides(overrides),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.set_preference_overrides(overrides),
+        }
+    }
+
+    /// Returns the windowed [`Renderer`], or `None` when running headlessly.
+    pub fn renderer(&mut self) -> Option<&mut Renderer<'static>> {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => Some(renderer),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(_) => None,
+        }
+    }
+
+    /// Returns the OS [`Window`], or `None` when running headlessly.
+    pub fn window(&self) -> Option<&Arc<Window>> {
+        match &self.backend {
+            SetupBackend::Windowed { window, .. } => Some(window),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(_) => None,
+        }
+    }
 }
 
 /// Builder for a Lumina UI application.
@@ -899,22 +1079,30 @@ impl AppBuilder {
 
     /// Runs the application.
     ///
-    /// On desktop, this blocks until the window is closed, then returns
-    /// `Ok(())` — or an [`AppRunError`] if the event loop, window, or renderer
-    /// failed to start. On web, it sets up the event loop and returns `Ok(())`
-    /// immediately; startup errors there surface through the browser console.
+    /// On desktop, if `--snap <path>` (or `LUMINA_CAPTURE_PNG=<path>`) is
+    /// passed, renders directly to PNG via [`render_to_png`](Self::render_to_png)
+    /// without opening a window and returns immediately. Otherwise blocks
+    /// until the window is closed, then returns `Ok(())` — or an
+    /// [`AppRunError`] if the event loop, window, or renderer failed to start.
+    /// On web, it sets up the event loop and returns `Ok(())` immediately;
+    /// startup errors there surface through the browser console.
     pub fn run(self) -> Result<(), AppRunError> {
         #[cfg(all(not(feature = "devtools"), not(target_arch = "wasm32")))]
         {
             use tracing_subscriber::EnvFilter;
-            tracing_subscriber::fmt()
+            let _ = tracing_subscriber::fmt()
                 .with_env_filter(
                     EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
                 )
-                .init();
+                .try_init();
         }
         #[cfg(target_arch = "wasm32")]
         console_error_panic_hook::set_once();
+
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(snap) = headless::SnapConfig::from_args_and_env()? {
+            return self.render_to_png(snap);
+        }
 
         let event_loop = EventLoop::new()?;
         if self.continuous_redraw {
@@ -932,38 +1120,13 @@ impl AppBuilder {
         #[cfg(not(target_arch = "wasm32"))]
         let proxy = event_loop.create_proxy();
         #[cfg(not(target_arch = "wasm32"))]
-        let main_thread_sender = MainThreadSender { tx: main_tx, proxy };
-
-        // Build display-only registry for shortcut_overlay()
-        let shortcut_registry = Rc::new({
-            let mut reg = ShortcutRegistry::new();
-            for entry in &self.shortcuts {
-                reg.register(entry.shortcut.clone(), entry.name.clone());
-            }
-            reg
-        });
-
-        // Auto-scroll infrastructure. The root is a registered scroll
-        // container like any other: the runner ticks its physics, measures
-        // its bounds after layout, translates its content after the ticks,
-        // and routes focus reveal through its signal.
-        let scroll_signal = if self.scrollable {
-            let signal = Signal::new(crate::ScrollState::new());
-            let controller = crate::ScrollController::from_signals(
-                &signal,
-                None,
-                None,
-                crate::ScrollAxis::Vertical,
-            );
-            crate::register_scroll_container(
-                crate::ScrollContainer::new("app-scroll-viewport", &controller)
-                    .content_key("app-scroll-content"),
-            );
-
-            Some(signal)
-        } else {
-            None
+        let main_thread_sender = MainThreadSender {
+            tx: main_tx,
+            proxy: Some(proxy),
         };
+
+        let shortcut_registry = build_shortcut_registry(&self.shortcuts);
+        let scroll_signal = register_root_scroller(self.scrollable);
 
         // Hoist `now` so `start_time` and the per-interval `next_wake`
         // values share the same reference instant — keeps the first
@@ -1080,6 +1243,25 @@ impl AppBuilder {
             event_loop.spawn_app(runner);
         }
         Ok(())
+    }
+
+    /// Renders the application directly to a PNG file without creating an OS
+    /// window or event loop.
+    ///
+    /// Runs `on_setup`, builds the UI, executes the same frame pipeline as
+    /// [`run`](Self::run) on a deterministic virtual clock for `config.after`,
+    /// renders once via [`HeadlessContext`](lumina::HeadlessContext), and
+    /// writes the PNG atomically to `config.path`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_to_png(self, config: SnapConfig) -> Result<(), AppRunError> {
+        headless::render_to_png(self, config)
+    }
+
+    /// Renders the application headlessly and returns the encoded PNG bytes in
+    /// memory without touching the filesystem or creating a window.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn render_to_png_bytes(self, config: SnapConfig) -> Result<Vec<u8>, AppRunError> {
+        headless::render_to_png_bytes(self, config)
     }
 }
 
@@ -1267,8 +1449,8 @@ impl RunnerState {
             let _ = crate::preferences();
             crate::reset_build_ids();
             let cx = AppContext {
-                window: window.clone(),
-                start_time,
+                window: Some(window.clone()),
+                clock: AppClock::Real(start_time),
                 shortcut_registry: shortcut_registry.clone(),
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
@@ -1364,59 +1546,173 @@ impl RunnerState {
 
     /// Installs the pending view (produced by the build Effect) into the ViewTree.
     fn apply_pending_view(&mut self) {
-        let view = match self.pending_view.borrow_mut().take() {
-            Some(v) => v,
-            None => return,
-        };
+        install_pending_view(
+            &self.pending_view,
+            &mut self.view_tree,
+            &mut self.shared_on_complete,
+            &mut self.after_build_fns,
+            self.renderer.as_mut().map(|r| r.interaction_state_mut()),
+        );
+    }
+}
 
-        // The renderer gives the tree its motion preference at every layout,
-        // but a rebuild comes first: presence exits snap (no ghost) under
-        // Reduce, and that capture happens inside set_root itself.
-        let motion = crate::preferences::preferences_untracked().motion;
+pub(crate) fn build_shortcut_registry(shortcuts: &[ShortcutEntry]) -> Rc<ShortcutRegistry<String>> {
+    let mut reg = ShortcutRegistry::new();
+    for entry in shortcuts {
+        reg.register(entry.shortcut.clone(), entry.name.clone());
+    }
+    Rc::new(reg)
+}
 
-        if let Some(ref mut tree) = self.view_tree {
-            tree.set_motion_preference(motion);
-            // Arm any pending shared-element transition before the root swap —
-            // the engine captures old-side snapshots during set_root itself.
-            crate::shared_transition::arm_pending(tree, &mut self.shared_on_complete);
-            if let Err(e) = tree.set_root(view) {
-                eprintln!("Failed to set root: {e}");
+pub(crate) fn register_root_scroller(scrollable: bool) -> Option<Signal<crate::ScrollState>> {
+    if !scrollable {
+        return None;
+    }
+    let signal = Signal::new(crate::ScrollState::new());
+    let controller =
+        crate::ScrollController::from_signals(&signal, None, None, crate::ScrollAxis::Vertical);
+    crate::register_scroll_container(
+        crate::ScrollContainer::new("app-scroll-viewport", &controller)
+            .content_key("app-scroll-content"),
+    );
+    Some(signal)
+}
+
+pub(crate) fn install_pending_view(
+    pending_view: &Rc<RefCell<Option<View>>>,
+    view_tree: &mut Option<ViewTree>,
+    shared_on_complete: &mut Option<crate::shared_transition::OnComplete>,
+    after_build_fns: &mut [Box<dyn FnMut(&mut ViewTree)>],
+    interaction_state: Option<&mut lumina::InteractionContext>,
+) {
+    let Some(view) = pending_view.borrow_mut().take() else {
+        return;
+    };
+
+    // Presence exits snap (no ghost) under Reduce, and that capture happens
+    // inside `set_root` before layout hands the tree its preference.
+    let motion = crate::preferences::preferences_untracked().motion;
+
+    if let Some(tree) = view_tree.as_mut() {
+        tree.set_motion_preference(motion);
+        // Arm any pending shared-element transition before the root swap —
+        // the engine captures old-side snapshots during set_root itself.
+        crate::shared_transition::arm_pending(tree, shared_on_complete);
+        if let Err(e) = tree.set_root(view) {
+            eprintln!("Failed to set root: {e}");
+        }
+    } else {
+        crate::shared_transition::drain_pending_without_tree();
+        match ViewTree::new(view) {
+            Ok(mut tree) => {
+                tree.set_motion_preference(motion);
+                #[cfg(feature = "overlays")]
+                tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+                *view_tree = Some(tree);
             }
-        } else {
-            crate::shared_transition::drain_pending_without_tree();
-            match ViewTree::new(view) {
-                Ok(mut tree) => {
-                    tree.set_motion_preference(motion);
-                    #[cfg(feature = "overlays")]
-                    tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
-                    self.view_tree = Some(tree);
-                }
-                Err(e) => eprintln!("Failed to create ViewTree: {e}"),
-            }
+            Err(e) => eprintln!("Failed to create ViewTree: {e}"),
         }
+    }
 
-        // Sync the component registry with the new tree: mark
-        // still-present components as installed, drop components whose
-        // keys no longer appear (releases their signal subscriptions).
-        //
-        // Runs before the next `layout_view_tree`, so bounds aren't
-        // yet computed — `sync_components` uses `id_for_key`, the
-        // bounds-free path.
-        if let Some(ref tree) = self.view_tree {
-            crate::component::sync_components(tree);
-        }
+    if let Some(tree) = view_tree.as_ref() {
+        crate::component::sync_components(tree);
+    }
 
-        // Run after-build callbacks (scroll offsets, etc.)
-        if let Some(ref mut tree) = self.view_tree {
-            for f in &mut self.after_build_fns {
-                f(tree);
-            }
+    if let Some(tree) = view_tree.as_mut() {
+        for f in after_build_fns {
+            f(tree);
         }
+    }
 
-        // Run post-build animation sync (e.g., toggle knob positions)
-        if let Some(renderer) = &mut self.renderer {
-            crate::run_post_build(renderer.interaction_state_mut());
-        }
+    if let Some(state) = interaction_state {
+        crate::run_post_build(state);
+    }
+}
+
+pub(crate) fn step_fixed_tick(
+    dt: f32,
+    interaction_state: &mut lumina::InteractionContext,
+    tree: &mut ViewTree,
+    tick_fns: &mut [Box<dyn FnMut(f32)>],
+) -> bool {
+    let mut active = interaction_state.update_animations(dt);
+    active |= tree.update_overlay_animations(dt);
+    active |= tree.update_screen_transition(dt);
+    active |= tree.update_shared_transition(dt);
+    // Registered scroll containers integrate first, so an app's own tick sees
+    // this tick's positions.
+    crate::scroll_registry::drive_physics(dt);
+    for f in tick_fns {
+        f(dt);
+    }
+    active
+}
+
+pub(crate) fn run_post_tick(
+    tree: &mut ViewTree,
+    after_tick_fns: &mut [Box<dyn FnMut(&mut ViewTree)>],
+    frame_fns: &mut [Box<dyn FnMut(&ViewTree)>],
+) {
+    crate::component::process_partial_updates(tree, |key, err| {
+        eprintln!("patch_subtree({}) failed: {}", key, err);
+    });
+    crate::scroll_registry::drive_offsets(tree);
+    crate::scroll_registry::drive_fades(tree);
+    for f in after_tick_fns {
+        f(tree);
+    }
+    for f in frame_fns {
+        f(tree);
+    }
+}
+
+pub(crate) fn run_post_layout(
+    tree: &mut ViewTree,
+    interaction_state: &mut lumina::InteractionContext,
+    frame_dt: f32,
+    shared_on_complete: &mut Option<crate::shared_transition::OnComplete>,
+    after_layout_fns: &mut [Box<dyn FnMut(&mut ViewTree)>],
+) -> bool {
+    let mut active = tree.has_animating_sizes();
+    active |= interaction_state.update_presence_animations(tree, frame_dt);
+
+    if tree.has_pending_overlay_animation() {
+        active = true;
+    }
+    if tree
+        .screen_transition()
+        .is_some_and(|st| !st.is_completed())
+    {
+        active = true;
+    }
+    crate::shared_transition::finish_completed(tree, shared_on_complete);
+    if tree.shared_transition().is_some_and(|t| !t.is_completed()) {
+        active = true;
+    }
+
+    crate::run_post_build(interaction_state);
+    crate::scroll_registry::drive_bounds(tree);
+    crate::scroll_registry::drive_overlays(tree);
+    interaction_state.drive_scroll_timelines(tree);
+
+    for f in after_layout_fns {
+        f(tree);
+    }
+    crate::apply_measured_sizes(tree);
+    active
+}
+
+pub(crate) fn resolve_clear_color(background: Option<&BackgroundSource>) -> wgpu::Color {
+    let bg = match background {
+        Some(BackgroundSource::Static(c)) => *c,
+        Some(BackgroundSource::Reactive(s)) => s.get(),
+        None => ThemeContext::current_theme().colors().background,
+    };
+    wgpu::Color {
+        r: bg.r as f64,
+        g: bg.g as f64,
+        b: bg.b as f64,
+        a: 1.0,
     }
 }
 
@@ -1448,10 +1744,7 @@ impl RunnerState {
 
         // Run user setup (icon loading, theme configuration, etc.)
         if let Some(setup) = self.setup_fn.take() {
-            let mut ctx = SetupContext {
-                renderer: &mut renderer,
-                window: &window,
-            };
+            let mut ctx = SetupContext::windowed(&mut renderer, &window);
             setup(&mut ctx);
         }
 
@@ -1970,19 +2263,13 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                     let mut animations_active = false;
                     while self.engine.consume_tick() {
-                        animations_active |= self
-                            .engine
-                            .tick_animations(renderer.interaction_state_mut());
-                        animations_active |= tree.update_overlay_animations(dt);
-                        animations_active |= tree.update_screen_transition(dt);
-                        animations_active |= tree.update_shared_transition(dt);
+                        animations_active |= step_fixed_tick(
+                            dt,
+                            renderer.interaction_state_mut(),
+                            tree,
+                            &mut self.tick_fns,
+                        );
                         frame_dt += dt;
-                        // Registered scroll containers integrate first, so an
-                        // app's own tick sees this tick's positions.
-                        crate::scroll_registry::drive_physics(dt);
-                        for f in &mut self.tick_fns {
-                            f(dt);
-                        }
                     }
                     // A scroll container mid-motion — momentum, an animated
                     // target, a bounce back from the edge, a bar due to fade
@@ -1998,37 +2285,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                     // `fire_due_intervals` for the rationale.
                     fire_due_intervals(&mut self.intervals, Instant::now());
 
-                    // Partial component updates are drained after the ticks
-                    // so a subtree whose signal moved during physics — a
-                    // virtual list's window — is patched into this frame,
-                    // not the next. Event-driven updates land here too. A
-                    // full rebuild that fired earlier this frame has already
-                    // replaced the tree, and the parent build recreated its
-                    // components clean, so nothing stale is patched.
-                    crate::component::process_partial_updates(tree, |key, err| {
-                        eprintln!("patch_subtree({}) failed: {}", key, err);
-                    });
-
-                    // Then registered scroll containers follow their
-                    // Scrollers (current offsets only, for interpolation),
-                    // their scrollbars follow the fade, then the app's own
-                    // after-tick work.
-                    crate::scroll_registry::drive_offsets(tree);
-                    crate::scroll_registry::drive_fades(tree);
-                    for f in &mut self.after_tick_fns {
-                        f(tree);
-                    }
+                    run_post_tick(tree, &mut self.after_tick_fns, &mut self.frame_fns);
                 }
 
                 #[cfg(feature = "profiler")]
                 let tick_dur = tick_start.elapsed();
-
-                // Per-frame callbacks (read-only ViewTree access, e.g. drag position)
-                if let Some(tree) = &self.view_tree {
-                    for f in &mut self.frame_fns {
-                        f(tree);
-                    }
-                }
 
                 // Guard against re-entrancy: macOS can fire frame_did_change
                 // during a render, causing a nested RedrawRequested. Skip if
@@ -2081,89 +2342,18 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let Err(e) = renderer.layout_view_tree(tree, w, h, frame_dt) {
                     eprintln!("Layout error: {e}");
                 }
-                // Size springs tick inside layout, after this frame's tick
-                // loop decided whether anything moves.
-                self.animations_active |= tree.has_animating_sizes();
-
                 // Image sources (raster bytes, SVGs at their laid-out size)
                 // become textures here, so this must run after layout and
                 // before quads are generated.
                 renderer.resolve_images(tree);
 
-                // Per-view presence (enter springs, exit ghosts, FLIP) ticks
-                // AFTER layout: reconciliation reads final bounds, and ghosts
-                // must tick after reconcile — the engine method handles the
-                // internal ordering and the overlay trees. Its return keeps
-                // the loop awake until the last ghost expires.
-                self.animations_active |= renderer
-                    .interaction_state_mut()
-                    .update_presence_animations(tree, frame_dt);
-
-                // Overlays inserted by the resolver (e.g. a context menu opened
-                // by right-click) start with `animation_progress = 0.0` and only
-                // tick once `update_overlay_animations` runs at the top of the
-                // next frame. Without forcing that next frame here, the overlay
-                // would render at opacity 0 and stay invisible until the next
-                // external input event arrived. Re-checking after layout picks
-                // up these freshly-inserted overlays.
-                if tree.has_pending_overlay_animation() {
-                    self.animations_active = true;
-                }
-
-                // A screen transition is installed by the resolver during the
-                // layout above — after this frame's tick loop already ran — so a
-                // freshly-begun one sits at progress 0 until ticked. Force the
-                // next frame to start its spring; a running transition then keeps
-                // requesting frames through the tick loop until it settles.
-                if tree
-                    .screen_transition()
-                    .is_some_and(|st| !st.is_completed())
-                {
-                    self.animations_active = true;
-                }
-
-                // Shared-element completion handshake. Runs after layout so the
-                // instant-completion cases (nothing matched, reduced motion) —
-                // which resolve during the layout above — finish the same frame.
-                crate::shared_transition::finish_completed(tree, &mut self.shared_on_complete);
-
-                // A standalone morph armed this frame resolved at the layout
-                // above at progress 0 (the screen-transition situation exactly);
-                // force the next frame to start its spring.
-                if tree.shared_transition().is_some_and(|t| !t.is_completed()) {
-                    self.animations_active = true;
-                }
-
-                // Drain post-build callbacks registered during overlay content
-                // builds (e.g. toggle knob animation sync). The main-tree callbacks
-                // are drained in apply_pending_view(); overlay content is built by
-                // the resolver inside layout_view_tree, so a second drain is needed.
-                crate::run_post_build(renderer.interaction_state_mut());
-
-                // Registered scroll containers learn their laid-out bounds
-                // before the app's own after-layout callbacks run. Drive active
-                // overlay trees here too: resolver-managed overlays (Modal,
-                // Popover, Drawer, etc.) build fresh trees inside
-                // `layout_view_tree`, so their bounds, offsets, and scrollbar
-                // fades must be applied right after layout.
-                crate::scroll_registry::drive_bounds(tree);
-                crate::scroll_registry::drive_overlays(tree);
-
-                // Scroll timelines read this frame's offsets (step 10) against
-                // this frame's bounds (step 14): both are current only here.
-                renderer
-                    .interaction_state_mut()
-                    .drive_scroll_timelines(tree);
-
-                // After-layout callbacks (content size queries, scroll offsets)
-                for f in &mut self.after_layout_fns {
-                    f(tree);
-                }
-
-                // Push each fill-mode container's measured height into its
-                // signal, so a virtualized list that fills its parent learns
-                // how tall it actually is and re-renders the right rows.
-                crate::apply_measured_sizes(tree);
+                self.animations_active |= run_post_layout(
+                    tree,
+                    renderer.interaction_state_mut(),
+                    frame_dt,
+                    &mut self.shared_on_complete,
+                    &mut self.after_layout_fns,
+                );
 
                 #[cfg(feature = "profiler")]
                 let layout_dur = layout_start.elapsed();
@@ -2205,17 +2395,7 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 // Render
 
-                let bg = match &self.background {
-                    Some(BackgroundSource::Static(c)) => *c,
-                    Some(BackgroundSource::Reactive(s)) => s.get(),
-                    None => ThemeContext::current_theme().colors().background,
-                };
-                let clear_color = wgpu::Color {
-                    r: bg.r as f64,
-                    g: bg.g as f64,
-                    b: bg.b as f64,
-                    a: 1.0,
-                };
+                let clear_color = resolve_clear_color(self.background.as_ref());
 
                 // Paced animation time: frozen across any interval the window
                 // was hidden, so continuous animations resume in place rather
