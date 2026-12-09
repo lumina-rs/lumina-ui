@@ -314,29 +314,36 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         // animated edge, record the pending transition.
         self.commit_navigation(&top, !silent_commit);
 
-        // Always render the live top screen.
+        // Determine whether a transition is in flight before building the live
+        // screen. Reading `completed` subscribes this build: when the resolver
+        // flips it on settle, the build re-runs, drops the registration, clears
+        // the record, and restores the live screen's visibility.
+        let mut transition_reg = None;
+        if let Some(pending) = self.path.pending_transition() {
+            if pending.completed.get() {
+                self.path.clear_pending_transition();
+            } else {
+                transition_reg = Some(self.transition_registration(&destination, &pending));
+            }
+        } else if let Some(pop) = self.path.interactive_pop() {
+            // outcome is None here: a settled gesture was resolved (and its
+            // record cleared) above.
+            transition_reg = Some(self.interactive_registration(&destination, &pop));
+        }
+
+        // Always keep the live top screen mounted (so keys, focus, and a11y
+        // stay live), but hide it visually while the transition's snapshots
+        // composite in its place so the destination never shows stationary
+        // underneath dimmed, faded, or sliding screens.
         let label = self
             .screen_label
             .as_ref()
             .map(|f| f(&top.route))
             .unwrap_or_default();
-        let mut screen = self.build_screen(&destination, &top, &label);
-
-        // Attach the transition registration while one is in flight. Reading
-        // `completed` subscribes this build: when the resolver flips it on
-        // settle, the build re-runs, drops the registration, and clears the
-        // record. An in-flight interactive pop attaches its registration the
-        // same way, with the drag signals aboard.
-        if let Some(pending) = self.path.pending_transition() {
-            if pending.completed.get() {
-                self.path.clear_pending_transition();
-            } else {
-                screen = screen.user_data(self.transition_registration(&destination, &pending));
-            }
-        } else if let Some(pop) = self.path.interactive_pop() {
-            // outcome is None here: a settled gesture was resolved (and its
-            // record cleared) above.
-            screen = screen.user_data(self.interactive_registration(&destination, &pop));
+        let hide_live = transition_reg.is_some();
+        let mut screen = self.build_screen(&destination, &top, &label, hide_live);
+        if let Some(reg) = transition_reg {
+            screen = screen.user_data(reg);
         }
 
         screen
@@ -373,6 +380,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
         entry: &NavEntry<R>,
         label: &str,
+        hide_live: bool,
     ) -> View {
         let scope = self.path.scope_for(entry.id);
         let route = entry.route.clone();
@@ -445,6 +453,9 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             }
             if !label.is_empty() {
                 screen = screen.label(label.clone());
+            }
+            if hide_live {
+                screen = screen.with_style(|s| s.subtree_opacity(0.0));
             }
             screen
         })

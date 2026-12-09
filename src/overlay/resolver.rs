@@ -182,6 +182,39 @@ impl StandardResolver {
         Some(tree)
     }
 
+    /// A tree for a full-viewport screen transition snapshot.
+    ///
+    /// Unlike floating overlays, a screen stretches any `Auto` viewport axes
+    /// and sits on a theme-background backing page so screens that rely on the
+    /// window clear colour (transparent root) still composite as opaque pages
+    /// that cleanly occlude the outgoing screen as they slide over it.
+    fn screen_tree(&self, content: View) -> Option<ViewTree> {
+        let theme = ThemeContext::current_theme();
+        let colors = theme.colors();
+        let filled = content.with_style(|mut s| {
+            if matches!(s.width, lumina::Dimension::Auto) {
+                s.width = lumina::Dimension::Percent(100.0);
+            }
+            if matches!(s.height, lumina::Dimension::Auto) {
+                s.height = lumina::Dimension::Percent(100.0);
+            }
+            s
+        });
+        let page = View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .height_percent(100.0)
+                    .background(colors.background)
+                    .text_color(colors.text),
+            )
+            .child(filled);
+        let mut tree = ViewTree::new(page).ok()?;
+        tree.set_design_tokens(self.design_tokens.get());
+        Some(tree)
+    }
+
     /// Sets the currently hovered view ID for tooltip tracking.
     ///
     /// Called by the app builder each frame with the ViewId under the cursor.
@@ -1194,37 +1227,31 @@ impl OverlayResolver for StandardResolver {
             // We already began this transition on a prior frame.
             match (&reg.interactive, tree.screen_transition()) {
                 (None, Some(st)) if !st.is_completed() => ScreenTransitionResolution::Keep,
-                (None, _) => {
-                    // Settled (or the slot vanished). The live tree already
-                    // renders the destination, so dropping the snapshots is
-                    // seamless. Flipping `completed` rebuilds the stack, which
-                    // stops emitting the registration and clears the record.
+                (None, Some(_)) => {
+                    // Settled: flip `completed` so the next build clears the
+                    // pending transition and reveals the live screen. Keep the
+                    // settled snapshots composited on this frame so hiding the
+                    // live screen during the transition never flashes blank;
+                    // the next rebuild drops the registration and the
+                    // no-registration path clears the slot seamlessly.
+                    reg.completed.set(true);
+                    ScreenTransitionResolution::Keep
+                }
+                (None, None) => {
+                    // The engine slot vanished (manual clear); report complete
+                    // so the build drops the stale registration.
                     reg.completed.set(true);
                     self.last_screen_transition.set(None);
                     ScreenTransitionResolution::Clear
                 }
                 (Some(drive), Some(st)) if st.is_settled() => {
-                    // The gesture's spring settled. Report which way: the
-                    // build commits the pop (true) or drops the record
-                    // (false), then stops emitting the registration.
+                    // The gesture's spring settled (completed or cancelled).
+                    // Report the outcome so the next build commits/cancels the
+                    // pop and restores the live screen's opacity; keep
+                    // compositing the settled snapshots on this frame so
+                    // clearing never flashes a hidden live screen.
                     drive.outcome.set(Some(st.is_completed()));
-                    if st.is_completed() {
-                        // Unlike a discrete transition, the live tree still
-                        // shows the ORIGIN screen here — the pop lands with
-                        // the commit's rebuild a frame later. Keep compositing
-                        // the settled snapshots over it until then; clearing
-                        // now would flash the origin. The finalized
-                        // registration vanishes with that rebuild, and the
-                        // no-registration path clears the slot against the
-                        // new live tree.
-                        ScreenTransitionResolution::Keep
-                    } else {
-                        // Cancelled: the on-top snapshot rests at identity and
-                        // the live tree IS that screen — dropping the
-                        // transition is pixel-seamless.
-                        self.last_screen_transition.set(None);
-                        ScreenTransitionResolution::Clear
-                    }
+                    ScreenTransitionResolution::Keep
                 }
                 (Some(drive), Some(_)) => {
                     // In flight: map the pixel-domain drag signals into
@@ -1258,10 +1285,10 @@ impl OverlayResolver for StandardResolver {
             let (vw, vh) = viewport;
             let mut measurer = text_measurer;
 
-            let Some(mut outgoing) = self.overlay_tree((reg.outgoing)()) else {
+            let Some(mut outgoing) = self.screen_tree((reg.outgoing)()) else {
                 return ScreenTransitionResolution::Clear;
             };
-            let Some(mut incoming) = self.overlay_tree((reg.incoming)()) else {
+            let Some(mut incoming) = self.screen_tree((reg.incoming)()) else {
                 return ScreenTransitionResolution::Clear;
             };
             if outgoing
@@ -2972,8 +2999,9 @@ mod tests {
                 "Keep preserves the running spring"
             );
 
-            // Drive to settle, then a layout finalizes: the slot clears and the
-            // completion signal flips (the build would then drop the record).
+            // Drive to settle, then lay out: the completion signal flips while
+            // the settled snapshot stays composited for this frame (the live
+            // screen is hidden until the rebuild lands).
             let mut guard = 0;
             while tree.update_screen_transition(0.016) && guard < 600 {
                 guard += 1;
@@ -2981,13 +3009,97 @@ mod tests {
             assert!(tree.screen_transition().unwrap().is_completed());
             tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
             assert!(
-                tree.screen_transition().is_none(),
-                "a settled transition is cleared once committed"
-            );
-            assert!(
                 nav.pending_transition().is_some_and(|p| p.completed.get()),
                 "settle flips the completion handshake signal"
             );
+            assert!(
+                tree.screen_transition().is_some(),
+                "settled snapshot stays up until the post-settle rebuild reveals the live screen"
+            );
+
+            // Rebuild (drops the registration and restores live screen
+            // opacity) and lay out: now the transition clears cleanly.
+            tree.set_root(build(&nav)).unwrap();
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            assert!(
+                tree.screen_transition().is_none(),
+                "a settled transition clears once the post-settle rebuild lands"
+            );
+            assert!(
+                nav.pending_transition().is_none(),
+                "post-settle rebuild clears the pending transition record"
+            );
+        }
+
+        /// Screens without an explicit root background rely on the window clear
+        /// colour when resting, so their transition snapshots must fill the
+        /// viewport with an opaque theme backing page and the live destination
+        /// screen underneath must stay hidden while the transition runs.
+        #[test]
+        fn transition_snapshots_are_opaque_full_viewport_and_live_screen_is_hidden() {
+            ThemeContext::ensure_current();
+            let expected_bg = ThemeContext::current_theme().colors().background;
+            let nav = NavPath::new(R::Home);
+
+            let mut tree = ViewTree::new(build(&nav)).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut m = MockMeasurer;
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            let resting_text = tree.generate_positioned_text(None);
+            assert!(
+                !resting_text.is_empty() && resting_text.iter().all(|t| t.color[3] > 0.99),
+                "resting live screen text must be visible"
+            );
+
+            // Push Detail: the live tree now mounts Detail hidden underneath
+            // while opaque full-viewport snapshots animate the slide.
+            nav.push(R::Detail);
+            tree.set_root(build(&nav)).unwrap();
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            let hidden_text = tree.generate_positioned_text(None);
+            assert!(
+                hidden_text.iter().all(|t| t.color[3] == 0.0),
+                "live destination screen text must be hidden while transition snapshots draw"
+            );
+
+            let st = tree.screen_transition().expect("transition running");
+            for (name, snap) in [("outgoing", &st.outgoing), ("incoming", &st.incoming)] {
+                let bounds = snap.cached_bounds().expect("snapshot laid out");
+                assert_eq!(
+                    (bounds.width, bounds.height),
+                    (800.0, 600.0),
+                    "{name} snapshot must fill the viewport"
+                );
+                let quads = snap.generate_quads();
+                assert!(
+                    quads.iter().any(|q| {
+                        let b = q.bounds();
+                        let bg = q.style.background;
+                        (b[2] - 800.0).abs() < 0.5
+                            && (b[3] - 600.0).abs() < 0.5
+                            && (bg.r - expected_bg.r).abs() < 1e-4
+                            && (bg.g - expected_bg.g).abs() < 1e-4
+                            && (bg.b - expected_bg.b).abs() < 1e-4
+                            && (bg.a - expected_bg.a).abs() < 1e-4
+                    }),
+                    "{name} snapshot must paint an opaque full-viewport theme backing quad"
+                );
+            }
+
+            // Settle, rebuild, and confirm the live screen is visible again.
+            let mut guard = 0;
+            while tree.update_screen_transition(0.016) && guard < 600 {
+                guard += 1;
+            }
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            tree.set_root(build(&nav)).unwrap();
+            tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
+            let settled_text = tree.generate_positioned_text(None);
+            assert!(
+                !settled_text.is_empty() && settled_text.iter().all(|t| t.color[3] > 0.99),
+                "live destination screen must be visible again after settle rebuild"
+            );
+            assert!(tree.screen_transition().is_none());
         }
     }
 
@@ -4032,8 +4144,22 @@ mod tests {
                 &mut measurer,
                 viewport,
             );
-            assert!(matches!(res, ScreenTransitionResolution::Clear));
+            assert!(
+                matches!(res, ScreenTransitionResolution::Keep),
+                "cancel keeps settled origin snapshot until rebuild reveals live screen, got {res:?}"
+            );
             assert_eq!(drive.outcome.get(), Some(false));
+
+            // Next frame: rebuild drops the registration, slot clears.
+            tree.set_root(View::new()).unwrap();
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                viewport,
+            );
+            assert!(matches!(res, ScreenTransitionResolution::Clear));
         }
 
         #[test]
