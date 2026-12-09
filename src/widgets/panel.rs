@@ -54,6 +54,7 @@ pub struct Panel {
     shadow_offset: Option<[f32; 2]>,
     padding: Option<Space>,
     glass_blur: Option<f32>,
+    material: Option<Material>,
     gap: Option<Space>,
     elevation: ShadowLevel,
     colors: Option<PanelThemeColors>,
@@ -124,6 +125,7 @@ impl Panel {
             shadow_offset: None,
             padding: None,
             glass_blur: None,
+            material: None,
             gap: None,
             elevation: ShadowLevel::Sm,
             colors: None,
@@ -223,6 +225,20 @@ impl Panel {
         self
     }
 
+    /// Applies a full composable [`Material`] to this panel's surface.
+    ///
+    /// Replaces the theme's panel surface material and any `.glass(..)` blur.
+    /// Explicit `.border(..)` and `.shadow(..)` calls on this builder layer on
+    /// top of the material; omitted ones preserve the border and shadows the
+    /// material already carries. When `.background(..)` is omitted, materials
+    /// with backdrop blur use [`Color::TRANSPARENT`] so the blur shows through,
+    /// while opaque optical materials (e.g. `Material::machined_metal()`) keep
+    /// the theme's surface color.
+    pub fn material(mut self, material: Material) -> Self {
+        self.material = Some(material);
+        self
+    }
+
     /// Builds the panel `View` with the given child views.
     pub fn build(mut self, children: Vec<View>) -> View {
         let colors = self
@@ -248,6 +264,42 @@ impl Panel {
         let border_c = self.border_color.unwrap_or(tc.border);
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
         let shadow_c = self.shadow_color.unwrap_or(tc.shadow_color);
+
+        // Path A0 — caller provided an explicit Material. Preserve the
+        // material's own border and shadows unless this builder explicitly
+        // overrides them, and only clear the background to transparent when
+        // the material actually uses backdrop blur (opaque optical materials
+        // like brushed metal still need a surface color underneath).
+        if let Some(mut material) = self.material.take() {
+            if let Some(bw) = self.border_width {
+                material = material.border(bw, border_c);
+            }
+            if let Some(ss) = self.shadow_softness
+                && ss > 0.0
+            {
+                let offset = self.shadow_offset.unwrap_or([0.0, ss / 4.0]);
+                material = material.shadow(ss, shadow_c, offset);
+            }
+            let bg = self.background.unwrap_or_else(|| {
+                if material.quad().backdrop_blur_enabled != 0 {
+                    Color::TRANSPARENT
+                } else {
+                    match tc.elevation_style {
+                        ElevationStyle::Tonal => tonal_surface(tc.surface, tc.primary, 1.0),
+                        _ => tc.surface,
+                    }
+                }
+            });
+            let style = Style::new()
+                .column()
+                .background(bg)
+                .corner_radius(radius)
+                .padding(pad)
+                .gap(gap)
+                .with_material(material);
+
+            return View::new().style(style).children(children);
+        }
 
         // Path A — the theme provides the surface material. Its blur, fill
         // and displacement replace the style-level synthesis, so the
@@ -497,5 +549,67 @@ mod tests {
         let quad = panel_quad(panel().theme(&frosted).glass(20.0).build(vec![]));
         assert!(quad.style.backdrop);
         assert_eq!(quad.style.backdrop_blur, 20.0);
+    }
+
+    /// An explicit backdrop material clears the base fill to transparent,
+    /// activates backdrop capture, and preserves its own border and smoothing.
+    #[test]
+    fn explicit_backdrop_material_preserves_properties_and_blurs() {
+        let frosted = crate::theme::FrostedTheme::new();
+        let quad = panel_quad(
+            panel()
+                .theme(&frosted)
+                .material(Material::liquid_glass_v2())
+                .build(vec![]),
+        );
+        assert_eq!(quad.style.background, Color::TRANSPARENT);
+        let mat = quad
+            .style
+            .inline_material
+            .expect("panel should carry inline material");
+        assert_ne!(mat.quad().backdrop_blur_enabled, 0);
+        assert_eq!(mat.quad().corner_smoothing, 0.6);
+        assert_eq!(mat.quad().border_widths, [1.0; 4]);
+    }
+
+    /// An explicit opaque optical material keeps the theme's surface fill so
+    /// specular highlights and bevels have a visible surface underneath.
+    #[test]
+    fn explicit_opaque_material_keeps_theme_surface() {
+        let dark = ObsidianTheme::new();
+        let expected_bg = dark.panel().background.unwrap_or(dark.colors().surface);
+        let quad = panel_quad(
+            panel()
+                .theme(&dark)
+                .material(Material::machined_metal())
+                .build(vec![]),
+        );
+        assert!(!quad.style.backdrop);
+        assert_eq!(quad.style.background, expected_bg);
+        let mat = quad
+            .style
+            .inline_material
+            .expect("panel should carry inline material");
+        assert_eq!(mat.quad().backdrop_blur_enabled, 0);
+        assert!(mat.quad().specular_intensity > 0.0);
+    }
+
+    /// Explicit `.border(..)` and `.background(..)` on `Panel` layer over an
+    /// explicit `.material(..)`.
+    #[test]
+    fn explicit_material_honors_border_and_background_overrides() {
+        let quad = panel_quad(
+            panel()
+                .material(Material::liquid_glass_subtle())
+                .border(3.0, Color::RED)
+                .background(Color::BLUE)
+                .build(vec![]),
+        );
+        assert_eq!(quad.style.background, Color::BLUE);
+        let mat = quad
+            .style
+            .inline_material
+            .expect("panel should carry inline material");
+        assert_eq!(mat.quad().border_widths, [3.0; 4]);
     }
 }
