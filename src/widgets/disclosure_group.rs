@@ -2,6 +2,8 @@
 //!
 //! The open/closed state is a constructor argument. [`disclosure_group`]
 //! takes a `Signal<bool>` and toggles it on click, Enter, or Space;
+//! [`disclosure_group_controlled`] takes a `bool` and a toggle callback for
+//! external or derived state (such as a shared `HashSet` of open sections);
 //! [`disclosure_group_static`] renders a fixed state for visual tests and
 //! previews and has nothing to activate.
 //!
@@ -99,11 +101,14 @@ impl DisclosureThemeColors {
 
 /// A disclosure group builder that creates a `View` when finalized.
 ///
-/// Construct with [`disclosure_group`] or [`disclosure_group_static`].
+/// Construct with [`disclosure_group`], [`disclosure_group_controlled`], or
+/// [`disclosure_group_static`].
 pub struct DisclosureGroup {
     title: String,
     expanded: bool,
     expanded_signal: Option<Signal<bool>>,
+    on_toggle: Option<Box<dyn Fn()>>,
+    trailing: Option<View>,
     body: Box<dyn FnOnce() -> View>,
     colors: Option<DisclosureThemeColors>,
     disabled: bool,
@@ -116,6 +121,8 @@ impl DisclosureGroup {
             title: title.to_string(),
             expanded,
             expanded_signal: None,
+            on_toggle: None,
+            trailing: None,
             body: Box::new(body),
             colors: None,
             disabled: false,
@@ -148,6 +155,13 @@ impl DisclosureGroup {
     /// and previews.
     pub fn focused(mut self, focused: bool) -> Self {
         self.focused = focused;
+        self
+    }
+
+    /// Places a trailing accessory (such as an override-count badge or status
+    /// indicator) at the far end of the header row.
+    pub fn trailing(mut self, view: View) -> Self {
+        self.trailing = Some(view);
         self
     }
 
@@ -205,9 +219,22 @@ impl DisclosureGroup {
             header_style = header_style.cursor(CursorStyle::Pointer);
         }
 
+        let mut header_children = vec![chevron, title];
+        if let Some(trailing) = self.trailing.take() {
+            header_children.push(
+                View::new().style(
+                    Style::new()
+                        .flex_grow(1.0)
+                        .min_width(0.0)
+                        .pointer_events(false),
+                ),
+            );
+            header_children.push(trailing);
+        }
+
         let mut header = View::new()
             .style(header_style)
-            .children(vec![chevron, title])
+            .children(header_children)
             .role(Role::DisclosureTriangle)
             .label(&self.title)
             .a11y_expanded(is_open)
@@ -245,8 +272,17 @@ impl DisclosureGroup {
                 .pressed_style(pressed_override)
                 .focused_style(focused_override);
 
-            if let Some(signal) = self.expanded_signal.take() {
-                header = header.on_click(move || signal.set(!signal.get_untracked()));
+            let signal = self.expanded_signal.take();
+            let on_toggle = self.on_toggle.take();
+            if signal.is_some() || on_toggle.is_some() {
+                header = header.on_click(move || {
+                    if let Some(ref sig) = signal {
+                        sig.set(!sig.get_untracked());
+                    }
+                    if let Some(ref cb) = on_toggle {
+                        cb();
+                    }
+                });
             }
         }
 
@@ -308,6 +344,24 @@ pub fn disclosure_group(
     // when the header toggles the signal.
     let mut group = DisclosureGroup::new(title, expanded.get(), body);
     group.expanded_signal = Some(expanded.clone());
+    group
+}
+
+/// Creates a disclosure group whose open state is owned externally.
+///
+/// Clicking the header, or pressing Enter or Space while it has focus,
+/// invokes `on_toggle`. Use this when open state lives in a shared collection
+/// (such as a `HashSet` of section keys) or is derived from another condition
+/// (such as forcing sections open during a search). `body` runs only while
+/// `expanded` is `true`.
+pub fn disclosure_group_controlled(
+    title: &str,
+    expanded: bool,
+    on_toggle: impl Fn() + 'static,
+    body: impl FnOnce() -> View + 'static,
+) -> DisclosureGroup {
+    let mut group = DisclosureGroup::new(title, expanded, body);
+    group.on_toggle = Some(Box::new(on_toggle));
     group
 }
 
@@ -477,5 +531,117 @@ mod tests {
     #[test]
     fn converts_to_view() {
         let _view: View = disclosure_group_static("Advanced", true, body).into();
+    }
+
+    #[test]
+    fn controlled_group_fires_on_toggle_on_click_and_keyboard() {
+        use lumina::{
+            InteractionContext, Key, KeyEvent, Modifiers, PointerEvent, PointerEventKind, ViewTree,
+        };
+
+        let toggles = Rc::new(Cell::new(0usize));
+        let count_cb = toggles.clone();
+        let root = View::new()
+            .style(Style::new().width(400.0).height(300.0))
+            .child(
+                disclosure_group_controlled(
+                    "Visual",
+                    false,
+                    move || count_cb.set(count_cb.get() + 1),
+                    body,
+                )
+                .build(),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let mut state = InteractionContext::new();
+
+        // Keyboard focus + Space / Enter
+        tree.handle_key_event(&mut state, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert!(
+            state.focused().is_some(),
+            "Tab must reach controlled header"
+        );
+        tree.handle_key_event(&mut state, KeyEvent::down(Key::Space, Modifiers::default()));
+        tree.handle_key_event(&mut state, KeyEvent::down(Key::Enter, Modifiers::default()));
+        assert_eq!(toggles.get(), 2);
+
+        // Pointer click on the header
+        let mut header_bounds = None;
+        tree.for_each_view(|v| {
+            if v.a11y().role == Role::DisclosureTriangle {
+                header_bounds = tree.get_bounds(v.id());
+            }
+        });
+        let b = header_bounds.expect("header bounds");
+        let pt = PointerEvent::new(b.x + 8.0, b.y + b.height / 2.0);
+        tree.handle_pointer_event(&mut state, pt, PointerEventKind::Down);
+        tree.handle_pointer_event(&mut state, pt, PointerEventKind::Up);
+        assert_eq!(toggles.get(), 3);
+    }
+
+    #[test]
+    fn disabled_controlled_group_suppresses_on_toggle() {
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers, ViewTree};
+
+        let toggles = Rc::new(Cell::new(0usize));
+        let count_cb = toggles.clone();
+        let root = View::new()
+            .style(Style::new().width(400.0).height(300.0))
+            .child(
+                disclosure_group_controlled(
+                    "Visual",
+                    false,
+                    move || count_cb.set(count_cb.get() + 1),
+                    body,
+                )
+                .disabled(true)
+                .build(),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let mut state = InteractionContext::new();
+
+        tree.handle_key_event(&mut state, KeyEvent::down(Key::Tab, Modifiers::default()));
+        tree.handle_key_event(&mut state, KeyEvent::down(Key::Space, Modifiers::default()));
+        assert_eq!(toggles.get(), 0);
+    }
+
+    #[test]
+    fn trailing_view_sits_at_the_trailing_edge_of_the_header() {
+        use lumina::ViewTree;
+
+        let badge = View::new()
+            .key("override-badge")
+            .style(Style::new().width(24.0).height(16.0));
+        let root = View::new()
+            .style(Style::new().column().width(320.0).height(200.0))
+            .child(
+                disclosure_group_static("Visual", false, body)
+                    .trailing(badge)
+                    .build(),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(320.0, 200.0).expect("layout");
+
+        let mut header_rect = None;
+        tree.for_each_view(|v| {
+            if v.a11y().role == Role::DisclosureTriangle {
+                header_rect = tree.get_bounds(v.id());
+            }
+        });
+        let header = header_rect.expect("header bounds");
+        let badge_id = tree.find_view_by_key("override-badge").expect("badge");
+        let badge_rect = tree.get_bounds(badge_id).expect("badge bounds");
+        assert!(
+            badge_rect.x > header.x + header.width * 0.5,
+            "trailing view ({}) should sit past header midpoint ({})",
+            badge_rect.x,
+            header.x + header.width * 0.5
+        );
+        assert!(
+            badge_rect.x + badge_rect.width <= header.x + header.width + 0.5,
+            "trailing view must stay inside header bounds"
+        );
     }
 }
