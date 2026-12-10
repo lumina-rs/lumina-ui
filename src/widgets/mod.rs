@@ -83,6 +83,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::HashSet;
 
 /// A family of generated keys with its own counter.
 #[derive(Clone, Copy)]
@@ -101,22 +102,28 @@ pub(crate) enum KeySpace {
     /// identity to focus and the scroll registry, and an accessible name is
     /// no reason to move it.
     Caption,
+    /// Check marks for unlabelled checkboxes: `checkbox-mark-0`.
+    CheckMark,
 }
 
-const KEY_SPACES: usize = 4;
+const KEY_SPACES: usize = 5;
 
 thread_local! {
     /// Counters for keys generated at the root (outside any scope).
     static ROOT_COUNTERS: RefCell<[u64; KEY_SPACES]> = const { RefCell::new([0; KEY_SPACES]) };
 
-    /// Active scope stack. Each entry owns its own counters so nested
-    /// scopes don't leak counts into their parent.
+    /// Named keys already claimed in the current root build cycle.
+    static ROOT_CLAIMED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+
+    /// Active scope stack. Each entry owns its own counters and claimed-key
+    /// set so nested scopes don't leak counts into their parent.
     static SCOPES: RefCell<Vec<KeyScope>> = const { RefCell::new(Vec::new()) };
 }
 
 struct KeyScope {
     key: Cow<'static, str>,
     counters: [u64; KEY_SPACES],
+    claimed: HashSet<String>,
 }
 
 /// Generates the next key in `space` for the current scope.
@@ -163,6 +170,46 @@ pub(crate) fn reset_scoped_keys(space: KeySpace) {
     ROOT_COUNTERS.with(|c| c.borrow_mut()[space as usize] = 0);
 }
 
+/// Claims a unique key in the current scope based on `base`.
+///
+/// Inside a component scope the key is prefixed with `scope.key` so sibling
+/// components cannot collide and partial rebuilds produce identical keys.
+/// When `base` is unclaimed in this scope it is returned as-is; if a prior
+/// widget in the same scope already claimed it, `hint` (e.g. a stable
+/// `SignalId`) is tried first before falling back to a `#1`, `#2`, … suffix.
+pub(crate) fn claim_scoped_key(base: &str, hint: Option<&str>) -> String {
+    let claim_in = |claimed: &mut HashSet<String>, candidate: String| -> String {
+        if claimed.insert(candidate.clone()) {
+            return candidate;
+        }
+        if let Some(h) = hint {
+            let hinted = format!("{candidate}#{h}");
+            if claimed.insert(hinted.clone()) {
+                return hinted;
+            }
+        }
+        let mut n = 1usize;
+        loop {
+            let suffixed = format!("{candidate}#{n}");
+            if claimed.insert(suffixed.clone()) {
+                return suffixed;
+            }
+            n += 1;
+        }
+    };
+
+    SCOPES.with(|scopes| {
+        let mut scopes = scopes.borrow_mut();
+        if let Some(scope) = scopes.last_mut() {
+            let candidate = format!("{}::{base}", scope.key);
+            claim_in(&mut scope.claimed, candidate)
+        } else {
+            drop(scopes);
+            ROOT_CLAIMED.with(|root| claim_in(&mut root.borrow_mut(), base.to_string()))
+        }
+    })
+}
+
 /// Resets every root counter for a new full build cycle.
 ///
 /// Called at the start of each parent rebuild from `reset_build_ids`.
@@ -172,6 +219,7 @@ pub(crate) fn reset_scoped_keys(space: KeySpace) {
 /// before guards dropped.
 pub(crate) fn reset_widget_keys() {
     ROOT_COUNTERS.with(|c| *c.borrow_mut() = [0; KEY_SPACES]);
+    ROOT_CLAIMED.with(|c| c.borrow_mut().clear());
     SCOPES.with(|s| s.borrow_mut().clear());
 }
 
@@ -190,6 +238,7 @@ pub(crate) fn enter_component_scope(scope_key: Cow<'static, str>) -> KeyScopeGua
         scopes.borrow_mut().push(KeyScope {
             key: scope_key,
             counters: [0; KEY_SPACES],
+            claimed: HashSet::new(),
         });
     });
     KeyScopeGuard { _priv: () }
@@ -348,6 +397,7 @@ mod widget_key_scope_tests {
             s.borrow_mut().push(KeyScope {
                 key: Cow::Borrowed("leaked"),
                 counters: [5; KEY_SPACES],
+                claimed: HashSet::new(),
             });
         });
         // reset_widget_keys clears defensively.

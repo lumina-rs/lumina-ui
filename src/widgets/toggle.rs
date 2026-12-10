@@ -273,7 +273,19 @@ impl Toggle {
             );
         }
 
-        let knob_key_str = toggle_knob_key(&self.label);
+        // Derive a stable, collision-free key for the animated knob.
+        // Unlabelled toggles (`label == ""`, e.g. inspector rows with a
+        // separate label column) key off their `SignalId` so collapsing or
+        // reordering sibling sections never shifts their key; labelled toggles
+        // keep `toggle_knob_key(label)` when unique in scope and disambiguate
+        // duplicate labels with the signal id so two toggles can never
+        // overwrite each other's post-build selected state.
+        let sig_hint = format!("{:?}", self.enabled.id());
+        let knob_key_str = if self.label.is_empty() {
+            super::claim_scoped_key(&format!("__toggle_knob_sig_{sig_hint}"), None)
+        } else {
+            super::claim_scoped_key(&toggle_knob_key(&self.label), Some(&sig_hint))
+        };
 
         let knob = View::new()
             .key(knob_key_str.clone())
@@ -406,7 +418,7 @@ impl Toggle {
 
         // Register animation sync so the runner handles knob position
         // automatically — users never need to call set_selected() manually.
-        let knob_key = toggle_knob_key(&self.label);
+        let knob_key = knob_key_str;
         let sig = self.enabled.clone();
         crate::register_post_build(move |ctx| {
             ctx.set_selected(knob_key.clone(), sig.get_untracked());
@@ -559,6 +571,7 @@ mod tests {
     #[test]
     fn disabled_fades_the_enabled_paint_in_every_theme() {
         let paint = |theme: &dyn Theme, on: bool, disabled: bool| {
+            crate::reset_build_ids();
             let label = "Wi-Fi";
             let view = toggle(&Signal::new(on), label)
                 .theme(theme)
@@ -711,5 +724,64 @@ mod tests {
 
         let key3 = toggle_knob_key("Dark Mode");
         assert_ne!(key1, key3, "Different labels should produce different keys");
+    }
+
+    /// Multiple unlabelled toggles (e.g. inspector rows where the label sits
+    /// beside the switch) must each animate independently instead of sharing
+    /// `__toggle_knob_` and letting the last toggle overwrite every earlier
+    /// knob's position.
+    #[test]
+    fn unlabelled_and_duplicate_labelled_toggles_animate_independently() {
+        use lumina::InteractionContext;
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        crate::reset_build_ids();
+
+        let dark = Signal::new(false);
+        let auto_harm = Signal::new(true);
+        let dup_a = Signal::new(false);
+        let dup_b = Signal::new(true);
+
+        let v_dark = toggle(&dark, "").build();
+        let v_harm = toggle(&auto_harm, "").build();
+        let v_dup_a = toggle(&dup_a, "Enabled").build();
+        let v_dup_b = toggle(&dup_b, "Enabled").build();
+
+        let knob_key = |v: &View| -> String {
+            v.child_views()[0].child_views()[0]
+                .get_key()
+                .expect("knob key")
+                .to_string()
+        };
+        let k_dark = knob_key(&v_dark);
+        let k_harm = knob_key(&v_harm);
+        let k_dup_a = knob_key(&v_dup_a);
+        let k_dup_b = knob_key(&v_dup_b);
+
+        assert_ne!(
+            k_dark, k_harm,
+            "unlabelled toggles must get distinct knob keys"
+        );
+        assert_ne!(
+            k_dup_a, k_dup_b,
+            "duplicate labels must get distinct knob keys"
+        );
+
+        crate::run_post_build(&mut ctx);
+        assert!(!ctx.is_selected(&k_dark), "dark starts off");
+        assert!(ctx.is_selected(&k_harm), "auto_harm starts on");
+        assert!(!ctx.is_selected(&k_dup_a), "first Enabled starts off");
+        assert!(ctx.is_selected(&k_dup_b), "second Enabled starts on");
+
+        // Flip dark on and rebuild without auto_harm (simulating a collapsed section):
+        // dark's key must stay identical and its knob must become selected.
+        dark.set(true);
+        crate::reset_build_ids();
+        let v_dark_after = toggle(&dark, "").build();
+        assert_eq!(knob_key(&v_dark_after), k_dark);
+        crate::run_post_build(&mut ctx);
+        assert!(ctx.is_selected(&k_dark), "dark knob flips to on");
+        assert!(ctx.is_selected(&k_harm), "auto_harm stays on");
     }
 }

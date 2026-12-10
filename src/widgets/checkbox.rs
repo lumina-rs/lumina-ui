@@ -233,7 +233,11 @@ impl Checkbox {
         } else {
             tc.check_color
         };
-        let check_key = check_mark_key(&self.label);
+        let check_key = if self.label.is_empty() {
+            super::generate_scoped_key(super::KeySpace::CheckMark, "checkbox-mark")
+        } else {
+            super::claim_scoped_key(&check_mark_key(&self.label), None)
+        };
         let check_view = View::new()
             .key(check_key.clone())
             .text("\u{2713}")
@@ -478,6 +482,7 @@ mod tests {
     #[test]
     fn disabled_fades_the_enabled_paint_in_every_theme() {
         let paint = |theme: &dyn Theme, checked: bool, disabled: bool| {
+            crate::reset_build_ids();
             let label = "Agree";
             let view = checkbox(checked, label)
                 .theme(theme)
@@ -635,5 +640,39 @@ mod tests {
             mark_b.y + mark_b.height / 2.0,
             box_b.y + box_b.height / 2.0
         );
+    }
+
+    #[test]
+    fn unlabelled_and_duplicate_labelled_checkboxes_animate_independently() {
+        use lumina::InteractionContext;
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        crate::reset_build_ids();
+
+        let empty_off = checkbox(false, "").build();
+        let empty_on = checkbox(true, "").build();
+        let dup_off = checkbox(false, "Enabled").build();
+        let dup_on = checkbox(true, "Enabled").build();
+
+        let mark_key = |v: &View| -> String {
+            v.child_views()[0].child_views()[0]
+                .get_key()
+                .expect("check mark key")
+                .to_string()
+        };
+        let k_empty_off = mark_key(&empty_off);
+        let k_empty_on = mark_key(&empty_on);
+        let k_dup_off = mark_key(&dup_off);
+        let k_dup_on = mark_key(&dup_on);
+
+        assert_ne!(k_empty_off, k_empty_on);
+        assert_ne!(k_dup_off, k_dup_on);
+
+        crate::run_post_build(&mut ctx);
+        assert!(!ctx.is_selected(&k_empty_off));
+        assert!(ctx.is_selected(&k_empty_on));
+        assert!(!ctx.is_selected(&k_dup_off));
+        assert!(ctx.is_selected(&k_dup_on));
     }
 }
