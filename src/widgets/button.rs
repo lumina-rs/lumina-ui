@@ -44,7 +44,7 @@ use lumina::Role;
 
 use crate::theme::{
     ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
-    StyledText, SurfaceHighlight, TextMetrics, Theme, ThemeContext, brighten, scale_srgb,
+    StyledText, SurfaceHighlight, TextMetrics, TextTier, Theme, ThemeContext, brighten, scale_srgb,
     vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
@@ -65,6 +65,17 @@ pub enum ButtonVariant {
     Ghost,
     /// Danger/destructive action - red, warns user of destructive action.
     Danger,
+}
+
+/// Size tier for interactive controls such as [`Button`] and
+/// [`Select`](crate::widgets::Select).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ControlSize {
+    /// Standard form and dialog control size from the active theme.
+    #[default]
+    Regular,
+    /// Compact chrome size for panel headers, toolbars, and dense action bars.
+    Small,
 }
 
 // =============================================================================
@@ -138,6 +149,7 @@ pub(crate) struct ButtonThemeColors {
     padding_v: f32,
     border_width: f32,
     font: TextMetrics,
+    small_font: TextMetrics,
     gradient_strength: f32,
 
     // Decorated (gel) surfaces per variant
@@ -227,6 +239,7 @@ impl ButtonThemeColors {
             padding_v: button.padding_vertical,
             border_width: button.border_width,
             font: theme.text_style(button.text),
+            small_font: theme.text_style(TextTier::Callout),
             gradient_strength: button.gradient_strength,
             primary_surface: button.primary_surface.clone(),
             secondary_surface: button.secondary_surface.clone(),
@@ -288,6 +301,7 @@ pub struct ButtonTextInfo {
 pub struct Button {
     label: String,
     variant: ButtonVariant,
+    size: ControlSize,
     disabled: bool,
     hovered: bool,
     pressed: bool,
@@ -307,6 +321,7 @@ impl Button {
         Self {
             label: label.into(),
             variant: ButtonVariant::Primary,
+            size: ControlSize::Regular,
             disabled: false,
             hovered: false,
             pressed: false,
@@ -373,6 +388,12 @@ impl Button {
     /// Sets the button variant (visual style).
     pub fn variant(mut self, variant: ButtonVariant) -> Self {
         self.variant = variant;
+        self
+    }
+
+    /// Sets the button size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = size;
         self
     }
 
@@ -471,10 +492,14 @@ impl Button {
     pub fn text_info(&self) -> ButtonTextInfo {
         let colors = self.resolve_colors();
         let (_, text_color, _, _) = self.compute_colors(&colors);
+        let base_font = match self.size {
+            ControlSize::Regular => colors.font,
+            ControlSize::Small => colors.small_font,
+        };
         ButtonTextInfo {
             text: self.label.clone(),
             color: text_color,
-            font_size: colors.font.size,
+            font_size: self.font_size_override.unwrap_or(base_font.size),
             centered: true,
         }
     }
@@ -498,12 +523,11 @@ impl Button {
             .unwrap_or_else(|| ButtonThemeColors::from_theme(&*ThemeContext::current_theme()))
     }
 
-    /// Resolves the effective corner radius from control shape and density.
-    fn effective_corner_radius(&self, colors: &ButtonThemeColors) -> f32 {
-        let density = colors.density_scale;
+    /// Resolves the effective corner radius from control shape and resolved height.
+    fn effective_corner_radius(&self, colors: &ButtonThemeColors, height: f32) -> f32 {
         match colors.control_shape {
             ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => colors.height * density / 2.0,
+            ControlShape::Pill => height / 2.0,
             ControlShape::Sharp => 0.0,
             ControlShape::Squircle { radius } => radius,
         }
@@ -526,14 +550,28 @@ impl Button {
 
         // Theme-driven dimensions with density scaling
         let density = colors.density_scale;
-        let height = colors.height * density;
-        let pad_h = colors.padding_h * density;
-        let pad_v = colors.padding_v * density;
+        let (height, pad_h, pad_v, base_font) = match self.size {
+            ControlSize::Regular => (
+                colors.height * density,
+                colors.padding_h * density,
+                colors.padding_v * density,
+                colors.font,
+            ),
+            ControlSize::Small => (
+                (colors.height * 0.78)
+                    .round()
+                    .max(colors.small_font.size + 10.0)
+                    * density,
+                (colors.padding_h * 0.625).round().max(8.0) * density,
+                (colors.padding_v * 0.5).round().max(2.0) * density,
+                colors.small_font,
+            ),
+        };
         let font = self
             .font_size_override
-            .map_or(colors.font, |size| colors.font.with_size(size));
+            .map_or(base_font, |size| base_font.with_size(size));
         let font_size = font.size;
-        let corner_radius = self.effective_corner_radius(&colors);
+        let corner_radius = self.effective_corner_radius(&colors, height);
 
         // Decorated (gel) surface for this variant, density-scaled. Disabled
         // buttons always take the flat path — greyed-out gel reads as broken
@@ -1607,5 +1645,45 @@ mod tests {
                 "in a {row_width} px row"
             );
         }
+    }
+
+    #[test]
+    fn small_button_is_shorter_and_tighter_than_regular() {
+        use lumina::layout::ViewTree;
+
+        let theme = crate::theme::FrostedTheme::new();
+        let regular = button("Rect").theme(&theme).build();
+        let small = button("Rect")
+            .theme(&theme)
+            .size(ControlSize::Small)
+            .build();
+        let reg_id = regular.id();
+        let sml_id = small.id();
+        let reg_tree = ViewTree::new(regular).expect("reg");
+        let sml_tree = ViewTree::new(small).expect("sml");
+        let reg_style = reg_tree.get_style(reg_id).expect("reg style");
+        let sml_style = sml_tree.get_style(sml_id).expect("sml style");
+
+        let (lumina::Dimension::Px(reg_h), lumina::Dimension::Px(sml_h)) =
+            (reg_style.height, sml_style.height)
+        else {
+            panic!("expected pixel heights");
+        };
+        assert!(
+            sml_h < reg_h,
+            "small height ({sml_h}) must be less than regular ({reg_h})"
+        );
+        let reg_w = width_in_row(button("Rect").theme(&theme).build(), 300.0);
+        let sml_w = width_in_row(
+            button("Rect")
+                .theme(&theme)
+                .size(ControlSize::Small)
+                .build(),
+            300.0,
+        );
+        assert!(
+            sml_w < reg_w,
+            "small button width ({sml_w}) must be tighter than regular ({reg_w})"
+        );
     }
 }

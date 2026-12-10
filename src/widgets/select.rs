@@ -57,7 +57,8 @@ use lumina::Role;
 use super::focus::mark_focused;
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
-use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, TextTier, Theme, ThemeContext};
+use crate::widgets::ControlSize;
 use crate::widgets::icon::{IconSource, icon};
 
 use std::rc::Rc;
@@ -155,6 +156,7 @@ struct SelectTriggerColors {
     /// is the whole distance.
     label_gap: f32,
     font: TextMetrics,
+    small_font: TextMetrics,
     font_family: String,
 
     // Platform abstractions
@@ -187,6 +189,7 @@ impl SelectTriggerColors {
             padding_horizontal: ti.padding_horizontal,
             label_gap: FIELD_LABEL_GAP,
             font: theme.text_style(ti.text),
+            small_font: theme.text_style(TextTier::Callout),
             font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
@@ -226,6 +229,7 @@ impl SelectTriggerColors {
             padding_horizontal: tb.item_padding,
             label_gap: TOOLBAR_LABEL_GAP,
             font: theme.text_style(tb.text),
+            small_font: theme.text_style(TextTier::Callout),
             font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
@@ -261,6 +265,7 @@ impl SelectTriggerColors {
             padding_horizontal: (sb.padding_horizontal * 0.75).max(4.0),
             label_gap: TOOLBAR_LABEL_GAP,
             font: theme.text_style(sb.text),
+            small_font: theme.text_style(TextTier::Callout),
             font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
@@ -309,6 +314,7 @@ pub struct Select {
     widget_icons: Option<WidgetIcons>,
     leading_icon: Option<IconSource>,
     dress: TriggerDress,
+    size: ControlSize,
 }
 
 /// Which chrome dress a select trigger wears.
@@ -362,7 +368,17 @@ impl Select {
             widget_icons: default_theme.widget_icons(),
             leading_icon: None,
             dress: TriggerDress::Field,
+            size: ControlSize::Regular,
         }
+    }
+
+    /// Sets the trigger size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    ///
+    /// Applies to the default field dress; [`in_toolbar`](Self::in_toolbar) and
+    /// [`in_status_bar`](Self::in_status_bar) size directly to their bars.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = size;
+        self
     }
 
     /// Dresses the trigger as a toolbar item instead of a form field.
@@ -517,9 +533,16 @@ impl Select {
             menu_colors: _,
             widget_icons,
             leading_icon,
-            dress: _,
+            dress,
+            size,
         } = self;
-        let tc = trigger_colors;
+        let mut tc = trigger_colors;
+        if size == ControlSize::Small && dress == TriggerDress::Field {
+            tc.font = tc.small_font;
+            tc.height = (tc.height * 0.78).round().max(tc.font.size + 10.0);
+            tc.padding_horizontal = (tc.padding_horizontal * 0.75).round().max(8.0);
+            tc.min_width = (tc.min_width * 0.75).round();
+        }
 
         if on_change.is_some() && open_signal.is_none() {
             crate::diagnostics::warn_once!(
@@ -1109,5 +1132,32 @@ mod tests {
         assert_eq!(style_a.border_widths(), [0.0; 4]);
         assert_eq!(style_a.background, Color::TRANSPARENT);
         assert_eq!(style_b.background, Color::TRANSPARENT);
+    }
+
+    #[test]
+    fn small_select_matches_small_button_height() {
+        use crate::widgets::button;
+        use lumina::layout::ViewTree;
+
+        let theme = crate::theme::FrostedTheme::new();
+        let sel = select_static(&["Color Shapes", "Checker"], Some(0))
+            .theme(&theme)
+            .size(ControlSize::Small)
+            .build();
+        let btn = button("Rect")
+            .theme(&theme)
+            .size(ControlSize::Small)
+            .build();
+
+        let sel_id = sel.id();
+        let btn_id = btn.id();
+        let sel_tree = ViewTree::new(sel).expect("sel");
+        let btn_tree = ViewTree::new(btn).expect("btn");
+        let sel_h = sel_tree.get_style(sel_id).expect("sel style").height;
+        let btn_h = btn_tree.get_style(btn_id).expect("btn style").height;
+        assert_eq!(
+            sel_h, btn_h,
+            "small select and small button heights must match"
+        );
     }
 }

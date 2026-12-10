@@ -161,7 +161,7 @@ pub use widgets::validation::{
 };
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
-pub use widgets::{Button, ButtonTextInfo, ButtonVariant, button};
+pub use widgets::{Button, ButtonTextInfo, ButtonVariant, ControlSize, button};
 pub use widgets::{Checkbox, checkbox};
 pub use widgets::{Collapsible, collapsible};
 pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
@@ -620,6 +620,7 @@ pub mod prelude {
         Checkbox,
         Chip,
         ColorPicker,
+        ControlSize,
         Dialog,
         DialogShell,
         Divider,

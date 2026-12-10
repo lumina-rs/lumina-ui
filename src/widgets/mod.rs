@@ -469,7 +469,7 @@ mod xy_pad;
 
 pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
-pub use button::{Button, ButtonTextInfo, ButtonVariant, button};
+pub use button::{Button, ButtonTextInfo, ButtonVariant, ControlSize, button};
 pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};
