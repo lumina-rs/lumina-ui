@@ -36,12 +36,13 @@ use lumina::Role;
 use lumina::text::{TextEditAction, match_text_edit_action};
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, Theme,
+    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
     ThemeContext,
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::TextFieldState;
+use crate::widgets::validation::ValidationResult;
 
 // =============================================================================
 // NumberInputState — persistent editing state
@@ -291,6 +292,9 @@ struct NumberInputThemeData {
     font: TextMetrics,
     focus_ring_width: f32,
     focus_ring_color: Color,
+    error_color: Color,
+    warning_color: Color,
+    error_font: TextMetrics,
     font_family: String,
 
     // Cursor
@@ -331,6 +335,9 @@ impl NumberInputThemeData {
             font: theme.text_style(ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
+            error_color: colors.error,
+            warning_color: colors.warning,
+            error_font: theme.text_style(TextTier::Caption),
             font_family: theme.font_family().to_string(),
 
             cursor_color: ti.cursor_color.unwrap_or(colors.primary),
@@ -371,6 +378,8 @@ pub struct NumberInput {
     width: Option<f32>,
     placeholder: String,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
+    on_blur: Option<Box<dyn Fn() + 'static>>,
+    validation_override: Option<ValidationResult>,
     theme_data: Option<NumberInputThemeData>,
     widget_icons: Option<crate::icons::WidgetIcons>,
     key: String,
@@ -396,6 +405,8 @@ impl NumberInput {
             width: None,
             placeholder: String::new(),
             on_change: None,
+            on_blur: None,
+            validation_override: None,
             theme_data: None,
             widget_icons: default_theme.widget_icons(),
             key: generate_widget_key("number-input"),
@@ -486,6 +497,18 @@ impl NumberInput {
         self
     }
 
+    /// Sets a callback invoked when the number input loses focus.
+    pub fn on_blur<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_blur = Some(Box::new(f));
+        self
+    }
+
+    /// Sets the validation state shown on the input border and helper text below.
+    pub fn validation(mut self, result: ValidationResult) -> Self {
+        self.validation_override = Some(result);
+        self
+    }
+
     /// Applies theme styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.theme_data = Some(NumberInputThemeData::from_theme(theme));
@@ -530,16 +553,20 @@ impl NumberInput {
         let stepper_col_w = (td.stepper_width * 0.75 * density).round();
         let chevron_size = td.font.size;
 
+        // --- Validation ---
+        let validation = self.validation_override.unwrap_or(ValidationResult::Valid);
+
         // --- Colors ---
         let bg = if disabled {
             td.background.with_alpha(td.background.a * 0.5)
         } else {
             td.background
         };
-        let border_color = if focused && !disabled {
-            td.focus_border_color
-        } else {
-            td.border_color
+        let border_color = match &validation {
+            ValidationResult::Error(_) => td.error_color,
+            ValidationResult::Warning(_) => td.warning_color,
+            ValidationResult::Valid if focused && !disabled => td.focus_border_color,
+            ValidationResult::Valid => td.border_color,
         };
         let border_col = if disabled {
             border_color.with_alpha(border_color.a * 0.5)
@@ -804,13 +831,17 @@ impl NumberInput {
         // --- Focus indicator ---
         let mut final_style = container_style;
         if focused && !disabled {
+            let ring_color = match &validation {
+                ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
+                ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
+                ValidationResult::Valid => td.focus_ring_color,
+            };
             match td.focus_style {
                 FocusIndicatorStyle::Ring => {
-                    final_style = final_style.outline(td.focus_ring_width, td.focus_ring_color);
+                    final_style = final_style.outline(td.focus_ring_width, ring_color);
                 }
                 FocusIndicatorStyle::Underline => {
-                    final_style =
-                        final_style.border_bottom(td.focus_ring_width, td.focus_ring_color);
+                    final_style = final_style.border_bottom(td.focus_ring_width, ring_color);
                 }
             }
         }
@@ -836,6 +867,7 @@ impl NumberInput {
             });
 
             // Blur: commit edit
+            let on_blur = self.on_blur;
             input_view = input_view.on_blur({
                 let state = state.clone();
                 let on_change = on_change.clone();
@@ -845,6 +877,9 @@ impl NumberInput {
                         && let Some(ref cb) = on_change
                     {
                         cb(new);
+                    }
+                    if let Some(ref cb) = on_blur {
+                        cb();
                     }
                     EventResult::Propagate
                 }
@@ -1127,7 +1162,25 @@ impl NumberInput {
                 .a11y_disabled(disabled);
         }
 
-        input_view
+        if let Some(msg) = validation.message() {
+            let msg_color = if validation.is_error() {
+                td.error_color
+            } else {
+                td.warning_color
+            };
+            let message_view = View::new()
+                .text(msg)
+                .typography(td.error_font)
+                .text_color(msg_color)
+                .font_family(&td.font_family)
+                .style(Style::new().pointer_events(false));
+
+            View::new()
+                .style(Style::new().column().gap(Space::Px(4.0)))
+                .children(vec![input_view, message_view])
+        } else {
+            input_view
+        }
     }
 }
 
@@ -1969,5 +2022,19 @@ mod tests {
         assert_eq!(result, EventResult::Consume);
         assert!(new.is_none());
         approx(state.get(), 5.0);
+    }
+
+    #[test]
+    fn number_input_validation_shows_error_message() {
+        let state = NumberInputState::new(150.0);
+        let view = number_input(&state)
+            .validation(ValidationResult::Error("Must be at most 100".into()))
+            .on_blur(|| {})
+            .build();
+        assert_eq!(view.child_views().len(), 2);
+        let msg = view.child_views()[1]
+            .text_content()
+            .expect("error message text");
+        assert_eq!(msg.text, "Must be at most 100");
     }
 }

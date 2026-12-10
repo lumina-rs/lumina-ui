@@ -33,8 +33,8 @@ use lumina::layout::{
     ScreenTransition, ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
-    CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Radius, Rect, Space,
-    Style, Transition, View, ViewId, ViewTransition, ViewTree,
+    AlignItems, CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Radius,
+    Rect, Space, Style, Transition, View, ViewId, ViewTransition, ViewTree,
 };
 
 #[cfg(feature = "toast")]
@@ -46,7 +46,7 @@ use super::registration::{
 };
 use super::types::{Alignment, Detent, ModalBackdrop, PopoverSurface, Presentation};
 use crate::nav::NavTransitionRegistration;
-use crate::theme::{StyledText, ThemeContext, seed_text_color};
+use crate::theme::{StyledText, Theme, ThemeContext, seed_text_color};
 
 /// State tracked per tooltip for hover delay handling.
 #[derive(Debug, Clone, Default)]
@@ -623,7 +623,8 @@ impl StandardResolver {
             };
 
             // Pass 1: Measure body without callout to get content size
-            let measure_view = create_tooltip_text_view(text, None);
+            let shortcut = reg.shortcut.as_deref().filter(|s| !s.is_empty());
+            let measure_view = create_tooltip_text_view(text, shortcut, None);
             let mut measure_tree = self.overlay_tree(measure_view)?;
             measure_tree
                 .compute_layout_with_text(viewport.0, viewport.1, measurer)
@@ -660,7 +661,7 @@ impl StandardResolver {
             };
 
             // Pass 2: Build final content with correct callout
-            let content = create_tooltip_text_view(text, Some((edge, arrow_pos)));
+            let content = create_tooltip_text_view(text, shortcut, Some((edge, arrow_pos)));
             let mut tree = self.overlay_tree(content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
@@ -681,8 +682,9 @@ impl StandardResolver {
             tree
         } else {
             // Single-pass: custom content or no arrow
+            let shortcut = reg.shortcut.as_deref().filter(|s| !s.is_empty());
             let content = match &reg.content {
-                TooltipContent::Text(s) => create_tooltip_text_view(s, None),
+                TooltipContent::Text(s) => create_tooltip_text_view(s, shortcut, None),
                 TooltipContent::Custom(f) => imply_role(build_in_scope(key, || f()), Role::Tooltip),
             };
             let mut tree = self.overlay_tree(content)?;
@@ -1515,8 +1517,24 @@ fn sheet_with_grabber(content: View) -> View {
 /// the specified edge at the given position (0.0–1.0). When `None`, the tooltip
 /// uses a plain rounded rectangle — used for the measurement pass or when
 /// `arrow_size` is zero.
-fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
+fn create_tooltip_text_view(
+    text: &str,
+    shortcut: Option<&str>,
+    callout: Option<(Edge, f32)>,
+) -> View {
     let theme = ThemeContext::current_theme();
+    create_tooltip_text_view_with_theme(text, shortcut, callout, &*theme)
+}
+
+/// Renders a themed text tooltip bubble, optionally with a muted keyboard
+/// shortcut hint and callout pointer. Shared by the overlay resolver and
+/// [`Tooltip::preview_view`](super::Tooltip::preview_view).
+pub(crate) fn create_tooltip_text_view_with_theme(
+    text: &str,
+    shortcut: Option<&str>,
+    callout: Option<(Edge, f32)>,
+    theme: &dyn Theme,
+) -> View {
     let tt = theme.tooltip_theme();
     tt.debug_validate();
     let colors = theme.colors();
@@ -1565,14 +1583,42 @@ fn create_tooltip_text_view(text: &str, callout: Option<(Edge, f32)>) -> View {
         style
     };
 
-    View::new()
-        .style(style)
-        .text(text)
-        .typography(theme.text_style(tt.text))
-        .font_family(theme.font_family())
-        .text_color(text_color)
-        .role(Role::Tooltip)
-        .label(text)
+    let typography = theme.text_style(tt.text);
+    let font_family = theme.font_family();
+
+    if let Some(sc) = shortcut.filter(|s| !s.is_empty()) {
+        let text_view = View::new()
+            .text(text)
+            .typography(typography)
+            .font_family(font_family)
+            .text_color(text_color)
+            .style(Style::new().pointer_events(false));
+        let shortcut_view = View::new()
+            .text(sc)
+            .typography(typography)
+            .font_family(font_family)
+            .text_color(text_color.with_alpha(text_color.a * 0.65))
+            .style(Style::new().pointer_events(false));
+        let a11y_label = if text.is_empty() {
+            sc.to_string()
+        } else {
+            format!("{text} ({sc})")
+        };
+        View::new()
+            .style(style.row().align(AlignItems::Center).gap(Space::Sm))
+            .children(vec![text_view, shortcut_view])
+            .role(Role::Tooltip)
+            .label(a11y_label)
+    } else {
+        View::new()
+            .style(style)
+            .text(text)
+            .typography(typography)
+            .font_family(font_family)
+            .text_color(text_color)
+            .role(Role::Tooltip)
+            .label(text)
+    }
 }
 
 /// Gives an overlay's content the role its presentation implies, unless the

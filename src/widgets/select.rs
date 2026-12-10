@@ -60,6 +60,7 @@ use crate::overlay::Dropdown;
 use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, TextTier, Theme, ThemeContext};
 use crate::widgets::ControlSize;
 use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::validation::ValidationResult;
 
 use std::rc::Rc;
 
@@ -164,6 +165,9 @@ struct SelectTriggerColors {
     focus_width: f32,
     focus_offset: f32,
     focus_color: Color,
+    error_color: Color,
+    warning_color: Color,
+    error_font: TextMetrics,
 }
 
 impl SelectTriggerColors {
@@ -196,6 +200,9 @@ impl SelectTriggerColors {
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
+            error_color: colors.error,
+            warning_color: colors.warning,
+            error_font: theme.text_style(TextTier::Caption),
         }
     }
 
@@ -236,6 +243,9 @@ impl SelectTriggerColors {
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
+            error_color: colors.error,
+            warning_color: colors.warning,
+            error_font: theme.text_style(TextTier::Caption),
         }
     }
 
@@ -272,6 +282,9 @@ impl SelectTriggerColors {
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
+            error_color: colors.error,
+            warning_color: colors.warning,
+            error_font: theme.text_style(TextTier::Caption),
         }
     }
 }
@@ -302,6 +315,8 @@ pub struct Select {
     selected_signal: Option<Signal<Option<usize>>>,
     open_signal: Option<Signal<bool>>,
     on_change: Option<Box<dyn Fn(usize, &str) + 'static>>,
+    on_blur: Option<Box<dyn Fn() + 'static>>,
+    validation: Option<ValidationResult>,
     placeholder: String,
     disabled: bool,
     focused: bool,
@@ -359,6 +374,8 @@ impl Select {
             selected_signal: None,
             open_signal: None,
             on_change: None,
+            on_blur: None,
+            validation: None,
             placeholder: "Select...".to_string(),
             disabled: false,
             focused: false,
@@ -484,6 +501,18 @@ impl Select {
         self
     }
 
+    /// Sets a callback invoked when the select trigger loses focus.
+    pub fn on_blur(mut self, handler: impl Fn() + 'static) -> Self {
+        self.on_blur = Some(Box::new(handler));
+        self
+    }
+
+    /// Sets the validation state shown on the trigger border and helper text below.
+    pub fn validation(mut self, result: ValidationResult) -> Self {
+        self.validation = Some(result);
+        self
+    }
+
     /// Converts the select options into `MenuEntry` items.
     fn build_entries(options: &[SelectOption]) -> Vec<MenuEntry> {
         options
@@ -525,6 +554,8 @@ impl Select {
             selected_signal,
             open_signal,
             on_change,
+            on_blur,
+            validation,
             placeholder,
             disabled,
             focused,
@@ -610,10 +641,12 @@ impl Select {
             .with_style(|s| s.pointer_events(false));
 
         // Trigger style
-        let border_color = if focused && !disabled {
-            tc.focus_border
-        } else {
-            tc.border
+        let validation = validation.unwrap_or(ValidationResult::Valid);
+        let border_color = match &validation {
+            ValidationResult::Error(_) => tc.error_color,
+            ValidationResult::Warning(_) => tc.warning_color,
+            ValidationResult::Valid if focused && !disabled => tc.focus_border,
+            ValidationResult::Valid => tc.border,
         };
 
         let bg = if disabled {
@@ -657,16 +690,32 @@ impl Select {
         // border, and the theme's ring when it is one. An underline is a
         // child, which a style override cannot add.
         if !disabled {
-            let mut focused_override = StyleOverride::new().border_color(tc.focus_border);
+            let focus_border = match &validation {
+                ValidationResult::Error(_) => tc.error_color,
+                ValidationResult::Warning(_) => tc.warning_color,
+                ValidationResult::Valid => tc.focus_border,
+            };
+            let focus_ring_color = match &validation {
+                ValidationResult::Error(_) => tc.error_color.with_alpha(0.4),
+                ValidationResult::Warning(_) => tc.warning_color.with_alpha(0.4),
+                ValidationResult::Valid => tc.focus_color,
+            };
+            let mut focused_override = StyleOverride::new().border_color(focus_border);
             if let FocusIndicatorStyle::Ring = tc.focus_style {
                 focused_override = focused_override
-                    .outline(tc.focus_width, tc.focus_color)
+                    .outline(tc.focus_width, focus_ring_color)
                     .outline_offset(tc.focus_offset);
             }
             trigger = trigger
                 .focusable(true)
                 .tab_index(0)
                 .focused_style(focused_override);
+            if let Some(cb) = on_blur {
+                trigger = trigger.on_blur(move || {
+                    cb();
+                    EventResult::Propagate
+                });
+            }
         }
 
         // A trigger that shows the current choice and opens the rest is a
@@ -692,6 +741,29 @@ impl Select {
                 tc.focus_offset,
             );
         }
+
+        // Helper to append validation error/warning text below the trigger
+        // while keeping any Dropdown registration anchored to the trigger itself.
+        let attach_validation = |base: View| -> View {
+            if let Some(msg) = validation.message() {
+                let msg_color = if validation.is_error() {
+                    tc.error_color
+                } else {
+                    tc.warning_color
+                };
+                let message_view = View::new()
+                    .text(msg)
+                    .typography(tc.error_font)
+                    .text_color(msg_color)
+                    .font_family(&tc.font_family)
+                    .style(Style::new().pointer_events(false));
+                View::new()
+                    .style(Style::new().column().gap(Space::Px(4.0)))
+                    .children(vec![base, message_view])
+            } else {
+                base
+            }
+        };
 
         // Interactive mode: use the Dropdown overlay system for proper
         // positioning, event routing, and click-outside dismissal.
@@ -748,7 +820,7 @@ impl Select {
                 }
             });
 
-            return Dropdown::new(&open_sig)
+            let dropdown = Dropdown::new(&open_sig)
                 .trigger(trigger)
                 .content(move || {
                     let current = menu_selected_signal
@@ -771,6 +843,7 @@ impl Select {
                     m.build()
                 })
                 .build();
+            return attach_validation(dropdown);
         }
 
         // Static mode: inline column layout (for visual tests / previews).
@@ -786,12 +859,14 @@ impl Select {
                 m = m.on_select(move |idx, label| cb(idx, label));
             }
             let menu_view = m.build();
-            return View::new()
-                .style(Style::new().column().gap(Space::Px(0.0)))
-                .children(vec![trigger, menu_view]);
+            return attach_validation(
+                View::new()
+                    .style(Style::new().column().gap(Space::Px(0.0)))
+                    .children(vec![trigger, menu_view]),
+            );
         }
 
-        trigger
+        attach_validation(trigger)
     }
 }
 
@@ -1159,5 +1234,31 @@ mod tests {
             sel_h, btn_h,
             "small select and small button heights must match"
         );
+    }
+
+    #[test]
+    fn select_validation_preserves_dropdown_and_renders_error() {
+        use crate::overlay::OverlayRegistration;
+        use lumina::layout::ViewTree;
+
+        let selected = Signal::new(None);
+        let open = Signal::new(false);
+        let view = select(&["A", "B"], &selected, &open)
+            .validation(ValidationResult::Error("Selection required".into()))
+            .on_blur(|| {})
+            .build();
+
+        assert_eq!(view.child_views().len(), 2);
+        let msg = view.child_views()[1]
+            .text_content()
+            .expect("error message text");
+        assert_eq!(msg.text, "Selection required");
+
+        let tree = ViewTree::new(view).expect("tree");
+        let dropdowns = tree
+            .query_user_data::<OverlayRegistration>()
+            .filter(|(_, _, r, _)| matches!(r, OverlayRegistration::Dropdown(_)))
+            .count();
+        assert_eq!(dropdowns, 1, "dropdown registration must remain on trigger");
     }
 }

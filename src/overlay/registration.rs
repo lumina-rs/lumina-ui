@@ -145,6 +145,9 @@ pub struct TooltipRegistration {
     /// Tooltip content (text or custom).
     pub content: TooltipContent,
 
+    /// Optional keyboard shortcut hint displayed beside text content (e.g., `"⌘S"`).
+    pub shortcut: Option<String>,
+
     /// Preferred placement relative to trigger.
     pub placement: Alignment,
 
@@ -177,6 +180,7 @@ impl Default for TooltipRegistration {
     fn default() -> Self {
         Self {
             content: TooltipContent::Text(String::new()),
+            shortcut: None,
             placement: Alignment::Top,
             delay: Duration::from_millis(500),
             offset: 4.0,

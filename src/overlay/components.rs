@@ -47,7 +47,7 @@ use super::registration::{
     TooltipContent, TooltipRegistration, UserDismissReason, generate_overlay_key,
 };
 use super::types::{Alignment, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
-use crate::theme::ThemeContext;
+use crate::theme::{Theme, ThemeContext};
 #[cfg(feature = "toast")]
 use crate::widgets::ToastHost;
 
@@ -257,6 +257,7 @@ pub struct Tooltip {
     key: Option<String>,
     trigger: Option<View>,
     content: TooltipContent,
+    shortcut: Option<String>,
     placement: Alignment,
     delay: Duration,
     offset: f32,
@@ -274,6 +275,7 @@ impl Tooltip {
             key: None,
             trigger: None,
             content: TooltipContent::Text(text.into()),
+            shortcut: None,
             placement: Alignment::Top,
             delay: ThemeContext::current_theme().timing().tooltip_delay,
             offset: 4.0,
@@ -291,6 +293,7 @@ impl Tooltip {
             key: None,
             trigger: None,
             content: TooltipContent::Custom(Rc::new(content)),
+            shortcut: None,
             placement: Alignment::Top,
             delay: ThemeContext::current_theme().timing().tooltip_delay,
             offset: 4.0,
@@ -334,6 +337,20 @@ impl Tooltip {
     pub fn trigger(mut self, view: View) -> Self {
         self.trigger = Some(view);
         self
+    }
+
+    /// Sets an optional keyboard shortcut hint shown beside the tooltip text
+    /// (e.g., `"⌘S"`). An empty string clears the hint.
+    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+        let s = shortcut.into();
+        self.shortcut = if s.is_empty() { None } else { Some(s) };
+        self
+    }
+
+    /// Renders a static, themed tooltip bubble (without hover overlay
+    /// registration) for inline previews such as design inspectors.
+    pub fn preview_view(text: &str, shortcut: Option<&str>, theme: &dyn Theme) -> View {
+        super::resolver::create_tooltip_text_view_with_theme(text, shortcut, None, theme)
     }
 
     /// Sets the preferred placement (default: Top).
@@ -394,6 +411,7 @@ impl Tooltip {
 
         let registration = OverlayRegistration::Tooltip(TooltipRegistration {
             content: self.content,
+            shortcut: self.shortcut,
             placement: self.placement,
             delay: self.delay,
             offset: self.offset,
@@ -402,7 +420,17 @@ impl Tooltip {
             delay_group: self.delay_group,
         });
 
-        trigger.key(stable_key).user_data(registration)
+        // Triggers that already carry an overlay registration (e.g. Select's
+        // Dropdown or MenuButton) cannot share the same View slot without
+        // clobbering their own overlay; wrap them so both registrations survive.
+        if trigger.get_user_data::<OverlayRegistration>().is_some() {
+            View::new()
+                .key(stable_key)
+                .user_data(registration)
+                .child(trigger)
+        } else {
+            trigger.key(stable_key).user_data(registration)
+        }
     }
 }
 
@@ -1434,5 +1462,49 @@ mod tests {
             count, 2,
             "sheet + drawer should both survive as distinct carriers"
         );
+    }
+
+    #[test]
+    fn tooltip_shortcut_and_safe_overlay_wrapping() {
+        let open = Signal::new(false);
+        let dropdown_trigger = Dropdown::new(&open)
+            .trigger(View::new().text("Select"))
+            .content(|| View::new().text("Option"))
+            .build();
+
+        let wrapped = Tooltip::new("Choose an item")
+            .shortcut("⌘K")
+            .placement(Alignment::Bottom)
+            .trigger(dropdown_trigger)
+            .build();
+
+        let tree = lumina::ViewTree::new(wrapped).expect("build tree");
+        let regs: Vec<_> = tree
+            .query_user_data::<OverlayRegistration>()
+            .map(|(_, _, r, _)| r)
+            .collect();
+        assert_eq!(
+            regs.len(),
+            2,
+            "tooltip wrapping a dropdown trigger must preserve both registrations"
+        );
+        let tt = regs
+            .iter()
+            .find_map(|r| match r {
+                OverlayRegistration::Tooltip(t) => Some(t),
+                _ => None,
+            })
+            .expect("tooltip registration");
+        assert_eq!(tt.shortcut.as_deref(), Some("⌘K"));
+        assert_eq!(tt.placement, Alignment::Bottom);
+    }
+
+    #[test]
+    fn tooltip_preview_view_renders_text_and_shortcut() {
+        let theme = crate::theme::FrostedTheme::new();
+        let view = Tooltip::preview_view("Save", Some("⌘S"), &theme);
+        assert_eq!(view.a11y().role, lumina::Role::Tooltip);
+        assert_eq!(view.a11y().label.as_deref(), Some("Save (⌘S)"));
+        assert_eq!(view.child_views().len(), 2);
     }
 }

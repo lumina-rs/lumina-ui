@@ -34,10 +34,12 @@ use lumina::text::{
 };
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, TextFieldVariant, TextTier, Theme, ThemeContext,
+    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
+    ThemeContext,
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info, map_spans_for_ime};
+use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
 // Theme data
@@ -63,6 +65,9 @@ struct TextAreaThemeData {
     line_height: f32,
     focus_ring_width: f32,
     focus_ring_color: Color,
+    error_color: Color,
+    warning_color: Color,
+    error_font: TextMetrics,
     font_family: String,
 
     // Platform abstractions
@@ -100,6 +105,9 @@ impl TextAreaThemeData {
                     .unwrap_or(theme.type_scale().ramp[TextTier::Body].line_height),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
+            error_color: colors.error,
+            warning_color: colors.warning,
+            error_font: theme.text_style(TextTier::Caption),
             font_family: theme.font_family().to_string(),
 
             text_field_variant: theme.text_field_variant(),
@@ -291,6 +299,9 @@ pub struct TextArea {
     max_rows: Option<usize>,
     user_height: Option<Signal<Option<f32>>>,
     on_change: Option<Box<dyn Fn(&str) + 'static>>,
+    on_blur: Option<Box<dyn Fn() + 'static>>,
+    rules: Vec<Box<dyn ValidationRule>>,
+    validation_override: Option<ValidationResult>,
     theme_data: Option<TextAreaThemeData>,
     key: String,
     spans: Vec<StyledSpan>,
@@ -307,6 +318,9 @@ impl TextArea {
             max_rows: None,
             user_height: None,
             on_change: None,
+            on_blur: None,
+            rules: Vec::new(),
+            validation_override: None,
             theme_data: None,
             key: generate_widget_key("text-area"),
             spans: Vec::new(),
@@ -376,6 +390,24 @@ impl TextArea {
     /// Sets a callback invoked when the text value changes.
     pub fn on_change<F: Fn(&str) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Box::new(f));
+        self
+    }
+
+    /// Sets a callback invoked when the text area loses focus.
+    pub fn on_blur<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_blur = Some(Box::new(f));
+        self
+    }
+
+    /// Adds a validation rule checked against the current text value.
+    pub fn validate(mut self, rule: impl ValidationRule + 'static) -> Self {
+        self.rules.push(Box::new(rule));
+        self
+    }
+
+    /// Overrides the validation result directly, bypassing rules.
+    pub fn validation(mut self, result: ValidationResult) -> Self {
+        self.validation_override = Some(result);
         self
     }
 
@@ -484,16 +516,26 @@ impl TextArea {
         // past the viewport.
         let scroll_top_row = (caret_row + 1).saturating_sub(viewport_rows);
 
+        // --- Validation ---
+        let validation = if let Some(result) = self.validation_override {
+            result
+        } else if self.rules.is_empty() {
+            ValidationResult::Valid
+        } else {
+            crate::widgets::validation::validate_all(&text, &self.rules)
+        };
+
         // --- Container style ---
         let bg = if disabled {
             td.background.with_alpha(td.background.a * 0.5)
         } else {
             td.background
         };
-        let border_color = if focused && !disabled {
-            td.focus_border_color
-        } else {
-            td.border_color
+        let border_color = match &validation {
+            ValidationResult::Error(_) => td.error_color,
+            ValidationResult::Warning(_) => td.warning_color,
+            ValidationResult::Valid if focused && !disabled => td.focus_border_color,
+            ValidationResult::Valid => td.border_color,
         };
         let border_col = if disabled {
             border_color.with_alpha(border_color.a * 0.5)
@@ -682,13 +724,17 @@ impl TextArea {
         // --- Focus indicator ---
         let mut final_style = container_style;
         if focused && !disabled {
+            let ring_color = match &validation {
+                ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
+                ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
+                ValidationResult::Valid => td.focus_ring_color,
+            };
             match td.focus_style {
                 FocusIndicatorStyle::Ring => {
-                    final_style = final_style.outline(td.focus_ring_width, td.focus_ring_color);
+                    final_style = final_style.outline(td.focus_ring_width, ring_color);
                 }
                 FocusIndicatorStyle::Underline => {
-                    final_style =
-                        final_style.border_bottom(td.focus_ring_width, td.focus_ring_color);
+                    final_style = final_style.border_bottom(td.focus_ring_width, ring_color);
                 }
             }
         }
@@ -826,10 +872,14 @@ impl TextArea {
                     EventResult::Propagate
                 }
             });
+            let on_blur = self.on_blur;
             area_view = area_view.on_blur({
                 let focused = state.focused_signal();
                 move || {
                     focused.set(false);
+                    if let Some(ref cb) = on_blur {
+                        cb();
+                    }
                     EventResult::Propagate
                 }
             });
@@ -849,7 +899,30 @@ impl TextArea {
             }
         }
 
-        area_view
+        if let Some(msg) = validation.message() {
+            let msg_color = if validation.is_error() {
+                td.error_color
+            } else {
+                td.warning_color
+            };
+            let message_view = View::new()
+                .text(msg)
+                .typography(td.error_font)
+                .text_color(msg_color)
+                .font_family(&td.font_family)
+                .style(Style::new().pointer_events(false));
+
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .gap(Space::Px(4.0))
+                        .width_percent(100.0),
+                )
+                .children(vec![area_view, message_view])
+        } else {
+            area_view
+        }
     }
 }
 
@@ -1538,5 +1611,27 @@ mod tests {
             .expect("the text view");
         let edit = text.edit_info.as_ref().expect("edit state");
         assert!(edit.caret.is_none() && edit.selection.is_none());
+    }
+
+    #[test]
+    fn text_area_validation_shows_error_message() {
+        let state = TextFieldState::new("");
+        let view = text_area(&state)
+            .key("bio")
+            .validation(ValidationResult::Error("Bio is required".into()))
+            .build();
+        assert_eq!(view.child_views().len(), 2);
+        let msg = view.child_views()[1]
+            .text_content()
+            .expect("error message text");
+        assert_eq!(msg.text, "Bio is required");
+    }
+
+    #[test]
+    fn text_area_validate_rule_and_on_blur_wire() {
+        use crate::widgets::validation::Required;
+        let state = TextFieldState::new("");
+        let view = text_area(&state).validate(Required).on_blur(|| {}).build();
+        assert_eq!(view.child_views().len(), 2);
     }
 }

@@ -157,7 +157,9 @@ pub use icons::WidgetIcons;
 // Widget implementations
 pub mod widgets;
 pub use widgets::validation::{
-    self, Email, MaxLength, MinLength, Pattern, Required, ValidationResult, ValidationRule,
+    self, Email, FieldRule, MaxLength, MinLength, Pattern, Range, RegexPattern, Required, Url,
+    ValidationResult, ValidationRule, ValidationState, ValidationTrigger, evaluate_rules,
+    is_valid_regex,
 };
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
@@ -631,6 +633,7 @@ pub mod prelude {
         EmbeddedIconSet,
         // Navigation runtime
         EntryScope,
+        FieldRule,
         FormLayout,
         FrostedTheme,
         GlassTheme,
@@ -707,6 +710,8 @@ pub mod prelude {
         VStack,
         ValidationResult,
         ValidationRule,
+        ValidationState,
+        ValidationTrigger,
         Viewport,
         VirtualListState,
         WidgetIcons,

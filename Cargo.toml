@@ -30,6 +30,9 @@ web-time = "1.1"
 # the tree through lumina's text stack, so it adds nothing to the build.
 unicode-segmentation = "1.12.0"
 
+# Lightweight, zero-unsafe regex engine for Pattern form validation rules.
+regex-lite = "0.1"
+
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 
