@@ -11,8 +11,28 @@ use std::collections::HashSet;
 use std::rc::Rc;
 
 use lumina::Signal;
+use lumina::layout::NavDirection;
 
 use super::scope::{EntryScope, EntryStore};
+use super::stack::NavTransition;
+
+/// The stack operation that produced the most recent top change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum NavOp {
+    Push,
+    Pop,
+    Replace,
+    Reset,
+}
+
+impl NavOp {
+    pub(crate) fn direction(self) -> NavDirection {
+        match self {
+            NavOp::Push | NavOp::Replace | NavOp::Reset => NavDirection::Push,
+            NavOp::Pop => NavDirection::Pop,
+        }
+    }
+}
 
 /// One entry on the navigation stack: a route plus a stable identity.
 ///
@@ -108,6 +128,11 @@ pub(crate) struct PendingTransition<R> {
     /// The screen being navigated to (the live content; also the incoming
     /// snapshot during the animation).
     pub(crate) to: NavEntry<R>,
+    /// Navigation direction captured from the stack operation that triggered
+    /// this transition (`Push`/`Replace`/`Reset` = forward, `Pop` = backward).
+    pub(crate) direction: NavDirection,
+    /// Optional per-call transition override supplied by `*_with_transition`.
+    pub(crate) transition_override: Option<NavTransition>,
     /// Flipped to `true` by the resolver once the engine reports the transition
     /// settled. The build effect observes it to drop the registration and the
     /// pending record.
@@ -192,6 +217,10 @@ pub struct NavPath<R> {
     /// Monotonic id source for [`PendingTransition::id`], independent of entry
     /// ids so a transition id never collides with an entry id.
     next_txn_id: Rc<Cell<u64>>,
+    /// One-shot metadata from the latest stack mutation (operation kind and
+    /// optional per-call transition override), consumed by `NavigationStack`
+    /// when it commits the top change.
+    pending_op: Rc<RefCell<Option<(NavOp, Option<NavTransition>)>>>,
 }
 
 impl<R> Clone for NavPath<R> {
@@ -205,6 +234,7 @@ impl<R> Clone for NavPath<R> {
             pending: self.pending.clone(),
             pending_rev: self.pending_rev.clone(),
             next_txn_id: self.next_txn_id.clone(),
+            pending_op: self.pending_op.clone(),
         }
     }
 }
@@ -257,6 +287,7 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             pending: Rc::new(RefCell::new(None)),
             pending_rev: Signal::new(0),
             next_txn_id: Rc::new(Cell::new(0)),
+            pending_op: Rc::new(RefCell::new(None)),
         }
     }
 
@@ -264,10 +295,22 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
 
     /// Drills in: pushes `route` as a new top entry (with a fresh scope).
     pub fn push(&self, route: R) {
+        self.push_inner(route, None);
+    }
+
+    /// Drills in like [`push`](Self::push), overriding the screen transition
+    /// for this navigation call (takes precedence over `transition_for` and
+    /// the stack default).
+    pub fn push_with_transition(&self, route: R, transition: NavTransition) {
+        self.push_inner(route, Some(transition));
+    }
+
+    fn push_inner(&self, route: R, transition: Option<NavTransition>) {
         let entry = NavEntry {
             route,
             id: alloc_id(&self.next_id),
         };
+        *self.pending_op.borrow_mut() = Some((NavOp::Push, transition));
         let mut entries = self.entries.get();
         entries.push(entry);
         self.entries.set(entries);
@@ -325,10 +368,21 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
     /// gets a fresh scope; the replaced entry's scope is dropped. Not a pop —
     /// not subject to the guard.
     pub fn replace_top(&self, route: R) {
+        self.replace_top_inner(route, None);
+    }
+
+    /// Swaps the current top like [`replace_top`](Self::replace_top),
+    /// overriding the screen transition for this navigation call.
+    pub fn replace_top_with_transition(&self, route: R, transition: NavTransition) {
+        self.replace_top_inner(route, Some(transition));
+    }
+
+    fn replace_top_inner(&self, route: R, transition: Option<NavTransition>) {
         let entry = NavEntry {
             route,
             id: alloc_id(&self.next_id),
         };
+        *self.pending_op.borrow_mut() = Some((NavOp::Replace, transition));
         let mut entries = self.entries.get();
         match entries.last_mut() {
             Some(last) => *last = entry,
@@ -341,10 +395,21 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
     /// Resets the whole stack to a single `route` (e.g. log out → login).
     /// Drops every other entry's scope. Not a pop — not subject to the guard.
     pub fn set_root(&self, route: R) {
+        self.set_root_inner(route, None);
+    }
+
+    /// Resets the whole stack like [`set_root`](Self::set_root), overriding
+    /// the screen transition for this navigation call.
+    pub fn set_root_with_transition(&self, route: R, transition: NavTransition) {
+        self.set_root_inner(route, Some(transition));
+    }
+
+    fn set_root_inner(&self, route: R, transition: Option<NavTransition>) {
         let entry = NavEntry {
             route,
             id: alloc_id(&self.next_id),
         };
+        *self.pending_op.borrow_mut() = Some((NavOp::Reset, transition));
         self.entries.set(vec![entry]);
         self.prune_store();
     }
@@ -399,6 +464,7 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             }
         }
 
+        *self.pending_op.borrow_mut() = Some((NavOp::Pop, None));
         self.entries.set(target);
         self.prune_store();
         popped.map(|e| e.route)
@@ -496,8 +562,15 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
         {
             state.on_result = None;
         }
+        *self.pending_op.borrow_mut() = Some((NavOp::Pop, None));
         self.entries.set(target);
         self.prune_store();
+    }
+
+    /// Consumes the one-shot operation kind and transition override recorded
+    /// by the most recent stack mutation.
+    pub(crate) fn take_pending_op(&self) -> Option<(NavOp, Option<NavTransition>)> {
+        self.pending_op.borrow_mut().take()
     }
 
     /// Drops state for entries no longer on the stack — bounded cost.
@@ -556,11 +629,19 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
     /// abandoned the same way, its stack untouched). Allocates a new id and a
     /// fresh `completed` signal so the resolver treats it as distinct from the
     /// one it replaces.
-    pub(crate) fn begin_pending_transition(&self, from: NavEntry<R>, to: NavEntry<R>) {
+    pub(crate) fn begin_pending_transition(
+        &self,
+        from: NavEntry<R>,
+        to: NavEntry<R>,
+        direction: NavDirection,
+        transition_override: Option<NavTransition>,
+    ) {
         let pending = PendingTransition {
             id: alloc_id(&self.next_txn_id),
             from,
             to,
+            direction,
+            transition_override,
             completed: Signal::new(false),
         };
         *self.pending.borrow_mut() = Some(Pending::Discrete(pending));

@@ -1213,14 +1213,22 @@ impl OverlayResolver for StandardResolver {
         // already reported) is about to be dropped by the next build, so
         // ignore it and let the slot clear. Cloning detaches the borrow on
         // `tree` so we can read `tree.screen_transition()` below.
-        let reg = tree
+        let found = tree
             .query_user_data::<NavTransitionRegistration>()
             .find(|(_, _, reg, _)| !reg.is_finalized())
-            .map(|(_, _, reg, _)| reg.clone());
+            .map(|(_, _, reg, bounds)| (reg.clone(), bounds));
 
-        let Some(reg) = reg else {
+        let Some((reg, container_bounds)) = found else {
             self.last_screen_transition.set(None);
             return ScreenTransitionResolution::Clear;
+        };
+
+        // When the NavigationStack opts into pane-scoped clipping, lay out and
+        // clip the transition to its container bounds rather than full viewport.
+        let region = if reg.clip_to_bounds {
+            sub_region(container_bounds, viewport)
+        } else {
+            None
         };
 
         if self.last_screen_transition.get() == Some(reg.id) {
@@ -1255,11 +1263,10 @@ impl OverlayResolver for StandardResolver {
                 }
                 (Some(drive), Some(_)) => {
                     // In flight: map the pixel-domain drag signals into
-                    // progress-units using the slide width (the viewport — v1
-                    // transitions are full-viewport). Release is idempotent in
-                    // the engine, so re-emitting it while the spring runs is
-                    // harmless.
-                    let slide_width = viewport.0.max(1.0);
+                    // progress-units using the region width (or viewport when
+                    // full-window). Release is idempotent in the engine, so
+                    // re-emitting it while the spring runs is harmless.
+                    let slide_width = region.map_or(viewport.0, |r| r.width).max(1.0);
                     match drive.released.get() {
                         Some(velocity) => {
                             ScreenTransitionResolution::Release(velocity / slide_width)
@@ -1280,9 +1287,9 @@ impl OverlayResolver for StandardResolver {
             }
         } else {
             // A new (or replacement) transition: materialize both screens, lay
-            // them out at the viewport, and begin. The engine replaces any
-            // in-flight transition (the interruption policy).
-            let (vw, vh) = viewport;
+            // them out at the region (or full viewport), and begin. The engine
+            // replaces any in-flight transition (the interruption policy).
+            let (lw, lh) = region.map_or(viewport, |r| (r.width, r.height));
             let mut measurer = text_measurer;
 
             let Some(mut outgoing) = self.screen_tree((reg.outgoing)()) else {
@@ -1292,10 +1299,10 @@ impl OverlayResolver for StandardResolver {
                 return ScreenTransitionResolution::Clear;
             };
             if outgoing
-                .compute_layout_with_text(vw, vh, &mut measurer)
+                .compute_layout_with_text(lw, lh, &mut measurer)
                 .is_err()
                 || incoming
-                    .compute_layout_with_text(vw, vh, &mut measurer)
+                    .compute_layout_with_text(lw, lh, &mut measurer)
                     .is_err()
             {
                 return ScreenTransitionResolution::Clear;
@@ -1304,7 +1311,7 @@ impl OverlayResolver for StandardResolver {
             self.last_screen_transition.set(Some(reg.id));
             // `trailing_sign` defaults to +1.0 (LTR); RTL awaits the engine's
             // queryable layout direction (RTL_SUPPORT.md, Layer 4).
-            let transition = if reg.interactive.is_some() {
+            let mut transition = if reg.interactive.is_some() {
                 // Paused at progress 0 under the finger; Drive/Release own it
                 // from here.
                 ScreenTransition::new_interactive(
@@ -1323,6 +1330,9 @@ impl OverlayResolver for StandardResolver {
                     reg.transition,
                 )
             };
+            if let Some(r) = region {
+                transition = transition.region(r);
+            }
             ScreenTransitionResolution::Begin(Box::new(transition))
         }
     }
@@ -1346,6 +1356,21 @@ impl OverlayResolver for StandardResolver {
         }
         earliest
     }
+}
+
+/// Returns `Some(bounds)` when `bounds` is a non-empty sub-region strictly
+/// smaller than (or offset within) `viewport`; returns `None` for full-window
+/// stacks and unmeasured trees so full-viewport transitions stay unchanged.
+fn sub_region(bounds: Rect, viewport: (f32, f32)) -> Option<Rect> {
+    let (vw, vh) = viewport;
+    if bounds.width <= 0.0 || bounds.height <= 0.0 {
+        return None;
+    }
+    let covers_viewport = bounds.x.abs() < 0.5
+        && bounds.y.abs() < 0.5
+        && (bounds.width - vw).abs() < 0.5
+        && (bounds.height - vh).abs() < 0.5;
+    if covers_viewport { None } else { Some(bounds) }
 }
 
 /// How the keyboard reaches a container the user works in, a presentation
@@ -4082,6 +4107,7 @@ mod tests {
                 transition: lumina::Transition::SNAPPY,
                 completed: Signal::new(false),
                 interactive: Some(drive.clone()),
+                clip_to_bounds: false,
             }
         }
 
@@ -4252,6 +4278,53 @@ mod tests {
             assert!(
                 matches!(res, ScreenTransitionResolution::Clear),
                 "a settled gesture's registration must not be re-begun"
+            );
+        }
+
+        #[test]
+        fn subregion_container_scopes_transition_region_and_layout() {
+            let reg = NavTransitionRegistration {
+                id: 99,
+                incoming: Rc::new(|| View::new().style(lumina::Style::new().fill())),
+                outgoing: Rc::new(|| View::new().style(lumina::Style::new().fill())),
+                style: ScreenTransitionStyle::slide(),
+                direction: NavDirection::Push,
+                transition: lumina::Transition::SMOOTH,
+                completed: Signal::new(false),
+                interactive: None,
+                clip_to_bounds: true,
+            };
+            let pane = View::new()
+                .style(lumina::Style::new().width(360.0).height(540.0))
+                .user_data(reg);
+            let root = View::new()
+                .style(
+                    lumina::Style::new()
+                        .width(1200.0)
+                        .height(800.0)
+                        .padding_left(lumina::Space::Px(220.0))
+                        .padding_top(lumina::Space::Px(90.0)),
+                )
+                .child(pane);
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.compute_layout(1200.0, 800.0).unwrap();
+
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                (1200.0, 800.0),
+            );
+            let ScreenTransitionResolution::Begin(st) = res else {
+                panic!("expected Begin, got {res:?}");
+            };
+            assert_eq!(st.region, Some(Rect::new(220.0, 90.0, 360.0, 540.0)));
+            assert_eq!(
+                st.incoming.cached_bounds(),
+                Some(Rect::new(0.0, 0.0, 360.0, 540.0))
             );
         }
     }

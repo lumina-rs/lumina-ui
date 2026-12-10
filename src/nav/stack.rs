@@ -116,6 +116,9 @@ pub(crate) struct NavTransitionRegistration {
     /// resolver maps onto the engine's `Drive`/`Release` resolution arms.
     /// `None` for a discrete navigation.
     pub(crate) interactive: Option<InteractiveDrive>,
+    /// Whether the resolver should lay out and clip the transition to the
+    /// stack container's bounds rather than the full window viewport.
+    pub(crate) clip_to_bounds: bool,
 }
 
 impl NavTransitionRegistration {
@@ -179,6 +182,7 @@ pub struct NavigationStack<R> {
     block_pop: Option<Signal<bool>>,
     on_pop_blocked: Option<Rc<dyn Fn(PopAttempt)>>,
     back_swipe_edge_width: f32,
+    clip_to_bounds: bool,
 }
 
 impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
@@ -195,7 +199,20 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             block_pop: None,
             on_pop_blocked: None,
             back_swipe_edge_width: lumina::DEFAULT_PAN_EDGE_WIDTH,
+            clip_to_bounds: false,
         }
+    }
+
+    /// Scopes animated transitions to this stack's container bounds rather
+    /// than the full window viewport — use when nesting a `NavigationStack`
+    /// inside a split pane, modal, or preview artboard.
+    ///
+    /// When enabled, the stack wraps each screen in a full-size container
+    /// (`width: 100%, height: 100%, overflow: hidden`) so transitions clip to
+    /// the pane's exact bounds even when a screen's own root view is auto-sized.
+    pub fn clip_to_bounds(mut self, clip: bool) -> Self {
+        self.clip_to_bounds = clip;
+        self
     }
 
     /// Sets how far from the leading edge (in logical pixels) the interactive
@@ -383,6 +400,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         let label = label.to_string();
         let path = self.path.clone();
         let edge_width = self.back_swipe_edge_width;
+        let clip_to_bounds = self.clip_to_bounds;
         component(entry_key(entry.id), move || {
             // A platform back request pops this stack — through the guard
             // (system_back), never a raw pop, so block_pop / on_pop_blocked
@@ -434,7 +452,20 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
                 }
             };
 
-            let mut screen = destination(&route, &scope)
+            let content = destination(&route, &scope);
+            let mut screen = if clip_to_bounds {
+                View::new()
+                    .style(
+                        lumina::Style::new()
+                            .column()
+                            .fill()
+                            .overflow(lumina::Overflow::Hidden),
+                    )
+                    .child(content)
+            } else {
+                content
+            };
+            screen = screen
                 .role(Role::Navigation)
                 .focusable(true)
                 .user_data(back);
@@ -492,6 +523,10 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             ctx.set_focus_visible(false);
         });
 
+        // Always consume any one-shot op metadata so an initial/silent commit
+        // never leaks its op or transition override into a later navigation.
+        let pending_op = self.path.take_pending_op();
+
         // Record an animated transition for this edge, unless it is the initial
         // screen, a silent (post-gesture) commit, or an instant swap
         // (NavTransition::None or reduced motion) — those hard-skip the
@@ -499,7 +534,14 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
         if let Some(prev) = previous
             && animate
         {
-            let transition = self.resolved_transition(&prev.route, &top.route);
+            let (op, override_) = match pending_op {
+                Some((op, ov)) => (Some(op), ov),
+                None => (None, None),
+            };
+            let transition = self.resolved_transition(&prev.route, &top.route, override_.as_ref());
+            let direction = op
+                .map(|o| o.direction())
+                .unwrap_or_else(|| self.derive_direction(prev.id));
             let reduced = crate::preferences::reduces_motion();
             tracing::trace!(
                 transition = transition.kind(),
@@ -509,14 +551,25 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
                 "nav commit"
             );
             if !reduced && !matches!(transition, NavTransition::None) {
-                self.path.begin_pending_transition(prev, top.clone());
+                self.path
+                    .begin_pending_transition(prev, top.clone(), direction, override_);
+            } else {
+                self.path.clear_pending_transition();
             }
         }
     }
 
-    /// Picks the [`NavTransition`] for an edge: the per-edge override if set,
-    /// else the default.
-    fn resolved_transition(&self, from: &R, to: &R) -> NavTransition {
+    /// Picks the [`NavTransition`] for an edge: per-call override if set,
+    /// else `transition_for` if set, else the stack default.
+    fn resolved_transition(
+        &self,
+        from: &R,
+        to: &R,
+        override_: Option<&NavTransition>,
+    ) -> NavTransition {
+        if let Some(ov) = override_ {
+            return ov.clone();
+        }
         match &self.transition_for {
             Some(pick) => pick(from, to),
             None => self.transition.clone(),
@@ -525,18 +578,22 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 
     /// The [`ScreenTransitionStyle`] for an edge, collapsing to `None` (instant)
     /// under reduced motion.
-    fn resolve_style(&self, from: &R, to: &R) -> ScreenTransitionStyle {
+    fn resolve_style(
+        &self,
+        from: &R,
+        to: &R,
+        override_: Option<&NavTransition>,
+    ) -> ScreenTransitionStyle {
         if crate::preferences::reduces_motion() {
             ScreenTransitionStyle::None
         } else {
-            self.resolved_transition(from, to).to_style()
+            self.resolved_transition(from, to, override_).to_style()
         }
     }
 
-    /// Derives the navigation direction from whether the leaving entry is still
-    /// on the stack: a push leaves it below the new top, a pop / replace / reset
-    /// removes it. `transition_for` can override the *style* per edge; the
-    /// direction follows the stack shape.
+    /// Fallback direction when a stack change bypassed `NavPath`'s methods
+    /// (e.g. direct signal mutation): a leaving entry still on the stack
+    /// means push, otherwise pop.
     fn derive_direction(&self, from_id: u64) -> NavDirection {
         if self.path.contains_entry(from_id) {
             NavDirection::Push
@@ -556,11 +613,16 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             id: pending.id,
             incoming: self.snapshot_builder(destination, &pending.to, "nav-transition-in"),
             outgoing: self.snapshot_builder(destination, &pending.from, "nav-transition-out"),
-            style: self.resolve_style(&pending.from.route, &pending.to.route),
-            direction: self.derive_direction(pending.from.id),
+            style: self.resolve_style(
+                &pending.from.route,
+                &pending.to.route,
+                pending.transition_override.as_ref(),
+            ),
+            direction: pending.direction,
             transition: SCREEN_TRANSITION_SPRING,
             completed: pending.completed.clone(),
             interactive: None,
+            clip_to_bounds: self.clip_to_bounds,
         }
     }
 
@@ -580,7 +642,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             incoming: self.snapshot_builder(destination, &pop.to, "nav-transition-in"),
             outgoing: self.snapshot_builder(destination, &pop.from, "nav-transition-out"),
             style: self
-                .resolved_transition(&pop.from.route, &pop.to.route)
+                .resolved_transition(&pop.from.route, &pop.to.route, None)
                 .to_style(),
             direction: NavDirection::Pop,
             transition: if crate::preferences::reduces_motion() {
@@ -594,6 +656,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
                 released: pop.released.clone(),
                 outcome: pop.outcome.clone(),
             }),
+            clip_to_bounds: self.clip_to_bounds,
         }
     }
 
@@ -778,13 +841,13 @@ mod tests {
         {
             let _reduced = FollowedPreferences::reduced_motion();
             assert!(matches!(
-                stack.resolve_style(&Route::Home, &Route::Detail(1)),
+                stack.resolve_style(&Route::Home, &Route::Detail(1), None),
                 ScreenTransitionStyle::None
             ));
         }
 
         assert!(matches!(
-            stack.resolve_style(&Route::Home, &Route::Detail(1)),
+            stack.resolve_style(&Route::Home, &Route::Detail(1), None),
             ScreenTransitionStyle::Slide { .. }
         ));
     }
@@ -1196,5 +1259,60 @@ mod tests {
             !matches!(reg.style, ScreenTransitionStyle::None),
             "the style still tracks the finger — direct manipulation is not motion"
         );
+    }
+
+    #[test]
+    fn per_call_transition_override_takes_precedence_over_transition_for() {
+        let nav = NavPath::new(Route::Home);
+        let build = || {
+            NavigationStack::new(&nav)
+                .destination(|r, _| View::new().text(title(r)))
+                .transition_for(|_, _| NavTransition::SlidePush)
+                .build()
+        };
+        let _ = build();
+
+        // Override Fade wins over transition_for's SlidePush.
+        nav.push_with_transition(Route::Detail(1), NavTransition::Fade);
+        let view = build();
+        let reg = view
+            .get_user_data::<NavTransitionRegistration>()
+            .expect("transition registration");
+        assert!(matches!(reg.style, ScreenTransitionStyle::Fade));
+        assert_eq!(reg.direction, NavDirection::Push);
+
+        // Override None suppresses the transition and clears the previous in-flight one.
+        nav.push_with_transition(Route::Detail(2), NavTransition::None);
+        let view = build();
+        assert!(
+            view.get_user_data::<NavTransitionRegistration>().is_none(),
+            "NavTransition::None must skip and clear pending transition"
+        );
+    }
+
+    #[test]
+    fn replace_top_and_set_root_animate_forward_not_pop() {
+        let nav = NavPath::new(Route::Home);
+        let build = || {
+            NavigationStack::new(&nav)
+                .destination(|r, _| View::new().text(title(r)))
+                .build()
+        };
+        let _ = build();
+
+        nav.replace_top(Route::Detail(1));
+        let view = build();
+        let reg = view
+            .get_user_data::<NavTransitionRegistration>()
+            .expect("replace transition");
+        assert_eq!(reg.direction, NavDirection::Push);
+
+        nav.set_root_with_transition(Route::Detail(2), NavTransition::Fade);
+        let view = build();
+        let reg = view
+            .get_user_data::<NavTransitionRegistration>()
+            .expect("reset transition");
+        assert_eq!(reg.direction, NavDirection::Push);
+        assert!(matches!(reg.style, ScreenTransitionStyle::Fade));
     }
 }
