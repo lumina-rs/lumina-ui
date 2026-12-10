@@ -838,16 +838,9 @@ impl ScrollViewBuilder {
         // front, receive the pointer over it too.
         let mut thumbs: Vec<ThumbDrive> = Vec::new();
         let mut fades: Vec<BarFade> = Vec::new();
+        let mut bars: Vec<View> = Vec::new();
         if self.show_scrollbar {
-            let mut bars: Vec<View> = Vec::new();
             let key_prefix = self.key_prefix.as_deref();
-
-            // Whether either axis has something to scroll. The wrapper hangs
-            // off this rather than off whether a bar is *drawn*: it is what
-            // `scroll_view` returns, so tying it to the fade would change the
-            // returned view's identity — and the viewport's parent — twice per
-            // auto-hide cycle. Overflow changes are real layout events.
-            let mut scrollable = false;
 
             // Vertical scrollbar (for Vertical and Both)
             if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
@@ -861,7 +854,6 @@ impl ScrollViewBuilder {
                     self.scrollbar.clone(),
                     key_prefix,
                 ) {
-                    scrollable = true;
                     thumbs.push(parts.thumb);
                     fades.push(parts.fade);
                     bars.push(parts.view);
@@ -880,81 +872,91 @@ impl ScrollViewBuilder {
                     self.scrollbar_h.clone(),
                     key_prefix,
                 ) {
-                    scrollable = true;
                     thumbs.push(parts.thumb);
                     fades.push(parts.fade);
                     bars.push(parts.view);
                 }
             }
-
-            if scrollable {
-                let mut children = vec![outer];
-                children.extend(bars);
-
-                // `Overflow::Hidden` is load-bearing, not cosmetic. A scroll
-                // container zeroes its content's size contribution only along
-                // its own main axis, so a plain wrapper re-exposes the other
-                // one: a vertical scroller's 10_000px of content would reach
-                // the parent as the wrapper's cross-axis measurement and
-                // squeeze every sibling. Containing the wrapper stops that on
-                // both axes. It clips nothing the viewport doesn't already.
-                let container_style = match axis {
-                    ScrollAxis::Vertical => {
-                        let mut s = Style::new()
-                            .width_percent(100.0)
-                            .overflow(Overflow::Hidden)
-                            .position(Position::Relative);
-                        if fill {
-                            s = s
-                                .flex_grow(1.0)
-                                .flex_shrink(1.0)
-                                .flex_basis(0.0)
-                                .min_height(0.0);
-                        } else {
-                            s = s.height(style_viewport_height);
-                        }
-                        s
-                    }
-                    ScrollAxis::Horizontal => {
-                        let mut s = Style::new()
-                            .height_percent(100.0)
-                            .overflow(Overflow::Hidden)
-                            .position(Position::Relative);
-                        if fill {
-                            s = s
-                                .flex_grow(1.0)
-                                .flex_shrink(1.0)
-                                .flex_basis(0.0)
-                                .min_width(0.0);
-                        } else {
-                            s = s.width(style_viewport_width);
-                        }
-                        s
-                    }
-                    ScrollAxis::Both => {
-                        let mut s = Style::new()
-                            .overflow(Overflow::Hidden)
-                            .position(Position::Relative);
-                        if fill {
-                            s = s
-                                .flex_grow(1.0)
-                                .flex_shrink(1.0)
-                                .flex_basis(0.0)
-                                .min_width(0.0)
-                                .min_height(0.0);
-                        } else {
-                            s = s.width(style_viewport_width).height(style_viewport_height);
-                        }
-                        s
-                    }
-                };
-
-                outer = View::new()
-                    .key(wrapper_key)
-                    .style(container_style)
-                    .children(children);
-            }
         }
+
+        // Always wrap the viewport in the outer container, even before
+        // overflow is measured or when scrollbars are hidden. Two invariants
+        // depend on this:
+        //
+        // 1. Callers routinely tag a built widget with `.key("my-pane")`. If
+        //    `build()` returned the viewport directly when not yet overflowing
+        //    (the initial state of every auto-measured `ScrollController::new(0.0, 0.0)`),
+        //    `.key(...)` would silently overwrite `viewport_key` and detach the
+        //    scroller from `scroll_registry::drive_bounds` forever.
+        // 2. The returned view's identity and the viewport's parent stay stable
+        //    across non-overflowing ↔ overflowing transitions and fade cycles.
+        //
+        // `Overflow::Hidden` is load-bearing, not cosmetic. A scroll
+        // container zeroes its content's size contribution only along
+        // its own main axis, so a plain wrapper re-exposes the other
+        // one: a vertical scroller's 10_000px of content would reach
+        // the parent as the wrapper's cross-axis measurement and
+        // squeeze every sibling. Containing the wrapper stops that on
+        // both axes. It clips nothing the viewport doesn't already.
+        let mut children = vec![outer];
+        children.extend(bars);
+        let container_style = match axis {
+            ScrollAxis::Vertical => {
+                let mut s = Style::new()
+                    .width_percent(100.0)
+                    .min_width(0.0)
+                    .overflow(Overflow::Hidden)
+                    .position(Position::Relative);
+                if fill {
+                    s = s
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .flex_basis(0.0)
+                        .min_height(0.0);
+                } else {
+                    s = s.height(style_viewport_height);
+                }
+                s
+            }
+            ScrollAxis::Horizontal => {
+                let mut s = Style::new()
+                    .height_percent(100.0)
+                    .min_height(0.0)
+                    .overflow(Overflow::Hidden)
+                    .position(Position::Relative);
+                if fill {
+                    s = s
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .flex_basis(0.0)
+                        .min_width(0.0);
+                } else {
+                    s = s.width(style_viewport_width);
+                }
+                s
+            }
+            ScrollAxis::Both => {
+                let mut s = Style::new()
+                    .overflow(Overflow::Hidden)
+                    .position(Position::Relative);
+                if fill {
+                    s = s
+                        .flex_grow(1.0)
+                        .flex_shrink(1.0)
+                        .flex_basis(0.0)
+                        .min_width(0.0)
+                        .min_height(0.0);
+                } else {
+                    s = s.width(style_viewport_width).height(style_viewport_height);
+                }
+                s
+            }
+        };
+
+        outer = View::new()
+            .key(wrapper_key)
+            .style(container_style)
+            .children(children);
 
         // Register for the runner: physics and fades each tick, content and
         // thumb translation each frame, bounds after layout, and programmatic
@@ -1591,5 +1593,100 @@ mod tests {
                 "{axis:?}: the fixed header keeps its height"
             );
         }
+    }
+
+    /// Tagging the `View` returned by `scroll_view(...).build()` with `.key(...)`
+    /// is standard across Lumina widgets. Because the viewport sits inside an
+    /// unconditional wrapper, `.key(...)` tags the wrapper and leaves the
+    /// registered `{prefix}-scroll-viewport` intact — so `drive_bounds` still
+    /// measures the viewport and content on the first frame even when the
+    /// controller started at `(0.0, 0.0)` or scrollbars are hidden.
+    #[test]
+    fn keying_the_built_scroll_view_does_not_clobber_the_viewport_registration() {
+        use lumina::InteractionContext;
+        use lumina::ViewTree;
+        use lumina::api::events::ScrollEvent;
+
+        for (prefix, show_scrollbar) in [("keyed-bars", true), ("keyed-nobars", false)] {
+            let controller = ScrollController::new(0.0, 0.0).key_prefix(prefix);
+            let content = View::new().style(Style::new().width(300.0).height(1200.0));
+            let sv = scroll_view(content)
+                .controller(&controller)
+                .show_scrollbar(show_scrollbar)
+                .build()
+                .key("caller-pane-key");
+            let root = View::new()
+                .style(Style::new().column().width(300.0).height(300.0))
+                .child(sv);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout(300.0, 300.0).expect("layout");
+            crate::scroll_registry::drive_bounds(&tree);
+
+            assert!(
+                tree.id_for_key("caller-pane-key").is_some(),
+                "caller key preserved on wrapper ({prefix})"
+            );
+            assert!(
+                tree.id_for_key(&format!("{prefix}-scroll-viewport"))
+                    .is_some(),
+                "internal viewport key preserved ({prefix})"
+            );
+
+            let state = controller.scroll_signal().get_untracked();
+            assert!(
+                (state.viewport_height() - 300.0).abs() < 1.0,
+                "viewport_height measured ({prefix}): {}",
+                state.viewport_height()
+            );
+            assert!(
+                (state.content_height() - 1200.0).abs() < 1.0,
+                "content_height measured ({prefix}): {}",
+                state.content_height()
+            );
+
+            let mut ctx = InteractionContext::new();
+            let consumed =
+                tree.handle_scroll_event(&mut ctx, ScrollEvent::new(150.0, 150.0, 0.0, -2.0));
+            assert!(consumed, "wheel event consumed ({prefix})");
+            assert!(
+                controller.offset() > 0.0,
+                "offset advanced ({prefix}): {}",
+                controller.offset()
+            );
+        }
+    }
+
+    /// The returned root key stays `{prefix}-scroll-with-scrollbar` before
+    /// overflow is measured, after overflow is measured, and with scrollbars
+    /// disabled — so the viewport never changes parent on its first layout.
+    #[test]
+    fn the_root_key_is_stable_before_and_after_overflow_is_measured() {
+        let controller = ScrollController::new(0.0, 0.0).key_prefix("stable");
+        let build = |show_scrollbar| {
+            scroll_view(View::new().style(Style::new().width(300.0).height(1200.0)))
+                .controller(&controller)
+                .show_scrollbar(show_scrollbar)
+                .build()
+        };
+
+        assert_eq!(
+            build(true).get_key(),
+            Some("stable-scroll-with-scrollbar"),
+            "root key before measurement"
+        );
+        assert_eq!(
+            build(false).get_key(),
+            Some("stable-scroll-with-scrollbar"),
+            "root key with scrollbars hidden"
+        );
+
+        controller.scroll_signal().update(|s| {
+            s.set_vertical_bounds(1200.0, 300.0);
+        });
+        assert_eq!(
+            build(true).get_key(),
+            Some("stable-scroll-with-scrollbar"),
+            "root key after overflow is measured"
+        );
     }
 }
