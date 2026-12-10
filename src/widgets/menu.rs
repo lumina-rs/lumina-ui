@@ -33,6 +33,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::icons::WidgetIcons;
+use crate::theme::color_math::{Oklch, best_ink, composite_over};
 use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 use crate::widgets::icon::{IconSource, icon};
 
@@ -827,8 +828,64 @@ impl MenuThemeColors {
         let colors = theme.colors();
         let menu = theme.menu();
 
+        let background = menu.background.unwrap_or(colors.surface_elevated);
+        let item_hover = menu.hover_background.unwrap_or(colors.hover_overlay);
+        let selected_bg = menu.selected_background.unwrap_or(colors.primary);
+        let selected_text = menu.selected_text.unwrap_or(Color::WHITE);
+        let shortcut_color = menu.shortcut_color.unwrap_or(colors.text_secondary);
+        let selected_shortcut_color = menu
+            .selected_shortcut_color
+            .unwrap_or_else(|| selected_text.with_alpha(0.7));
+        let chevron_color = menu.chevron_color.unwrap_or(shortcut_color);
+        let selected_chevron_color = menu.selected_chevron_color.unwrap_or(selected_text);
+
+        let hover_matches_selected = menu
+            .hover_background
+            .is_some_and(|hb| hb == selected_bg || hb == colors.primary);
+        let hover_text = menu.hover_text.unwrap_or_else(|| {
+            if hover_matches_selected {
+                selected_text
+            } else {
+                let effective_bg = if background.a > 0.001 {
+                    background
+                } else {
+                    colors.background
+                };
+                let eff_hover = if item_hover.a < 0.9999 {
+                    composite_over(item_hover, effective_bg)
+                } else {
+                    item_hover
+                };
+                let bg_is_light = Oklch::from_color(effective_bg).l >= 0.72;
+                let hover_is_light = Oklch::from_color(eff_hover).l >= 0.72;
+                if bg_is_light == hover_is_light {
+                    colors.text
+                } else {
+                    best_ink(eff_hover)
+                }
+            }
+        });
+        let hover_shortcut_color = menu.hover_shortcut_color.unwrap_or_else(|| {
+            if hover_matches_selected && menu.hover_text.is_none() {
+                selected_shortcut_color
+            } else if hover_text == colors.text {
+                shortcut_color
+            } else {
+                hover_text.with_alpha(0.7)
+            }
+        });
+        let hover_chevron_color = menu.hover_chevron_color.unwrap_or_else(|| {
+            if hover_matches_selected && menu.hover_text.is_none() {
+                selected_chevron_color
+            } else if hover_text == colors.text {
+                chevron_color
+            } else {
+                hover_text
+            }
+        });
+
         Self {
-            background: menu.background.unwrap_or(colors.surface_elevated),
+            background,
             background_gradient: menu.background_gradient.clone(),
             border: menu.border_color.unwrap_or(colors.border),
             corner_radius: menu.corner_radius,
@@ -844,43 +901,20 @@ impl MenuThemeColors {
             item_padding: menu.item_padding,
             item_radius: menu.item_radius,
             highlight_inset: menu.highlight_inset,
-            item_hover: menu.hover_background.unwrap_or(colors.hover_overlay),
-            hover_text: if menu.hover_background.is_some() {
-                // Explicit hover color (e.g. accent) — use contrasting selected text
-                menu.selected_text.unwrap_or(Color::WHITE)
-            } else {
-                // Subtle overlay — keep normal text color
-                colors.text
-            },
-            selected_bg: menu.selected_background.unwrap_or(colors.primary),
-            selected_text: menu.selected_text.unwrap_or(Color::WHITE),
+            item_hover,
+            hover_text,
+            selected_bg,
+            selected_text,
             text: colors.text,
             disabled_text: colors.text.with_alpha(0.4),
 
-            shortcut_color: menu.shortcut_color.unwrap_or(colors.text_secondary),
-            hover_shortcut_color: if menu.hover_background.is_some() {
-                menu.selected_shortcut_color
-                    .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7))
-            } else {
-                menu.shortcut_color.unwrap_or(colors.text_secondary)
-            },
-            selected_shortcut_color: menu
-                .selected_shortcut_color
-                .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE).with_alpha(0.7)),
+            shortcut_color,
+            hover_shortcut_color,
+            selected_shortcut_color,
 
-            chevron_color: menu
-                .chevron_color
-                .unwrap_or_else(|| menu.shortcut_color.unwrap_or(colors.text_secondary)),
-            hover_chevron_color: if menu.hover_background.is_some() {
-                menu.selected_chevron_color
-                    .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE))
-            } else {
-                menu.chevron_color
-                    .unwrap_or_else(|| menu.shortcut_color.unwrap_or(colors.text_secondary))
-            },
-            selected_chevron_color: menu
-                .selected_chevron_color
-                .unwrap_or_else(|| menu.selected_text.unwrap_or(Color::WHITE)),
+            chevron_color,
+            hover_chevron_color,
+            selected_chevron_color,
 
             separator_height: menu.separator_height,
             separator_color: menu.separator_color.unwrap_or(colors.divider),
@@ -3266,6 +3300,96 @@ mod tests {
         assert_eq!(row_text(&tree, &menu_id, 0), Some(tc.text));
         assert_eq!(row_text(&tree, &menu_id, 1), Some(tc.hover_text));
         assert_eq!(row_text(&tree, &menu_id, 2), Some(tc.text));
+    }
+
+    #[test]
+    fn menu_hover_keeps_normal_ink_on_surface_and_tint_fills() {
+        use crate::theme::{BreezeTheme, DefaultTheme, color_math::contrast_ratio};
+
+        // Breeze Light uses a translucent accent wash over white for hover while
+        // `selected_text` is white for the solid accent selection fill.
+        let breeze_light = BreezeTheme::new();
+        let bl = MenuThemeColors::from_theme(&breeze_light);
+        assert_eq!(bl.hover_text, breeze_light.colors().text);
+        assert_eq!(bl.hover_shortcut_color, bl.shortcut_color);
+        assert_eq!(bl.hover_chevron_color, bl.chevron_color);
+        let eff_bl = composite_over(bl.item_hover, bl.background);
+        assert!(
+            contrast_ratio(bl.hover_text, eff_bl) >= 4.5,
+            "Breeze Light hover text must remain legible over its translucent hover fill"
+        );
+
+        let breeze_dark = BreezeTheme::dark();
+        let bd = MenuThemeColors::from_theme(&breeze_dark);
+        assert_eq!(bd.hover_text, breeze_dark.colors().text);
+        assert_eq!(bd.hover_shortcut_color, bd.shortcut_color);
+        assert_eq!(bd.hover_chevron_color, bd.chevron_color);
+
+        // Dark menu with a dark neutral hover surface, bright accent selection,
+        // and dark selected_text must keep light text on hover even when
+        // `hover_text` is left None.
+        let mut dark_surface = DefaultTheme::new();
+        dark_surface.colors.background = Color::hex(0x2A2825);
+        dark_surface.colors.text = Color::hex(0xEDECE9);
+        dark_surface.menu.background = Some(Color::hex(0x33312D));
+        dark_surface.menu.hover_background = Some(Color::hex(0x48453F));
+        dark_surface.menu.selected_background = Some(Color::hex(0xF1CF88));
+        dark_surface.menu.selected_text = Some(Color::hex(0x171613));
+        dark_surface.menu.selected_shortcut_color = Some(Color::hex(0x171613).with_alpha(0.7));
+        dark_surface.menu.selected_chevron_color = Some(Color::hex(0x171613));
+        let ds = MenuThemeColors::from_theme(&dark_surface);
+        assert_eq!(ds.hover_text, Color::hex(0xEDECE9));
+        assert_eq!(ds.hover_shortcut_color, ds.shortcut_color);
+        assert_eq!(ds.hover_chevron_color, ds.chevron_color);
+    }
+
+    #[test]
+    fn menu_hover_adopts_selected_ink_on_accent_fills() {
+        use crate::theme::{EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme};
+
+        for theme in [
+            Box::new(FrostedTheme::new()) as Box<dyn Theme>,
+            Box::new(ObsidianTheme::new()),
+            Box::new(EmberTheme::new()),
+            Box::new(GlassTheme::new()),
+        ] {
+            let tc = MenuThemeColors::from_theme(theme.as_ref());
+            assert_eq!(tc.hover_text, tc.selected_text);
+            assert_eq!(tc.hover_shortcut_color, tc.selected_shortcut_color);
+            assert_eq!(tc.hover_chevron_color, tc.selected_chevron_color);
+        }
+
+        let glass = MenuThemeColors::from_theme(&GlassTheme::new());
+        assert_eq!(glass.hover_shortcut_color, Color::WHITE);
+    }
+
+    #[test]
+    fn menu_hover_explicit_overrides_and_flipped_lightness_fallback() {
+        use crate::theme::DefaultTheme;
+
+        // Explicit hover ink overrides take precedence over every fallback.
+        let mut explicit = DefaultTheme::new();
+        let custom_text = Color::hex(0xF5F2EB);
+        let custom_shortcut = Color::hex(0xB0AEA8);
+        let custom_chevron = Color::hex(0xC2BEB6);
+        explicit.menu.hover_text = Some(custom_text);
+        explicit.menu.hover_shortcut_color = Some(custom_shortcut);
+        explicit.menu.hover_chevron_color = Some(custom_chevron);
+        let tc = MenuThemeColors::from_theme(&explicit);
+        assert_eq!(tc.hover_text, custom_text);
+        assert_eq!(tc.hover_shortcut_color, custom_shortcut);
+        assert_eq!(tc.hover_chevron_color, custom_chevron);
+
+        // A light menu whose custom hover fill is a distinct saturated/dark color
+        // (neither `selected_background` nor `colors.primary`) flips to light ink.
+        let mut flipped = DefaultTheme::new();
+        flipped.menu.background = Some(Color::WHITE);
+        flipped.menu.hover_background = Some(Color::hex(0x1E5774));
+        flipped.menu.hover_text = None;
+        let ftc = MenuThemeColors::from_theme(&flipped);
+        assert_eq!(ftc.hover_text, Color::WHITE);
+        assert_eq!(ftc.hover_shortcut_color, Color::WHITE.with_alpha(0.7));
+        assert_eq!(ftc.hover_chevron_color, Color::WHITE);
     }
 
     #[test]

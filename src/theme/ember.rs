@@ -372,13 +372,16 @@ impl EmberTheme {
                 item_radius: 6.0,
                 highlight_inset: 4.0,
                 hover_background: Some(palette::ACCENT),
+                hover_text: None,
                 selected_background: Some(palette::ACCENT),
                 selected_text: Some(Color::hex(0x1A1614)),
 
                 shortcut_color: Some(palette::TEXT_TERTIARY),
+                hover_shortcut_color: None,
                 selected_shortcut_color: Some(Color::hex(0x1A1614).with_alpha(0.6)),
 
                 chevron_color: Some(palette::TEXT_TERTIARY),
+                hover_chevron_color: None,
                 selected_chevron_color: Some(Color::hex(0x1A1614)),
 
                 separator_height: 1.0,

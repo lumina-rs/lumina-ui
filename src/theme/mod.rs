@@ -2864,6 +2864,21 @@ pub struct MenuTheme {
         )
     )]
     pub hover_background: Option<Color>,
+    /// Item text color when hovered or keyboard-highlighted.
+    ///
+    /// When `None`: adopts [`Self::selected_text`] when [`Self::hover_background`]
+    /// matches [`Self::selected_background`] or `ThemeColors::primary`; otherwise
+    /// keeps `ThemeColors::text` (falling back to a contrasting ink if the hover
+    /// fill flips lightness relative to the menu background).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub hover_text: Option<Color>,
     /// Selected/active item background (falls back to `ThemeColors::primary`).
     #[cfg_attr(
         feature = "serde",
@@ -2896,7 +2911,21 @@ pub struct MenuTheme {
         )
     )]
     pub shortcut_color: Option<Color>,
-    /// Shortcut text color when the item is highlighted (hover/selected/submenu-open).
+    /// Shortcut text color when hovered or keyboard-highlighted.
+    ///
+    /// When `None`: follows [`Self::selected_shortcut_color`] if hover shares the
+    /// selected fill, [`Self::shortcut_color`] if hover keeps the menu's normal
+    /// text color, or `hover_text` at 70% alpha otherwise.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub hover_shortcut_color: Option<Color>,
+    /// Shortcut text color when the item is selected.
     /// Falls back to `selected_text` at 70% alpha.
     #[cfg_attr(
         feature = "serde",
@@ -2919,7 +2948,21 @@ pub struct MenuTheme {
         )
     )]
     pub chevron_color: Option<Color>,
-    /// Chevron color when the item is highlighted (falls back to `selected_text`).
+    /// Chevron color when hovered, keyboard-highlighted, or its submenu is open.
+    ///
+    /// When `None`: follows [`Self::selected_chevron_color`] if hover shares the
+    /// selected fill, [`Self::chevron_color`] if hover keeps the menu's normal
+    /// text color, or `hover_text` otherwise.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub hover_chevron_color: Option<Color>,
+    /// Chevron color when the item is selected (falls back to `selected_text`).
     #[cfg_attr(
         feature = "serde",
         serde(
@@ -2993,13 +3036,16 @@ impl Default for MenuTheme {
             item_radius: 4.0,
             highlight_inset: 4.0,
             hover_background: None,
+            hover_text: None,
             selected_background: None,
             selected_text: None,
 
             shortcut_color: None,
+            hover_shortcut_color: None,
             selected_shortcut_color: None,
 
             chevron_color: None,
+            hover_chevron_color: None,
             selected_chevron_color: None,
 
             separator_height: 1.0,

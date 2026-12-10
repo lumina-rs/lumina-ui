@@ -373,13 +373,16 @@ impl SolsticeTheme {
                 item_radius: 1.0,
                 highlight_inset: 4.0,
                 hover_background: Some(palette::ACCENT),
+                hover_text: None,
                 selected_background: Some(palette::ACCENT),
                 selected_text: Some(Color::WHITE),
 
                 shortcut_color: Some(palette::TEXT_TERTIARY),
+                hover_shortcut_color: None,
                 selected_shortcut_color: Some(Color::WHITE.with_alpha(0.7)),
 
                 chevron_color: Some(palette::TEXT_TERTIARY),
+                hover_chevron_color: None,
                 selected_chevron_color: Some(Color::WHITE),
 
                 separator_height: 1.0,
