@@ -705,6 +705,22 @@ impl AppBuilder {
         self
     }
 
+    /// Sets the platform contrast and gamma curve applied to monochrome text
+    /// coverage.
+    ///
+    /// The default is what the platform's own text does
+    /// ([`GlyphContrast::platform`](lumina::GlyphContrast::platform)). On
+    /// Windows that is [`GlyphContrast::DirectWrite`](lumina::GlyphContrast::DirectWrite),
+    /// DirectWrite's grayscale contrast enhancement and gamma-1.8 curve, which
+    /// lifts light-on-dark text to match native Windows apps while keeping
+    /// black-on-white near plain weight.
+    /// [`GlyphContrast::Unadjusted`](lumina::GlyphContrast::Unadjusted), the
+    /// default elsewhere, blends coverage as rasterized.
+    pub fn glyph_contrast(mut self, contrast: lumina::GlyphContrast) -> Self {
+        self.renderer_config.glyph_contrast = Some(contrast);
+        self
+    }
+
     /// Disables idle frame suppression, rendering every frame continuously.
     ///
     /// By default, the app only renders when there is activity (input events,
@@ -2982,11 +2998,12 @@ mod tests {
             (
                 config.glyph_hinting,
                 config.glyph_dilation,
+                config.glyph_contrast,
                 config.max_backdrop_regions,
                 config.glyph_atlas_size,
                 config.glyph_atlas_max_size
             ),
-            (None, None, None, None, None),
+            (None, None, None, None, None, None),
             "the engine's own defaults"
         );
     }
@@ -2996,6 +3013,7 @@ mod tests {
         let builder = crate::app("Test")
             .glyph_hinting(lumina::GlyphHinting::Unhinted)
             .glyph_dilation(lumina::GlyphDilation::ByInkAndSize)
+            .glyph_contrast(lumina::GlyphContrast::DirectWrite)
             .blend_space(lumina::BlendSpace::Linear)
             .max_backdrop_regions(12)
             .glyph_atlas_size(2048)
@@ -3006,6 +3024,10 @@ mod tests {
         assert_eq!(
             config.glyph_dilation,
             Some(lumina::GlyphDilation::ByInkAndSize)
+        );
+        assert_eq!(
+            config.glyph_contrast,
+            Some(lumina::GlyphContrast::DirectWrite)
         );
         assert_eq!(config.blend_space, lumina::BlendSpace::Linear);
         assert_eq!(

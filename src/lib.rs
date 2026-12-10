@@ -825,6 +825,7 @@ pub mod prelude {
         Effect,
         EventResult,
         Filter,        // Box-shadow stacks & layer filters (ButtonSurface)
+        GlyphContrast, // Platform contrast and gamma curve on text coverage (see AppBuilder::glyph_contrast)
         GlyphDilation, // Whether text is drawn heavier than its outlines (see AppBuilder::glyph_dilation)
         GlyphHinting,  // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)
         Key,
