@@ -47,13 +47,13 @@
 
 use lumina::{
     AlignItems, Color, Computed, Event, EventResult, FilterResult, FlexDirection, Key, KeyEvent,
-    Overflow, Position, Signal, Style, View,
+    Overflow, Position, Signal, Space, Style, View,
 };
 
 use lumina::Role;
 
 use crate::scroll_registry::{BarFade, ExtentSource, ScrollContainer, ThumbDrive};
-use crate::theme::{ScrollOverscroll, Theme};
+use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{
     ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view, scrollbar_view_horizontal,
@@ -69,6 +69,25 @@ const DEFAULT_VIEWPORT_WIDTH: f32 = 300.0;
 const DEFAULT_GLOW_COLOR: Color = Color::rgba(153, 153, 153, 179);
 /// Height of the glow gradient overlay as a fraction of the viewport.
 const GLOW_HEIGHT_FRACTION: f32 = 0.2;
+
+/// Controls whether the scroll view reserves layout space for its scrollbar(s).
+///
+/// Mirrors CSS `scrollbar-gutter`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScrollbarGutter {
+    /// Reserves space along the scrolling edge(s) (`padding_right` for vertical,
+    /// `padding_bottom` for horizontal) whenever scrollbars are enabled.
+    ///
+    /// Full-width controls and trailing row actions never land underneath the
+    /// scrollbar, horizontal clipping stops at the scrollbar rail, and layout
+    /// never jumps when content crosses the overflow threshold.
+    #[default]
+    Stable,
+    /// Floats the scrollbar over the viewport with zero inset (macOS-style
+    /// overlay bar). Use for edge-to-edge full-bleed lists or canvases, or
+    /// when the content already provides its own trailing margin.
+    Overlay,
+}
 
 // =============================================================================
 // ScrollView Builder
@@ -92,10 +111,12 @@ pub struct ScrollViewBuilder {
     viewport_height: Option<f32>,
     content_width: Option<f32>,
     content_height: Option<f32>,
-    scrollbar_config: ScrollbarConfig,
+    /// Explicit scrollbar config; `None` resolves from [`ThemeContext::current_theme`].
+    scrollbar_config: Option<ScrollbarConfig>,
     show_scrollbar: bool,
-    is_dark: bool,
-    overscroll_mode: ScrollOverscroll,
+    scrollbar_gutter: ScrollbarGutter,
+    /// Explicit overscroll mode; `None` resolves from [`ThemeContext::current_theme`].
+    overscroll_mode: Option<ScrollOverscroll>,
     glow_color: Color,
     key_prefix: Option<String>,
     /// When true, the builder and on_scroll handler will NOT call set_bounds()
@@ -131,10 +152,10 @@ impl ScrollViewBuilder {
             viewport_height: None,
             content_width: None,
             content_height: None,
-            scrollbar_config: ScrollbarConfig::light(),
+            scrollbar_config: None,
             show_scrollbar: true,
-            is_dark: false,
-            overscroll_mode: ScrollOverscroll::default(),
+            scrollbar_gutter: ScrollbarGutter::default(),
+            overscroll_mode: None,
             glow_color: DEFAULT_GLOW_COLOR,
             key_prefix: None,
             external_bounds: false,
@@ -328,25 +349,34 @@ impl ScrollViewBuilder {
         self
     }
 
+    /// Sets how the scroll view allocates space for its scrollbar(s).
+    ///
+    /// Defaults to [`ScrollbarGutter::Stable`], which reserves a dedicated
+    /// lane along the scrolling edge(s) so content never lands underneath the
+    /// scrollbar. Pass [`ScrollbarGutter::Overlay`] to float the bar over
+    /// full-bleed content.
+    pub fn scrollbar_gutter(mut self, gutter: ScrollbarGutter) -> Self {
+        self.scrollbar_gutter = gutter;
+        self
+    }
+
     /// Sets the scrollbar appearance directly, for callers that resolved a
     /// theme earlier than this build.
     pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
-        self.scrollbar_config = config;
+        self.scrollbar_config = Some(config);
         self
     }
 
     /// Sets the theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
-        self.scrollbar_config = ScrollbarConfig::from_theme(theme);
-        let bg = theme.colors().background;
-        self.is_dark = bg.luminance() < 0.5;
-        self.overscroll_mode = theme.scroll_overscroll();
+        self.scrollbar_config = Some(ScrollbarConfig::from_theme(theme));
+        self.overscroll_mode = Some(theme.scroll_overscroll());
         self
     }
 
     /// Sets the overscroll behavior directly.
     pub fn overscroll(mut self, mode: ScrollOverscroll) -> Self {
-        self.overscroll_mode = mode;
+        self.overscroll_mode = Some(mode);
         self
     }
 
@@ -358,15 +388,13 @@ impl ScrollViewBuilder {
 
     /// Uses dark theme.
     pub fn dark(mut self) -> Self {
-        self.scrollbar_config = ScrollbarConfig::dark();
-        self.is_dark = true;
+        self.scrollbar_config = Some(ScrollbarConfig::dark());
         self
     }
 
     /// Uses light theme.
     pub fn light(mut self) -> Self {
-        self.scrollbar_config = ScrollbarConfig::light();
-        self.is_dark = false;
+        self.scrollbar_config = Some(ScrollbarConfig::light());
         self
     }
 
@@ -385,6 +413,17 @@ impl ScrollViewBuilder {
     /// geometry actually changes, never per scrolled pixel or faded frame.
     pub fn build(mut self) -> View {
         let axis = self.axis;
+        let (scrollbar_config, overscroll_mode) =
+            match (self.scrollbar_config.take(), self.overscroll_mode) {
+                (Some(cfg), Some(mode)) => (cfg, mode),
+                (cfg_opt, mode_opt) => {
+                    let theme = ThemeContext::current_theme();
+                    (
+                        cfg_opt.unwrap_or_else(|| ScrollbarConfig::from_theme(&*theme)),
+                        mode_opt.unwrap_or_else(|| theme.scroll_overscroll()),
+                    )
+                }
+            };
         // Fill by default whenever the caller hasn't configured an explicit
         // viewport size on this builder or its controller; otherwise honour
         // the configured fixed size unless `.fill()` explicitly overrides it.
@@ -429,7 +468,7 @@ impl ScrollViewBuilder {
         // in a headless tree, at all.
         if let Some(ref scroll_signal) = self.scroll {
             let mut state = scroll_signal.get_untracked();
-            state.set_overscroll_mode(self.overscroll_mode);
+            state.set_overscroll_mode(overscroll_mode);
             if !external_bounds {
                 state.set_bounds(
                     self.content_width.unwrap_or(state.content_width()),
@@ -480,22 +519,21 @@ impl ScrollViewBuilder {
 
         // Edge glow reads the Scroller through a Computed quantized to 1/32
         // steps, so a Glow-mode view rebuilds only while an edge is lit.
-        let [glow_top, glow_bottom, glow_left, glow_right] =
-            match (&self.scroll, self.overscroll_mode) {
-                (Some(scroll_signal), ScrollOverscroll::Glow) => {
-                    let glow = Computed::new({
-                        let scroll = scroll_signal.clone();
-                        move || {
-                            let s = scroll.get();
-                            let (top, bottom) = s.glow_vertical();
-                            let (left, right) = s.glow_horizontal();
-                            [top, bottom, left, right].map(|g| (g * 32.0).round() as u8)
-                        }
-                    });
-                    glow.get().map(|q| f32::from(q) / 32.0)
-                }
-                _ => [0.0; 4],
-            };
+        let [glow_top, glow_bottom, glow_left, glow_right] = match (&self.scroll, overscroll_mode) {
+            (Some(scroll_signal), ScrollOverscroll::Glow) => {
+                let glow = Computed::new({
+                    let scroll = scroll_signal.clone();
+                    move || {
+                        let s = scroll.get();
+                        let (top, bottom) = s.glow_vertical();
+                        let (left, right) = s.glow_horizontal();
+                        [top, bottom, left, right].map(|g| (g * 32.0).round() as u8)
+                    }
+                });
+                glow.get().map(|q| f32::from(q) / 32.0)
+            }
+            _ => [0.0; 4],
+        };
 
         // Build key names (optionally prefixed for multi-instance support)
         let content_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
@@ -533,71 +571,25 @@ impl ScrollViewBuilder {
             .style(content_style)
             .child(self.content);
 
-        // Clipping container - size based on axis.
-        //
-        // Uses Overflow::Scroll so Taffy tracks content_size (enabling
-        // auto-measured scroll bounds via content_size_by_key) and the
-        // compositor clips children + applies the scroll offset. RTT caching
-        // of the viewport is on by default; `.cache_content(false)` opts out.
+        // Clipping container (`scroll-viewport`). The outer wrapper owns the
+        // scroll view's configured/fill footprint and any reserved scrollbar
+        // gutter padding, so the viewport always fills the wrapper's content
+        // box cleanly. `Overflow::Scroll` tells Taffy to track `content_size`
+        // (enabling auto-measured bounds via `content_size_by_key`) and tells
+        // the compositor to clip children to the viewport (stopping before the
+        // reserved scrollbar lane in `Stable` mode).
         let cache_content = self.cache_content;
-        let outer_style = match axis {
-            ScrollAxis::Vertical => {
-                let mut s = Style::new()
-                    .width_percent(100.0)
-                    .min_width(0.0)
-                    .overflow(Overflow::Scroll)
-                    .cache_scroll_content(cache_content)
-                    .position(Position::Relative)
-                    .align(AlignItems::Start);
-                if fill {
-                    s = s
-                        .flex_grow(1.0)
-                        .flex_shrink(1.0)
-                        .flex_basis(0.0)
-                        .min_height(0.0);
-                } else {
-                    s = s.height(style_viewport_height);
-                }
-                s
-            }
-            ScrollAxis::Horizontal => {
-                let mut s = Style::new()
-                    .height_percent(100.0)
-                    .min_height(0.0)
-                    .overflow(Overflow::Scroll)
-                    .cache_scroll_content(cache_content)
-                    .position(Position::Relative)
-                    .align(AlignItems::Start);
-                if fill {
-                    s = s
-                        .flex_grow(1.0)
-                        .flex_shrink(1.0)
-                        .flex_basis(0.0)
-                        .min_width(0.0);
-                } else {
-                    s = s.width(style_viewport_width);
-                }
-                s
-            }
-            ScrollAxis::Both => {
-                let mut s = Style::new()
-                    .overflow(Overflow::Scroll)
-                    .cache_scroll_content(cache_content)
-                    .position(Position::Relative)
-                    .align(AlignItems::Start);
-                if fill {
-                    s = s
-                        .flex_grow(1.0)
-                        .flex_shrink(1.0)
-                        .flex_basis(0.0)
-                        .min_width(0.0)
-                        .min_height(0.0);
-                } else {
-                    s = s.width(style_viewport_width).height(style_viewport_height);
-                }
-                s
-            }
-        };
+        let outer_style = Style::new()
+            .width_percent(100.0)
+            .min_width(0.0)
+            .flex_grow(1.0)
+            .flex_shrink(1.0)
+            .flex_basis(0.0)
+            .min_height(0.0)
+            .overflow(Overflow::Scroll)
+            .cache_scroll_content(cache_content)
+            .position(Position::Relative)
+            .align(AlignItems::Start);
 
         let mut outer = View::new()
             .key(viewport_key.clone())
@@ -747,7 +739,7 @@ impl ScrollViewBuilder {
         }
 
         // Add glow overlays for Glow overscroll mode
-        if self.overscroll_mode == ScrollOverscroll::Glow {
+        if overscroll_mode == ScrollOverscroll::Glow {
             let glow_color = self.glow_color;
 
             // Vertical glow (top/bottom)
@@ -849,7 +841,7 @@ impl ScrollViewBuilder {
                     content_height,
                     viewport_height,
                     bar,
-                    &self.scrollbar_config,
+                    &scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar.clone(),
                     key_prefix,
@@ -867,7 +859,7 @@ impl ScrollViewBuilder {
                     content_width,
                     viewport_width,
                     bar,
-                    &self.scrollbar_config,
+                    &scrollbar_config,
                     self.scroll.clone(),
                     self.scrollbar_h.clone(),
                     key_prefix,
@@ -898,11 +890,24 @@ impl ScrollViewBuilder {
         // the parent as the wrapper's cross-axis measurement and
         // squeeze every sibling. Containing the wrapper stops that on
         // both axes. It clips nothing the viewport doesn't already.
+        let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
+        let (gutter_right, gutter_bottom) =
+            if self.show_scrollbar && self.scrollbar_gutter == ScrollbarGutter::Stable {
+                match axis {
+                    ScrollAxis::Vertical => (gutter_px, 0.0),
+                    ScrollAxis::Horizontal => (0.0, gutter_px),
+                    ScrollAxis::Both => (gutter_px, gutter_px),
+                }
+            } else {
+                (0.0, 0.0)
+            };
+
         let mut children = vec![outer];
         children.extend(bars);
-        let container_style = match axis {
+        let mut container_style = match axis {
             ScrollAxis::Vertical => {
                 let mut s = Style::new()
+                    .column()
                     .width_percent(100.0)
                     .min_width(0.0)
                     .overflow(Overflow::Hidden)
@@ -920,6 +925,7 @@ impl ScrollViewBuilder {
             }
             ScrollAxis::Horizontal => {
                 let mut s = Style::new()
+                    .column()
                     .height_percent(100.0)
                     .min_height(0.0)
                     .overflow(Overflow::Hidden)
@@ -937,6 +943,7 @@ impl ScrollViewBuilder {
             }
             ScrollAxis::Both => {
                 let mut s = Style::new()
+                    .column()
                     .overflow(Overflow::Hidden)
                     .position(Position::Relative);
                 if fill {
@@ -952,6 +959,12 @@ impl ScrollViewBuilder {
                 s
             }
         };
+        if gutter_right > 0.0 {
+            container_style = container_style.padding_right(Space::Px(gutter_right));
+        }
+        if gutter_bottom > 0.0 {
+            container_style = container_style.padding_bottom(Space::Px(gutter_bottom));
+        }
 
         outer = View::new()
             .key(wrapper_key)
@@ -1103,13 +1116,32 @@ mod tests {
         tree.get_bounds(child_id).expect("child laid out").width
     }
 
-    /// A child that sets no width fills the viewport of a vertical scroller:
-    /// a lone caption or tab bar must not collapse the pane narrower than its
-    /// panel.
+    /// A child that sets no width fills the viewport of a vertical scroller
+    /// (minus the reserved scrollbar gutter in `Stable` mode, or full width in
+    /// `Overlay` mode): a lone caption or tab bar must not collapse the pane
+    /// narrower than its panel.
     #[test]
     fn vertical_scroll_content_stretches_its_child() {
+        let cfg = ScrollbarConfig::from_theme(&*ThemeContext::current_theme());
+        let gutter = cfg.width + cfg.padding * 2.0;
         let caption = View::new().style(Style::new().height(20.0));
-        assert_eq!(child_width(ScrollAxis::Vertical, caption), 400.0);
+        assert_eq!(child_width(ScrollAxis::Vertical, caption), 400.0 - gutter);
+
+        // Overlay mode gives the child the full 400px container width.
+        use lumina::ViewTree;
+        let overlay_caption = View::new().style(Style::new().height(20.0));
+        let cid = overlay_caption.id();
+        let view = scroll_view(overlay_caption)
+            .axis(ScrollAxis::Vertical)
+            .scrollbar_gutter(ScrollbarGutter::Overlay)
+            .fill()
+            .build();
+        let root = View::new()
+            .style(Style::new().column().width(400.0).height(300.0))
+            .child(view);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        assert_eq!(tree.get_bounds(cid).expect("laid out").width, 400.0);
     }
 
     /// A horizontal scroller keeps its child content-sized so a strip wider
@@ -1513,7 +1545,7 @@ mod tests {
         bar.opacity = 0.25;
         controller.scrollbar_signal().set(bar);
         let content = View::new().style(Style::new().width(300.0).height(10_000.0));
-        let view = scroll_view(content).controller(&controller).build();
+        let view = scroll_view(content).controller(&controller).light().build();
         let tree = lumina::ViewTree::new(
             View::new()
                 .style(Style::new().width(300.0).height(300.0))
@@ -1581,7 +1613,11 @@ mod tests {
                 let mut tree = ViewTree::new(root).expect("tree");
                 tree.compute_layout(280.0, 600.0).expect("layout");
                 let rect = |k: &str| tree.view_by_key(k).map(|(_, l)| (l.y, l.height));
-                measured.push((rect("hdr"), rect("pane"), rect("probe-scroll-viewport")));
+                measured.push((
+                    rect("hdr"),
+                    rect("pane"),
+                    rect("probe-scroll-with-scrollbar"),
+                ));
             }
             assert_eq!(
                 measured[0], measured[1],
@@ -1688,5 +1724,128 @@ mod tests {
             Some("stable-scroll-with-scrollbar"),
             "root key after overflow is measured"
         );
+    }
+
+    #[test]
+    fn stable_gutter_keeps_viewport_and_scrollbar_disjoint() {
+        use lumina::ViewTree;
+
+        let controller = ScrollController::new(300.0, 1200.0).key_prefix("gutter");
+        let mut bar = controller.scrollbar_signal().get();
+        bar.opacity = 1.0;
+        controller.scrollbar_signal().set(bar);
+
+        let child = View::new()
+            .key("gutter-child")
+            .style(Style::new().width_percent(100.0).height(1200.0));
+        let sv = scroll_view(child).controller(&controller).build();
+        let root = View::new()
+            .style(Style::new().column().width(300.0).height(300.0))
+            .child(sv);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 300.0).expect("layout");
+
+        let (_, wrapper) = tree
+            .view_by_key("gutter-scroll-with-scrollbar")
+            .expect("wrapper");
+        let (_, viewport) = tree
+            .view_by_key("gutter-scroll-viewport")
+            .expect("viewport");
+        let (_, bar_rect) = tree.view_by_key("gutter-scrollbar").expect("scrollbar");
+        let (_, child_rect) = tree.view_by_key("gutter-child").expect("child");
+
+        assert!(
+            viewport.x + viewport.width <= bar_rect.x + 0.5,
+            "viewport right ({}) must not overlap scrollbar left ({})",
+            viewport.x + viewport.width,
+            bar_rect.x
+        );
+        assert!(
+            child_rect.x + child_rect.width <= bar_rect.x + 0.5,
+            "full-width child right ({}) must not overlap scrollbar left ({})",
+            child_rect.x + child_rect.width,
+            bar_rect.x
+        );
+        assert!(
+            (bar_rect.x + bar_rect.width - (wrapper.x + wrapper.width)).abs() < 0.5,
+            "scrollbar right ({}) must sit flush at wrapper right ({})",
+            bar_rect.x + bar_rect.width,
+            wrapper.x + wrapper.width
+        );
+    }
+
+    #[test]
+    fn stable_gutter_reserves_both_axes_when_axis_is_both() {
+        use lumina::ViewTree;
+
+        let cfg = ScrollbarConfig::from_theme(&*ThemeContext::current_theme());
+        let gutter = cfg.width + cfg.padding * 2.0;
+
+        let controller = ScrollController::both(0.0, 0.0, 0.0, 0.0).key_prefix("both");
+        let child = View::new().style(Style::new().width(800.0).height(800.0));
+        let sv = scroll_view(child)
+            .axis(ScrollAxis::Both)
+            .controller(&controller)
+            .build();
+        let root = View::new()
+            .style(Style::new().column().width(300.0).height(200.0))
+            .child(sv);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 200.0).expect("layout");
+
+        let (_, viewport) = tree.view_by_key("both-scroll-viewport").expect("viewport");
+        assert!(
+            (viewport.width - (300.0 - gutter)).abs() < 0.5,
+            "expected viewport width {}, got {}",
+            300.0 - gutter,
+            viewport.width
+        );
+        assert!(
+            (viewport.height - (200.0 - gutter)).abs() < 0.5,
+            "expected viewport height {}, got {}",
+            200.0 - gutter,
+            viewport.height
+        );
+    }
+
+    #[test]
+    fn scroll_view_defaults_to_ambient_theme_scrollbar_config() {
+        use crate::theme::{FrostedTheme, ObsidianTheme, SolsticeTheme};
+
+        // Solstice has scrollbar_width: 6.0 and transparent track — distinct
+        // from ScrollbarConfig::light()'s hardcoded 8.0 / 0.1-alpha track.
+        ThemeContext::set_current(ThemeContext::new(
+            SolsticeTheme::new(),
+            SolsticeTheme::new(),
+        ));
+        let expected = ScrollbarConfig::from_theme(&SolsticeTheme::new());
+        let controller = ScrollController::new(300.0, 1200.0).key_prefix("ambient");
+        let content = View::new().style(Style::new().height(1200.0));
+        let sv = scroll_view(content).controller(&controller).build();
+        let tree = lumina::ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(300.0).height(300.0))
+                .child(sv),
+        )
+        .expect("tree");
+
+        let track_id = tree.id_for_key("ambient-scrollbar-track").expect("track");
+        let track_bg = tree.get_style(track_id).map(|s| s.background);
+        assert_eq!(
+            track_bg,
+            Some(expected.track_color),
+            "default scroll_view should pick up ambient theme track_color"
+        );
+        let bar_id = tree.id_for_key("ambient-scrollbar").expect("bar");
+        let bar_w = tree.get_style(bar_id).map(|s| s.width);
+        assert_eq!(
+            bar_w,
+            Some(lumina::Dimension::Px(
+                expected.width + expected.padding * 2.0
+            )),
+            "default scroll_view should pick up ambient theme scrollbar width"
+        );
+        // Restore default ambient context for other tests on this thread.
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
     }
 }

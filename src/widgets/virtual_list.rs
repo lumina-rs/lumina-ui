@@ -889,8 +889,13 @@ mod tests {
         assert_eq!(lead.height, 12.0, "the top padding is the lead spacer");
         let (_, rows) = tree.view_by_key("vl-rows").expect("rows");
         assert_eq!(rows.height, 10_024.0, "the extent plus both paddings");
+        let (_, viewport) = tree.view_by_key("vl-scroll-viewport").expect("viewport");
         let (_, row) = tree.view_by_key("vl-row-0").expect("first row");
-        assert_eq!(row.width, 376.0, "rows are inset horizontally too");
+        assert_eq!(
+            row.width,
+            viewport.width - 24.0,
+            "rows are inset horizontally inside the viewport"
+        );
         assert_eq!(row.x, 12.0);
         assert_eq!(row.y, 12.0);
 
@@ -948,9 +953,10 @@ mod tests {
         .build();
         let mut tree = ViewTree::new(view).expect("tree");
         tree.compute_layout(300.0, 200.0).expect("layout");
+        let (_, viewport) = tree.view_by_key("vl-scroll-viewport").expect("viewport");
         let (_, r1) = tree.view_by_key("vl-row-1").expect("row 1");
         assert_eq!(r1.height, 25.0);
         assert_eq!(r1.y, 25.0);
-        assert_eq!(r1.width, 300.0);
+        assert_eq!(r1.width, viewport.width);
     }
 }

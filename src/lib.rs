@@ -170,8 +170,8 @@ pub use widgets::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_ite
 pub use widgets::{
     DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
     ListItem, ListState, ListView, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis,
-    ScrollController, ScrollState, ScrollbarConfig, ScrollbarState, Scroller, SelectionState,
-    VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
+    ScrollController, ScrollState, ScrollbarConfig, ScrollbarGutter, ScrollbarState, Scroller,
+    SelectionState, VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
 };
 pub use widgets::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shell, input_dialog};
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
@@ -676,6 +676,7 @@ pub mod prelude {
         ScrollState,
         ScrollViewBuilder,
         ScrollbarConfig,
+        ScrollbarGutter,
         ScrollbarState,
         SelectionState,
         SharedTransition,

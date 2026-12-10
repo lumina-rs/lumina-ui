@@ -504,7 +504,7 @@ pub use scroll_controller::{
     MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis, ScrollController, ScrollState,
     Scroller, VELOCITY_THRESHOLD, VELOCITY_WINDOW,
 };
-pub use scroll_view::{ScrollViewBuilder, scroll_view};
+pub use scroll_view::{ScrollViewBuilder, ScrollbarGutter, scroll_view};
 pub use scrollbar::{
     BarBuildState, ScrollbarConfig, ScrollbarParts, ScrollbarState, bar_build_state,
     scrollbar_view, scrollbar_view_horizontal,
