@@ -59,11 +59,15 @@
 //! ```
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use lumina::api::events::{KeyEvent, PointerEvent};
 use lumina::api::shortcuts::Key;
-use lumina::{Color, EventResult, Position, Radius, Signal, Style, View};
+use lumina::{
+    Color, CursorStyle, Dimension, EventResult, Position, Radius, Signal, SignalId, Style,
+    StyleOverride, View,
+};
 
 use crate::theme::{Theme, ThemeContext};
 
@@ -76,11 +80,79 @@ type PointerHandler = Box<dyn Fn(&PointerEvent) -> EventResult>;
 const EPSILON_RAD: f32 = 5.0e-4;
 
 /// Diameter of the rotation handle in logical pixels.
-const HANDLE_SIZE: f32 = 12.0;
+const HANDLE_SIZE: f32 = 14.0;
 
-/// Vertical distance from the content's top edge to the handle's center.
+/// Distance from the content's top edge to the handle's center.
 /// Positive moves the handle outward (above the content).
-const HANDLE_OFFSET: f32 = 20.0;
+const HANDLE_OFFSET: f32 = 22.0;
+
+/// Stroke thickness of the stem connecting the handle knob to the view's top edge.
+const STEM_WIDTH: f32 = 1.5;
+
+/// Controls when the rotation handle is displayed on a [`Rotatable`] view.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum HandleVisibility {
+    /// Show the handle only while the view has keyboard or pointer focus.
+    #[default]
+    WhenFocused,
+    /// Always show the handle (for example on a selected canvas element or
+    /// dedicated preview card even while focus moves to an inspector).
+    Always,
+    /// Never show the handle; rotation remains available via Alt/Option+drag
+    /// and keyboard shortcuts.
+    Never,
+}
+
+#[derive(Clone)]
+struct RotatableCacheEntry {
+    focused: Signal<bool>,
+    gesture: Rc<RefCell<GestureState>>,
+}
+
+struct CachedEntry {
+    value: RotatableCacheEntry,
+    touched: bool,
+}
+
+thread_local! {
+    /// Per-signal rotatable state surviving reactive rebuilds, keyed by the
+    /// caller's `angle` [`SignalId`].
+    ///
+    /// Reactive views rebuild on every `on_focus` or `angle.set(...)` write.
+    /// Without caching across rebuilds, `focused` resets to `false` (hiding the
+    /// handle) and `GestureState` resets to inactive (stopping a drag on the
+    /// first rebuild frame). Untouched entries are evicted in
+    /// [`gc_rotatable_caches`] from [`crate::reset_build_ids`].
+    static ROTATABLE_CACHE: RefCell<HashMap<SignalId, CachedEntry>> =
+        RefCell::new(HashMap::new());
+}
+
+fn cached_state(id: SignalId) -> RotatableCacheEntry {
+    ROTATABLE_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        let entry = map.entry(id).or_insert_with(|| CachedEntry {
+            value: RotatableCacheEntry {
+                focused: Signal::new(false),
+                gesture: Rc::new(RefCell::new(GestureState::default())),
+            },
+            touched: true,
+        });
+        entry.touched = true;
+        entry.value.clone()
+    })
+}
+
+/// Evicts rotatable state entries no build touched since the last collection
+/// and clears the touch flags for the next frame.
+pub(crate) fn gc_rotatable_caches() {
+    ROTATABLE_CACHE.with(|cache| {
+        let mut map = cache.borrow_mut();
+        map.retain(|_, entry| entry.touched);
+        for entry in map.values_mut() {
+            entry.touched = false;
+        }
+    });
+}
 
 // =============================================================================
 // Angle math (pure, unit-tested)
@@ -148,6 +220,10 @@ impl SnapConfig {
 struct GestureState {
     /// True while a rotation gesture is in progress.
     active: bool,
+    /// Set by the handle's `on_pointer_down` before bubbling up to the parent
+    /// rotatable view so the parent starts the gesture using its own center
+    /// coordinates and holds pointer capture across rebuilds.
+    handle_press_pending: bool,
     /// Angle at the moment the gesture began.
     start_rotation: f32,
     /// `atan2(local - center)` at the moment the gesture began.
@@ -157,21 +233,22 @@ struct GestureState {
 /// Theme colors captured at build time for the rotation handle.
 #[derive(Debug, Clone, Copy)]
 struct HandleColors {
-    /// Fill color of the handle dot (and the thin leader line to the view edge).
-    accent: Color,
-    /// Border color on the handle dot (a thin outline so it reads on any backdrop).
-    border: Color,
+    /// Translucent accent fill used on hover.
+    accent_soft: Color,
+    /// Solid accent color used for the ring, stem, and pressed fill.
+    accent_solid: Color,
+    /// High-contrast interior fill for the knob at rest.
+    fill: Color,
 }
 
 impl HandleColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let focus = theme.focus_ring();
+        let solid = focus.color.with_alpha(1.0);
         Self {
-            accent: focus.color,
-            // Derive a higher-contrast outline by bumping the focus color's alpha.
-            // Focus-ring colors are typically partly transparent; a solid outline
-            // keeps the handle readable over blurred glass.
-            border: focus.color.with_alpha(1.0),
+            accent_soft: solid.with_alpha(0.25),
+            accent_solid: solid,
+            fill: Color::WHITE,
         }
     }
 }
@@ -187,11 +264,10 @@ impl HandleColors {
 pub struct Rotatable {
     content: View,
     angle: Signal<f32>,
-    focused: Signal<bool>,
     key_step_degrees: f32,
     key_shift_multiplier: f32,
     alt_drag: bool,
-    show_handle: bool,
+    handle_visibility: HandleVisibility,
     snap: SnapConfig,
     colors: Option<HandleColors>,
     on_start: Option<Box<dyn Fn(f32)>>,
@@ -207,14 +283,10 @@ pub fn rotatable(content: View, angle: Signal<f32>) -> Rotatable {
     Rotatable {
         content,
         angle,
-        // The focused signal is persistent state on the builder (per the
-        // pattern in widgets/menu.rs: signals created inside build() would be
-        // replaced on every reactive rebuild, losing focus state mid-gesture).
-        focused: Signal::new(false),
         key_step_degrees: 1.0,
         key_shift_multiplier: 15.0,
         alt_drag: true,
-        show_handle: true,
+        handle_visibility: HandleVisibility::WhenFocused,
         snap: SnapConfig::DISABLED,
         colors: None,
         on_start: None,
@@ -245,8 +317,21 @@ impl Rotatable {
     }
 
     /// Show the rotation handle above the content when focused. Default: true.
+    ///
+    /// Equivalent to `.handle_visibility(HandleVisibility::WhenFocused)` when
+    /// `true`, or `HandleVisibility::Never` when `false`.
     pub fn show_handle(mut self, show: bool) -> Self {
-        self.show_handle = show;
+        self.handle_visibility = if show {
+            HandleVisibility::WhenFocused
+        } else {
+            HandleVisibility::Never
+        };
+        self
+    }
+
+    /// Control when the rotation handle is shown. Default: [`HandleVisibility::WhenFocused`].
+    pub fn handle_visibility(mut self, visibility: HandleVisibility) -> Self {
+        self.handle_visibility = visibility;
         self
     }
 
@@ -318,11 +403,10 @@ impl Rotatable {
         let Rotatable {
             content,
             angle,
-            focused,
             key_step_degrees,
             key_shift_multiplier,
             alt_drag,
-            show_handle,
+            handle_visibility,
             snap,
             colors,
             on_start,
@@ -334,51 +418,51 @@ impl Rotatable {
             colors.unwrap_or_else(|| HandleColors::from_theme(&*ThemeContext::current_theme()));
         let key_step_rad = key_step_degrees.to_radians();
 
-        // Shared gesture state — pointer_down/move/up all need to see the
-        // same capture. Signal<f32> is Rc-cloneable on its own but the start
-        // angles aren't reactive, so they live in a RefCell.
-        let state: Rc<RefCell<GestureState>> = Rc::new(RefCell::new(GestureState::default()));
+        let signal_id = angle.id();
+        let RotatableCacheEntry {
+            focused,
+            gesture: state,
+        } = cached_state(signal_id);
 
-        // Share callbacks between body and handle drag paths.
         let on_start = on_start.map(Rc::new);
         let on_change = on_change.map(Rc::new);
         let on_end = on_end.map(Rc::new);
 
-        // .get() subscriptions — touching these makes the surrounding reactive
-        // scope re-build when either signal changes.
+        // Subscribe to angle (and to focus when the handle is focus-gated) so
+        // the surrounding reactive scope rebuilds on changes.
         let current_angle = angle.get();
-        let is_focused = focused.get();
+        let render_handle = match handle_visibility {
+            HandleVisibility::Always => true,
+            HandleVisibility::Never => false,
+            HandleVisibility::WhenFocused => focused.get(),
+        };
 
-        let mut view = content.rotate(current_angle);
+        let mut fixed_size = None;
+        let mut view = content.with_style(|s| {
+            if let (Dimension::Px(w), Dimension::Px(h)) = (s.width, s.height) {
+                fixed_size = Some((w, h));
+            }
+            s.rotate(current_angle)
+        });
 
-        // Wire the gesture handlers onto the caller's view. Order doesn't
-        // matter — View's event registration is commutative.
-        view = install_focus_handlers(view, focused.clone());
-        if alt_drag {
+        view = install_focus_handlers(view, focused);
+        if alt_drag || handle_visibility != HandleVisibility::Never {
             view = install_body_drag_handlers(
                 view,
                 angle.clone(),
                 state.clone(),
+                alt_drag,
                 snap,
-                on_start.clone(),
+                on_start,
                 on_change.clone(),
-                on_end.clone(),
+                on_end,
             );
         }
-        view = install_key_handler(
-            view,
-            angle.clone(),
-            key_step_rad,
-            key_shift_multiplier,
-            on_change.clone(),
-        );
+        view = install_key_handler(view, angle, key_step_rad, key_shift_multiplier, on_change);
 
-        // Handle appears only when focused — gating at build time via the
-        // focused.get() read above. Toggling the signal re-enters build().
-        if show_handle && is_focused {
-            view = view.child(build_handle(
-                colors, angle, state, snap, on_start, on_change, on_end,
-            ));
+        if render_handle {
+            let (stem, handle) = build_handle(signal_id, colors, fixed_size, current_angle, state);
+            view = view.child(stem).child(handle);
         }
 
         view
@@ -421,10 +505,12 @@ fn install_focus_handlers(mut view: View, focused: Signal<bool>) -> View {
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn install_body_drag_handlers(
     mut view: View,
     angle: Signal<f32>,
     state: Rc<RefCell<GestureState>>,
+    alt_drag: bool,
     snap: SnapConfig,
     on_start: Option<Rc<Box<dyn Fn(f32)>>>,
     on_change: Option<Rc<Box<dyn Fn(f32)>>>,
@@ -451,9 +537,15 @@ fn install_body_drag_handlers(
     let angle_up = angle_move.clone();
 
     view.on_pointer_down(move |e: &PointerEvent| {
-        // Alt + primary-button claims rotation; everything else falls through
-        // to whatever handler the caller installed before the wrap.
-        if e.button == 0 && e.modifiers.alt {
+        let from_handle = {
+            let mut s = state_down.borrow_mut();
+            let pending = s.handle_press_pending;
+            s.handle_press_pending = false;
+            pending
+        };
+        // Handle press (bubbled from the handle child) or Alt + primary-button
+        // claims rotation using the parent view's own center coordinates.
+        if e.button == 0 && (from_handle || (alt_drag && e.modifiers.alt)) {
             begin_gesture(&state_down, &angle_down, e, &on_start_down);
             return EventResult::ConsumeAndCapture;
         }
@@ -463,9 +555,16 @@ fn install_body_drag_handlers(
         }
     })
     .on_pointer_move(move |e: &PointerEvent| {
-        // While a rotate gesture is active, claim pointer_move for ourselves.
-        // When inactive, let the prior handler (e.g. a move gesture) drive.
-        if state_move.borrow().active {
+        // Clear a stale active flag if the button was released outside the window
+        // so hover moves fall back to the prior handler cleanly.
+        let active = {
+            let mut s = state_move.borrow_mut();
+            if s.active && (e.buttons_down & 1) == 0 {
+                s.active = false;
+            }
+            s.active
+        };
+        if active {
             update_gesture(&state_move, &angle_move, e, snap, &on_change_move)
         } else {
             match prior_move {
@@ -475,9 +574,6 @@ fn install_body_drag_handlers(
         }
     })
     .on_pointer_up(move |e: &PointerEvent| {
-        // If we were rotating, end it and return. Otherwise defer — rotate
-        // end logic is a no-op when no gesture was active, so there's no
-        // double-fire risk either way.
         let was_active = state_up.borrow().active;
         if was_active {
             return end_gesture(&state_up, &angle_up, &on_end_up);
@@ -548,69 +644,107 @@ fn install_key_handler(
 // Handle view
 // =============================================================================
 
-/// Build the rotation handle — a small circle positioned above the content's
-/// top edge. Clicking it starts a rotation gesture identical to alt-drag,
-/// but without the Alt requirement.
+/// Build the rotation handle (leader stem + circular knob).
 ///
-/// The handle stays axis-aligned above the content's *unrotated* top edge:
-/// Lumina's `Style::rotation` turns only the view's own quad and does not
-/// cascade, so as a child of the rotated content the handle paints, and is
-/// hit-tested, at its layout position. It marks screen-up rather than the
-/// rotated frame's up.
+/// When the content has fixed pixel dimensions, the stem and knob orbit along
+/// the content's rotated top edge (matching `Style::rotation`'s clockwise
+/// y-down convention) so the handle stays outside the rotated quad at every
+/// angle. For auto/flex-sized content, they sit centered above the unrotated
+/// top edge.
+///
+/// Pressing the knob marks `handle_press_pending` on the shared gesture state
+/// and propagates to the parent rotatable view, which starts the gesture in
+/// its own center-relative coordinate space and holds pointer capture.
 fn build_handle(
+    signal_id: SignalId,
     colors: HandleColors,
-    angle: Signal<f32>,
+    fixed_size: Option<(f32, f32)>,
+    current_angle: f32,
     state: Rc<RefCell<GestureState>>,
-    snap: SnapConfig,
-    on_start: Option<Rc<Box<dyn Fn(f32)>>>,
-    on_change: Option<Rc<Box<dyn Fn(f32)>>>,
-    on_end: Option<Rc<Box<dyn Fn(f32)>>>,
-) -> View {
-    let state_down = state.clone();
-    let angle_down = angle.clone();
-    let on_start_down = on_start;
-
-    let state_move = state.clone();
-    let angle_move = angle;
-    let on_change_move = on_change;
-
-    let state_up = state;
-    let on_end_up = on_end;
-
-    // The handle is absolute-positioned at the top-center of its parent.
-    // `left: 50%` + negative `margin_left = -radius` would be ideal, but
-    // Lumina's absolute-positioning uses explicit offsets, so we center via
-    // `left_percent(0.5)` and a translation by -radius (half the handle).
-    // The offset (HANDLE_OFFSET) lifts it above the content top edge.
+) -> (View, View) {
     let radius = HANDLE_SIZE * 0.5;
-    let style = Style::new()
-        .position(Position::Absolute)
-        .left_percent(0.5)
-        .top(-HANDLE_OFFSET - radius)
-        .width(HANDLE_SIZE)
-        .height(HANDLE_SIZE)
-        .corner_radius(Radius::Px(radius))
-        .translation(-radius, 0.0)
-        .background(colors.accent)
-        .border(1.0, colors.border);
+    let stem_len = HANDLE_OFFSET - radius;
 
-    let angle_up = angle_move.clone();
+    let (stem_style, knob_style) = if let Some((w, h)) = fixed_size {
+        let (sin, cos) = current_angle.sin_cos();
+        let cx = w * 0.5;
+        let cy = h * 0.5;
 
-    View::new()
-        .style(style)
+        let knob_dist = h * 0.5 + HANDLE_OFFSET;
+        let knob_left = cx + sin * knob_dist - radius;
+        let knob_top = cy - cos * knob_dist - radius;
+
+        let stem_dist = h * 0.5 + stem_len * 0.5;
+        let stem_left = cx + sin * stem_dist - STEM_WIDTH * 0.5;
+        let stem_top = cy - cos * stem_dist - stem_len * 0.5;
+
+        (
+            Style::new()
+                .position(Position::Absolute)
+                .left(stem_left)
+                .top(stem_top)
+                .width(STEM_WIDTH)
+                .height(stem_len)
+                .rotate(current_angle)
+                .background(colors.accent_solid)
+                .z_index(0.5)
+                .pointer_events(false),
+            Style::new()
+                .position(Position::Absolute)
+                .left(knob_left)
+                .top(knob_top)
+                .width(HANDLE_SIZE)
+                .height(HANDLE_SIZE)
+                .corner_radius(Radius::Px(radius))
+                .background(colors.fill)
+                .border(2.0, colors.accent_solid)
+                .cursor(CursorStyle::Grab)
+                .z_index(1.0),
+        )
+    } else {
+        (
+            Style::new()
+                .position(Position::Absolute)
+                .left_percent(50.0)
+                .top(-HANDLE_OFFSET + radius)
+                .width(STEM_WIDTH)
+                .height(stem_len)
+                .translation(-STEM_WIDTH * 0.5, 0.0)
+                .background(colors.accent_solid)
+                .z_index(0.5)
+                .pointer_events(false),
+            Style::new()
+                .position(Position::Absolute)
+                .left_percent(50.0)
+                .top(-HANDLE_OFFSET - radius)
+                .width(HANDLE_SIZE)
+                .height(HANDLE_SIZE)
+                .corner_radius(Radius::Px(radius))
+                .translation(-radius, 0.0)
+                .background(colors.fill)
+                .border(2.0, colors.accent_solid)
+                .cursor(CursorStyle::Grab)
+                .z_index(1.0),
+        )
+    };
+
+    let stem = View::new()
+        .key(format!("__rotatable-stem-{signal_id:?}"))
+        .style(stem_style);
+
+    let knob = View::new()
+        .key(format!("__rotatable-handle-{signal_id:?}"))
+        .style(knob_style)
+        .hover_style(StyleOverride::new().background(colors.accent_soft))
+        .pressed_style(StyleOverride::new().background(colors.accent_solid))
         .on_pointer_down(move |e: &PointerEvent| {
-            // Handle drag is unconditional on primary button — the handle is
-            // the dedicated rotation affordance, no modifier needed.
-            if e.button != 0 {
-                return EventResult::Propagate;
+            if e.button == 0 {
+                state.borrow_mut().handle_press_pending = true;
             }
-            begin_gesture(&state_down, &angle_down, e, &on_start_down);
-            EventResult::ConsumeAndCapture
-        })
-        .on_pointer_move(move |e: &PointerEvent| {
-            update_gesture(&state_move, &angle_move, e, snap, &on_change_move)
-        })
-        .on_pointer_up(move |_: &PointerEvent| end_gesture(&state_up, &angle_up, &on_end_up))
+            EventResult::Propagate
+        });
+
+    (stem, knob)
 }
 
 // =============================================================================
@@ -776,8 +910,7 @@ mod tests {
         assert!((r.key_step_degrees - 1.0).abs() < ASSERT_EPS);
         assert!((r.key_shift_multiplier - 15.0).abs() < ASSERT_EPS);
         assert!(r.alt_drag);
-        assert!(r.show_handle);
-        assert!(!r.focused.get());
+        assert_eq!(r.handle_visibility, HandleVisibility::WhenFocused);
     }
 
     #[test]
@@ -791,7 +924,7 @@ mod tests {
         assert!((r.key_step_degrees - 5.0).abs() < ASSERT_EPS);
         assert!((r.key_shift_multiplier - 4.0).abs() < ASSERT_EPS);
         assert!(!r.alt_drag);
-        assert!(!r.show_handle);
+        assert_eq!(r.handle_visibility, HandleVisibility::Never);
     }
 
     #[test]
@@ -985,5 +1118,274 @@ mod tests {
         let handlers = wrapped.handlers().expect("rotatable installs handlers");
         let on_down = handlers.on_pointer_down.as_ref().unwrap();
         assert_eq!(on_down(&pd(0, false)), EventResult::Propagate);
+    }
+
+    // --- ViewTree integration: rebuild persistence & handle geometry -----
+
+    use lumina::{InteractionContext, PointerEventKind, ViewTree};
+
+    fn stage_tree(angle: &Signal<f32>, visibility: HandleVisibility, alt_drag: bool) -> View {
+        let card = View::new().key("test-card").style(
+            Style::new()
+                .position(Position::Absolute)
+                .left(100.0)
+                .top(100.0)
+                .size(200.0, 100.0),
+        );
+        let wrapped = rotatable(card, angle.clone())
+            .handle_visibility(visibility)
+            .alt_drag(alt_drag)
+            .build();
+        View::new()
+            .key("test-stage")
+            .style(Style::new().size(500.0, 400.0))
+            .child(wrapped)
+    }
+
+    fn pointer_at(x: f32, y: f32, button: u8, buttons_down: u8, alt: bool) -> PointerEvent {
+        PointerEvent {
+            x,
+            y,
+            button,
+            buttons_down,
+            modifiers: Modifiers {
+                alt,
+                ..Modifiers::default()
+            },
+            ..PointerEvent::default()
+        }
+    }
+
+    fn rebuild(tree: &mut ViewTree, view: View) {
+        tree.set_root(view).expect("set_root");
+        tree.compute_layout(500.0, 400.0).expect("layout");
+    }
+
+    #[test]
+    fn focus_shows_handle_across_rebuilds_and_blur_hides_it() {
+        let angle = Signal::new(0.0_f32);
+        let handle_key = format!("__rotatable-handle-{:?}", angle.id());
+
+        let mut tree =
+            ViewTree::new(stage_tree(&angle, HandleVisibility::WhenFocused, true)).expect("tree");
+        tree.compute_layout(500.0, 400.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        // Initially unfocused: no handle child.
+        assert!(tree.find_view_by_key(&handle_key).is_none());
+
+        // Click inside card (200, 150) → focuses card.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(200.0, 150.0, 0, 1, false),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(200.0, 150.0, 0, 0, false),
+            PointerEventKind::Up,
+        );
+
+        // Rebuild (simulating reactive rebuild triggered by focused.set(true)).
+        rebuild(
+            &mut tree,
+            stage_tree(&angle, HandleVisibility::WhenFocused, true),
+        );
+
+        let handle_id = tree
+            .find_view_by_key(&handle_key)
+            .expect("handle must appear after focus + rebuild");
+        let hb = tree.get_rendered_bounds(handle_id).expect("handle bounds");
+        let hcx = hb.x + hb.width * 0.5;
+        let hcy = hb.y + hb.height * 0.5;
+        // Card is at (100, 100, 200, 100) → top-center is (200, 100); handle sits HANDLE_OFFSET above.
+        assert!((hcx - 200.0).abs() < 0.5, "handle center x = {hcx}");
+        assert!(
+            (hcy - (100.0 - HANDLE_OFFSET)).abs() < 0.5,
+            "handle center y = {hcy}"
+        );
+
+        // Click outside card (10, 10) → blurs card.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(10.0, 10.0, 0, 1, false),
+            PointerEventKind::Down,
+        );
+        rebuild(
+            &mut tree,
+            stage_tree(&angle, HandleVisibility::WhenFocused, true),
+        );
+        assert!(
+            tree.find_view_by_key(&handle_key).is_none(),
+            "handle must hide after blur + rebuild"
+        );
+    }
+
+    #[test]
+    fn alt_drag_rotates_continuously_across_reactive_rebuilds() {
+        let angle = Signal::new(0.0_f32);
+        let mut tree =
+            ViewTree::new(stage_tree(&angle, HandleVisibility::WhenFocused, true)).expect("tree");
+        tree.compute_layout(500.0, 400.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        // Card center is (200, 150). Alt+down right of center at (250, 150) → start_pa = 0.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(250.0, 150.0, 0, 1, true),
+            PointerEventKind::Down,
+        );
+        // Reactive rebuild immediately after focus/down (previously wiped GestureState.active).
+        rebuild(
+            &mut tree,
+            stage_tree(&angle, HandleVisibility::WhenFocused, true),
+        );
+
+        // Drag to below center (200, 200) → +π/2.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(200.0, 200.0, 0, 1, true),
+            PointerEventKind::Move,
+        );
+        assert!(
+            (angle.get() - FRAC_PI_2).abs() < 0.01,
+            "first move after rebuild: angle = {}",
+            angle.get()
+        );
+
+        // Reactive rebuild triggered by angle.set(...) mid-drag.
+        rebuild(
+            &mut tree,
+            stage_tree(&angle, HandleVisibility::WhenFocused, true),
+        );
+
+        // Continue drag to left of center (150, 150) → +π.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(150.0, 150.0, 0, 1, true),
+            PointerEventKind::Move,
+        );
+        assert!(
+            (angle.get() - PI).abs() < 0.01,
+            "second move after rebuild: angle = {}",
+            angle.get()
+        );
+
+        // Release ends the gesture.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(150.0, 150.0, 0, 0, true),
+            PointerEventKind::Up,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(250.0, 150.0, 0, 0, true),
+            PointerEventKind::Move,
+        );
+        assert!(
+            (angle.get() - PI).abs() < 0.01,
+            "move after release must not change angle"
+        );
+    }
+
+    #[test]
+    fn handle_drag_rotates_about_card_center_even_without_alt_drag() {
+        let angle = Signal::new(0.0_f32);
+        let handle_key = format!("__rotatable-handle-{:?}", angle.id());
+
+        // alt_drag disabled: handle drag must still work via parent bubbling.
+        let mut tree =
+            ViewTree::new(stage_tree(&angle, HandleVisibility::Always, false)).expect("tree");
+        tree.compute_layout(500.0, 400.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        let handle_id = tree
+            .find_view_by_key(&handle_key)
+            .expect("Always handle must be present");
+        let hb = tree.get_rendered_bounds(handle_id).expect("handle bounds");
+        let start_x = hb.x + hb.width * 0.5;
+        let start_y = hb.y + hb.height * 0.5;
+
+        // Plain (non-Alt) press on the handle directly above card center (200, 78).
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(start_x, start_y, 0, 1, false),
+            PointerEventKind::Down,
+        );
+        rebuild(
+            &mut tree,
+            stage_tree(&angle, HandleVisibility::Always, false),
+        );
+
+        // Drag to directly right of card center (200 + 72, 150) → +90° clockwise from top.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(272.0, 150.0, 0, 1, false),
+            PointerEventKind::Move,
+        );
+        assert!(
+            (angle.get() - FRAC_PI_2).abs() < 0.02,
+            "handle drag to right of center should give +π/2, got {}",
+            angle.get()
+        );
+
+        // Rebuild at +90°: handle should orbit to the rotated top edge (200 + 72, 150).
+        rebuild(
+            &mut tree,
+            stage_tree(&angle, HandleVisibility::Always, false),
+        );
+        let handle_id = tree
+            .find_view_by_key(&handle_key)
+            .expect("handle persists after rotation");
+        let hb90 = tree
+            .get_rendered_bounds(handle_id)
+            .expect("handle bounds at 90°");
+        let hcx90 = hb90.x + hb90.width * 0.5;
+        let hcy90 = hb90.y + hb90.height * 0.5;
+        assert!(
+            (hcx90 - (200.0 + 50.0 + HANDLE_OFFSET)).abs() < 0.5,
+            "rotated handle x = {hcx90}"
+        );
+        assert!((hcy90 - 150.0).abs() < 0.5, "rotated handle y = {hcy90}");
+
+        // Continue drag to directly below card center (200, 150 + 72) → ±180°.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(200.0, 222.0, 0, 1, false),
+            PointerEventKind::Move,
+        );
+        assert!(
+            (angle.get().abs() - PI).abs() < 0.02,
+            "handle drag to bottom of center should give ±π, got {}",
+            angle.get()
+        );
+
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(200.0, 222.0, 0, 0, false),
+            PointerEventKind::Up,
+        );
+    }
+
+    #[test]
+    fn gc_evicts_untouched_rotatable_state_and_keeps_live_entries() {
+        let live = Signal::new(0.0_f32);
+        let stale = Signal::new(0.0_f32);
+
+        cached_state(live.id()).focused.set(true);
+        cached_state(stale.id()).focused.set(true);
+
+        // First GC clears touch flags (both survive).
+        gc_rotatable_caches();
+        // Rebuild touches only `live`.
+        let _ = cached_state(live.id());
+        // Second GC evicts `stale` and keeps `live`.
+        gc_rotatable_caches();
+
+        assert!(cached_state(live.id()).focused.get_untracked());
+        assert!(
+            !cached_state(stale.id()).focused.get_untracked(),
+            "evicted entry must start fresh"
+        );
     }
 }

@@ -23,7 +23,7 @@ use lumina::{
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Alignment, Popover};
 use crate::theme::{TextTier, ThemeContext};
-use crate::widgets::{ButtonVariant, button, rotatable, select};
+use crate::widgets::{ButtonVariant, HandleVisibility, button, rotatable, select};
 
 use super::backdrop::backdrop_view;
 use super::state::{
@@ -290,6 +290,11 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
                 .build()
             };
 
+            let rotate_hint = if lumina::platform::mac_keyboard_conventions() {
+                "Option+drag · ← → · 0"
+            } else {
+                "Alt+drag · ← → · 0"
+            };
             vstack([
                 label("Shortcuts")
                     .tier(TextTier::Callout)
@@ -298,7 +303,7 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
                 row("Shift+D", "Duplicate element"),
                 row("Delete / Backspace", "Delete element"),
                 row("[ / ]", "Send down / bring up z-order"),
-                row("Alt+drag · ← → · 0", "Rotate / reset angle"),
+                row(rotate_hint, "Rotate / reset angle"),
                 row("Drop image file", "Use as backdrop"),
                 row("Esc", "Close popover / deselect"),
                 row("Cmd/Ctrl+Q", "Quit"),
@@ -362,8 +367,10 @@ fn lens_view(
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
     let style = shape_style(&spec.transform, z, is_selected).with_material(spec.material.get());
-    let base = View::new().style(style);
-    wrap_interactive(base, spec.id, &spec.transform, state, zoom)
+    let base = View::new()
+        .key(format!("workshop-el-{}", spec.id.0))
+        .style(style);
+    wrap_interactive(base, spec.id, &spec.transform, is_selected, state, zoom)
 }
 
 fn deco_view(
@@ -383,8 +390,10 @@ fn deco_view(
             angle_rad,
         } => style.gradient(start, end).gradient_angle(angle_rad),
     };
-    let base = View::new().style(style);
-    wrap_interactive(base, spec.id, &spec.transform, state, zoom)
+    let base = View::new()
+        .key(format!("workshop-el-{}", spec.id.0))
+        .style(style);
+    wrap_interactive(base, spec.id, &spec.transform, is_selected, state, zoom)
 }
 
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
@@ -450,6 +459,7 @@ fn wrap_interactive(
     content: View,
     id: ElementId,
     transform: &Transform,
+    is_selected: bool,
     state: &WorkshopState,
     zoom: f32,
 ) -> View {
@@ -502,8 +512,15 @@ fn wrap_interactive(
         }
     });
 
+    let handle_vis = if state.inspector_minified.get() {
+        HandleVisibility::Never
+    } else if is_selected {
+        HandleVisibility::Always
+    } else {
+        HandleVisibility::WhenFocused
+    };
     rotatable(with_keys, transform.angle.clone())
-        .show_handle(!state.inspector_minified.get())
+        .handle_visibility(handle_vis)
         .build()
 }
 

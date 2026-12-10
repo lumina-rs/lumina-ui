@@ -211,18 +211,64 @@ fn glass_workshop_default_and_selected() {
     let minified = harness
         .view_to_tree(scenes::glass_workshop_selected_minified())
         .expect("layout");
-    let [_, upper] = lenses(&minified)[..] else {
+    let [_, upper_min] = lenses(&minified)[..] else {
         unreachable!()
     };
     assert_eq!(
-        style(&minified, upper).outline_width,
+        style(&minified, upper_min).outline_width,
         0.0,
         "minified, no ring"
     );
+    assert!(
+        minified
+            .view_at(upper_min)
+            .expect("upper lens")
+            .child_views()
+            .is_empty(),
+        "minified, no rotation handle"
+    );
+
+    // Selected lens carries the rotation handle stem + knob above its turned top edge.
+    let handle_children = tree.view_at(upper).expect("upper lens").child_views();
+    assert_eq!(
+        handle_children.len(),
+        2,
+        "selected lens carries stem + handle knob"
+    );
+    let handle_boxes: Vec<_> = handle_children
+        .iter()
+        .map(|c| {
+            tree.get_rendered_bounds(c.id())
+                .expect("handle child rendered bounds")
+        })
+        .collect();
+    let knob_box = handle_boxes[1];
+    let (knob_cx, knob_cy) = (
+        (knob_box.x + knob_box.width * 0.5) as u32,
+        (knob_box.y + knob_box.height * 0.5) as u32,
+    );
+    assert_reads(
+        scene.pixel(knob_cx, knob_cy),
+        srgb(Color::WHITE),
+        2.0,
+        "rotation handle knob interior",
+    );
+    let in_handle_region = |x: u32, y: u32| -> bool {
+        let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+        handle_boxes.iter().any(|b| {
+            px >= b.x - 2.0
+                && px <= b.x + b.width + 2.0
+                && py >= b.y - 2.0
+                && py <= b.y + b.height + 2.0
+        })
+    };
 
     let mut band = 0;
     for y in 0..H {
         for x in 0..W {
+            if in_handle_region(x, y) {
+                continue;
+            }
             let d = upper_distance(25.0, x, y);
             let shown = scene.pixel(x, y);
             if !(-1.5..=3.5).contains(&d) {
@@ -238,8 +284,8 @@ fn glass_workshop_default_and_selected() {
         }
     }
     assert!(
-        band > 400,
-        "the ring's middle runs round the lens: {band} pixels"
+        band > 380,
+        "the ring's middle runs round the lens (minus the stem junction): {band} pixels"
     );
 }
 

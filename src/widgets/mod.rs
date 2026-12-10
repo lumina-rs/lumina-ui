@@ -496,7 +496,7 @@ pub use panel::{Panel, panel};
 pub use progress::{ProgressBar, Spinner, progress_bar, spinner};
 pub use radio::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use rich_label::{RichLabel, rich_label};
-pub use rotatable::{Rotatable, rotatable};
+pub use rotatable::{HandleVisibility, Rotatable, rotatable};
 pub use scroll_controller::{
     DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
     MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis, ScrollController, ScrollState,

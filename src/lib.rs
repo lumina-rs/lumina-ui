@@ -572,6 +572,7 @@ pub fn reset_build_ids() {
     reset_build_counters();
     #[cfg(feature = "overlays")]
     widgets::menu::gc_menu_caches();
+    widgets::rotatable::gc_rotatable_caches();
 }
 
 /// Resets the generated-key counters (widget keys, overlay keys, menu ids)
