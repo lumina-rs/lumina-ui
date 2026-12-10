@@ -65,8 +65,7 @@ use std::rc::Rc;
 use lumina::api::events::{KeyEvent, PointerEvent};
 use lumina::api::shortcuts::Key;
 use lumina::{
-    Color, CursorStyle, Dimension, EventResult, Position, Radius, Signal, SignalId, Style,
-    StyleOverride, View,
+    Color, CursorStyle, EventResult, Position, Radius, Signal, SignalId, Style, StyleOverride, View,
 };
 
 use crate::theme::{Theme, ThemeContext};
@@ -437,13 +436,7 @@ impl Rotatable {
             HandleVisibility::WhenFocused => focused.get(),
         };
 
-        let mut fixed_size = None;
-        let mut view = content.with_style(|s| {
-            if let (Dimension::Px(w), Dimension::Px(h)) = (s.width, s.height) {
-                fixed_size = Some((w, h));
-            }
-            s.rotate(current_angle)
-        });
+        let mut view = content.rotate(current_angle);
 
         view = install_focus_handlers(view, focused);
         if alt_drag || handle_visibility != HandleVisibility::Never {
@@ -461,7 +454,7 @@ impl Rotatable {
         view = install_key_handler(view, angle, key_step_rad, key_shift_multiplier, on_change);
 
         if render_handle {
-            let (stem, handle) = build_handle(signal_id, colors, fixed_size, current_angle, state);
+            let (stem, handle) = build_handle(signal_id, colors, state);
             view = view.child(stem).child(handle);
         }
 
@@ -646,11 +639,9 @@ fn install_key_handler(
 
 /// Build the rotation handle (leader stem + circular knob).
 ///
-/// When the content has fixed pixel dimensions, the stem and knob orbit along
-/// the content's rotated top edge (matching `Style::rotation`'s clockwise
-/// y-down convention) so the handle stays outside the rotated quad at every
-/// angle. For auto/flex-sized content, they sit centered above the unrotated
-/// top edge.
+/// Positioned at the content's top-center (`left: 50%`, `top: -HANDLE_OFFSET`);
+/// Lumina's planar 2D rotation cascade orbits both the stem and knob along the
+/// content's rotated top edge for fixed-size and auto-sized views alike.
 ///
 /// Pressing the knob marks `handle_press_pending` on the shared gesture state
 /// and propagates to the parent rotatable view, which starts the gesture in
@@ -658,75 +649,34 @@ fn install_key_handler(
 fn build_handle(
     signal_id: SignalId,
     colors: HandleColors,
-    fixed_size: Option<(f32, f32)>,
-    current_angle: f32,
     state: Rc<RefCell<GestureState>>,
 ) -> (View, View) {
     let radius = HANDLE_SIZE * 0.5;
     let stem_len = HANDLE_OFFSET - radius;
 
-    let (stem_style, knob_style) = if let Some((w, h)) = fixed_size {
-        let (sin, cos) = current_angle.sin_cos();
-        let cx = w * 0.5;
-        let cy = h * 0.5;
+    let stem_style = Style::new()
+        .position(Position::Absolute)
+        .left_percent(50.0)
+        .top(-HANDLE_OFFSET + radius)
+        .width(STEM_WIDTH)
+        .height(stem_len)
+        .translation(-STEM_WIDTH * 0.5, 0.0)
+        .background(colors.accent_solid)
+        .z_index(0.5)
+        .pointer_events(false);
 
-        let knob_dist = h * 0.5 + HANDLE_OFFSET;
-        let knob_left = cx + sin * knob_dist - radius;
-        let knob_top = cy - cos * knob_dist - radius;
-
-        let stem_dist = h * 0.5 + stem_len * 0.5;
-        let stem_left = cx + sin * stem_dist - STEM_WIDTH * 0.5;
-        let stem_top = cy - cos * stem_dist - stem_len * 0.5;
-
-        (
-            Style::new()
-                .position(Position::Absolute)
-                .left(stem_left)
-                .top(stem_top)
-                .width(STEM_WIDTH)
-                .height(stem_len)
-                .rotate(current_angle)
-                .background(colors.accent_solid)
-                .z_index(0.5)
-                .pointer_events(false),
-            Style::new()
-                .position(Position::Absolute)
-                .left(knob_left)
-                .top(knob_top)
-                .width(HANDLE_SIZE)
-                .height(HANDLE_SIZE)
-                .corner_radius(Radius::Px(radius))
-                .background(colors.fill)
-                .border(2.0, colors.accent_solid)
-                .cursor(CursorStyle::Grab)
-                .z_index(1.0),
-        )
-    } else {
-        (
-            Style::new()
-                .position(Position::Absolute)
-                .left_percent(50.0)
-                .top(-HANDLE_OFFSET + radius)
-                .width(STEM_WIDTH)
-                .height(stem_len)
-                .translation(-STEM_WIDTH * 0.5, 0.0)
-                .background(colors.accent_solid)
-                .z_index(0.5)
-                .pointer_events(false),
-            Style::new()
-                .position(Position::Absolute)
-                .left_percent(50.0)
-                .top(-HANDLE_OFFSET - radius)
-                .width(HANDLE_SIZE)
-                .height(HANDLE_SIZE)
-                .corner_radius(Radius::Px(radius))
-                .translation(-radius, 0.0)
-                .background(colors.fill)
-                .border(2.0, colors.accent_solid)
-                .cursor(CursorStyle::Grab)
-                .z_index(1.0),
-        )
-    };
+    let knob_style = Style::new()
+        .position(Position::Absolute)
+        .left_percent(50.0)
+        .top(-HANDLE_OFFSET - radius)
+        .width(HANDLE_SIZE)
+        .height(HANDLE_SIZE)
+        .corner_radius(Radius::Px(radius))
+        .translation(-radius, 0.0)
+        .background(colors.fill)
+        .border(2.0, colors.accent_solid)
+        .cursor(CursorStyle::Grab)
+        .z_index(1.0);
 
     let stem = View::new()
         .key(format!("__rotatable-stem-{signal_id:?}"))
