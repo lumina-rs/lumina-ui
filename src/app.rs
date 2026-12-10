@@ -513,7 +513,6 @@ fn fire_due_intervals(intervals: &mut [IntervalCallback], now: Instant) {
 /// Used by `about_to_wait` to compute the deadline for
 /// `ControlFlow::WaitUntil` so the event loop sleeps exactly long
 /// enough for the next interval rather than busy-polling.
-#[cfg(not(target_arch = "wasm32"))]
 fn next_interval_wake(intervals: &[IntervalCallback]) -> Option<Instant> {
     intervals.iter().map(|i| i.next_wake).min()
 }
@@ -534,7 +533,6 @@ fn next_interval_wake(intervals: &[IntervalCallback]) -> Option<Instant> {
 ///
 /// Extracted as a free function so it can be exercised by unit
 /// tests without constructing a real [`RunnerState`].
-#[cfg(not(target_arch = "wasm32"))]
 fn earliest_wake(deadlines: &[Option<Instant>]) -> Option<Instant> {
     deadlines.iter().filter_map(|d| *d).min()
 }
@@ -1856,10 +1854,6 @@ impl RunnerState {
 /// or `None` if the subsystem has nothing pending. A returned
 /// instant in the past means "redraw immediately" — `about_to_wait`
 /// detects that case after taking the minimum across all sources.
-///
-/// Gated to non-wasm because the wasm event loop runs continuously
-/// via `requestAnimationFrame` and never schedules `WaitUntil`.
-#[cfg(not(target_arch = "wasm32"))]
 impl RunnerState {
     /// Returns the next wake-up needed by the IME cursor blink, or
     /// `None` if no text field is currently accepting IME input.
@@ -2578,15 +2572,10 @@ impl winit::application::ApplicationHandler for RunnerState {
             self.pacer.activity().request_frame();
         }
 
-        // Wall-clock wake-up sources: cursor blink, tooltip delays, and
-        // periodic intervals all need the loop to wake at a specific
-        // instant even when no input or animation is pending. Collect each
-        // subsystem's next deadline and pick the earliest — a single wake
-        // ensures the most urgent deadline wins regardless of which
-        // subsystem registered it (a 200 ms blink must not preempt a 50 ms
-        // interval). Native only: the wasm loop is rAF-driven and runs
-        // continuously while visible, so these fire inside the next
-        // RedrawRequested without WaitUntil scheduling.
+        // Wall-clock wake-up sources: cursor blink, tooltip delays, widget
+        // timers, and periodic intervals all need the loop to wake at a
+        // specific instant even when idle (`ControlFlow::Wait` pauses on
+        // native and web alike until `WaitUntil` schedules a timer).
         let external_deadline = self.next_external_deadline(now);
 
         // While a connected devtools client is actively streaming frame
@@ -2635,10 +2624,6 @@ impl RunnerState {
     /// wake at — cursor blink, tooltip delay, a widget timer, or a periodic
     /// interval — regardless of input or animation. `None` when nothing is
     /// scheduled.
-    ///
-    /// Native only: on wasm the loop is `requestAnimationFrame`-driven, so
-    /// these subsystems fire inside the next frame without a scheduled wake.
-    #[cfg(not(target_arch = "wasm32"))]
     fn next_external_deadline(&self, now: Instant) -> Option<Instant> {
         #[cfg(feature = "profiler")]
         let profiler_wake = self.profiler_panel.next_refresh_deadline();
@@ -2653,11 +2638,6 @@ impl RunnerState {
             profiler_wake,
         ];
         earliest_wake(&deadlines)
-    }
-
-    #[cfg(target_arch = "wasm32")]
-    fn next_external_deadline(&self, _now: Instant) -> Option<Instant> {
-        None
     }
 }
 
