@@ -163,6 +163,7 @@ pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
 pub use widgets::{Button, ButtonTextInfo, ButtonVariant, button};
 pub use widgets::{Checkbox, checkbox};
+pub use widgets::{Collapsible, collapsible};
 pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
 #[cfg(feature = "overlays")]
 pub use widgets::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
@@ -716,6 +717,7 @@ pub mod prelude {
         button,
         checkbox,
         chip,
+        collapsible,
         color_picker,
         columns,
         // Component primitive

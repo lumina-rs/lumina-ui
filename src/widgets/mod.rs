@@ -414,6 +414,7 @@ mod badge;
 mod breadcrumb;
 mod button;
 mod checkbox;
+mod collapsible;
 mod color_picker;
 #[cfg(feature = "overlays")]
 mod color_swatch;
@@ -470,6 +471,7 @@ pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
 pub use button::{Button, ButtonTextInfo, ButtonVariant, button};
 pub use checkbox::{Checkbox, checkbox};
+pub use collapsible::{Collapsible, collapsible};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};
 #[cfg(feature = "overlays")]
 pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
