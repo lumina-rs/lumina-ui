@@ -315,13 +315,22 @@ impl IconButton {
         let padding = (self.icon.size * 0.25).max(4.0);
         let total_size = self.icon.size + padding * 2.0;
 
-        let icon_view = self.icon.build();
+        let icon_view = self.icon.build().with_style(|s| s.pointer_events(false));
+        let slug = self.label.to_lowercase().replace(' ', "-");
+        let base = if slug.is_empty() {
+            "icon-button".to_string()
+        } else {
+            format!("icon-btn-{slug}")
+        };
+        let key = super::claim_scoped_key(&base, None);
 
         let mut view = View::new()
+            .key(key)
             .child(icon_view)
             .with_style(|s| {
                 s.width(total_size)
                     .height(total_size)
+                    .flex_shrink(0.0)
                     .corner_radius(Radius::Px(total_size * 0.25))
                     .justify(lumina::JustifyContent::Center)
                     .align(lumina::AlignItems::Center)
@@ -543,5 +552,45 @@ mod tests {
             .tooltip("Close (Esc)")
             .build();
         assert_eq!(tooltip_text(&custom), "Close (Esc)");
+    }
+
+    #[test]
+    fn icon_button_center_hover_hits_button_and_duplicates_do_not_collide() {
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, ViewTree};
+
+        crate::widgets::reset_widget_keys();
+
+        let close = crate::WidgetIcons::builtin().close;
+        let root = crate::layout::vstack([
+            icon_button(close, "Remove").size(12.0).build(),
+            icon_button(close, "Remove").size(12.0).build(),
+        ])
+        .gap(lumina::Space::Md)
+        .build();
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(100.0, 100.0).expect("layout");
+
+        let mut buttons = Vec::new();
+        tree.for_each_view(|v| {
+            if v.a11y().role == lumina::Role::Button {
+                buttons.push((v.id(), v.get_key().expect("keyed").to_string()));
+            }
+        });
+        assert_eq!(buttons.len(), 2);
+        assert_ne!(buttons[0].1, buttons[1].1);
+
+        let b0 = tree.get_bounds(buttons[0].0).expect("first bounds");
+        let mut ctx = InteractionContext::new();
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(b0.x + b0.width * 0.5, b0.y + b0.height * 0.5),
+            PointerEventKind::Move,
+        );
+        assert!(
+            ctx.is_hovered(&buttons[0].1),
+            "hovering center of icon button must hover the button, not be swallowed by its child icon"
+        );
+        assert!(!ctx.is_hovered(&buttons[1].1));
     }
 }
