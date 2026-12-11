@@ -22,7 +22,7 @@
 //!     .build();
 //! ```
 
-use lumina::{Color, ContinuousAnimation, Position, Radius, Shape, Style, View};
+use lumina::{Color, ContinuousAnimation, Overflow, Position, Radius, Shape, Style, View};
 
 use lumina::Role;
 
@@ -153,11 +153,13 @@ impl ProgressBar {
             fill = fill.key(key);
         }
 
-        // Track (container)
+        // Track (container) — clip overflow so a fill bar mid-shrink never
+        // protrudes past the rounded track when its parent narrows.
         let mut track_style = Style::new()
             .width_percent(100.0)
             .height(bar_height)
-            .corner_radius(Radius::Px(bar_radius));
+            .corner_radius(Radius::Px(bar_radius))
+            .overflow(Overflow::Hidden);
         track_style = match &tc.track_gloss {
             Some(gloss) => gloss.apply(track_style),
             None => track_style.background(tc.track_color),
@@ -435,7 +437,12 @@ mod tests {
     #[test]
     fn progress_bar_creates_view() {
         let view = progress_bar(0.5).build();
-        let _ = view.id();
+        let id = view.id();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        assert_eq!(
+            tree.get_style(id).expect("style").overflow,
+            Overflow::Hidden
+        );
     }
 
     #[test]
