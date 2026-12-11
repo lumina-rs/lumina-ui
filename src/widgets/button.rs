@@ -376,10 +376,13 @@ impl Button {
         self
     }
 
-    /// Overrides the auto-derived key for this button.
+    /// Sets an explicit key for this button.
     ///
-    /// By default, the key is derived from the label (e.g. "Save Changes" → "save-changes").
-    /// Use this when you have multiple buttons with the same label.
+    /// When omitted, a unique key is claimed in the current component/overlay
+    /// scope from the label (e.g. `"save-changes"`, or `"save-changes#1"` if a
+    /// sibling shares the same label) so identical-label buttons never alias
+    /// hover, press, or focus state. Set an explicit key when a button needs
+    /// stable identity across structural reorders or lookup by key.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
         self
@@ -540,10 +543,11 @@ impl Button {
             .colors
             .take()
             .unwrap_or_else(|| ButtonThemeColors::from_theme(&*ThemeContext::current_theme()));
-        let key = self
-            .key
-            .take()
-            .unwrap_or_else(|| self.label.to_lowercase().replace(' ', "-"));
+        let key = self.key.take().unwrap_or_else(|| {
+            let slug = self.label.to_lowercase().replace(' ', "-");
+            let base = if slug.is_empty() { "button" } else { &slug };
+            super::claim_scoped_key(base, None)
+        });
         let (bg, text_color, border_color, border_width) = self.compute_colors(&colors);
         let (hover_bg, pressed_bg) = self.compute_interactive_colors(&colors);
         let has_icon = self.icon.is_some();
@@ -1153,6 +1157,70 @@ mod tests {
         let anim = ctx.get_animation("save").expect("animation");
         assert_eq!(anim.hover.transition, expected);
         assert_eq!(anim.pressed.transition, expected);
+    }
+
+    #[test]
+    fn duplicate_label_buttons_get_distinct_auto_keys_and_independent_hover() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, ViewTree};
+
+        crate::widgets::reset_widget_keys();
+
+        let first_clicks = Rc::new(Cell::new(0u32));
+        let second_clicks = Rc::new(Cell::new(0u32));
+        let f1 = first_clicks.clone();
+        let f2 = second_clicks.clone();
+
+        let root = crate::layout::vstack([
+            button("\u{00D7}").build().on_click(move || {
+                f1.set(f1.get() + 1);
+            }),
+            button("\u{00D7}").build().on_click(move || {
+                f2.set(f2.get() + 1);
+            }),
+        ])
+        .gap(Space::Md)
+        .build();
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(200.0, 200.0).expect("layout");
+
+        let mut button_ids = Vec::new();
+        tree.for_each_view(|v| {
+            if v.a11y().role == Role::Button {
+                button_ids.push((v.id(), v.get_key().expect("auto-keyed").to_string()));
+            }
+        });
+        assert_eq!(button_ids.len(), 2);
+        assert_ne!(
+            button_ids[0].1, button_ids[1].1,
+            "two buttons with identical labels must not share a key"
+        );
+
+        let b0 = tree.get_bounds(button_ids[0].0).expect("first bounds");
+        let b1 = tree.get_bounds(button_ids[1].0).expect("second bounds");
+        assert!(b1.y > b0.y, "buttons should be laid out separately");
+
+        let mut ctx = InteractionContext::new();
+        let cx = b0.x + b0.width * 0.5;
+        let cy = b0.y + b0.height * 0.5;
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(cx, cy), PointerEventKind::Move);
+
+        assert!(
+            ctx.is_hovered(&button_ids[0].1),
+            "first button should be hovered"
+        );
+        assert!(
+            !ctx.is_hovered(&button_ids[1].1),
+            "second same-label button must not steal hover state"
+        );
+
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(cx, cy), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(cx, cy), PointerEventKind::Up);
+        assert_eq!(first_clicks.get(), 1);
+        assert_eq!(second_clicks.get(), 0);
     }
 
     #[test]

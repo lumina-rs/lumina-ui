@@ -2115,7 +2115,7 @@ mod tests {
         tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
 
         let layer = tree.overlays().next().expect("modal layer");
-        let key = "hi";
+        let key = "modal-0::hi";
         let mut keys = Vec::new();
         layer.tree.for_each_view(|v| {
             if let Some(k) = v.get_key() {
