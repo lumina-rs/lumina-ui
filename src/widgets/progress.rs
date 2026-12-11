@@ -571,4 +571,57 @@ mod tests {
         assert!(widths.windows(2).all(|w| w[1] >= w[0]), "{widths:?}");
         assert_eq!(widths.last(), Some(&160.0));
     }
+
+    #[test]
+    fn progress_bar_in_flex_grow_row_does_not_reflow_siblings_on_value_change() {
+        let build = |v2: f32| {
+            let card = |key: &'static str, title_w: f32, val: f32| {
+                View::new()
+                    .key(key)
+                    .style(Style::new().column().flex_grow(1.0).min_width(0.0))
+                    .children(vec![
+                        View::new().style(Style::new().width(title_w).height(16.0)),
+                        progress_bar(val).key(format!("{key}-fill")).build(),
+                    ])
+            };
+            View::new()
+                .style(Style::new().row().width(800.0).height(100.0))
+                .children(vec![
+                    card("c1", 110.0, 0.67),
+                    card("c2", 99.0, v2),
+                    card("c3", 63.0, 0.83),
+                ])
+        };
+
+        let mut ctx = lumina::InteractionContext::new();
+        let mut tree = lumina::ViewTree::new(build(0.73)).expect("tree");
+        ctx.layout_frame(&mut tree, 800.0, 100.0, 1.0 / 120.0, &mut NoText)
+            .expect("layout");
+        let card_widths = |tree: &lumina::ViewTree| {
+            ["c1", "c2", "c3"].map(|k| {
+                let id = tree.find_view_by_key(k).expect("card");
+                tree.get_bounds(id).expect("bounds").width
+            })
+        };
+        let baseline = card_widths(&tree);
+
+        tree.set_root(build(0.35)).expect("rebuild");
+        ctx.layout_frame(&mut tree, 800.0, 100.0, 1.0 / 120.0, &mut NoText)
+            .expect("layout");
+        assert!(tree.has_animating_sizes(), "progress fill must animate");
+
+        let mut steps = 0;
+        while tree.has_animating_sizes() {
+            assert_eq!(
+                card_widths(&tree),
+                baseline,
+                "sibling flex cards must not reflow while a progress bar animates"
+            );
+            ctx.layout_frame(&mut tree, 800.0, 100.0, 1.0 / 120.0, &mut NoText)
+                .expect("layout");
+            steps += 1;
+            assert!(steps < 600, "progress fill never settled");
+        }
+        assert_eq!(card_widths(&tree), baseline);
+    }
 }

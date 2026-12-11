@@ -261,8 +261,14 @@ impl ZStack {
     /// Builds the stack as a View.
     ///
     /// The first child defines the size, subsequent children are overlaid.
+    /// Later children receive ascending `z_index` steps (unless they already
+    /// carry an explicit non-zero `z_index`) so their quads occlude earlier
+    /// children's text and internal widget chrome in the z-banded compositor.
     pub fn build(self) -> View {
-        // For z-stack, we use a relative container with absolute children
+        // For z-stack, we use a relative container with absolute children.
+        // Step 16.0 clears internal widget z-offsets (e.g. scrollbars at z=10,
+        // table headers at z=5, gel shines at z=2).
+        const LAYER_Z_STEP: f32 = 16.0;
         let style = Style::new().align(self.align).justify(self.justify);
 
         let children: Vec<View> = self
@@ -274,7 +280,15 @@ impl ZStack {
                     // First child defines size (relative positioning)
                     child
                 } else {
-                    child.with_style(|s| s.absolute().inset(0.0, 0.0, 0.0, 0.0))
+                    let layer_z = (i as f32) * LAYER_Z_STEP;
+                    child.with_style(|s| {
+                        let s = s.absolute().inset(0.0, 0.0, 0.0, 0.0);
+                        if s.z_index == 0.0 {
+                            s.z_index(layer_z)
+                        } else {
+                            s
+                        }
+                    })
                 }
             })
             .collect();
@@ -1094,6 +1108,30 @@ mod tests {
     fn zstack_creates_view() {
         let view = zstack([View::new(), View::new()]).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn zstack_lifts_later_children_above_earlier_ones() {
+        let view = zstack([
+            View::new().key("base"),
+            View::new().key("mid"),
+            View::new().key("top"),
+            View::new().key("custom").style(Style::new().z_index(100.0)),
+        ])
+        .build();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        let z_of = |key: &str| {
+            let id = tree.find_view_by_key(key).expect(key);
+            tree.get_style(id).expect("style").z_index
+        };
+        let zs = [z_of("base"), z_of("mid"), z_of("top"), z_of("custom")];
+        assert_eq!(zs[0], 0.0);
+        assert!(
+            zs[1] > 10.0,
+            "second layer must clear built-in chrome: {zs:?}"
+        );
+        assert!(zs[2] > zs[1], "layers must ascend in order: {zs:?}");
+        assert_eq!(zs[3], 100.0, "explicit caller z_index must be preserved");
     }
 
     #[test]
