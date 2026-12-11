@@ -189,7 +189,7 @@ pub use widgets::{
 };
 #[cfg(feature = "overlays")]
 pub use widgets::{MenuButton, menu_button};
-pub use widgets::{NumberInput, NumberInputState, number_input};
+pub use widgets::{NumberInput, NumberInputState, ScrollToStep, number_input};
 pub use widgets::{Panel, panel};
 pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
 pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
@@ -678,6 +678,7 @@ pub mod prelude {
         ScrollAxis,
         ScrollController,
         ScrollState,
+        ScrollToStep,
         ScrollViewBuilder,
         ScrollbarConfig,
         ScrollbarGutter,

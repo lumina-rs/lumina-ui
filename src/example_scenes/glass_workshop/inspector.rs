@@ -317,7 +317,6 @@ fn scalar_number_input(
         .range(min, max)
         .precision(precision)
         .width(FIELD_WIDTH)
-        .scroll_to_step(true)
         .build()
 }
 
@@ -333,7 +332,6 @@ fn rotation_input(state: &WorkshopState, angle_rad: &Signal<f32>) -> View {
         .range(-360.0, 360.0)
         .precision(1)
         .width(FIELD_WIDTH)
-        .scroll_to_step(true)
         .on_change(move |deg| angle.set(deg_to_rad(deg)))
         .build()
 }
@@ -962,7 +960,6 @@ fn lighting_f32_field(
         .step(step)
         .precision(precision)
         .width(FIELD_WIDTH)
-        .scroll_to_step(true)
         .on_change(write)
         .build();
 
@@ -1678,7 +1675,6 @@ fn backdrop_f32_field(
         .step(step)
         .precision(precision)
         .width(FIELD_WIDTH)
-        .scroll_to_step(true)
         .on_change(move |v| update_backdrop(&sig, move |c| set(c, v)))
         .build();
 

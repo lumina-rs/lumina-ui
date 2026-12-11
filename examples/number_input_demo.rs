@@ -6,7 +6,8 @@
 //! # Controls
 //!
 //! - **Click**: Edit directly (**Enter** to commit, **Esc** to cancel)
-//! - **Up/Down** or **Scroll wheel**: Step value
+//! - **Drag horizontally**: Scrub value (**Shift** ×10, **Alt** ×0.1, **Esc** to revert)
+//! - **Up/Down** or **Scroll wheel** (when focused, or on hover for Percentage): Step value
 //! - **⌘D**: Toggle dark mode
 //! - **Q / ⌘Q**: Quit
 //!
@@ -17,7 +18,7 @@
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::{Space, ThemeContext};
-use lumina_ui::{NumberInputState, number_input};
+use lumina_ui::{NumberInputState, ScrollToStep, number_input};
 
 fn main() {
     let temperature = NumberInputState::new(72.0);
@@ -48,7 +49,7 @@ fn main() {
                 let title = label("Number Input").title().build();
 
                 let hint = label(
-                    "Click to edit \u{2022} Up/Down or Scroll wheel: Step \u{2022} Enter: Commit \u{2022} Esc: Cancel",
+                    "Drag horizontally to scrub \u{2022} Click to edit \u{2022} Scroll when focused (hover on %) \u{2022} Shift \u{00D7}10 / Alt \u{00D7}0.1",
                 )
                 .caption()
                 .build();
@@ -59,7 +60,6 @@ fn main() {
                     .key("temperature")
                     .range(-40.0, 120.0)
                     .step(0.5)
-                    .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
                 let temp_row = hstack([temp_label, temp_input]).gap(Space::Lg).build();
@@ -70,7 +70,6 @@ fn main() {
                     .key("quantity")
                     .range(1.0, 99.0)
                     .step(1.0)
-                    .scroll_to_step(true)
                     .theme(&*theme)
                     .build();
                 let qty_row = hstack([qty_label, qty_input]).gap(Space::Lg).build();
@@ -81,7 +80,7 @@ fn main() {
                     .key("percentage")
                     .range(0.0, 100.0)
                     .step(5.0)
-                    .scroll_to_step(true)
+                    .scroll_to_step(ScrollToStep::Always)
                     .theme(&*theme)
                     .build();
                 let pct_row = hstack([pct_label, pct_input]).gap(Space::Lg).build();

@@ -45,6 +45,43 @@ use crate::widgets::text_input::TextFieldState;
 use crate::widgets::validation::ValidationResult;
 
 // =============================================================================
+// ScrollToStep — wheel/trackpad stepping policy
+// =============================================================================
+
+/// Controls when wheel or trackpad scrolling over a [`NumberInput`] steps its
+/// value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ScrollToStep {
+    /// Wheel and trackpad scrolling never steps the value; events always
+    /// propagate to enclosing scroll containers.
+    Off,
+    /// Scrolling steps the value only while the field has keyboard focus.
+    /// Unfocused fields let scroll events pass through to enclosing scroll
+    /// containers. This is the default.
+    #[default]
+    WhenFocused,
+    /// Scrolling steps the value whenever the pointer hovers the field,
+    /// without requiring focus.
+    Always,
+}
+
+/// Horizontal drag-to-scrub gesture state stored on [`NumberInputState`].
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum ScrubPhase {
+    #[default]
+    Idle,
+    /// Pointer pressed while not editing; waiting for horizontal drag past
+    /// `SCRUB_THRESHOLD` or release (click-to-edit).
+    Pending { origin_x: f32, start_value: f32 },
+    /// Actively scrubbing horizontally.
+    Active {
+        last_x: f32,
+        start_value: f32,
+        accumulator: f32,
+    },
+}
+
+// =============================================================================
 // NumberInputState — persistent editing state
 // =============================================================================
 
@@ -72,6 +109,7 @@ use crate::widgets::validation::ValidationResult;
 pub struct NumberInputState {
     value: Signal<f32>,
     field: TextFieldState,
+    focused: Signal<bool>,
     editing: Signal<bool>,
     /// Bumped on every edit operation to trigger reactive rebuilds.
     revision: Signal<u64>,
@@ -82,6 +120,8 @@ pub struct NumberInputState {
     /// accumulator crosses an integer boundary. Reset at gesture boundaries
     /// (ScrollPhase::Started/Ended/Cancelled).
     scroll_accumulator: Rc<Cell<f32>>,
+    /// Horizontal drag-to-scrub gesture state.
+    scrub: Rc<Cell<ScrubPhase>>,
 }
 
 impl NumberInputState {
@@ -92,10 +132,12 @@ impl NumberInputState {
         Self {
             value,
             field,
+            focused: Signal::new(false),
             editing: Signal::new(false),
             revision: Signal::new(0),
             value_before_edit: Rc::new(Cell::new(initial)),
             scroll_accumulator: Rc::new(Cell::new(0.0)),
+            scrub: Rc::new(Cell::new(ScrubPhase::Idle)),
         }
     }
 
@@ -124,9 +166,19 @@ impl NumberInputState {
         self.value.clone()
     }
 
+    /// Returns whether the widget currently has keyboard focus.
+    pub fn is_focused(&self) -> bool {
+        self.focused.get()
+    }
+
     /// Returns whether the widget is currently in edit mode.
     pub fn is_editing(&self) -> bool {
         self.editing.get()
+    }
+
+    /// Returns whether a horizontal drag-to-scrub gesture is currently active.
+    pub fn is_scrubbing(&self) -> bool {
+        matches!(self.scrub.get(), ScrubPhase::Active { .. })
     }
 
     /// Enters edit mode: populates text field with formatted value, selects all.
@@ -248,11 +300,7 @@ impl NumberInputState {
             return (EventResult::Propagate, None);
         }
 
-        let multiplier = match (event.modifiers.shift, event.modifiers.alt) {
-            (true, false) => 10.0,
-            (false, true) => 0.1,
-            _ => 1.0,
-        };
+        let multiplier = step_modifier_multiplier(event.modifiers);
 
         let raw_steps = if event.precise {
             scroll_up / pixels_per_step.max(1.0)
@@ -271,6 +319,110 @@ impl NumberInputState {
             (EventResult::Consume, Some(new))
         } else {
             (EventResult::Consume, None)
+        }
+    }
+
+    /// Arms a potential horizontal drag-to-scrub gesture on pointer down.
+    pub(crate) fn begin_scrub_press(&self, x: f32) {
+        self.scrub.set(ScrubPhase::Pending {
+            origin_x: x,
+            start_value: self.value.get_untracked(),
+        });
+    }
+
+    /// Advances a pending or active horizontal drag-to-scrub gesture.
+    ///
+    /// Returns `Some(new_value)` only when at least one whole step was
+    /// committed and the value actually changed.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn apply_scrub_move(
+        &self,
+        x: f32,
+        modifiers: lumina::Modifiers,
+        step: f32,
+        min: f32,
+        max: f32,
+        precision: usize,
+        threshold: f32,
+        pixels_per_step: f32,
+    ) -> Option<f32> {
+        let (dx, start_value, mut accumulator) = match self.scrub.get() {
+            ScrubPhase::Idle => return None,
+            ScrubPhase::Pending {
+                origin_x,
+                start_value,
+            } => {
+                let total_dx = x - origin_x;
+                if total_dx.abs() < threshold {
+                    return None;
+                }
+                // Consume the deadzone so crossing the threshold never jumps,
+                // while a fast single-frame drag still applies travel past it.
+                let excess_dx = total_dx - total_dx.signum() * threshold;
+                (excess_dx, start_value, 0.0)
+            }
+            ScrubPhase::Active {
+                last_x,
+                start_value,
+                accumulator,
+            } => (x - last_x, start_value, accumulator),
+        };
+
+        let multiplier = step_modifier_multiplier(modifiers);
+        accumulator += (dx / pixels_per_step.max(1.0)) * multiplier;
+        let whole = accumulator.trunc();
+        accumulator -= whole;
+        self.scrub.set(ScrubPhase::Active {
+            last_x: x,
+            start_value,
+            accumulator,
+        });
+
+        if whole != 0.0 {
+            let prev = self.value.get_untracked();
+            let new = self.step_value(whole * step, min, max, precision);
+            if new != prev && !new.is_nan() {
+                Some(new)
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    }
+
+    /// Completes a scrub press on pointer up.
+    ///
+    /// Returns `true` if the press never crossed the scrub threshold (a plain
+    /// click that should enter text-editing mode), or `false` if a scrub was
+    /// active or no press was pending.
+    pub(crate) fn end_scrub_press(&self) -> bool {
+        let was_click = matches!(self.scrub.get(), ScrubPhase::Pending { .. });
+        self.scrub.set(ScrubPhase::Idle);
+        was_click
+    }
+
+    /// Cancels an active or pending scrub (e.g. on Escape), restoring the
+    /// pre-scrub value if it changed.
+    ///
+    /// Returns `(consumed, reverted_value)`.
+    pub(crate) fn cancel_scrub(&self) -> (bool, Option<f32>) {
+        match self.scrub.get() {
+            ScrubPhase::Active { start_value, .. } => {
+                self.scrub.set(ScrubPhase::Idle);
+                let current = self.value.get_untracked();
+                if start_value != current {
+                    self.value.set(start_value);
+                    (true, Some(start_value))
+                } else {
+                    (true, None)
+                }
+            }
+            ScrubPhase::Pending { .. } => {
+                self.scrub.set(ScrubPhase::Idle);
+                (true, None)
+            }
+            ScrubPhase::Idle => (false, None),
         }
     }
 }
@@ -374,7 +526,8 @@ pub struct NumberInput {
     precision: Option<usize>,
     disabled: bool,
     focused: bool,
-    scroll_to_step: bool,
+    scroll_to_step: ScrollToStep,
+    drag_to_scrub: bool,
     width: Option<f32>,
     placeholder: String,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
@@ -401,7 +554,8 @@ impl NumberInput {
             precision: None,
             disabled: false,
             focused: false,
-            scroll_to_step: false,
+            scroll_to_step: ScrollToStep::default(),
+            drag_to_scrub: true,
             width: None,
             placeholder: String::new(),
             on_change: None,
@@ -462,19 +616,32 @@ impl NumberInput {
         self
     }
 
-    /// Enables scroll-to-step: scrolling the mouse wheel or trackpad while
-    /// hovering the widget steps the value up or down by [`step`](Self::step).
-    /// Modifier keys scale the effective step (Shift = ×10, Alt = ×0.1).
-    /// Default: `false`.
+    /// Configures when wheel/trackpad scrolling steps the value by
+    /// [`step`](Self::step). Modifier keys scale the effective step (Shift =
+    /// ×10, Alt = ×0.1). Default: [`ScrollToStep::WhenFocused`].
     ///
-    /// Recommended `true` for property panels and inspectors where number
-    /// inputs are dense and quick adjustment matters; leave `false` for inputs
-    /// embedded in scrollable forms where users expect their page scroll to
-    /// pass through. When the value is saturated at [`min`](Self::range) or
-    /// [`max`](Self::range), the scroll event propagates so a parent scroll
-    /// view can still receive it.
-    pub fn scroll_to_step(mut self, enabled: bool) -> Self {
-        self.scroll_to_step = enabled;
+    /// With [`ScrollToStep::WhenFocused`], unfocused fields let scroll events
+    /// pass through to enclosing scroll containers while focused fields step
+    /// on scroll. Use [`ScrollToStep::Always`] for dedicated non-scrolling
+    /// palettes that want hover-scroll without clicking, or
+    /// [`ScrollToStep::Off`] to disable scroll stepping entirely. When the
+    /// value is saturated at [`min`](Self::range) or [`max`](Self::range), the
+    /// scroll event propagates so a parent scroll view can still receive it.
+    pub fn scroll_to_step(mut self, mode: ScrollToStep) -> Self {
+        self.scroll_to_step = mode;
+        self
+    }
+
+    /// Enables horizontal drag-to-scrub on the value area while the field is
+    /// not in text-editing mode (default: `true`).
+    ///
+    /// Pressing and dragging horizontally past a small threshold scrubs the
+    /// value continuously right (+) or left (-). Modifier keys scale the
+    /// effective step (Shift = ×10, Alt = ×0.1), and Escape reverts to the
+    /// pre-scrub value. Clicking without dragging enters text-editing mode,
+    /// where dragging selects text as usual.
+    pub fn drag_to_scrub(mut self, enabled: bool) -> Self {
+        self.drag_to_scrub = enabled;
         self
     }
 
@@ -537,8 +704,12 @@ impl NumberInput {
         let placeholder = self.placeholder;
 
         let editing = state.editing.get();
+        let state_focused = state.focused.get();
         let _revision = state.revision.get(); // establish reactive tracking for edits
-        let focused = self.focused || editing;
+        let focused = self.focused || state_focused || editing;
+        let drag_to_scrub = self.drag_to_scrub;
+        let scroll_mode = self.scroll_to_step;
+        let builder_focused = self.focused;
 
         let current = state.value.get();
         let display_text = format_value(current, precision);
@@ -587,6 +758,13 @@ impl NumberInput {
         };
 
         // --- Outer container style ---
+        let field_cursor = if disabled {
+            CursorStyle::Default
+        } else if editing || !drag_to_scrub {
+            CursorStyle::Text
+        } else {
+            CursorStyle::EwResize
+        };
         let default_width = stepper_col_w + 80.0 * density;
         let mut container_style = Style::new()
             .width(self.width.unwrap_or(default_width))
@@ -594,7 +772,8 @@ impl NumberInput {
             .row()
             .gap(Space::Px(0.0))
             .align(AlignItems::Center)
-            .overflow(lumina::Overflow::Hidden);
+            .overflow(lumina::Overflow::Hidden)
+            .cursor(field_cursor);
 
         match td.text_field_variant {
             TextFieldVariant::Outlined => {
@@ -710,11 +889,7 @@ impl NumberInput {
                 Space::Px(value_padding),
             )
             .overflow(lumina::Overflow::Hidden)
-            .cursor(if disabled {
-                CursorStyle::Default
-            } else {
-                CursorStyle::Text
-            })
+            .cursor(field_cursor)
             .pointer_events(false);
 
         let value_view = if editing {
@@ -855,23 +1030,30 @@ impl NumberInput {
 
         // --- Event handlers ---
         if !disabled {
-            // Focus: enter edit mode
+            if drag_to_scrub && !editing {
+                input_view =
+                    input_view.pressed_style(StyleOverride::new().cursor(CursorStyle::EwResize));
+            }
+
+            // Focus: track focus separately from editing so clicking or
+            // Tabbing enables focused scroll-to-step and arrow keys without
+            // interfering with horizontal drag-to-scrub.
             input_view = input_view.on_focus({
                 let state = state.clone();
                 move || {
-                    if !state.editing.get_untracked() {
-                        state.start_editing(precision);
-                    }
+                    state.focused.set(true);
                     EventResult::Propagate
                 }
             });
 
-            // Blur: commit edit
+            // Blur: clear focus, end any pending scrub, and commit edit
             let on_blur = self.on_blur;
             input_view = input_view.on_blur({
                 let state = state.clone();
                 let on_change = on_change.clone();
                 move || {
+                    state.focused.set(false);
+                    state.scrub.set(ScrubPhase::Idle);
                     if state.editing.get_untracked()
                         && let Some(new) = state.commit_edit(min, max, precision)
                         && let Some(ref cb) = on_change
@@ -973,8 +1155,17 @@ impl NumberInput {
                                     }
                                     // Tab — propagate for focus navigation
                                     TextEditAction::InsertTab => EventResult::Propagate,
-                                    // All other text edit actions: forward to text field
+                                    // All other text edit actions: forward to text field.
+                                    // When focused but not yet editing (e.g. after Tab or
+                                    // a scrub), cursor/selection/delete/clipboard actions
+                                    // enter edit mode automatically, while Undo/Redo
+                                    // propagate so app-level undo still works.
                                     _ => {
+                                        if !state.editing.get_untracked()
+                                            && should_start_editing_for(action)
+                                        {
+                                            state.start_editing(precision);
+                                        }
                                         if state.editing.get_untracked() {
                                             let handled =
                                                 apply_numeric_edit_action(&state.field, action);
@@ -989,11 +1180,24 @@ impl NumberInput {
                                         }
                                     }
                                 }
-                            } else if *key == lumina::Key::Escape && state.editing.get_untracked() {
-                                // Escape cancels an edit; with none under way
-                                // it is not the field's, and a dialog gets it.
-                                state.cancel_edit();
-                                EventResult::Consume
+                            } else if *key == lumina::Key::Escape {
+                                // Escape cancels an active scrub first, then an
+                                // in-progress text edit; with neither active it
+                                // propagates so an enclosing dialog receives it.
+                                let (was_scrub, reverted) = state.cancel_scrub();
+                                if was_scrub {
+                                    if let Some(val) = reverted
+                                        && let Some(ref cb) = on_change
+                                    {
+                                        cb(val);
+                                    }
+                                    EventResult::Consume
+                                } else if state.editing.get_untracked() {
+                                    state.cancel_edit();
+                                    EventResult::Consume
+                                } else {
+                                    EventResult::Propagate
+                                }
                             } else if crate::widgets::text_input::types_character(*key, modifiers) {
                                 // Typing is the field's even when the character
                                 // itself is filtered out.
@@ -1078,12 +1282,22 @@ impl NumberInput {
             // Numeric keypad on platform keyboards.
             input_view = input_view.ime_content(ImeContentType::new(ImeContentKind::Number));
 
-            // Click to position cursor using text hit-test cache
+            // Pointer down: when drag-to-scrub is enabled and not yet editing,
+            // arm a pending scrub (dragging scrubs; clicking without dragging
+            // enters edit mode on release). When editing or drag-to-scrub is
+            // disabled, position the caret directly.
             let text_key = format!("{}-text", key);
             input_view = input_view.on_pointer_down({
                 let state = state.clone();
                 let text_key = text_key.clone();
                 move |e: &PointerEvent| {
+                    if e.button != 0 {
+                        return EventResult::Propagate;
+                    }
+                    if drag_to_scrub && !state.editing.get_untracked() {
+                        state.begin_scrub_press(e.x);
+                        return EventResult::ConsumeAndCapture;
+                    }
                     if !state.editing.get_untracked() {
                         state.start_editing(precision);
                     }
@@ -1103,36 +1317,74 @@ impl NumberInput {
                 }
             });
 
-            // Drag to extend selection
+            // Pointer move: scrub value when dragging a non-editing field, or
+            // extend text selection when editing.
             input_view = input_view.on_pointer_move({
                 let state = state.clone();
                 let text_key = text_key.clone();
+                let on_change = on_change.clone();
                 move |e: &PointerEvent| {
                     if e.buttons_down & 1 != 0 {
-                        let len = state.field.with_field_ref(|f| f.text().len());
-                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
-                        state.field.with_field(|f| {
-                            let anchor = f.selection().anchor;
-                            f.set_selection(anchor, byte_idx);
-                        });
-                        state.bump();
+                        if state.editing.get_untracked() {
+                            let len = state.field.with_field_ref(|f| f.text().len());
+                            let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
+                            state.field.with_field(|f| {
+                                let anchor = f.selection().anchor;
+                                f.set_selection(anchor, byte_idx);
+                            });
+                            state.bump();
+                        } else if drag_to_scrub
+                            && let Some(new) = state.apply_scrub_move(
+                                e.x,
+                                e.modifiers,
+                                step,
+                                min,
+                                max,
+                                precision,
+                                SCRUB_THRESHOLD,
+                                SCRUB_PIXELS_PER_STEP,
+                            )
+                            && let Some(ref cb) = on_change
+                        {
+                            cb(new);
+                        }
                     }
                     EventResult::Consume
                 }
             });
 
-            // Pointer up: release capture
-            input_view = input_view.on_pointer_up(move |_: &PointerEvent| EventResult::Release);
+            // Pointer up: finish scrub or promote a non-drag click to editing,
+            // and release capture.
+            input_view = input_view.on_pointer_up({
+                let state = state.clone();
+                move |_: &PointerEvent| {
+                    if state.end_scrub_press() && !state.editing.get_untracked() {
+                        state.start_editing(precision);
+                        state.bump();
+                    }
+                    EventResult::Release
+                }
+            });
 
-            // Scroll-to-step: when enabled, the wheel/trackpad steps the value
-            // while the cursor is over the widget. Hit-test routing in Lumina
-            // means we don't need to track hover state — `on_scroll` only fires
-            // when the cursor is over this view.
-            if self.scroll_to_step {
+            // Scroll-to-step: in `WhenFocused` mode (default), unfocused fields
+            // propagate so enclosing scroll views keep scrolling; focused
+            // fields step the value. In `Always` mode, hovering alone activates
+            // scroll stepping.
+            if scroll_mode != ScrollToStep::Off {
                 input_view = input_view.on_scroll({
                     let state = state.clone();
                     let on_change = on_change.clone();
                     move |event: &ScrollEvent| {
+                        if scroll_mode == ScrollToStep::WhenFocused
+                            && !(builder_focused
+                                || state.focused.get_untracked()
+                                || state.editing.get_untracked())
+                        {
+                            return EventResult::Propagate;
+                        }
+                        if state.is_scrubbing() {
+                            return EventResult::Consume;
+                        }
                         let (result, new_value) = state.apply_scroll(
                             event,
                             step,
@@ -1196,13 +1448,53 @@ impl From<NumberInput> for View {
 
 /// Pixels of trackpad scroll per integer step. A moderate two-finger flick
 /// (~150 px) yields ~3 steps; a deliberate single push (~50 px) yields ~1.
-/// Tuned by feel against Figma's number-field sensitivity. Mouse-wheel
-/// events bypass this constant (one detent = one step via `signum`).
+/// Mouse-wheel events bypass this constant (one detent = one step via
+/// `signum`).
 const SCROLL_PIXELS_PER_STEP: f32 = 50.0;
+
+/// Horizontal drag distance (in logical pixels) required to distinguish a
+/// drag-to-scrub gesture from a click-to-edit press.
+const SCRUB_THRESHOLD: f32 = 4.0;
+
+/// Horizontal drag distance (in logical pixels) per integer step while
+/// scrubbing. At 4 px/step, a comfortable 200 px sweep covers 50 steps.
+const SCRUB_PIXELS_PER_STEP: f32 = 4.0;
 
 /// How far the page keys move the value: a tenth of the range, never less
 /// than one step.
 const PAGE_STEP_FRACTION: f32 = 0.1;
+
+/// Step multiplier from Shift (×10) / Alt (×0.1) modifiers, shared between
+/// scroll-to-step and horizontal drag-to-scrub.
+fn step_modifier_multiplier(modifiers: lumina::Modifiers) -> f32 {
+    match (modifiers.shift, modifiers.alt) {
+        (true, false) => 10.0,
+        (false, true) => 0.1,
+        _ => 1.0,
+    }
+}
+
+/// Whether a [`TextEditAction`] arriving while focused (but not yet in edit
+/// mode) should enter text-editing mode before applying.
+///
+/// Undo and Redo return `false` so app-level undo still receives Cmd/Ctrl+Z
+/// after scrubbing or Tab-focusing a field.
+fn should_start_editing_for(action: TextEditAction) -> bool {
+    match action {
+        TextEditAction::Undo
+        | TextEditAction::Redo
+        | TextEditAction::InsertNewline
+        | TextEditAction::InsertTab
+        | TextEditAction::Up
+        | TextEditAction::Down
+        | TextEditAction::SelectUp
+        | TextEditAction::SelectDown => false,
+        TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => {
+            cfg!(all(feature = "clipboard", not(target_arch = "wasm32")))
+        }
+        _ => true,
+    }
+}
 
 /// Infer sensible decimal places from a positive step size (`1.0` → 0,
 /// `0.5` → 1, `0.25` → 2, non-terminating steps fall back to 2).
@@ -1998,18 +2290,364 @@ mod tests {
     }
 
     #[test]
-    fn scroll_to_step_default_off() {
-        // Default-built widget does not opt into scroll handling.
+    fn scroll_to_step_default_is_when_focused() {
         let state = NumberInputState::new(0.0);
         let ni = number_input(&state);
-        assert!(!ni.scroll_to_step);
+        assert_eq!(ni.scroll_to_step, ScrollToStep::WhenFocused);
+        assert!(ni.drag_to_scrub);
     }
 
     #[test]
-    fn scroll_to_step_builder_sets_flag() {
+    fn scroll_to_step_builder_sets_mode() {
         let state = NumberInputState::new(0.0);
-        let ni = number_input(&state).scroll_to_step(true);
-        assert!(ni.scroll_to_step);
+        assert_eq!(
+            number_input(&state)
+                .scroll_to_step(ScrollToStep::Always)
+                .scroll_to_step,
+            ScrollToStep::Always
+        );
+        assert_eq!(
+            number_input(&state)
+                .scroll_to_step(ScrollToStep::Off)
+                .scroll_to_step,
+            ScrollToStep::Off
+        );
+        assert!(!number_input(&state).drag_to_scrub(false).drag_to_scrub);
+    }
+
+    #[test]
+    fn scroll_when_focused_propagates_until_focused() {
+        use crate::widgets::pointer_test_support::laid_out;
+
+        let state = NumberInputState::new(5.0);
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .step(1.0)
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let mut ctx = lumina::InteractionContext::new();
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        // Unfocused: scroll passes through without stepping.
+        let consumed = tree.handle_scroll_event(&mut ctx, ScrollEvent::new(x, y, 0.0, 36.0));
+        assert!(!consumed);
+        approx(state.get_untracked(), 5.0);
+
+        // Focus via Tab: scroll now steps and consumes.
+        tree.handle_key_event(
+            &mut ctx,
+            KeyEvent::down(lumina::Key::Tab, Modifiers::none()),
+        );
+        assert!(state.is_focused());
+        let consumed = tree.handle_scroll_event(&mut ctx, ScrollEvent::new(x, y, 0.0, 36.0));
+        assert!(consumed);
+        approx(state.get_untracked(), 6.0);
+    }
+
+    #[test]
+    fn scroll_always_steps_while_unfocused() {
+        use crate::widgets::pointer_test_support::laid_out;
+
+        let state = NumberInputState::new(5.0);
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .step(1.0)
+            .scroll_to_step(ScrollToStep::Always)
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let mut ctx = lumina::InteractionContext::new();
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        let consumed = tree.handle_scroll_event(&mut ctx, ScrollEvent::new(x, y, 0.0, 36.0));
+        assert!(consumed);
+        approx(state.get_untracked(), 6.0);
+    }
+
+    #[test]
+    fn scroll_off_never_consumes_even_when_focused() {
+        use crate::widgets::pointer_test_support::laid_out;
+
+        let state = NumberInputState::new(5.0);
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .step(1.0)
+            .scroll_to_step(ScrollToStep::Off)
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let mut ctx = lumina::InteractionContext::new();
+        tree.handle_key_event(
+            &mut ctx,
+            KeyEvent::down(lumina::Key::Tab, Modifiers::none()),
+        );
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        let consumed = tree.handle_scroll_event(&mut ctx, ScrollEvent::new(x, y, 0.0, 36.0));
+        assert!(!consumed);
+        approx(state.get_untracked(), 5.0);
+    }
+
+    // =========================================================================
+    // Horizontal drag-to-scrub
+    // =========================================================================
+
+    #[test]
+    fn scrub_click_below_threshold_enters_edit_mode() {
+        use crate::widgets::pointer_test_support::{laid_out, press, release};
+
+        let state = NumberInputState::new(10.0);
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .step(1.0)
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        let mut ctx = press(&mut tree, x, y);
+        // Tiny sub-threshold jitter must not trigger a scrub.
+        let mut move_ev = PointerEvent::new(x + 2.0, y);
+        move_ev.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, move_ev, lumina::PointerEventKind::Move);
+        assert!(!state.is_scrubbing());
+        assert!(!state.is_editing());
+
+        release(&mut tree, &mut ctx, x + 2.0, y);
+        assert!(state.is_editing());
+        assert_eq!(state.field.get(), "10");
+        approx(state.get_untracked(), 10.0);
+    }
+
+    #[test]
+    fn scrub_horizontal_drag_steps_without_entering_edit_mode() {
+        use crate::widgets::pointer_test_support::{laid_out, press, release};
+
+        let state = NumberInputState::new(10.0);
+        let changes = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let changes_cb = changes.clone();
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .step(1.0)
+            .on_change(move |v| changes_cb.borrow_mut().push(v))
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        let mut ctx = press(&mut tree, x, y);
+        // 4 px threshold + 12 px = 3 steps (+3).
+        let mut move_right = PointerEvent::new(x + SCRUB_THRESHOLD + 12.0, y);
+        move_right.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, move_right, lumina::PointerEventKind::Move);
+        assert!(state.is_scrubbing());
+        assert!(!state.is_editing());
+        approx(state.get_untracked(), 13.0);
+
+        // Drag left 8 px (-2 steps).
+        let mut move_left = PointerEvent::new(x + SCRUB_THRESHOLD + 4.0, y);
+        move_left.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, move_left, lumina::PointerEventKind::Move);
+        approx(state.get_untracked(), 11.0);
+
+        release(&mut tree, &mut ctx, x + SCRUB_THRESHOLD + 4.0, y);
+        assert!(!state.is_scrubbing());
+        assert!(
+            !state.is_editing(),
+            "releasing a scrub must not enter editing"
+        );
+        assert!(state.is_focused());
+        assert_eq!(*changes.borrow(), vec![13.0, 11.0]);
+    }
+
+    #[test]
+    fn scrub_modifiers_scale_incrementally_without_jump() {
+        let state = NumberInputState::new(50.0);
+        state.begin_scrub_press(100.0);
+        // Cross threshold by exactly SCRUB_THRESHOLD -> Active, 0 steps.
+        let r = state.apply_scrub_move(
+            100.0 + SCRUB_THRESHOLD,
+            Modifiers::none(),
+            1.0,
+            0.0,
+            500.0,
+            0,
+            SCRUB_THRESHOLD,
+            4.0,
+        );
+        assert!(r.is_none());
+        assert!(state.is_scrubbing());
+
+        // Plain move +8 px -> +2 steps (52).
+        let r = state.apply_scrub_move(
+            100.0 + SCRUB_THRESHOLD + 8.0,
+            Modifiers::none(),
+            1.0,
+            0.0,
+            500.0,
+            0,
+            SCRUB_THRESHOLD,
+            4.0,
+        );
+        approx(r.unwrap(), 52.0);
+
+        // Hold Shift mid-drag and move +4 px -> +10 steps (62), no jump from origin.
+        let r = state.apply_scrub_move(
+            100.0 + SCRUB_THRESHOLD + 12.0,
+            Modifiers::shift(),
+            1.0,
+            0.0,
+            500.0,
+            0,
+            SCRUB_THRESHOLD,
+            4.0,
+        );
+        approx(r.unwrap(), 62.0);
+
+        // Switch to Alt mid-drag: 40 px = 1 step (63).
+        let r = state.apply_scrub_move(
+            100.0 + SCRUB_THRESHOLD + 32.0,
+            Modifiers::alt(),
+            1.0,
+            0.0,
+            500.0,
+            0,
+            SCRUB_THRESHOLD,
+            4.0,
+        );
+        assert!(r.is_none());
+        let r = state.apply_scrub_move(
+            100.0 + SCRUB_THRESHOLD + 52.0,
+            Modifiers::alt(),
+            1.0,
+            0.0,
+            500.0,
+            0,
+            SCRUB_THRESHOLD,
+            4.0,
+        );
+        approx(r.unwrap(), 63.0);
+    }
+
+    #[test]
+    fn scrub_escape_reverts_and_notifies_on_change() {
+        use crate::widgets::pointer_test_support::{laid_out, press};
+
+        let state = NumberInputState::new(20.0);
+        let changes = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let changes_cb = changes.clone();
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .step(1.0)
+            .on_change(move |v| changes_cb.borrow_mut().push(v))
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        let mut ctx = press(&mut tree, x, y);
+        let mut move_ev = PointerEvent::new(x + SCRUB_THRESHOLD + 20.0, y);
+        move_ev.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, move_ev, lumina::PointerEventKind::Move);
+        approx(state.get_untracked(), 25.0);
+
+        let consumed = tree.handle_key_event(
+            &mut ctx,
+            KeyEvent::down(lumina::Key::Escape, Modifiers::none()),
+        );
+        assert!(consumed);
+        assert!(!state.is_scrubbing());
+        approx(state.get_untracked(), 20.0);
+        assert_eq!(*changes.borrow(), vec![25.0, 20.0]);
+    }
+
+    #[test]
+    fn scrub_disabled_enters_edit_immediately_on_pointer_down() {
+        use crate::widgets::pointer_test_support::{laid_out, press};
+
+        let state = NumberInputState::new(10.0);
+        let view = number_input(&state)
+            .key("n")
+            .range(0.0, 100.0)
+            .drag_to_scrub(false)
+            .build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let id = tree.find_view_by_key("n").expect("number input view");
+        let bounds = tree.get_bounds(id).expect("bounds");
+        let (x, y) = (bounds.x + 12.0, bounds.y + bounds.height / 2.0);
+
+        let mut ctx = press(&mut tree, x, y);
+        assert!(state.is_editing());
+        assert!(!state.is_scrubbing());
+        let mut move_ev = PointerEvent::new(x + 40.0, y);
+        move_ev.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, move_ev, lumina::PointerEventKind::Move);
+        approx(state.get_untracked(), 10.0);
+    }
+
+    #[test]
+    fn cursor_is_ew_resize_when_scrubbable_and_text_when_editing() {
+        use crate::widgets::pointer_test_support::laid_out;
+
+        let cursor_of = |view: View| {
+            let tree = laid_out(view, 240.0, 60.0);
+            let id = tree.find_view_by_key("n").expect("number input view");
+            tree.get_style(id).expect("style").cursor
+        };
+
+        let state = NumberInputState::new(10.0);
+        assert_eq!(
+            cursor_of(number_input(&state).key("n").build()),
+            CursorStyle::EwResize
+        );
+        assert_eq!(
+            cursor_of(number_input(&state).key("n").drag_to_scrub(false).build()),
+            CursorStyle::Text
+        );
+
+        state.start_editing(0);
+        assert_eq!(
+            cursor_of(number_input(&state).key("n").build()),
+            CursorStyle::Text
+        );
+    }
+
+    #[test]
+    fn undo_propagates_when_focused_but_not_editing() {
+        use crate::widgets::pointer_test_support::laid_out;
+
+        let state = NumberInputState::new(10.0);
+        let view = number_input(&state).key("n").build();
+        let mut tree = laid_out(view, 240.0, 60.0);
+        let mut ctx = lumina::InteractionContext::new();
+        tree.handle_key_event(
+            &mut ctx,
+            KeyEvent::down(lumina::Key::Tab, Modifiers::none()),
+        );
+        assert!(state.is_focused());
+        assert!(!state.is_editing());
+
+        let undo_mod = if lumina::platform::mac_keyboard_conventions() {
+            Modifiers::meta()
+        } else {
+            Modifiers::ctrl()
+        };
+        let consumed = tree.handle_key_event(&mut ctx, KeyEvent::down(lumina::Key::Z, undo_mod));
+        assert!(!consumed, "Cmd/Ctrl+Z should propagate when not editing");
+        assert!(!state.is_editing());
     }
 
     #[test]

@@ -493,7 +493,7 @@ pub use menu::{
 };
 #[cfg(feature = "overlays")]
 pub use menu_button::{MenuButton, menu_button};
-pub use number_input::{NumberInput, NumberInputState, number_input};
+pub use number_input::{NumberInput, NumberInputState, ScrollToStep, number_input};
 pub use panel::{Panel, panel};
 pub use progress::{ProgressBar, Spinner, progress_bar, spinner};
 pub use radio::{RadioButton, RadioGroup, radio_button, radio_group};
