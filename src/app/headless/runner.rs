@@ -89,6 +89,7 @@ struct HeadlessSession {
     view_tree: Option<ViewTree>,
     background: Option<BackgroundSource>,
     shortcuts: Vec<ShortcutEntry>,
+    shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
     after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
@@ -231,6 +232,7 @@ impl HeadlessSession {
             view_tree: None,
             background: builder.background,
             shortcuts: builder.shortcuts,
+            shortcut_interceptors: builder.shortcut_interceptors,
             key_event_fns: builder.key_event_fns,
             tick_fns: builder.tick_fns,
             after_tick_fns: builder.after_tick_fns,
@@ -406,6 +408,7 @@ impl HeadlessSession {
                 };
                 dispatch_app_key_core(
                     &mut self.key_event_fns,
+                    &mut self.shortcut_interceptors,
                     &mut self.shortcuts,
                     self.view_tree.as_mut(),
                     Some(self.ctx.interaction_state()),
@@ -426,6 +429,7 @@ impl HeadlessSession {
                 };
                 dispatch_app_key_core(
                     &mut self.key_event_fns,
+                    &mut self.shortcut_interceptors,
                     &mut self.shortcuts,
                     self.view_tree.as_mut(),
                     Some(self.ctx.interaction_state()),

@@ -449,6 +449,7 @@ pub struct AppBuilder {
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
     shortcuts: Vec<ShortcutEntry>,
+    shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -551,6 +552,7 @@ impl AppBuilder {
             setup_fn: None,
             build_fn: None,
             shortcuts: Vec::new(),
+            shortcut_interceptors: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             close_fn: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -913,6 +915,18 @@ impl AppBuilder {
         self
     }
 
+    /// Registers a dynamic shortcut-key interceptor that runs on key presses
+    /// before non-global [`shortcut`](Self::shortcut) bindings (after tree
+    /// consumption, global shortcuts, and text-input IME checks).
+    ///
+    /// Return `true` to claim the key press and suppress subsequent
+    /// interceptors and static shortcuts; return `false` to let dispatch
+    /// continue normally.
+    pub fn on_shortcut_key(mut self, f: impl FnMut(Key, Modifiers) -> bool + 'static) -> Self {
+        self.shortcut_interceptors.push(Box::new(f));
+        self
+    }
+
     /// Registers a fixed-timestep tick callback (called at 240 Hz **while
     /// the event loop is already awake**).
     ///
@@ -1169,6 +1183,7 @@ impl AppBuilder {
             setup_fn: self.setup_fn,
             build_fn: Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?)),
             shortcuts: self.shortcuts,
+            shortcut_interceptors: self.shortcut_interceptors,
             shortcut_registry,
             #[cfg(not(target_arch = "wasm32"))]
             close_fn: self.close_fn,
@@ -1322,6 +1337,7 @@ struct RunnerState {
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
     shortcuts: Vec<ShortcutEntry>,
+    shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
     #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
@@ -1513,6 +1529,7 @@ impl RunnerState {
         }
         dispatch_app_key_core(
             &mut self.key_event_fns,
+            &mut self.shortcut_interceptors,
             &mut self.shortcuts,
             self.view_tree.as_mut(),
             self.renderer.as_ref().map(|r| r.interaction_state()),
@@ -1538,6 +1555,7 @@ impl RunnerState {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_app_key_core(
     key_event_fns: &mut [Box<dyn FnMut(Key, bool, Modifiers)>],
+    shortcut_interceptors: &mut [Box<dyn FnMut(Key, Modifiers) -> bool>],
     shortcuts: &mut [ShortcutEntry],
     view_tree: Option<&mut ViewTree>,
     interaction_state: Option<&lumina::InteractionContext>,
@@ -1577,10 +1595,20 @@ pub(crate) fn dispatch_app_key_core(
         }
     }
 
+    if tree_consumed {
+        return;
+    }
+
     if let (Some(state), Some(tree)) = (interaction_state, view_tree.as_deref())
         && tree.focused_view_wants_ime(state)
     {
         return;
+    }
+
+    for interceptor in shortcut_interceptors.iter_mut() {
+        if interceptor(key, mods) {
+            return;
+        }
     }
 
     for entry in shortcuts.iter_mut() {
@@ -3394,5 +3422,106 @@ mod tests {
         }
 
         assert_eq!(count.get(), 2);
+    }
+
+    #[test]
+    fn tree_consumed_suppresses_non_global_shortcuts() {
+        let fired = Rc::new(Cell::new(false));
+        let fired_clone = fired.clone();
+        let mut shortcuts = vec![ShortcutEntry {
+            shortcut: Shortcut::key_only(Key::S),
+            name: "Save".into(),
+            handler: Box::new(move || fired_clone.set(true)),
+            global: false,
+        }];
+        let mut key_fns = Vec::new();
+        let mut interceptors = Vec::new();
+
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            None,
+            None,
+            Key::S,
+            true,
+            Modifiers::none(),
+            true,
+        );
+        assert!(
+            !fired.get(),
+            "consumed tree key must not trigger non-global shortcut"
+        );
+
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            None,
+            None,
+            Key::S,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert!(fired.get(), "unconsumed key should trigger shortcut");
+    }
+
+    #[test]
+    fn on_shortcut_key_claims_or_falls_through() {
+        let intercepted = Rc::new(Cell::new(0u32));
+        let fallback = Rc::new(Cell::new(0u32));
+        let ic = intercepted.clone();
+        let fc = fallback.clone();
+
+        let builder = crate::app("Test")
+            .on_shortcut_key(move |key, _mods| {
+                if key == Key::S {
+                    ic.set(ic.get() + 1);
+                    true
+                } else {
+                    false
+                }
+            })
+            .shortcut(Shortcut::key_only(Key::S), "Save", {
+                let fc = fc.clone();
+                move || fc.set(fc.get() + 1)
+            })
+            .shortcut(Shortcut::key_only(Key::D), "Delete", move || {
+                fc.set(fc.get() + 1);
+            })
+            .build(|_cx| View::new());
+
+        let mut key_fns = builder.key_event_fns;
+        let mut interceptors = builder.shortcut_interceptors;
+        let mut shortcuts = builder.shortcuts;
+
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            None,
+            None,
+            Key::S,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(intercepted.get(), 1);
+        assert_eq!(fallback.get(), 0, "claimed key must skip static shortcut");
+
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            None,
+            None,
+            Key::D,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(intercepted.get(), 1);
+        assert_eq!(fallback.get(), 1, "unclaimed key should fall through");
     }
 }
