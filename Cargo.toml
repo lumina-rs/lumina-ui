@@ -301,10 +301,14 @@ debug = false
 
 # A panic ends the process where it happens. Nothing in this crate catches one,
 # the web target aborts whatever is set here, and the reactive graph is not
-# coherent after a panic has crossed it. This covers the crate's own examples;
-# an app built on it makes the choice in its own profile.
+# coherent after a panic has crossed it. This covers the crate's own examples
+# and benchmarks; an app built on it makes the choice in its own profile.
 [profile.release]
+lto = "fat"
+codegen-units = 1
+opt-level = 3
 panic = "abort"
+strip = "symbols"
 
 [lints.rust]
 # `forbid`, not `deny`: no `#[allow]` inside the crate can lift it, and the
