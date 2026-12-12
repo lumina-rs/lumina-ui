@@ -232,8 +232,366 @@ pub(crate) enum BackgroundSource {
     Reactive(Signal<Color>),
 }
 
+/// Stable identifier for a remappable application command (e.g. `"file.save"`).
+///
+/// Decouples command identity from its physical [`Shortcut`] so users can remap
+/// bindings at runtime without moving handlers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ActionId(pub &'static str);
+
+impl ActionId {
+    /// Returns the underlying dotted identifier string.
+    pub const fn as_str(self) -> &'static str {
+        self.0
+    }
+}
+
+impl std::fmt::Display for ActionId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+
+impl From<&'static str> for ActionId {
+    fn from(value: &'static str) -> Self {
+        Self(value)
+    }
+}
+
+/// Configuration for registering a named, remappable action via [`AppBuilder::action`].
+#[derive(Clone, Debug)]
+pub struct ActionSpec {
+    /// Stable dotted command identifier (e.g. `"file.save"`).
+    pub id: ActionId,
+    /// Human-readable command name shown in shortcut directories.
+    pub display_name: String,
+    /// Category heading used to group commands (e.g. `"File"`, `"Edit"`).
+    pub category: String,
+    /// Default key combination, or `None` if unbound by default.
+    pub default_shortcut: Option<Shortcut>,
+    /// Optional secondary shortcut active only while the binding stays on its
+    /// default (e.g. `Delete` alongside `Backspace`).
+    pub alternate_shortcut: Option<Shortcut>,
+    /// Whether this action fires even when a text widget has IME focus.
+    pub global: bool,
+}
+
+impl ActionSpec {
+    /// Starts building an action specification with the given stable ID and display name.
+    pub fn new(id: impl Into<ActionId>, display_name: impl Into<String>) -> Self {
+        Self {
+            id: id.into(),
+            display_name: display_name.into(),
+            category: "General".to_string(),
+            default_shortcut: None,
+            alternate_shortcut: None,
+            global: false,
+        }
+    }
+
+    /// Sets the display category (e.g. `"File"`, `"Edit"`, `"View"`).
+    pub fn category(mut self, category: impl Into<String>) -> Self {
+        self.category = category.into();
+        self
+    }
+
+    /// Sets the factory default shortcut for this action.
+    pub fn default_shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.default_shortcut = Some(shortcut.normalized());
+        self
+    }
+
+    /// Sets an alternate shortcut that remains active while this action uses its default binding.
+    pub fn alternate_shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.alternate_shortcut = Some(shortcut.normalized());
+        self
+    }
+
+    /// Marks whether this action fires even while a text input has focus.
+    pub fn global(mut self, global: bool) -> Self {
+        self.global = global;
+        self
+    }
+}
+
+/// Live metadata and active key binding for one registered command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ActionBinding {
+    /// Stable dotted identifier for this command.
+    pub id: ActionId,
+    /// Human-readable command name.
+    pub display_name: String,
+    /// Category heading used to group commands.
+    pub category: String,
+    /// Factory default shortcut.
+    pub default_shortcut: Option<Shortcut>,
+    /// Active shortcut, or `None` when explicitly unbound (e.g. displaced by a swap).
+    pub current_shortcut: Option<Shortcut>,
+    /// Alternate shortcut honored while the binding matches `default_shortcut`.
+    pub alternate_shortcut: Option<Shortcut>,
+    /// Whether this action fires even when a text widget has IME focus.
+    pub global: bool,
+}
+
+impl ActionBinding {
+    /// Returns `true` when `current_shortcut` differs from `default_shortcut`.
+    pub fn is_customized(&self) -> bool {
+        let cur = self.current_shortcut.as_ref().map(Shortcut::normalized);
+        let def = self.default_shortcut.as_ref().map(Shortcut::normalized);
+        cur != def
+    }
+
+    /// Returns `true` if a physical keypress matches this action's active binding.
+    pub fn matches(&self, key: Key, ctrl: bool, shift: bool, alt: bool, cmd: bool) -> bool {
+        if let Some(ref sc) = self.current_shortcut
+            && sc.matches(key, ctrl, shift, alt, cmd)
+        {
+            return true;
+        }
+        if !self.is_customized()
+            && let Some(ref alt_sc) = self.alternate_shortcut
+            && alt_sc.matches(key, ctrl, shift, alt, cmd)
+        {
+            return true;
+        }
+        false
+    }
+}
+
+#[derive(Default)]
+struct ActionRegistryInner {
+    bindings: Vec<ActionBinding>,
+    pending_overrides: std::collections::BTreeMap<String, Option<Shortcut>>,
+}
+
+/// Shared, reactive table of remappable [`ActionBinding`]s.
+///
+/// Cloning is cheap (reference-counted). Pass a shared registry to
+/// [`AppBuilder::with_actions`] before registering `.action(...)` handlers so
+/// live updates from a keybindings editor immediately take effect in the
+/// runner's dispatch loop and notify reactive menus/tooltips via [`revision`](Self::revision).
+#[derive(Clone)]
+pub struct ActionRegistry {
+    inner: Rc<RefCell<ActionRegistryInner>>,
+    revision: Signal<u64>,
+}
+
+impl Default for ActionRegistry {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ActionRegistry {
+    /// Creates an empty action registry.
+    pub fn new() -> Self {
+        Self {
+            inner: Rc::new(RefCell::new(ActionRegistryInner::default())),
+            revision: Signal::new(0),
+        }
+    }
+
+    /// Reactive revision counter bumped whenever bindings change.
+    pub fn revision(&self) -> Signal<u64> {
+        self.revision.clone()
+    }
+
+    fn bump(&self) {
+        self.revision.update(|r| *r = r.wrapping_add(1));
+    }
+
+    /// Registers an [`ActionSpec`] in declaration order, automatically applying
+    /// any pending override matching `spec.id`.
+    pub fn register(&self, spec: ActionSpec) {
+        let mut inner = self.inner.borrow_mut();
+        let default_shortcut = spec.default_shortcut.map(|s| s.normalized());
+        let alternate_shortcut = spec.alternate_shortcut.map(|s| s.normalized());
+        let current_shortcut = match inner.pending_overrides.get(spec.id.0) {
+            Some(overridden) => overridden.as_ref().map(Shortcut::normalized),
+            None => default_shortcut.clone(),
+        };
+        let binding = ActionBinding {
+            id: spec.id,
+            display_name: spec.display_name,
+            category: spec.category,
+            default_shortcut,
+            current_shortcut,
+            alternate_shortcut,
+            global: spec.global,
+        };
+        if let Some(existing) = inner.bindings.iter_mut().find(|b| b.id == spec.id) {
+            *existing = binding;
+        } else {
+            inner.bindings.push(binding);
+        }
+        drop(inner);
+        self.bump();
+    }
+
+    /// Returns a snapshot of all registered bindings in registration order.
+    pub fn bindings(&self) -> Vec<ActionBinding> {
+        self.inner.borrow().bindings.clone()
+    }
+
+    /// Returns the binding for `id`, if registered.
+    pub fn binding(&self, id: ActionId) -> Option<ActionBinding> {
+        self.inner
+            .borrow()
+            .bindings
+            .iter()
+            .find(|b| b.id == id)
+            .cloned()
+    }
+
+    /// Returns the currently active shortcut for `id` (or `None` if unbound/unknown).
+    pub fn shortcut(&self, id: ActionId) -> Option<Shortcut> {
+        self.inner
+            .borrow()
+            .bindings
+            .iter()
+            .find(|b| b.id == id)
+            .and_then(|b| b.current_shortcut.clone())
+    }
+
+    /// Updates the active shortcut for `id` (`None` unbinds it). Returns `true`
+    /// if `id` was registered and changed.
+    pub fn set_shortcut(&self, id: ActionId, shortcut: Option<Shortcut>) -> bool {
+        let normalized = shortcut.map(|s| s.normalized());
+        let mut inner = self.inner.borrow_mut();
+        let Some(binding) = inner.bindings.iter_mut().find(|b| b.id == id) else {
+            return false;
+        };
+        if binding.current_shortcut == normalized {
+            return false;
+        }
+        binding.current_shortcut = normalized.clone();
+        if binding.is_customized() {
+            inner.pending_overrides.insert(id.0.to_string(), normalized);
+        } else {
+            inner.pending_overrides.remove(id.0);
+        }
+        drop(inner);
+        self.bump();
+        true
+    }
+
+    /// Resets `id` back to its factory default shortcut.
+    pub fn reset(&self, id: ActionId) -> bool {
+        let mut inner = self.inner.borrow_mut();
+        let Some(idx) = inner.bindings.iter().position(|b| b.id == id) else {
+            return false;
+        };
+        inner.pending_overrides.remove(id.0);
+        if !inner.bindings[idx].is_customized() {
+            return false;
+        }
+        let default = inner.bindings[idx].default_shortcut.clone();
+        inner.bindings[idx].current_shortcut = default;
+        drop(inner);
+        self.bump();
+        true
+    }
+
+    /// Resets every registered action back to its factory default shortcut.
+    pub fn reset_all(&self) {
+        let mut inner = self.inner.borrow_mut();
+        inner.pending_overrides.clear();
+        for binding in &mut inner.bindings {
+            binding.current_shortcut = binding.default_shortcut.clone();
+        }
+        drop(inner);
+        self.bump();
+    }
+
+    /// Returns only the bindings that currently differ from their defaults,
+    /// suitable for persisting to `keybindings.json`.
+    pub fn overrides(&self) -> std::collections::BTreeMap<String, Option<Shortcut>> {
+        self.inner
+            .borrow()
+            .bindings
+            .iter()
+            .filter(|b| b.is_customized())
+            .map(|b| (b.id.0.to_string(), b.current_shortcut.clone()))
+            .collect()
+    }
+
+    /// Returns `true` if at least one action differs from its factory default.
+    pub fn has_overrides(&self) -> bool {
+        self.inner
+            .borrow()
+            .bindings
+            .iter()
+            .any(ActionBinding::is_customized)
+    }
+
+    /// Overlays persisted user overrides onto the registry.
+    ///
+    /// Overrides for actions not yet registered are remembered and applied when
+    /// those actions register. When a user override collides with another
+    /// action's uncustomized default binding, the user's binding wins and the
+    /// displaced default is unbound; each `(overridden_id, displaced_id)` pair
+    /// is returned so callers can log startup warnings.
+    pub fn apply_overrides(
+        &self,
+        overrides: &std::collections::BTreeMap<String, Option<Shortcut>>,
+    ) -> Vec<(ActionId, ActionId)> {
+        let mut collisions = Vec::new();
+        let mut inner = self.inner.borrow_mut();
+        for (id_str, sc) in overrides {
+            let normalized = sc.as_ref().map(Shortcut::normalized);
+            inner
+                .pending_overrides
+                .insert(id_str.clone(), normalized.clone());
+            if let Some(binding) = inner.bindings.iter_mut().find(|b| b.id.0 == id_str) {
+                binding.current_shortcut = normalized;
+            }
+        }
+        // Resolve collisions where a newly introduced default matches a user override:
+        // prefer the user's binding and unbind the colliding default.
+        let customized: Vec<(ActionId, Shortcut)> = inner
+            .bindings
+            .iter()
+            .filter(|b| overrides.contains_key(b.id.0))
+            .filter_map(|b| b.current_shortcut.clone().map(|sc| (b.id, sc)))
+            .collect();
+        for (winner_id, sc) in customized {
+            for other in &mut inner.bindings {
+                if other.id != winner_id
+                    && !overrides.contains_key(other.id.0)
+                    && other.current_shortcut.as_ref() == Some(&sc)
+                {
+                    other.current_shortcut = None;
+                    collisions.push((winner_id, other.id));
+                }
+            }
+        }
+        drop(inner);
+        self.bump();
+        collisions
+    }
+
+    /// Returns `true` if the physical keypress matches the action identified by `id`.
+    pub fn matches_action(
+        &self,
+        id: ActionId,
+        key: Key,
+        ctrl: bool,
+        shift: bool,
+        alt: bool,
+        cmd: bool,
+    ) -> bool {
+        self.inner
+            .borrow()
+            .bindings
+            .iter()
+            .find(|b| b.id == id)
+            .is_some_and(|b| b.matches(key, ctrl, shift, alt, cmd))
+    }
+}
+
 /// A registered keyboard shortcut with its handler.
 pub(crate) struct ShortcutEntry {
+    action_id: Option<ActionId>,
     shortcut: Shortcut,
     name: String,
     handler: Box<dyn FnMut()>,
@@ -262,6 +620,7 @@ pub struct AppContext {
     window: Option<Arc<Window>>,
     clock: AppClock,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
+    actions: ActionRegistry,
     #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
 }
@@ -290,6 +649,11 @@ impl AppContext {
     /// Returns the shortcut registry for use with [`shortcut_overlay()`](crate::shortcut_overlay).
     pub fn shortcuts(&self) -> &ShortcutRegistry<String> {
         &self.shortcut_registry
+    }
+
+    /// Returns the live remappable action registry configured on this app.
+    pub fn actions(&self) -> &ActionRegistry {
+        &self.actions
     }
 
     /// Returns a sender for posting closures to the main thread.
@@ -449,6 +813,7 @@ pub struct AppBuilder {
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
     shortcuts: Vec<ShortcutEntry>,
+    actions: ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
@@ -552,6 +917,7 @@ impl AppBuilder {
             setup_fn: None,
             build_fn: None,
             shortcuts: Vec::new(),
+            actions: ActionRegistry::new(),
             shortcut_interceptors: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             close_fn: None,
@@ -778,6 +1144,36 @@ impl AppBuilder {
         self
     }
 
+    /// Attaches a shared [`ActionRegistry`] before registering `.action(...)` commands.
+    ///
+    /// Sharing the registry lets your UI read live bindings (for menus, tooltips,
+    /// and a keybindings editor) and mutate them at runtime while the app runner
+    /// dispatches against the same table.
+    pub fn with_actions(mut self, actions: ActionRegistry) -> Self {
+        self.actions = actions;
+        self
+    }
+
+    /// Registers a named, user-remappable command backed by the app's [`ActionRegistry`].
+    pub fn action(mut self, spec: ActionSpec, handler: impl FnMut() + 'static) -> Self {
+        let id = spec.id;
+        let global = spec.global;
+        let name = spec.display_name.clone();
+        let fallback_shortcut = spec
+            .default_shortcut
+            .clone()
+            .unwrap_or_else(|| Shortcut::key_only(Key::F12));
+        self.actions.register(spec);
+        self.shortcuts.push(ShortcutEntry {
+            action_id: Some(id),
+            shortcut: fallback_shortcut,
+            name,
+            handler: Box::new(handler),
+            global,
+        });
+        self
+    }
+
     /// Registers a keyboard shortcut. Suppressed when a text widget has focus.
     ///
     /// The `name` is stored for discoverability — pass the registry from
@@ -790,6 +1186,7 @@ impl AppBuilder {
         handler: impl FnMut() + 'static,
     ) -> Self {
         self.shortcuts.push(ShortcutEntry {
+            action_id: None,
             shortcut,
             name: name.to_string(),
             handler: Box::new(handler),
@@ -808,6 +1205,7 @@ impl AppBuilder {
         handler: impl FnMut() + 'static,
     ) -> Self {
         self.shortcuts.push(ShortcutEntry {
+            action_id: None,
             shortcut,
             name: name.to_string(),
             handler: Box::new(handler),
@@ -1183,6 +1581,7 @@ impl AppBuilder {
             setup_fn: self.setup_fn,
             build_fn: Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?)),
             shortcuts: self.shortcuts,
+            actions: self.actions,
             shortcut_interceptors: self.shortcut_interceptors,
             shortcut_registry,
             #[cfg(not(target_arch = "wasm32"))]
@@ -1337,6 +1736,7 @@ struct RunnerState {
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
     shortcuts: Vec<ShortcutEntry>,
+    actions: ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -1478,6 +1878,7 @@ impl RunnerState {
         }));
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
+        let actions = self.actions.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
         let scroll_signal = self.scroll_signal.clone();
@@ -1494,6 +1895,7 @@ impl RunnerState {
                 window: Some(window.clone()),
                 clock: AppClock::Real(start_time),
                 shortcut_registry: shortcut_registry.clone(),
+                actions: actions.clone(),
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
             };
@@ -1531,6 +1933,7 @@ impl RunnerState {
             &mut self.key_event_fns,
             &mut self.shortcut_interceptors,
             &mut self.shortcuts,
+            &self.actions,
             self.view_tree.as_mut(),
             self.renderer.as_ref().map(|r| r.interaction_state()),
             key,
@@ -1557,6 +1960,7 @@ pub(crate) fn dispatch_app_key_core(
     key_event_fns: &mut [Box<dyn FnMut(Key, bool, Modifiers)>],
     shortcut_interceptors: &mut [Box<dyn FnMut(Key, Modifiers) -> bool>],
     shortcuts: &mut [ShortcutEntry],
+    actions: &ActionRegistry,
     view_tree: Option<&mut ViewTree>,
     interaction_state: Option<&lumina::InteractionContext>,
     key: Key,
@@ -1589,7 +1993,12 @@ pub(crate) fn dispatch_app_key_core(
     }
 
     for entry in shortcuts.iter_mut() {
-        if entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
+        let matched = if let Some(id) = entry.action_id {
+            entry.global && actions.matches_action(id, key, ctrl, shift, alt, cmd)
+        } else {
+            entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd)
+        };
+        if matched {
             (entry.handler)();
             return;
         }
@@ -1612,7 +2021,12 @@ pub(crate) fn dispatch_app_key_core(
     }
 
     for entry in shortcuts.iter_mut() {
-        if !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd) {
+        let matched = if let Some(id) = entry.action_id {
+            !entry.global && actions.matches_action(id, key, ctrl, shift, alt, cmd)
+        } else {
+            !entry.global && entry.shortcut.matches(key, ctrl, shift, alt, cmd)
+        };
+        if matched {
             (entry.handler)();
             return;
         }
@@ -3429,11 +3843,13 @@ mod tests {
         let fired = Rc::new(Cell::new(false));
         let fired_clone = fired.clone();
         let mut shortcuts = vec![ShortcutEntry {
+            action_id: None,
             shortcut: Shortcut::key_only(Key::S),
             name: "Save".into(),
             handler: Box::new(move || fired_clone.set(true)),
             global: false,
         }];
+        let actions = ActionRegistry::new();
         let mut key_fns = Vec::new();
         let mut interceptors = Vec::new();
 
@@ -3441,6 +3857,7 @@ mod tests {
             &mut key_fns,
             &mut interceptors,
             &mut shortcuts,
+            &actions,
             None,
             None,
             Key::S,
@@ -3457,6 +3874,7 @@ mod tests {
             &mut key_fns,
             &mut interceptors,
             &mut shortcuts,
+            &actions,
             None,
             None,
             Key::S,
@@ -3495,11 +3913,13 @@ mod tests {
         let mut key_fns = builder.key_event_fns;
         let mut interceptors = builder.shortcut_interceptors;
         let mut shortcuts = builder.shortcuts;
+        let actions = builder.actions;
 
         dispatch_app_key_core(
             &mut key_fns,
             &mut interceptors,
             &mut shortcuts,
+            &actions,
             None,
             None,
             Key::S,
@@ -3514,6 +3934,7 @@ mod tests {
             &mut key_fns,
             &mut interceptors,
             &mut shortcuts,
+            &actions,
             None,
             None,
             Key::D,
@@ -3523,5 +3944,127 @@ mod tests {
         );
         assert_eq!(intercepted.get(), 1);
         assert_eq!(fallback.get(), 1, "unclaimed key should fall through");
+    }
+
+    #[test]
+    fn action_registry_live_remaps_unbinds_and_resets_dispatch() {
+        let count = Rc::new(Cell::new(0u32));
+        let c = count.clone();
+        let actions = ActionRegistry::new();
+
+        let builder = crate::app("Test")
+            .with_actions(actions.clone())
+            .action(
+                ActionSpec::new("edit.delete", "Delete")
+                    .category("Edit")
+                    .default_shortcut(Shortcut::key_only(Key::Backspace))
+                    .alternate_shortcut(Shortcut::key_only(Key::Delete)),
+                move || c.set(c.get() + 1),
+            )
+            .build(|_cx| View::new());
+
+        let mut key_fns = builder.key_event_fns;
+        let mut interceptors = builder.shortcut_interceptors;
+        let mut shortcuts = builder.shortcuts;
+
+        // Default and alternate both fire initially.
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::Backspace,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::Delete,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(count.get(), 2);
+
+        // Remap to Key::X: old default and alternate stop firing, new binding fires.
+        assert!(actions.set_shortcut(ActionId("edit.delete"), Some(Shortcut::key_only(Key::X))));
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::Backspace,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::Delete,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(count.get(), 2);
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::X,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(count.get(), 3);
+
+        // Unbind: nothing fires.
+        assert!(actions.set_shortcut(ActionId("edit.delete"), None));
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::X,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(count.get(), 3);
+
+        // Reset restores default + alternate.
+        assert!(actions.reset(ActionId("edit.delete")));
+        dispatch_app_key_core(
+            &mut key_fns,
+            &mut interceptors,
+            &mut shortcuts,
+            &actions,
+            None,
+            None,
+            Key::Backspace,
+            true,
+            Modifiers::none(),
+            false,
+        );
+        assert_eq!(count.get(), 4);
     }
 }

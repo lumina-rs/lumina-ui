@@ -126,7 +126,10 @@ pub use shared_transition::{SharedTransition, shared_transition, transition_grou
 #[cfg(feature = "app-runner")]
 mod app;
 #[cfg(feature = "app-runner")]
-pub use app::{AppBuilder, AppContext, AppRunError, SetupContext, app};
+pub use app::{
+    ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder, AppContext, AppRunError,
+    SetupContext, app,
+};
 #[cfg(feature = "app-runner")]
 mod app_root;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]

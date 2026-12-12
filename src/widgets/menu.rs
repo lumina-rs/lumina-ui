@@ -707,6 +707,12 @@ impl MenuItem {
         self
     }
 
+    /// Sets an optional accelerator (`None` clears any shortcut label).
+    pub fn shortcut_opt(mut self, shortcut: Option<Shortcut>) -> Self {
+        self.shortcut = shortcut;
+        self
+    }
+
     /// Sets whether this item displays a checkmark prefix.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = Some(checked);

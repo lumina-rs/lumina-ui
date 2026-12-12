@@ -89,6 +89,7 @@ struct HeadlessSession {
     view_tree: Option<ViewTree>,
     background: Option<BackgroundSource>,
     shortcuts: Vec<ShortcutEntry>,
+    actions: super::super::ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
@@ -199,6 +200,7 @@ impl HeadlessSession {
             let pending_view = pending_view.clone();
             let needs_rebuild = needs_rebuild.clone();
             let shortcut_registry = shortcut_registry.clone();
+            let actions = builder.actions.clone();
             let main_thread_sender = main_thread_sender.clone();
             let scroll_signal = scroll_signal.clone();
             let clock = clock.clone();
@@ -209,6 +211,7 @@ impl HeadlessSession {
                     window: None,
                     clock: clock.clone(),
                     shortcut_registry: shortcut_registry.clone(),
+                    actions: actions.clone(),
                     main_thread_sender: main_thread_sender.clone(),
                 };
                 let view = crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref());
@@ -232,6 +235,7 @@ impl HeadlessSession {
             view_tree: None,
             background: builder.background,
             shortcuts: builder.shortcuts,
+            actions: builder.actions,
             shortcut_interceptors: builder.shortcut_interceptors,
             key_event_fns: builder.key_event_fns,
             tick_fns: builder.tick_fns,
@@ -410,6 +414,7 @@ impl HeadlessSession {
                     &mut self.key_event_fns,
                     &mut self.shortcut_interceptors,
                     &mut self.shortcuts,
+                    &self.actions,
                     self.view_tree.as_mut(),
                     Some(self.ctx.interaction_state()),
                     key,
@@ -431,6 +436,7 @@ impl HeadlessSession {
                     &mut self.key_event_fns,
                     &mut self.shortcut_interceptors,
                     &mut self.shortcuts,
+                    &self.actions,
                     self.view_tree.as_mut(),
                     Some(self.ctx.interaction_state()),
                     key,
