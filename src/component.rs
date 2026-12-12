@@ -326,6 +326,13 @@ where
             Err(e) => on_failure(key.as_ref(), &e),
         }
     }
+    if patched > 0 {
+        // Re-sync installed flags for nested components created during a
+        // parent component's patch_subtree (e.g. NavigationStack screen
+        // entries inside a component-wrapped Live Preview), and evict any
+        // nested components removed by the patch.
+        sync_components(tree);
+    }
     patched
 }
 
@@ -899,6 +906,65 @@ mod tests {
             outer_sig.set(1);
             assert_eq!(outer_runs.get(), 2);
             assert_eq!(inner_runs.get(), 3);
+        });
+    }
+
+    #[test]
+    fn nested_component_installed_after_parent_patch_subtree() {
+        with_clean_registry(|| {
+            let route = Signal::new(0_usize);
+            let checked = Signal::new(false);
+
+            let root = component("outer", {
+                let route = route.clone();
+                let checked = checked.clone();
+                move || {
+                    let r = route.get();
+                    let inner_key = format!("nav-entry-{r}");
+                    View::new().child(component(inner_key, {
+                        let checked = checked.clone();
+                        move || {
+                            let label = if checked.get() { "on" } else { "off" };
+                            View::new().key("status-leaf").text(label)
+                        }
+                    }))
+                }
+            });
+
+            let mut tree = ViewTree::new(root).expect("initial tree");
+            sync_components(&tree);
+
+            // Navigate: outer patches, replacing nav-entry-0 with nav-entry-1.
+            route.set(1);
+            let patched = process_partial_updates(&mut tree, |k, e| {
+                panic!("unexpected patch failure for {k}: {e}");
+            });
+            assert_eq!(patched, 1);
+            assert_eq!(
+                live_count(),
+                2,
+                "removed nav-entry-0 must be evicted and nav-entry-1 kept"
+            );
+
+            // Mutate inner signal inside the newly patched nested component.
+            // Without re-syncing the registry after patch_subtree, nav-entry-1
+            // stays installed=false and this update would be silently dropped.
+            checked.set(true);
+            let inner_patched = process_partial_updates(&mut tree, |k, e| {
+                panic!("unexpected inner patch failure for {k}: {e}");
+            });
+            assert_eq!(
+                inner_patched, 1,
+                "nested component must patch after parent patch"
+            );
+
+            let mut leaf_text = None;
+            tree.for_each_view(|v| {
+                if v.get_key() == Some("nav-entry-1") {
+                    leaf_text = v.text_content().map(|tc| tc.text.clone());
+                }
+            });
+            assert_eq!(leaf_text.as_deref(), Some("on"));
         });
     }
 }

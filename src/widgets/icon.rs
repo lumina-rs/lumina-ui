@@ -231,6 +231,7 @@ pub struct IconButton {
     icon: Icon,
     label: String,
     tooltip: Option<String>,
+    suppress_tooltip: bool,
     theme_colors: Option<IconButtonThemeColors>,
 }
 
@@ -276,6 +277,7 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
         icon: icon(source),
         label: label.into(),
         tooltip: None,
+        suppress_tooltip: false,
         theme_colors: None,
     }
 }
@@ -285,6 +287,14 @@ impl IconButton {
     /// add the shortcut: `"Save (⌘S)"`.
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.tooltip = Some(text.into());
+        self
+    }
+
+    /// Disables the automatic hover tooltip derived from the accessibility
+    /// label. Use when a caller wraps the built button in its own `Tooltip`
+    /// (for custom placement or shortcut hints) to avoid duplicate tooltips.
+    pub fn no_tooltip(mut self) -> Self {
+        self.suppress_tooltip = true;
         self
     }
 
@@ -349,7 +359,7 @@ impl IconButton {
         view = view.role(lumina::Role::Button).label(&self.label);
 
         #[cfg(feature = "overlays")]
-        {
+        if !self.suppress_tooltip {
             let text = self.tooltip.as_deref().unwrap_or(&self.label);
             view = crate::overlay::Tooltip::new(text).trigger(view).build();
         }
@@ -552,6 +562,16 @@ mod tests {
             .tooltip("Close (Esc)")
             .build();
         assert_eq!(tooltip_text(&custom), "Close (Esc)");
+
+        let suppressed = icon_button(IconSource::glyph('\u{2715}'), "Close")
+            .no_tooltip()
+            .build();
+        assert!(
+            suppressed
+                .get_user_data::<crate::overlay::OverlayRegistration>()
+                .is_none(),
+            "no_tooltip() must suppress the automatic tooltip registration"
+        );
     }
 
     #[test]
