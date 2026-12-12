@@ -43,6 +43,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextMetrics, TextTier,
     Theme, ThemeContext,
 };
+use crate::widgets::ControlSize;
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::masked_text::MaskedText;
@@ -400,6 +401,7 @@ pub(crate) struct TextInputThemeData {
     selection_color: Color,
     password_mask: char,
     font: TextMetrics,
+    small_font: TextMetrics,
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
@@ -438,6 +440,7 @@ impl TextInputThemeData {
             selection_color: ti.selection_color.unwrap_or(colors.selection),
             password_mask: ti.password_mask,
             font: theme.text_style(ti.text),
+            small_font: theme.text_style(TextTier::Caption),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
@@ -484,6 +487,7 @@ pub struct TextInput {
     revealed: bool,
     spans: Vec<StyledSpan>,
     consume_vertical_arrows: bool,
+    size: ControlSize,
 }
 
 impl TextInput {
@@ -509,7 +513,14 @@ impl TextInput {
             revealed: false,
             spans: Vec::new(),
             consume_vertical_arrows: true,
+            size: ControlSize::Regular,
         }
+    }
+
+    /// Sets the input size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = size;
+        self
     }
 
     /// Sets the stable key for this widget (required for focus/animation tracking).
@@ -830,9 +841,16 @@ impl TextInput {
             td.text_color
         };
 
-        // Resolve corner radius from ControlShape
+        // Resolve dimensions and corner radius from ControlSize + ControlShape
         let density = td.density_scale;
-        let height = td.height * density;
+        let (height, pad_h, font) = match self.size {
+            ControlSize::Regular => (td.height * density, td.padding_h * density, td.font),
+            ControlSize::Small => (
+                (td.height * 0.78).round().max(td.small_font.size + 10.0) * density,
+                (td.padding_h * 0.75).round().max(8.0) * density,
+                td.small_font,
+            ),
+        };
         let corner_radius = match td.control_shape {
             ControlShape::Rounded { radius } => radius,
             ControlShape::Pill => height / 2.0,
@@ -842,12 +860,12 @@ impl TextInput {
 
         let mut container_style = Style::new()
             .width_percent(100.0)
-            .height(td.height * density)
+            .height(height)
             .padding_edges(
                 Space::Px(0.0),
-                Space::Px(td.padding_h * density),
+                Space::Px(pad_h),
                 Space::Px(0.0),
-                Space::Px(td.padding_h * density),
+                Space::Px(pad_h),
             )
             .row()
             .gap(Space::Px(0.0))
@@ -906,7 +924,7 @@ impl TextInput {
                 View::new()
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
-                    .typography(td.font)
+                    .typography(font)
                     .font_family(&td.font_family)
                     .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
@@ -938,14 +956,14 @@ impl TextInput {
                 View::new()
                     .key(format!("{}-text", key))
                     .text("")
-                    .typography(td.font)
+                    .typography(font)
                     .font_family(&td.font_family)
                     .text_edit_info(edit_info)
                     .style(text_style.clone()),
                 View::new()
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
-                    .typography(td.font)
+                    .typography(font)
                     .font_family(&td.font_family)
                     .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
@@ -983,7 +1001,7 @@ impl TextInput {
                 .key(format!("{}-text", key))
                 .text(shown)
                 .text_overflow(TextOverflow::Clip)
-                .typography(td.font)
+                .typography(font)
                 .font_family(&td.font_family)
                 .text_edit_info(Some(edit_info))
                 .style(text_style.clone());
@@ -1017,7 +1035,7 @@ impl TextInput {
 
         if let Some(source) = self.leading_icon {
             let leading = icon(source)
-                .size(td.font.size)
+                .size(font.size)
                 .color(icon_color)
                 .build()
                 .with_style(|s| {
@@ -1032,7 +1050,7 @@ impl TextInput {
 
         if let Some(source) = self.trailing_icon {
             let icon_view = icon(source)
-                .size(td.font.size)
+                .size(font.size)
                 .color(icon_color)
                 .build()
                 .with_style(|s| s.flex_shrink(0.0).margin_left(icon_gap));

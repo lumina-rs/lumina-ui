@@ -199,6 +199,9 @@ pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use widgets::{RichLabel, rich_label};
 pub use widgets::{RowExtent, RowLayout, VirtualList, VirtualListState, virtual_list};
 pub use widgets::{ScrollViewBuilder, scroll_view};
+pub use widgets::{
+    SegmentedControl, segmented_control, segmented_control_controlled, segmented_control_static,
+};
 #[cfg(feature = "overlays")]
 pub use widgets::{Select, SelectOption, select, select_items, select_option};
 pub use widgets::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
@@ -686,6 +689,7 @@ pub mod prelude {
         ScrollbarConfig,
         ScrollbarGutter,
         ScrollbarState,
+        SegmentedControl,
         SelectionState,
         SharedTransition,
         ShortcutLabel,
@@ -762,6 +766,9 @@ pub mod prelude {
         radio_group,
         rich_label,
         scroll_view,
+        segmented_control,
+        segmented_control_controlled,
+        segmented_control_static,
         // Shared-element (hero) transitions
         shared_transition,
         shortcut_label,

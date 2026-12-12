@@ -67,8 +67,10 @@ pub enum ButtonVariant {
     Danger,
 }
 
-/// Size tier for interactive controls such as [`Button`] and
-/// [`Select`](crate::widgets::Select).
+/// Size tier for interactive controls such as [`Button`],
+/// [`Select`](crate::widgets::Select), [`TextInput`](crate::widgets::TextInput),
+/// [`NumberInput`](crate::widgets::NumberInput), and
+/// [`SegmentedControl`](crate::widgets::SegmentedControl).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ControlSize {
     /// Standard form and dialog control size from the active theme.

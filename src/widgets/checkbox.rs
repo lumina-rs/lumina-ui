@@ -53,6 +53,7 @@ struct CheckboxThemeColors {
 
     // Dimensions from theme
     size: f32,
+    corner_radius: f32,
     border_width: f32,
     label_gap: f32,
     font: TextMetrics,
@@ -91,6 +92,7 @@ impl CheckboxThemeColors {
             text_primary: colors.text,
             text_disabled: colors.text_secondary,
             size: cb.size,
+            corner_radius: cb.corner_radius,
             border_width: cb.border_width,
             label_gap: cb.label_gap,
             font: theme.text_style(cb.text),
@@ -171,12 +173,16 @@ impl Checkbox {
         let tc = &colors;
         let density = tc.density_scale;
 
-        // Resolve effective corner radius from control shape
+        // Honor `CheckboxTheme::corner_radius` under rounded/squircle shapes so
+        // an 8px control radius does not clamp a 16px checkbox into a circle.
         let box_radius = match tc.control_shape {
-            ControlShape::Rounded { radius } => radius.min(tc.size * density / 2.0),
+            ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => {
+                (tc.corner_radius * density)
+                    .min(radius)
+                    .min(tc.size * density / 2.0)
+            }
             ControlShape::Pill => tc.size * density / 2.0,
             ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius.min(tc.size * density / 2.0),
         };
 
         // Checkbox box styling. Disabled fades the enabled paint by scaling
@@ -674,5 +680,25 @@ mod tests {
         assert!(ctx.is_selected(&k_empty_on));
         assert!(!ctx.is_selected(&k_dup_off));
         assert!(ctx.is_selected(&k_dup_on));
+    }
+
+    #[test]
+    fn checkbox_honors_theme_corner_radius_without_becoming_a_circle() {
+        let theme = ObsidianTheme::new();
+        let expected_r = theme.checkbox().corner_radius * theme.density().scale;
+        let view = checkbox(false, "Check").theme(&theme).build();
+        let box_id = view.child_views()[0].id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(200.0, 50.0).expect("layout");
+        let box_style = tree.get_style(box_id).expect("box style");
+        let actual_r = box_style.corner_radius_steps()[0].resolve(theme.radii());
+        assert!(
+            (actual_r - expected_r).abs() < 0.01,
+            "expected checkbox corner radius {expected_r}, got {actual_r}"
+        );
+        assert!(
+            actual_r < theme.checkbox().size * theme.density().scale / 2.0,
+            "rounded checkbox must not collapse into a circle"
+        );
     }
 }

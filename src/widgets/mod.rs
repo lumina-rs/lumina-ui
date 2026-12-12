@@ -443,6 +443,7 @@ pub mod rotatable;
 mod scroll_controller;
 mod scroll_view;
 mod scrollbar;
+mod segmented_control;
 #[cfg(feature = "overlays")]
 mod select;
 mod shortcut_label;
@@ -508,6 +509,9 @@ pub use scroll_view::{ScrollViewBuilder, ScrollbarGutter, scroll_view};
 pub use scrollbar::{
     BarBuildState, ScrollbarConfig, ScrollbarParts, ScrollbarState, bar_build_state,
     scrollbar_view, scrollbar_view_horizontal,
+};
+pub use segmented_control::{
+    SegmentedControl, segmented_control, segmented_control_controlled, segmented_control_static,
 };
 #[cfg(feature = "overlays")]
 pub use select::{Select, SelectOption, select, select_items, select_option, select_static};

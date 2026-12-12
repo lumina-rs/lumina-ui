@@ -39,6 +39,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
     ThemeContext,
 };
+use crate::widgets::ControlSize;
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::TextFieldState;
@@ -435,6 +436,7 @@ impl NumberInputState {
 #[derive(Debug, Clone)]
 struct NumberInputThemeData {
     height: f32,
+    padding_h: f32,
     border_width: f32,
     background: Color,
     border_color: Color,
@@ -442,6 +444,7 @@ struct NumberInputThemeData {
     text_color: Color,
     placeholder_color: Color,
     font: TextMetrics,
+    small_font: TextMetrics,
     focus_ring_width: f32,
     focus_ring_color: Color,
     error_color: Color,
@@ -478,6 +481,7 @@ impl NumberInputThemeData {
 
         Self {
             height: ti.height,
+            padding_h: ti.padding_horizontal,
             border_width: ti.border_width,
             background: ti.background.unwrap_or(colors.background),
             border_color: ti.border_color.unwrap_or(colors.disabled),
@@ -485,6 +489,7 @@ impl NumberInputThemeData {
             text_color: ti.text_color.unwrap_or(colors.text),
             placeholder_color: ti.placeholder_color.unwrap_or(colors.text_tertiary),
             font: theme.text_style(ti.text),
+            small_font: theme.text_style(TextTier::Caption),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             error_color: colors.error,
@@ -536,6 +541,7 @@ pub struct NumberInput {
     theme_data: Option<NumberInputThemeData>,
     widget_icons: Option<crate::icons::WidgetIcons>,
     key: String,
+    size: ControlSize,
 }
 
 impl NumberInput {
@@ -564,7 +570,14 @@ impl NumberInput {
             theme_data: None,
             widget_icons: default_theme.widget_icons(),
             key: generate_widget_key("number-input"),
+            size: ControlSize::Regular,
         }
+    }
+
+    /// Sets the input size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = size;
+        self
     }
 
     /// Sets the stable key for this widget.
@@ -719,10 +732,21 @@ impl NumberInput {
 
         // --- Dimensions ---
         let density = td.density_scale;
-        let height = td.height * density;
-        // Stepper column: holds two stacked chevrons
-        let stepper_col_w = (td.stepper_width * 0.75 * density).round();
-        let chevron_size = td.font.size;
+        let (height, pad_h, font, stepper_col_w) = match self.size {
+            ControlSize::Regular => (
+                td.height * density,
+                td.padding_h * density,
+                td.font,
+                (td.stepper_width * 0.75 * density).round(),
+            ),
+            ControlSize::Small => (
+                (td.height * 0.78).round().max(td.small_font.size + 10.0) * density,
+                (td.padding_h * 0.75).round().max(8.0) * density,
+                td.small_font,
+                (td.stepper_width * 0.65 * density).round(),
+            ),
+        };
+        let chevron_size = font.size;
 
         // --- Validation ---
         let validation = self.validation_override.unwrap_or(ValidationResult::Valid);
@@ -875,18 +899,18 @@ impl NumberInput {
         }
 
         // --- Value display / edit area ---
-        let value_padding = 8.0 * density;
+        // Left-aligned to match TextInput and Select (UX_PATTERNS §5).
         let value_area_style = Style::new()
             .flex_grow(1.0)
             .height_percent(100.0)
             .row()
-            .justify(JustifyContent::Center)
+            .justify(JustifyContent::Start)
             .align(AlignItems::Center)
             .padding_edges(
                 Space::Px(0.0),
-                Space::Px(value_padding),
+                Space::Px(4.0 * density),
                 Space::Px(0.0),
-                Space::Px(value_padding),
+                Space::Px(pad_h),
             )
             .overflow(lumina::Overflow::Hidden)
             .cursor(field_cursor)
@@ -930,10 +954,9 @@ impl NumberInput {
                 .key(format!("{}-text", key))
                 .text(&edit_text)
                 .text_overflow(TextOverflow::Clip)
-                .typography(td.font)
+                .typography(font)
                 .font_family(&td.font_family)
                 .text_edit_info(edit_info)
-                .text_centered()
                 .style(value_area_style.text_color(text_col))
         } else if display_text.is_empty() || display_text == "NaN" {
             // --- Placeholder ---
@@ -944,18 +967,16 @@ impl NumberInput {
                     &placeholder
                 })
                 .text_overflow(TextOverflow::Clip)
-                .typography(td.font)
+                .typography(font)
                 .font_family(&td.font_family)
-                .text_centered()
                 .style(value_area_style.text_color(td.placeholder_color))
         } else {
             // --- Static display ---
             View::new()
                 .text(&display_text)
                 .text_overflow(TextOverflow::Clip)
-                .typography(td.font)
+                .typography(font)
                 .font_family(&td.font_family)
-                .text_centered()
                 .style(value_area_style.text_color(text_col))
         };
 
