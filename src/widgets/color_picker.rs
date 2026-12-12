@@ -40,6 +40,8 @@ use lumina::Role;
 
 use crate::theme::{StyledText, TextMetrics, TextTier, Theme, ThemeContext};
 
+use super::generate_widget_key;
+
 // =============================================================================
 // Constants
 // =============================================================================
@@ -417,6 +419,7 @@ pub struct ColorPicker {
     show_alpha: bool,
     swatch_size: f32,
     colors: Option<ColorPickerThemeColors>,
+    key: String,
 }
 
 impl ColorPicker {
@@ -429,7 +432,15 @@ impl ColorPicker {
             show_alpha: false,
             swatch_size: 32.0,
             colors: None,
+            key: generate_widget_key("color-picker"),
         }
+    }
+
+    /// Sets a stable key for this color picker so pointer capture on the SV
+    /// area, hue bar, and alpha bar survives view tree rebuilds during drag.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = key.into();
+        self
     }
 
     /// Sets the theme for this color picker.
@@ -490,6 +501,7 @@ impl ColorPicker {
             show_alpha,
             swatch_size,
             colors,
+            key,
         } = self;
         if on_change.is_some() && hsv_signal.is_none() {
             crate::diagnostics::warn_once!(
@@ -504,15 +516,15 @@ impl ColorPicker {
         let on_change: Option<Rc<dyn Fn(Color)>> = on_change.map(Rc::from);
 
         // 2D Saturation-Value area
-        let sv_area = build_sv_area(tc, hsv, &hsv_signal, &on_change);
+        let sv_area = build_sv_area(tc, hsv, &hsv_signal, &on_change, &key);
 
-        let hue_bar = build_hue_bar(tc, hsv, &hsv_signal, &on_change);
+        let hue_bar = build_hue_bar(tc, hsv, &hsv_signal, &on_change, &key);
 
         let mut children = vec![sv_area, hue_bar];
 
         // Alpha bar (opt-in)
         if show_alpha {
-            let alpha_bar = build_alpha_bar(tc, hsv, &hsv_signal, &on_change);
+            let alpha_bar = build_alpha_bar(tc, hsv, &hsv_signal, &on_change, &key);
             children.push(alpha_bar);
         }
 
@@ -609,6 +621,7 @@ fn build_sv_area(
     hsv: Hsv,
     hsv_signal: &Option<Signal<Hsv>>,
     on_change: &Option<Rc<dyn Fn(Color)>>,
+    key: &str,
 ) -> View {
     let hue_color = Hsv::new(hsv.h, 1.0, 1.0).to_color();
     let radius = tc.corner_radius;
@@ -635,8 +648,9 @@ fn build_sv_area(
             .pointer_events(false),
     );
 
-    // Event capture layer (transparent, handles drag)
+    // Event capture layer (transparent, keyed so pointer capture survives rebuilds)
     let mut event_layer = View::new()
+        .key(format!("{key}__sv"))
         .style(fill.clone().cursor(CursorStyle::Crosshair))
         .focusable(true)
         .tab_index(0);
@@ -745,8 +759,12 @@ fn build_hue_bar(
     hsv: Hsv,
     hsv_signal: &Option<Signal<Hsv>>,
     on_change: &Option<Rc<dyn Fn(Color)>>,
+    key: &str,
 ) -> View {
     let radius = HUE_BAR_HEIGHT / 2.0;
+    let thumb_size = HUE_BAR_HEIGHT + 4.0;
+    let thumb_pad_x = thumb_size / 2.0;
+    let thumb_pad_y = (thumb_size - HUE_BAR_HEIGHT) / 2.0;
 
     // Full hue spectrum as a single multi-stop linear gradient
     let hue_gradient = Gradient::linear(0.0)
@@ -764,15 +782,21 @@ fn build_hue_bar(
         .inset(0.0, 0.0, 0.0, 0.0);
 
     let gradient_bar = View::new().style(
-        fill.clone()
-            .corner_radius(Radius::Px(radius))
+        fill.corner_radius(Radius::Px(radius))
             .inline_gradient(hue_gradient)
             .pointer_events(false),
     );
 
-    // Event capture layer
+    // Event capture layer — expanded over the thumb's overhang so grabbing
+    // either edge of the thumb at 0° or 360° hits cleanly, and keyed so
+    // pointer capture survives rebuilds while dragging.
+    let hit_style = Style::new()
+        .position(Position::Absolute)
+        .inset(-thumb_pad_y, -thumb_pad_x, -thumb_pad_y, -thumb_pad_x)
+        .cursor(CursorStyle::Pointer);
     let mut event_layer = View::new()
-        .style(fill.cursor(CursorStyle::Pointer))
+        .key(format!("{key}__hue"))
+        .style(hit_style)
         .focusable(true)
         .tab_index(0);
 
@@ -780,7 +804,7 @@ fn build_hue_bar(
         let on_change_down = on_change.clone();
         let sig_down = sig.clone();
         event_layer = event_layer.on_pointer_down(move |e: &PointerEvent| {
-            update_hue(&sig_down, &on_change_down, e);
+            update_hue(&sig_down, &on_change_down, e, thumb_pad_x);
             EventResult::ConsumeAndCapture
         });
 
@@ -788,7 +812,7 @@ fn build_hue_bar(
         let sig_move = sig.clone();
         event_layer = event_layer.on_pointer_move(move |e: &PointerEvent| {
             if e.buttons_down & 1 != 0 {
-                update_hue(&sig_move, &on_change_move, e);
+                update_hue(&sig_move, &on_change_move, e, thumb_pad_x);
             }
             EventResult::Propagate
         });
@@ -798,7 +822,6 @@ fn build_hue_bar(
 
     // Hue thumb indicator — centered vertically on the bar
     let hue_norm = hsv.h / 360.0;
-    let thumb_size = HUE_BAR_HEIGHT + 4.0;
     let thumb = build_indicator(hue_norm * 100.0, 50.0, thumb_size, true);
 
     let container_style = Style::new()
@@ -814,9 +837,15 @@ fn build_hue_bar(
         .a11y_number(hsv.h as f64, 0.0..=360.0)
 }
 
-fn update_hue(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
-    if e.view_width > 0.0 {
-        let norm = (e.local_x / e.view_width).clamp(0.0, 1.0);
+fn update_hue(
+    sig: &Signal<Hsv>,
+    on_change: &Option<Rc<dyn Fn(Color)>>,
+    e: &PointerEvent,
+    pad_x: f32,
+) {
+    let bar_width = e.view_width - 2.0 * pad_x;
+    if bar_width > 0.0 {
+        let norm = ((e.local_x - pad_x) / bar_width).clamp(0.0, 1.0);
         sig.update(|hsv| hsv.h = norm * 360.0);
         if let Some(cb) = on_change {
             cb(sig.get_untracked().to_color());
@@ -833,8 +862,12 @@ fn build_alpha_bar(
     hsv: Hsv,
     hsv_signal: &Option<Signal<Hsv>>,
     on_change: &Option<Rc<dyn Fn(Color)>>,
+    key: &str,
 ) -> View {
     let radius = ALPHA_BAR_HEIGHT / 2.0;
+    let thumb_size = ALPHA_BAR_HEIGHT + 4.0;
+    let thumb_pad_x = thumb_size / 2.0;
+    let thumb_pad_y = (thumb_size - ALPHA_BAR_HEIGHT) / 2.0;
     let opaque_color = Hsv::new(hsv.h, hsv.s, hsv.v).to_color();
 
     let checker = build_checkerboard(500.0, ALPHA_BAR_HEIGHT, CHECKER_SIZE);
@@ -857,16 +890,22 @@ fn build_alpha_bar(
     // Pill container — clips checker + gradient to rounded shape
     let pill = View::new()
         .style(
-            fill.clone()
-                .corner_radius(Radius::Px(radius))
+            fill.corner_radius(Radius::Px(radius))
                 .overflow(Overflow::Hidden)
                 .pointer_events(false),
         )
         .children(vec![checker, gradient_layer]);
 
-    // Event capture layer
+    // Event capture layer — expanded over the thumb's overhang so grabbing
+    // the thumb at 0% or 100% hits cleanly, and keyed so pointer capture
+    // survives rebuilds while dragging.
+    let hit_style = Style::new()
+        .position(Position::Absolute)
+        .inset(-thumb_pad_y, -thumb_pad_x, -thumb_pad_y, -thumb_pad_x)
+        .cursor(CursorStyle::Pointer);
     let mut event_layer = View::new()
-        .style(fill.cursor(CursorStyle::Pointer))
+        .key(format!("{key}__alpha"))
+        .style(hit_style)
         .focusable(true)
         .tab_index(0);
 
@@ -874,7 +913,7 @@ fn build_alpha_bar(
         let on_change_down = on_change.clone();
         let sig_down = sig.clone();
         event_layer = event_layer.on_pointer_down(move |e: &PointerEvent| {
-            update_alpha(&sig_down, &on_change_down, e);
+            update_alpha(&sig_down, &on_change_down, e, thumb_pad_x);
             EventResult::ConsumeAndCapture
         });
 
@@ -882,7 +921,7 @@ fn build_alpha_bar(
         let sig_move = sig.clone();
         event_layer = event_layer.on_pointer_move(move |e: &PointerEvent| {
             if e.buttons_down & 1 != 0 {
-                update_alpha(&sig_move, &on_change_move, e);
+                update_alpha(&sig_move, &on_change_move, e, thumb_pad_x);
             }
             EventResult::Propagate
         });
@@ -892,7 +931,6 @@ fn build_alpha_bar(
 
     // Thumb — outside the pill so it isn't clipped
     let alpha_norm = hsv.a;
-    let thumb_size = ALPHA_BAR_HEIGHT + 4.0;
     let thumb = build_indicator(alpha_norm * 100.0, 50.0, thumb_size, true);
 
     let container_style = Style::new()
@@ -908,9 +946,15 @@ fn build_alpha_bar(
         .a11y_number(hsv.a as f64, 0.0..=1.0)
 }
 
-fn update_alpha(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &PointerEvent) {
-    if e.view_width > 0.0 {
-        let norm = (e.local_x / e.view_width).clamp(0.0, 1.0);
+fn update_alpha(
+    sig: &Signal<Hsv>,
+    on_change: &Option<Rc<dyn Fn(Color)>>,
+    e: &PointerEvent,
+    pad_x: f32,
+) {
+    let bar_width = e.view_width - 2.0 * pad_x;
+    if bar_width > 0.0 {
+        let norm = ((e.local_x - pad_x) / bar_width).clamp(0.0, 1.0);
         sig.update(|hsv| hsv.a = norm);
         if let Some(cb) = on_change {
             cb(sig.get_untracked().to_color());
@@ -1254,5 +1298,141 @@ mod tests {
         // Default picker should not include alpha bar — same child count as before
         let view = color_picker_static(Color::hex(0xFF0000)).build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn alpha_bar_click_and_thumb_edge_drag_survives_rebuild() {
+        use lumina::{InteractionContext, PointerEventKind, ViewTree};
+        use std::cell::Cell;
+
+        let hsv = Signal::new(Hsv::from_color(Color::hex(0x336699)));
+        let last_alpha = Rc::new(Cell::new(1.0f32));
+
+        let build = || {
+            let last_alpha = last_alpha.clone();
+            View::new()
+                .style(Style::new().width(240.0).height(320.0))
+                .child(
+                    color_picker(&hsv)
+                        .show_alpha(true)
+                        .key("cp")
+                        .on_change(move |c| last_alpha.set(c.a))
+                        .build(),
+                )
+        };
+
+        let mut tree = ViewTree::new(build()).expect("tree");
+        tree.compute_layout(240.0, 320.0).expect("layout");
+
+        let find_bar = |t: &ViewTree, prefix: &str| {
+            let id = t
+                .view_node_pairs()
+                .map(|(id, _)| *id)
+                .find(|&id| {
+                    t.get_a11y(id).is_some_and(|a| {
+                        a.role == Role::Slider
+                            && a.label.as_deref().is_some_and(|l| l.starts_with(prefix))
+                    })
+                })
+                .expect(prefix);
+            t.get_bounds(id).expect("bar bounds")
+        };
+
+        let bar = find_bar(&tree, "Opacity:");
+        let mut ctx = InteractionContext::new();
+
+        // 1. Clicking at 25% along the alpha bar updates alpha accurately.
+        let click_25 = PointerEvent::new(bar.x + bar.width * 0.25, bar.y + bar.height * 0.5);
+        tree.handle_pointer_event(&mut ctx, click_25, PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, click_25, PointerEventKind::Up);
+        assert!(
+            (hsv.get_untracked().a - 0.25).abs() < 0.02,
+            "click at 25% should set alpha ~0.25, got {}",
+            hsv.get_untracked().a
+        );
+        assert!((last_alpha.get() - 0.25).abs() < 0.02);
+
+        // 2. Reset to opaque (100%), grab the right overhang of the thumb
+        //    (outside the bar's right edge), rebuild the view tree, and drag
+        //    horizontally while drifting vertically off the 14px bar.
+        hsv.update(|h| h.a = 1.0);
+        tree.set_root(build()).expect("rebuild");
+        tree.compute_layout(240.0, 320.0).expect("layout");
+
+        let mut grab_thumb_right =
+            PointerEvent::new(bar.x + bar.width + 5.0, bar.y + bar.height * 0.5);
+        grab_thumb_right.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, grab_thumb_right, PointerEventKind::Down);
+        assert!(
+            tree.captured().is_some(),
+            "grabbing the thumb's right overhang at 100% must capture the pointer"
+        );
+
+        // Rebuild mid-drag: stable key preserves pointer capture.
+        tree.set_root(build()).expect("mid-drag rebuild");
+        tree.compute_layout(240.0, 320.0).expect("layout");
+        assert!(
+            tree.captured().is_some(),
+            "alpha bar pointer capture must survive view tree rebuilds"
+        );
+
+        let mut drag_off_bar = PointerEvent::new(bar.x + bar.width * 0.5, bar.y + 40.0);
+        drag_off_bar.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag_off_bar, PointerEventKind::Move);
+        tree.handle_pointer_event(&mut ctx, drag_off_bar, PointerEventKind::Up);
+        assert!(
+            (hsv.get_untracked().a - 0.5).abs() < 0.02,
+            "dragging off-bar under capture should set alpha ~0.5, got {}",
+            hsv.get_untracked().a
+        );
+        assert!((last_alpha.get() - 0.5).abs() < 0.02);
+    }
+
+    #[test]
+    fn hue_bar_thumb_edge_grab_at_zero_and_drag_survives_rebuild() {
+        use lumina::{InteractionContext, PointerEventKind, ViewTree};
+
+        let hsv = Signal::new(Hsv::new(0.0, 1.0, 1.0));
+        let build = || {
+            View::new()
+                .style(Style::new().width(240.0).height(320.0))
+                .child(color_picker(&hsv).key("cp-hue").build())
+        };
+
+        let mut tree = ViewTree::new(build()).expect("tree");
+        tree.compute_layout(240.0, 320.0).expect("layout");
+
+        let bar_id = tree
+            .view_node_pairs()
+            .map(|(id, _)| *id)
+            .find(|&id| {
+                tree.get_a11y(id).is_some_and(|a| {
+                    a.role == Role::Slider
+                        && a.label.as_deref().is_some_and(|l| l.starts_with("Hue:"))
+                })
+            })
+            .expect("hue bar");
+        let bar = tree.get_bounds(bar_id).expect("bounds");
+        let mut ctx = InteractionContext::new();
+
+        // Grab the left overhang of the thumb at 0°.
+        let mut grab_left = PointerEvent::new(bar.x - 5.0, bar.y + bar.height * 0.5);
+        grab_left.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, grab_left, PointerEventKind::Down);
+        assert!(tree.captured().is_some());
+
+        tree.set_root(build()).expect("rebuild");
+        tree.compute_layout(240.0, 320.0).expect("layout");
+        assert!(tree.captured().is_some());
+
+        let mut drag_mid = PointerEvent::new(bar.x + bar.width * 0.5, bar.y - 30.0);
+        drag_mid.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag_mid, PointerEventKind::Move);
+        tree.handle_pointer_event(&mut ctx, drag_mid, PointerEventKind::Up);
+        assert!(
+            (hsv.get_untracked().h - 180.0).abs() < 5.0,
+            "expected hue ~180°, got {}",
+            hsv.get_untracked().h
+        );
     }
 }
