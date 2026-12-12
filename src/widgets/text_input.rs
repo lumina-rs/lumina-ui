@@ -20,7 +20,7 @@
 //! let current = name.get();
 //! ```
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
@@ -91,6 +91,12 @@ struct TextFieldInner {
     last_blink_phase: bool,
     /// The grapheme a password field shows in clear just after it is typed.
     echo: Signal<Option<PasswordEcho>>,
+    /// Vertical scroll offset (logical px) for multi-line text areas.
+    scroll_y: Cell<f32>,
+    /// Bumped on wheel/programmatic scroll so `text_area` re-renders cleanly.
+    scroll_revision: Signal<u64>,
+    /// Last `revision` reconciled with `scroll_y` for caret-following.
+    last_caret_follow_rev: Cell<Option<u64>>,
 }
 
 /// A just-typed grapheme a password field draws in clear: shown while the
@@ -119,6 +125,9 @@ impl TextFieldState {
                 last_activity: Instant::now(),
                 last_blink_phase: true,
                 echo: Signal::new(None),
+                scroll_y: Cell::new(0.0),
+                scroll_revision: Signal::new(0u64),
+                last_caret_follow_rev: Cell::new(None),
             })),
         }
     }
@@ -138,8 +147,75 @@ impl TextFieldState {
         {
             let mut inner = self.inner.borrow_mut();
             inner.field.set_text(text);
+            inner.scroll_y.set(0.0);
+            inner.last_caret_follow_rev.set(None);
         } // drop borrow_mut before Signal::set() — see with_field() for rationale
         self.inner.borrow().value.set(text.to_string());
+    }
+
+    /// Reconciles the vertical scroll offset for a multi-line text area.
+    ///
+    /// Tracks `scroll_revision` so wheel scrolling triggers rebuilds, preserves
+    /// manual scroll positions across rebuilds, and adjusts scroll only when
+    /// the text/caret revision actually changes after mount.
+    pub(crate) fn resolve_scroll_y(
+        &self,
+        caret_top: f32,
+        caret_bottom: f32,
+        viewport_h: f32,
+        max_scroll: f32,
+    ) -> f32 {
+        let (scroll_rev, rev) = {
+            let inner = self.inner.borrow();
+            (
+                inner.scroll_revision.clone(),
+                inner.revision.get_untracked(),
+            )
+        };
+        let _ = scroll_rev.get();
+
+        let inner = self.inner.borrow();
+        let mut y = inner.scroll_y.get().clamp(0.0, max_scroll);
+        let prev = inner.last_caret_follow_rev.get();
+        if prev != Some(rev) {
+            inner.last_caret_follow_rev.set(Some(rev));
+            if prev.is_some() {
+                if caret_top < y {
+                    y = caret_top;
+                } else if caret_bottom > y + viewport_h {
+                    y = caret_bottom - viewport_h;
+                }
+                y = y.clamp(0.0, max_scroll);
+            }
+        }
+        inner.scroll_y.set(y);
+        y
+    }
+
+    /// Applies a vertical scroll delta in logical pixels, returning `true` when
+    /// the offset actually moved (so boundary events can propagate outward).
+    pub(crate) fn scroll_by_y(&self, delta_px: f32, max_scroll: f32) -> bool {
+        if max_scroll <= 0.0 || delta_px.abs() < f32::EPSILON {
+            return false;
+        }
+        let scroll_rev = {
+            let inner = self.inner.borrow();
+            let current = inner.scroll_y.get().clamp(0.0, max_scroll);
+            let next = (current + delta_px).clamp(0.0, max_scroll);
+            if (next - current).abs() < 0.01 {
+                return false;
+            }
+            inner.scroll_y.set(next);
+            inner.scroll_revision.clone()
+        };
+        scroll_rev.update(|n| *n = n.wrapping_add(1));
+        true
+    }
+
+    /// Returns the current vertical scroll offset in logical pixels.
+    #[cfg(test)]
+    pub(crate) fn scroll_y(&self) -> f32 {
+        self.inner.borrow().scroll_y.get()
     }
 
     /// Returns the reactive signal for observing text changes.

@@ -22,8 +22,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Position, Radius, Signal, Space, Style, StyleOverride,
-    StyledSpan, TextOverflow, View,
+    JustifyContent, KeyEvent, PointerEvent, Position, Radius, ScrollEvent, Signal, Space, Style,
+    StyleOverride, StyledSpan, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -512,9 +512,15 @@ impl TextArea {
         let viewport_rows =
             dragged_height.map_or(natural_rows, |h| rows_that_fit(h, line_h, pad_v, border_v));
 
-        // Stateless follow: the caret's row is the bottom one once it is
-        // past the viewport.
-        let scroll_top_row = (caret_row + 1).saturating_sub(viewport_rows);
+        let viewport_h = viewport_rows as f32 * line_h;
+        let content_h = content_rows as f32 * line_h;
+        let max_scroll = (content_h - viewport_h).max(0.0);
+        let scroll_offset_y = state.resolve_scroll_y(
+            caret_row as f32 * line_h,
+            (caret_row + 1) as f32 * line_h,
+            viewport_h,
+            max_scroll,
+        );
 
         // --- Validation ---
         let validation = if let Some(result) = self.validation_override {
@@ -602,8 +608,6 @@ impl TextArea {
         }
 
         // --- Content children ---
-        let scroll_offset_y = scroll_top_row as f32 * line_h;
-
         let mut children = if show_placeholder && !focused {
             let ph_color = if disabled {
                 td.placeholder_color
@@ -710,6 +714,31 @@ impl TextArea {
             vec![text_view]
         };
 
+        if max_scroll > 0.0 && !show_placeholder {
+            let track_h = (viewport_h - 4.0).max(12.0);
+            let min_thumb = 16.0_f32.min(track_h);
+            let thumb_h = ((viewport_h / content_h) * track_h).clamp(min_thumb, track_h);
+            let thumb_travel = (track_h - thumb_h).max(0.0);
+            let thumb_top =
+                pad_v + 2.0 + (scroll_offset_y / max_scroll).clamp(0.0, 1.0) * thumb_travel;
+            children.push(
+                View::new()
+                    .key(format!("{key}-scrollbar"))
+                    .a11y_hidden(true)
+                    .style(
+                        Style::new()
+                            .position(Position::Absolute)
+                            .right(3.0)
+                            .top(thumb_top)
+                            .width(4.0)
+                            .height(thumb_h)
+                            .corner_radius(Radius::Full)
+                            .background(td.placeholder_color.with_alpha(0.45))
+                            .pointer_events(false),
+                    ),
+            );
+        }
+
         if let Some(height) = user_height.filter(|_| !disabled) {
             children.push(resize_grip(
                 &key,
@@ -744,7 +773,28 @@ impl TextArea {
             .key(key.clone())
             .focusable(!disabled)
             .focused_style(StyleOverride::new())
-            .children(children);
+            .children(children)
+            .on_scroll({
+                let state = state.clone();
+                move |event: &ScrollEvent| {
+                    if max_scroll <= 0.0 {
+                        return EventResult::Propagate;
+                    }
+                    let dy = event.scroll_up_amount();
+                    // Precise events (trackpad) arrive in logical pixels;
+                    // discrete mouse wheel steps arrive in lines.
+                    let px_delta = if event.precise {
+                        -dy
+                    } else {
+                        -dy * line_h * 2.0
+                    };
+                    if state.scroll_by_y(px_delta, max_scroll) {
+                        EventResult::Consume
+                    } else {
+                        EventResult::Propagate
+                    }
+                }
+            });
 
         // --- Event handlers ---
         if !disabled {
@@ -1633,5 +1683,54 @@ mod tests {
         let state = TextFieldState::new("");
         let view = text_area(&state).validate(Required).on_blur(|| {}).build();
         assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn text_area_scrolls_on_wheel_and_propagates_at_edges() {
+        let lines = (1..=12)
+            .map(|i| format!("Line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let state = TextFieldState::new(lines);
+
+        let view = text_area(&state).key("json").rows(4).build();
+        assert_eq!(
+            state.scroll_y(),
+            0.0,
+            "initial mount should start at top of text"
+        );
+        assert!(
+            view.child_views()
+                .iter()
+                .any(|c| c.get_key() == Some("json-scrollbar")),
+            "overflowing text_area should render scrollbar thumb"
+        );
+
+        let mut tree = laid_out(view, 240.0);
+        let mut ctx = lumina::InteractionContext::new();
+        let (_, bounds) = tree.view_by_key("json").expect("area");
+        let cx = bounds.x + bounds.width * 0.5;
+        let cy = bounds.y + bounds.height * 0.5;
+
+        // Scroll up while already at top -> propagates outward.
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 2.0)),
+            "scroll up at top edge should propagate"
+        );
+
+        // Scroll down (negative scroll_up_amount) -> consumes and advances scroll_y.
+        assert!(
+            tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, -2.0)),
+            "scroll down with overflow should consume"
+        );
+        let after_down = state.scroll_y();
+        assert!(after_down > 0.0, "expected scroll_y > 0, got {after_down}");
+
+        // Scroll back up -> consumes and returns to 0.
+        assert!(
+            tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 2.0)),
+            "scroll up after scrolling down should consume"
+        );
+        assert!(state.scroll_y() < after_down);
     }
 }
