@@ -2833,6 +2833,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                     &mut self.shared_on_complete,
                     &mut self.after_layout_fns,
                 );
+                // Any manual overlay installed inside an `after_layout` hook
+                // (e.g. canvas selection frames/badges) still needs text
+                // measurement and image resolution before this frame renders.
+                match renderer.layout_pending_overlays(tree, w, h) {
+                    Ok(true) => renderer.resolve_images(tree),
+                    Ok(false) => {}
+                    Err(e) => eprintln!("Overlay layout error: {e}"),
+                }
 
                 #[cfg(feature = "profiler")]
                 let layout_dur = layout_start.elapsed();
