@@ -2605,6 +2605,69 @@ mod tests {
     }
 
     #[test]
+    fn popover_restores_focus_to_trigger_on_escape_and_signal_close() {
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers, Signal};
+
+        let visible = Signal::new(false);
+        let vis_for_btn = visible.clone();
+        let trigger = crate::widgets::button("Guide").key("guide-trigger").build();
+        let pop = crate::overlay::Popover::new(&visible)
+            .key("guide-trigger")
+            .trap_focus(true)
+            .trigger(trigger)
+            .content(move || {
+                let v = vis_for_btn.clone();
+                crate::widgets::button("Done")
+                    .key("guide-done")
+                    .build()
+                    .on_click(move || v.set(false))
+            })
+            .build();
+
+        let root = View::new()
+            .style(Style::new().width(800.0).height(600.0).row())
+            .child(pop);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+
+        let mut ctx = InteractionContext::new();
+        let mut measurer = MockMeasurer;
+
+        // Focus trigger, open popover, lay out, and Tab inside.
+        ctx.layout_frame(&mut tree, 800.0, 600.0, 0.0, &mut measurer)
+            .expect("initial layout");
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default())));
+        assert_eq!(ctx.focused(), Some("guide-trigger"));
+
+        visible.set(true);
+        ctx.layout_frame(&mut tree, 800.0, 600.0, 0.0, &mut measurer)
+            .expect("open layout");
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default())));
+        assert_eq!(ctx.focused(), Some("guide-done"));
+
+        // Escape dismisses and returns focus to the trigger immediately.
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Escape, Modifiers::default())));
+        assert!(!visible.get());
+        assert_eq!(ctx.focused(), Some("guide-trigger"));
+        assert!(ctx.is_focus_visible());
+
+        // Reopen, Tab to Done, and activate Done with Enter: layout marks the
+        // popover closing and returns focus to the trigger.
+        visible.set(true);
+        ctx.layout_frame(&mut tree, 800.0, 600.0, 0.0, &mut measurer)
+            .expect("reopen layout");
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default())));
+        assert_eq!(ctx.focused(), Some("guide-done"));
+
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Enter, Modifiers::default())));
+        assert!(!visible.get());
+        ctx.layout_frame(&mut tree, 800.0, 600.0, 0.0, &mut measurer)
+            .expect("close layout");
+        assert_eq!(ctx.focused(), Some("guide-trigger"));
+        assert!(ctx.is_focus_visible());
+    }
+
+    #[test]
     fn compute_bottom_start_position() {
         let anchor = Rect {
             x: 100.0,

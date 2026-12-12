@@ -288,8 +288,8 @@ A control drawn in an overlay must be reachable without a pointer, in one of two
 
 | Overlay | How the keyboard reaches it |
 |---|---|
-| A modal, or a popover built with `.trap_focus(true)` | It takes every key: Tab stays inside until it closes |
-| A popover or presentation that does not trap focus | Tab passes through it right after the control that opened it |
+| A modal, or a popover built with `.trap_focus(true)` | It takes every key: Tab stays inside until it closes, then focus returns to the control that held it before the overlay opened (or the trigger) |
+| A popover or presentation that does not trap focus | Tab passes through it right after the control that opened it; closing while focus is inside returns focus to the prior control or trigger |
 | A toast | Tab reaches its buttons after the window's other controls; F6 jumps to the newest toast and back (`ToastHost::focus_shortcut` changes or removes the key); Escape dismisses the toast that has focus |
 | A tooltip, or a menu driven from its trigger | Not a stop: it holds nothing that is not reachable from its trigger |
 

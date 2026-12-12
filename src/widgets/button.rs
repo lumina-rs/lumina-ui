@@ -381,8 +381,11 @@ impl Button {
     /// When omitted, a unique key is claimed in the current component/overlay
     /// scope from the label (e.g. `"save-changes"`, or `"save-changes#1"` if a
     /// sibling shares the same label) so identical-label buttons never alias
-    /// hover, press, or focus state. Set an explicit key when a button needs
-    /// stable identity across structural reorders or lookup by key.
+    /// hover, press, or focus state. Set an explicit key whenever a button's
+    /// label changes dynamically across rebuilds (e.g. `"Show"`/`"Hide"` or
+    /// `"Next: <Step>"`), or when it needs stable identity across structural
+    /// reorders or lookup by key — otherwise a label change alters the default
+    /// key and drops focus and hover state.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
         self
