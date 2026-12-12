@@ -8,6 +8,18 @@ repository = "https://github.com/lumina-rs/lumina-ui"
 keywords = ["ui", "gui", "lumina", "rust", "declarative"]
 categories = ["gui", "graphics"]
 rust-version = "1.94"
+# Keep internal config, CI, agent instructions, local docs, and developer
+# scripts out of the published crates.io tarball.
+exclude = [
+    ".cargo/",
+    ".claude/",
+    ".github/",
+    ".mcp.json",
+    "AGENTS.md",
+    "clippy.toml",
+    "docs/",
+    "scripts/",
+]
 
 [lib]
 name = "lumina_ui"
