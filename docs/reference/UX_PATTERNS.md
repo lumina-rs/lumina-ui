@@ -89,6 +89,8 @@ If a modal changes state, the user must be able to back out. This means:
 - Escape key dismisses (`Modal` handles this automatically when `dismiss_on_escape` is enabled).
 - Clicking outside dismisses (`Modal` handles this automatically when `dismiss_on_outside` is enabled).
 - **Wire `Modal::on_cancel(...)`** (or `on_dismiss(...)`) to the same cancel/revert handler as the Cancel button whenever the modal mutates live state — otherwise Escape and outside-click leave previewed changes applied.
+- **Guard outside-click on explicit Save/Cancel forms:** For multi-field editing dialogs like Preferences, set `.dismiss_on_outside(false)` so a stray click outside the card never discards unsaved edits silently (Escape and Cancel still revert cleanly).
+- **Guard app-level shortcuts behind open modals:** Any app-global shortcut handler (delete, undo, duplicate, pan-hold `Space`, canvas overlay stepping) must check whether a modal is currently open before acting on the background workspace.
 - **Prefer `dialog_shell(title, body)`** for custom modals — it provides `flex_shrink(0.0)` header/dividers/footer chrome, density-scaled dimensions, bounded body containment, and theme-ordered Cancel/Confirm buttons automatically.
 
 ### Dialog structure
@@ -482,6 +484,7 @@ Nothing in the design guide was violated line by line. The tiers were right, the
 - **Words are `ToolbarItem::label`**, not a `Custom(label(..))`. The item carries the bar's padding and text tier, so it keeps a button's distance and a button's baseline.
 - **The bar's name is `ToolbarItem::title`**, not a `Custom` label with `flex_grow`. The bar wraps every item in a content-sized slot so it can measure what to fold, and an ellipsized label's min-content width is nothing: a custom title lays out 0px wide with the bar half empty. A title is the bar's free space, laid out the way a `Spacer` is, and it truncates before any control gives way.
 - **A select is `select(..).in_toolbar()`** (or **`select(..).in_status_bar()`** in a status bar), which dresses the trigger as one more item in the bar: the bar's height, padding, radius and hover, no border or fill, as wide as its value.
+- **Mutually exclusive mode pickers are `segmented_control`**, not a hand-rolled row of `Secondary`/`Ghost` buttons. `segmented_control` (and `segmented_control_controlled`) provides a shared track, uniform height, `Role::RadioButton`, `a11y_checked`, roving `tab_index`, and arrow-key navigation out of the box. In dense inspectors and toolbars, pair it with `ControlSize::Small` across sibling `button`, `select`, `text_input`, and `number_input` controls so heights match to the pixel.
 - **The first word sits on the content column.** `toolbar(..).content_inset(pad)` aligns the *text* with content padded by `pad`, not the highlight pill.
 - **If the bar needs a widget that has no toolbar form, that is the missing primitive.** Building it from `Custom` and a `Style` is how the four breaks above happen; add the form to the widget, so the next bar gets it for free.
 
@@ -521,4 +524,6 @@ Before considering a feature complete, verify:
 - [ ] Commands documented as working "anywhere" are app shortcuts, not pane key handlers
 - [ ] Every sort/filter/group control acts on an attribute the view actually displays
 - [ ] Dropdown triggers name their axis, not just their current value
+- [ ] App-level global shortcuts are guarded when any modal is open
+- [ ] Mutually exclusive option bars use `segmented_control` (with `ControlSize::Small` in dense inspectors/toolbars)
 - [ ] Every state change that alters layout passes the continuity test ([Design Guide §7](DESIGN_GUIDE.md#7-motion-has-personality)): every region it moves is listed, and each moves on one spring or is instant with a written reason
