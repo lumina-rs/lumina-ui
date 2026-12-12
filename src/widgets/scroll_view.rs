@@ -137,6 +137,8 @@ pub struct ScrollViewBuilder {
     cache_content: bool,
     /// Whether arrows, Page Up/Down and Home/End scroll the viewport.
     keyboard_scroll: bool,
+    /// Whether the vertical offset stays pinned to the bottom as content grows.
+    stick_to_bottom: bool,
 }
 
 impl ScrollViewBuilder {
@@ -163,6 +165,7 @@ impl ScrollViewBuilder {
             fill: false,
             cache_content: true,
             keyboard_scroll: true,
+            stick_to_bottom: false,
         }
     }
 
@@ -319,6 +322,19 @@ impl ScrollViewBuilder {
         self
     }
 
+    /// Keeps the vertical scroll position pinned to the bottom as content
+    /// grows — for streaming logs, terminals, and live message feeds. Default
+    /// `false`.
+    ///
+    /// When enabled, layout updates advance the vertical offset to the new
+    /// bottom whenever the viewport was already at the bottom before layout.
+    /// Scrolling up unpins so the reader's place is preserved; scrolling back
+    /// down to the bottom re-engages pinning automatically.
+    pub fn stick_to_bottom(mut self, enabled: bool) -> Self {
+        self.stick_to_bottom = enabled;
+        self
+    }
+
     /// Sets the viewport (visible area) height.
     pub fn viewport_height(mut self, height: f32) -> Self {
         self.viewport_height = Some(height);
@@ -467,7 +483,8 @@ impl ScrollViewBuilder {
         // the Scroller can answer wheel events before the first layout — and
         // in a headless tree, at all.
         if let Some(ref scroll_signal) = self.scroll {
-            let mut state = scroll_signal.get_untracked();
+            let before = scroll_signal.get_untracked();
+            let mut state = before.clone();
             state.set_overscroll_mode(overscroll_mode);
             if !external_bounds {
                 state.set_bounds(
@@ -476,6 +493,15 @@ impl ScrollViewBuilder {
                     self.content_height.unwrap_or(state.content_height()),
                     self.viewport_height.unwrap_or(state.viewport_height()),
                 );
+            }
+            if self.stick_to_bottom
+                && matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both)
+                && !self
+                    .controller
+                    .as_ref()
+                    .is_some_and(ScrollController::is_dragging)
+            {
+                crate::scroll_registry::apply_stick_to_bottom(&before, &mut state);
             }
             scroll_signal.set(state);
         }
@@ -989,7 +1015,8 @@ impl ScrollViewBuilder {
             };
             let mut container = ScrollContainer::new(viewport_key.to_string(), &controller)
                 .content_key(content_key.to_string())
-                .extent(Some(extent));
+                .extent(Some(extent))
+                .stick_to_bottom(self.stick_to_bottom);
             for thumb in thumbs {
                 container = container.thumb(thumb);
             }
@@ -1847,5 +1874,68 @@ mod tests {
         );
         // Restore default ambient context for other tests on this thread.
         ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
+    }
+
+    #[test]
+    fn scroll_view_stick_to_bottom_tracks_measured_and_explicit_growth() {
+        use lumina::ViewTree;
+
+        // Measured extent path: growing content pins on drive_bounds_and_sync,
+        // and scrolling up unpins until the user returns to the bottom.
+        let scroll = Signal::new(ScrollState::new());
+        let build_measured = |content_h: f32| {
+            let content = View::new().style(Style::new().width_percent(100.0).height(content_h));
+            let sv = scroll_view(content)
+                .scroll(&scroll)
+                .key_prefix("sv-sticky")
+                .stick_to_bottom(true)
+                .build();
+            let root = View::new()
+                .style(Style::new().column().width(300.0).height(200.0))
+                .child(sv);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout(300.0, 200.0).expect("layout");
+            tree
+        };
+
+        let mut tree = build_measured(600.0);
+        crate::scroll_registry::drive_bounds_and_sync(&mut tree);
+        assert_eq!(scroll.get().offset(), 400.0);
+        let content_id = tree
+            .id_for_key("sv-sticky-scroll-content")
+            .expect("content");
+        assert_eq!(tree.scroll_offset(content_id), Some((0.0, -400.0)));
+
+        // Scroll up -> unpinned while more content arrives.
+        scroll.update(|s| s.scroll_to(100.0, false));
+        let mut tree = build_measured(900.0);
+        crate::scroll_registry::drive_bounds_and_sync(&mut tree);
+        assert_eq!(scroll.get().offset(), 100.0);
+
+        // Return to bottom (900 - 200 = 700) -> re-pinned on next growth.
+        scroll.update(|s| s.scroll_to(700.0, false));
+        let mut tree = build_measured(1100.0);
+        crate::scroll_registry::drive_bounds_and_sync(&mut tree);
+        assert_eq!(scroll.get().offset(), 900.0);
+
+        // Explicit content_height path: pinning also works directly in build().
+        let fixed_scroll = Signal::new(ScrollState::new());
+        let _ = scroll_view(View::new())
+            .scroll(&fixed_scroll)
+            .key_prefix("sv-sticky-fixed")
+            .viewport_height(200.0)
+            .content_height(500.0)
+            .stick_to_bottom(true)
+            .build();
+        assert_eq!(fixed_scroll.get().offset(), 300.0);
+
+        let _ = scroll_view(View::new())
+            .scroll(&fixed_scroll)
+            .key_prefix("sv-sticky-fixed")
+            .viewport_height(200.0)
+            .content_height(750.0)
+            .stick_to_bottom(true)
+            .build();
+        assert_eq!(fixed_scroll.get().offset(), 550.0);
     }
 }

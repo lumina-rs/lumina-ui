@@ -2174,7 +2174,7 @@ pub(crate) fn run_post_layout(
     }
 
     crate::run_post_build(interaction_state);
-    crate::scroll_registry::drive_bounds(tree);
+    crate::scroll_registry::drive_bounds_and_sync(tree);
     crate::scroll_registry::drive_overlays(tree);
     interaction_state.drive_scroll_timelines(tree);
 

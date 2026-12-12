@@ -87,6 +87,12 @@ pub struct ScrollContainer {
     pub thumbs: Vec<ThumbDrive>,
     /// Scrollbars faded each frame.
     pub fades: Vec<BarFade>,
+    /// Keep the vertical scroll position pinned to the bottom as content grows.
+    ///
+    /// When enabled, layout-driven bounds changes advance the vertical offset
+    /// to the new bottom whenever the viewport was already at the bottom
+    /// before layout. Scrolling up unpins until the user returns to the bottom.
+    pub stick_to_bottom: bool,
 }
 
 impl ScrollContainer {
@@ -100,6 +106,7 @@ impl ScrollContainer {
             extent: Some(ExtentSource::Measured),
             thumbs: Vec::new(),
             fades: Vec::new(),
+            stick_to_bottom: false,
         }
     }
 
@@ -129,6 +136,13 @@ impl ScrollContainer {
     /// Adds a scrollbar whose fade the runner drives.
     pub fn fade(mut self, fade: BarFade) -> Self {
         self.fades.push(fade);
+        self
+    }
+
+    /// Keeps the vertical offset pinned to the bottom as content grows,
+    /// releasing when the user scrolls away and re-engaging when they return.
+    pub fn stick_to_bottom(mut self, enabled: bool) -> Self {
+        self.stick_to_bottom = enabled;
         self
     }
 }
@@ -281,6 +295,33 @@ pub fn snap_offsets(tree: &mut ViewTree) {
     });
 }
 
+/// Distance from the bottom edge (in logical pixels) that still counts as
+/// pinned. Absorbs subpixel layout rounding without swallowing an intentional
+/// scroll-up gesture.
+const STICK_TO_BOTTOM_TOLERANCE: f32 = 2.0;
+
+/// Advances `after`'s vertical offset to the new bottom when `before` was
+/// pinned at the previous bottom and the vertical scroll range changed.
+///
+/// Returns `true` when `after`'s offset changed. Leaves the offset alone when
+/// the user scrolled away, is actively coasting upward, or is rubber-banding
+/// past the new bottom.
+pub(crate) fn apply_stick_to_bottom(before: &ScrollState, after: &mut ScrollState) -> bool {
+    let old_max = (before.content_height() - before.viewport_height()).max(0.0);
+    let new_max = (after.content_height() - after.viewport_height()).max(0.0);
+    if (new_max - old_max).abs() <= 0.001 {
+        return false;
+    }
+    let was_at_bottom =
+        before.offset() >= old_max - STICK_TO_BOTTOM_TOLERANCE && before.velocity() >= -1.0;
+    let overscrolled_past_new = before.offset() > old_max + 0.5 && before.offset() > new_max;
+    if was_at_bottom && !overscrolled_past_new && (after.offset() - new_max).abs() > 0.001 {
+        after.set_offset(new_max);
+        return true;
+    }
+    false
+}
+
 /// Pushes each registered container's laid-out viewport size and content
 /// extent into its Scroller. Containers without an extent source, or whose
 /// viewport is not in `tree`, are left alone.
@@ -288,6 +329,21 @@ pub fn snap_offsets(tree: &mut ViewTree) {
 /// A change notifies the signal, so a build that depends on the bounds (the
 /// scrollbar's geometry) re-runs; unchanged bounds are not written at all.
 pub fn drive_bounds(tree: &ViewTree) {
+    let _ = drive_bounds_inner(tree);
+}
+
+/// Like [`drive_bounds`], and immediately snaps the tree's scroll offsets for
+/// any `stick_to_bottom` container whose vertical offset moved so newly
+/// laid-out content renders pinned on the same frame.
+pub(crate) fn drive_bounds_and_sync(tree: &mut ViewTree) {
+    let moved = drive_bounds_inner(tree);
+    for container in moved {
+        snap_container_offsets(tree, &container);
+    }
+}
+
+fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
+    let mut moved = Vec::new();
     for container in snapshot() {
         let Some(extent) = container.extent else {
             continue;
@@ -310,9 +366,64 @@ pub fn drive_bounds(tree: &ViewTree) {
                 after.set_bounds(content_w, viewport.width, content_h, viewport.height)
             }
         }
+        let offset_moved = container.stick_to_bottom
+            && matches!(
+                container.controller.axis(),
+                ScrollAxis::Vertical | ScrollAxis::Both
+            )
+            && !container.controller.is_dragging()
+            && apply_stick_to_bottom(&before, &mut after);
         if after != before {
             container.signal().set(after);
         }
+        if offset_moved {
+            moved.push(container);
+        }
+    }
+    moved
+}
+
+fn snap_container_offsets(tree: &mut ViewTree, container: &ScrollContainer) {
+    let state = container.signal().get_untracked();
+    if let Some(content_key) = &container.content_key {
+        snap_key_offset(tree, content_key, -state.offset_x(), -state.offset());
+    }
+    for thumb in &container.thumbs {
+        let (offset, max_scroll) = match thumb.axis {
+            ScrollAxis::Horizontal => (
+                state.offset_x(),
+                state.content_width() - state.viewport_width(),
+            ),
+            ScrollAxis::Vertical | ScrollAxis::Both => (
+                state.offset(),
+                state.content_height() - state.viewport_height(),
+            ),
+        };
+        if max_scroll <= 0.0 {
+            continue;
+        }
+        let along = (offset / max_scroll).clamp(0.0, 1.0) * thumb.travel;
+        let (x, y) = match thumb.axis {
+            ScrollAxis::Horizontal => (along, 0.0),
+            ScrollAxis::Vertical | ScrollAxis::Both => (0.0, along),
+        };
+        snap_key_offset(tree, &thumb.holder_key, x, y);
+    }
+}
+
+/// Sets a view's scroll offset so both `prev` and `current` land at `(x, y)`
+/// on this frame without interpolating from the pre-layout position.
+fn snap_key_offset(tree: &mut ViewTree, key: &str, x: f32, y: f32) {
+    if x == 0.0 && y == 0.0 {
+        tree.set_scroll_offset_by_key(key, 0.0, 0.0);
+        if let Some(id) = tree.id_for_key(key) {
+            tree.clear_scroll_offset(id);
+        }
+    } else {
+        if let Some(id) = tree.id_for_key(key) {
+            tree.clear_scroll_offset(id);
+        }
+        tree.set_scroll_offset_by_key(key, x, y);
     }
 }
 
@@ -605,5 +716,138 @@ mod tests {
         let layer = root_tree.overlay("test-modal").expect("modal overlay");
         let content_id = layer.tree.id_for_key("ov-content").expect("content");
         assert_eq!(layer.tree.scroll_offset(content_id), Some((0.0, -180.0)));
+    }
+
+    fn sticky_tree(prefix: &str, content_height: f32) -> ViewTree {
+        let content = View::new().key(format!("{prefix}-content")).style(
+            Style::new()
+                .width(100.0)
+                .height(content_height)
+                .flex_shrink(0.0),
+        );
+        let viewport = View::new()
+            .key(format!("{prefix}-viewport"))
+            .style(
+                Style::new()
+                    .column()
+                    .width(100.0)
+                    .height(100.0)
+                    .overflow(Overflow::Scroll),
+            )
+            .child(content);
+        let mut tree = ViewTree::new(viewport).expect("tree");
+        tree.compute_layout(100.0, 100.0).expect("layout");
+        tree
+    }
+
+    #[test]
+    fn stick_to_bottom_follows_growing_content_and_snaps_tree_offset() {
+        let signal = Signal::new(ScrollState::new());
+        let controller = vertical(&signal);
+        register_scroll_container(
+            ScrollContainer::new("stk-grow-viewport", &controller)
+                .content_key("stk-grow-content")
+                .stick_to_bottom(true),
+        );
+
+        // Short content stays at 0.
+        let mut tree = sticky_tree("stk-grow", 60.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 0.0);
+
+        // Crossing overflow pins straight to the bottom and snaps the tree
+        // offset on the same frame.
+        let mut tree = sticky_tree("stk-grow", 350.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 250.0);
+        let content_id = tree.id_for_key("stk-grow-content").expect("content");
+        assert_eq!(tree.scroll_offset(content_id), Some((0.0, -250.0)));
+
+        // Further growth advances both signal and tree offset together.
+        let mut tree = sticky_tree("stk-grow", 520.0);
+        tree.set_scroll_offset_by_key("stk-grow-content", 0.0, -250.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 420.0);
+        let content_id = tree.id_for_key("stk-grow-content").expect("content");
+        assert_eq!(tree.scroll_offset(content_id), Some((0.0, -420.0)));
+    }
+
+    #[test]
+    fn stick_to_bottom_unpins_when_user_scrolls_up_and_repins_at_bottom() {
+        let signal = Signal::new(ScrollState::new());
+        let controller = vertical(&signal);
+        register_scroll_container(
+            ScrollContainer::new("stk-unpin-viewport", &controller)
+                .content_key("stk-unpin-content")
+                .stick_to_bottom(true),
+        );
+
+        let mut tree = sticky_tree("stk-unpin", 400.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 300.0);
+
+        // User scrolls up to inspect earlier lines.
+        let mut state = signal.get();
+        state.scroll_to(120.0, false);
+        signal.set(state);
+
+        // More content arrives: reading position must not move.
+        let mut tree = sticky_tree("stk-unpin", 650.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 120.0);
+
+        // User scrolls back down to the bottom (650 - 100 = 550).
+        let mut state = signal.get();
+        state.scroll_to(550.0, false);
+        signal.set(state);
+
+        // Next growth automatically re-pins.
+        let mut tree = sticky_tree("stk-unpin", 800.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 700.0);
+    }
+
+    #[test]
+    fn stick_to_bottom_respects_scrollbar_drag_upward_velocity_and_shrink() {
+        let signal = Signal::new(ScrollState::new());
+        let controller = vertical(&signal);
+        register_scroll_container(
+            ScrollContainer::new("stk-guard-viewport", &controller)
+                .content_key("stk-guard-content")
+                .stick_to_bottom(true),
+        );
+
+        let mut tree = sticky_tree("stk-guard", 400.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 300.0);
+
+        // Active scrollbar drag suppresses auto-pinning.
+        controller.scrollbar_signal().update(|b| b.dragging = true);
+        let mut tree = sticky_tree("stk-guard", 500.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 300.0);
+        controller.scrollbar_signal().update(|b| b.dragging = false);
+
+        // Return to bottom (400), then flick upward with negative velocity:
+        // even within the pixel tolerance, upward velocity must not be yanked.
+        signal.update(|s| {
+            s.scroll_to(399.5, false);
+            s.set_velocity(-150.0);
+        });
+        let mut tree = sticky_tree("stk-guard", 600.0);
+        drive_bounds_and_sync(&mut tree);
+        assert!((signal.get().offset() - 399.5).abs() < 0.01);
+
+        // Re-pin at bottom (500), then shrink content (e.g. ring-buffer wrap):
+        // offset clamps cleanly to the smaller bottom without leaving a gap.
+        signal.update(|s| s.scroll_to(500.0, false));
+        let mut tree = sticky_tree("stk-guard", 450.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 350.0);
+
+        // Shrinking all the way below viewport resets offset to 0.
+        let mut tree = sticky_tree("stk-guard", 50.0);
+        drive_bounds_and_sync(&mut tree);
+        assert_eq!(signal.get().offset(), 0.0);
     }
 }
