@@ -745,6 +745,27 @@ impl<'a> SetupContext<'a> {
         }
     }
 
+    /// Shared access to the underlying GPU [`wgpu::Device`], available in both
+    /// windowed and headless runs (for pre-creating custom pipelines or buffers
+    /// used by [`GpuCanvas`](lumina::GpuCanvas)).
+    pub fn device(&self) -> &wgpu::Device {
+        match &self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.device(),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.device(),
+        }
+    }
+
+    /// Shared access to the underlying GPU [`wgpu::Queue`], available in both
+    /// windowed and headless runs.
+    pub fn queue(&self) -> &wgpu::Queue {
+        match &self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.queue(),
+            #[cfg(not(target_arch = "wasm32"))]
+            SetupBackend::Headless(ctx) => ctx.queue(),
+        }
+    }
+
     /// Mutable access to the underlying [`Compositor`](lumina::Compositor).
     pub fn compositor_mut(&mut self) -> &mut lumina::Compositor {
         match &mut self.backend {

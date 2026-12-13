@@ -413,6 +413,7 @@ mod widget_key_scope_tests {
 mod badge;
 mod breadcrumb;
 mod button;
+mod canvas;
 mod checkbox;
 mod collapsible;
 mod color_picker;
@@ -471,6 +472,7 @@ mod xy_pad;
 pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
 pub use button::{Button, ButtonTextInfo, ButtonVariant, ControlSize, button};
+pub use canvas::{Canvas, canvas};
 pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};

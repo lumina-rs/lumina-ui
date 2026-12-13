@@ -168,6 +168,7 @@ pub use widgets::validation::{
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
 pub use widgets::{Button, ButtonTextInfo, ButtonVariant, ControlSize, button};
+pub use widgets::{Canvas, canvas};
 pub use widgets::{Checkbox, checkbox};
 pub use widgets::{Collapsible, collapsible};
 pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
@@ -626,6 +627,7 @@ pub mod prelude {
         Breadcrumb,
         Button,
         ButtonVariant,
+        Canvas,
         Checkbox,
         Chip,
         ColorPicker,
@@ -732,6 +734,7 @@ pub mod prelude {
         breadcrumb,
         // View-based widgets
         button,
+        canvas,
         checkbox,
         chip,
         collapsible,
@@ -834,6 +837,8 @@ pub mod prelude {
     // Re-export commonly used lumina types
     pub use lumina::{
         BlendSpace, // Compositing color space (see AppBuilder::blend_space)
+        CanvasContext,
+        CanvasFormat,
         Color,
         Computed,
         CursorStyle,
@@ -845,6 +850,8 @@ pub mod prelude {
         GlyphContrast, // Platform contrast and gamma curve on text coverage (see AppBuilder::glyph_contrast)
         GlyphDilation, // Whether text is drawn heavier than its outlines (see AppBuilder::glyph_dilation)
         GlyphHinting,  // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)
+        GpuCanvas,
+        GpuCanvasId,
         Key,
         KeyEvent,
         Modifier,

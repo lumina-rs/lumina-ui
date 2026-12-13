@@ -419,3 +419,114 @@ fn script_file_json_types_into_focused_text_input() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn gpu_canvas_widget_renders_and_resizes_in_headless_app() {
+    use lumina_ui::prelude::*;
+    use std::cell::RefCell;
+
+    let sizes: Rc<RefCell<Vec<(u32, u32, bool)>>> = Rc::new(RefCell::new(Vec::new()));
+    let setup_saw_device = Rc::new(Cell::new(false));
+
+    let plot = GpuCanvas::new({
+        let sizes = sizes.clone();
+        move |cx: &mut CanvasContext<'_>| {
+            sizes.borrow_mut().push((cx.width, cx.height, cx.resized));
+            let _pass = cx.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("headless canvas widget test"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: cx.target,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color {
+                            r: 0.05,
+                            g: 0.75,
+                            b: 0.25,
+                            a: 1.0,
+                        }),
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+        }
+    });
+
+    let dir = std::env::temp_dir().join(format!(
+        "lumina_ui_headless_canvas_test_{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("mkdir");
+    let before_png = dir.join("before.png");
+    let after_png = dir.join("after.png");
+
+    lumina_ui::app("Canvas Headless Test")
+        .size(200, 120)
+        .scroll(false)
+        .on_setup({
+            let setup_saw_device = setup_saw_device.clone();
+            move |cx| {
+                // Both device() and queue() are available in headless setup.
+                assert!(cx.device().limits().max_texture_dimension_2d >= 2048);
+                let _ = cx.queue();
+                setup_saw_device.set(true);
+            }
+        })
+        .build({
+            let plot = plot.clone();
+            move |_cx| {
+                canvas(&plot)
+                    .key("chart")
+                    .label("Sample chart")
+                    .flex_grow(1.0)
+                    .build()
+            }
+        })
+        .run_headless(
+            SnapConfig::new(&after_png)
+                .scale(2.0)
+                .bundled_fonts_only(true)
+                .script(vec![
+                    ScriptAction::Snap {
+                        path: before_png.clone(),
+                    },
+                    ScriptAction::Resize {
+                        width: 300,
+                        height: 160,
+                    },
+                ]),
+        )
+        .expect("run_headless");
+
+    assert!(setup_saw_device.get());
+
+    let (bw, bh, before_px) = decode_png(&std::fs::read(&before_png).expect("before.png"));
+    assert_eq!((bw, bh), (400, 240));
+    let center = ((bh / 2) * bw + (bw / 2)) as usize * 4;
+    assert!(
+        before_px[center + 1] > 200 && before_px[center] < 90,
+        "expected green canvas fill before resize, got {:?}",
+        &before_px[center..center + 4]
+    );
+
+    let (aw, ah, after_px) = decode_png(&std::fs::read(&after_png).expect("after.png"));
+    assert_eq!((aw, ah), (600, 320));
+    let far = (300 * aw + 560) as usize * 4;
+    assert!(
+        after_px[far + 1] > 200 && after_px[far] < 90,
+        "expected green canvas fill in resized area, got {:?}",
+        &after_px[far..far + 4]
+    );
+
+    let recorded = sizes.borrow();
+    assert_eq!(recorded.len(), 2);
+    assert_eq!(recorded[0], (400, 240, true));
+    assert_eq!(recorded[1], (600, 320, true));
+
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -99,7 +99,7 @@ After every batch of events winit calls `about_to_wait`. The runner gathers thre
 | Input | True when |
 |---|---|
 | `animations_active` | Any spring (a size spring included, through `has_animating_sizes`), overlay, transition, presence ghost, or registered scroll container is still moving (including a scrollbar fading). |
-| `has_continuous` | The tree declares time-driven animations (rotate, pulse, breathe), `continuous_redraw()` was requested, or a connected devtools client has enabled frame capture streaming (`get_frame_stats`). Continuous redraw is deliberately expressed this way so a hidden window still stops rendering. |
+| `has_continuous` | The tree declares time-driven animations (rotate, pulse, breathe) or a continuous `GpuCanvas`, `continuous_redraw()` was requested, or a connected devtools client has enabled frame capture streaming (`get_frame_stats`). Continuous redraw is deliberately expressed this way so a hidden window still stops rendering. |
 | `external_deadline` | The earliest of the cursor-blink boundary, the tooltip hover delay, the soonest pending widget timer (`InteractionContext::next_timer_deadline`), the next `on_interval` wake, and the F9 profiler panel's trailing 100 ms refresh deadline (only armed while live frames arrived inside the 10 Hz throttle window). A deadline already in the past passes through unfiltered so the pacer renders immediately. |
 
 Inside the pacer, `needs_frame` also consumes three latched flags: input arrived, a signal was dirtied, or something called `request_frame()`. The runner latches a frame request whenever `needs_rebuild` is set, so a signal write always produces a frame.
@@ -144,7 +144,7 @@ The Escape guard is Escape-scoped on purpose. For every other key, global shortc
 
 | Hook | Frame step | Access |
 |---|---|---|
-| `on_setup` | Once in `finish_init` (or headless init), before the first build | `&mut SetupContext` (`size`, `scale_factor`, `compositor`, optional `renderer`/`window`) |
+| `on_setup` | Once in `finish_init` (or headless init), before the first build | `&mut SetupContext` (`size`, `scale_factor`, `compositor`, `device`, `queue`, optional `renderer`/`window`) |
 | `build` | Immediately, then on any dependency change (installed at step 4 or 13) | `&AppContext` (`elapsed`, `shortcuts`, `set_title`, optional `window`, `main_thread_sender`) |
 | `after_build` | Step 4, after each root swap, before layout | `&mut ViewTree` |
 | `on_tick` | Step 7, per 240 Hz tick, after scroll physics | `dt` |
