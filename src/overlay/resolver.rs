@@ -80,6 +80,21 @@ const TOOLTIP_SPRING: Transition = Transition::spring(Duration::from_millis(310)
 #[cfg(feature = "toast")]
 const TOAST_STACK_Z: i32 = 100;
 
+/// Cached view IDs carrying overlay or screen-transition registrations for a
+/// specific main-tree generation `(root_id, rebuild_counter)`.
+///
+/// Invalidates whenever the tree structure changes (`set_root`, `patch_subtree`,
+/// or `set_design_tokens`, which bump `rebuild_counter`) or when the resolver
+/// is invoked against a different `ViewTree` (`root_id` differs). Anchor bounds
+/// are never cached here — they are read lazily via `ViewTree::get_bounds` only
+/// for registrations that actually open, so scroll offsets and layout shifts
+/// always place overlays accurately.
+struct RegistrationCache {
+    stamp: (ViewId, u64),
+    overlay_views: Vec<ViewId>,
+    nav_transition_views: Vec<ViewId>,
+}
+
 /// Standard overlay resolver for lumina-ui components.
 ///
 /// This resolver discovers [`Modal`](super::Modal), [`Tooltip`](super::Tooltip),
@@ -143,6 +158,8 @@ pub struct StandardResolver {
     /// The design tokens of the tree being resolved, captured at the start
     /// of each pass so every overlay tree measures its text against them.
     design_tokens: Cell<lumina::DesignTokens>,
+    /// Cached registration view IDs for the most recent main-tree generation.
+    registration_cache: RefCell<Option<RegistrationCache>>,
 }
 
 /// Builds an overlay's content inside a key scope named after the overlay.
@@ -168,7 +185,38 @@ impl StandardResolver {
             pending_swipe_decisions: RefCell::new(HashSet::new()),
             swipe_drag_base: RefCell::new(HashMap::new()),
             design_tokens: Cell::new(lumina::DesignTokens::default()),
+            registration_cache: RefCell::new(None),
         }
+    }
+
+    /// Ensures `registration_cache` matches `tree`'s current `(root_id, rebuild_counter)`.
+    ///
+    /// Returns `true` when the cache was rebuilt (tree structure or identity changed),
+    /// and `false` on a cache hit.
+    fn ensure_registration_cache(&self, tree: &ViewTree) -> bool {
+        let stamp = (tree.root().id(), tree.rebuild_counter());
+        if self
+            .registration_cache
+            .borrow()
+            .as_ref()
+            .is_some_and(|cache| cache.stamp == stamp)
+        {
+            return false;
+        }
+        let overlay_views = tree
+            .query_user_data_views::<OverlayRegistration>()
+            .filter_map(|(id, key, _)| key.map(|_| id))
+            .collect();
+        let nav_transition_views = tree
+            .query_user_data_views::<NavTransitionRegistration>()
+            .map(|(id, _, _)| id)
+            .collect();
+        *self.registration_cache.borrow_mut() = Some(RegistrationCache {
+            stamp,
+            overlay_views,
+            nav_transition_views,
+        });
+        true
     }
 
     /// A tree for overlay content whose text resolves against the tokens of
@@ -516,7 +564,7 @@ impl StandardResolver {
         &self,
         key: &str,
         reg: &TooltipRegistration,
-        anchor_bounds: Rect,
+        anchor_bounds: impl FnOnce() -> Rect,
         anchor_id: ViewId,
         hovered_ancestors: &[ViewId],
         measurer: &mut &mut dyn TextMeasurer,
@@ -525,83 +573,82 @@ impl StandardResolver {
         // Check if anchor is hovered (directly or via a descendant).
         let is_hovered = hovered_ancestors.contains(&anchor_id);
 
-        // Check delay group: if another tooltip in the same group was recently showing,
-        // skip the delay for this one
-        let group_armed = if let Some(ref group) = reg.delay_group {
-            self.delay_group_states
-                .borrow()
-                .get(group)
-                .map(|t| t.elapsed() < Duration::from_millis(500))
-                .unwrap_or(false)
-        } else {
-            false
-        };
-
-        // Get or create tooltip state
-        let mut states = self.tooltip_states.borrow_mut();
-        let state = states.entry(key.to_string()).or_default();
-
-        match (is_hovered, state.hover_start, state.is_showing) {
-            // Started hovering — begin delay timer (or skip if group is armed)
-            (true, None, false) => {
-                state.leave_time = None;
-                if group_armed {
-                    state.hover_start = Some(Instant::now());
-                    state.is_showing = true;
-                    tracing::debug!(key = %key, "tooltip shown (delay group armed)");
-                } else {
-                    state.hover_start = Some(Instant::now());
-                    return None;
-                }
-            }
-
-            // Still hovering, no tooltip yet — check if delay elapsed
-            (true, Some(start), false) => {
-                state.leave_time = None;
-                if start.elapsed() < reg.delay {
-                    return None;
-                }
-                state.is_showing = true;
-                tracing::debug!(key = %key, delay_ms = reg.delay.as_millis(), "tooltip shown");
-            }
-
-            // Hovering with tooltip showing — keep it
-            (true, _, true) => {
-                state.leave_time = None;
-            }
-
-            // Stopped hovering
-            (false, _, showing) => {
-                if showing && reg.interactive {
-                    // Interactive mode: grace period before hiding
-                    let leave = state.leave_time.get_or_insert_with(Instant::now);
-                    if leave.elapsed() < Duration::from_millis(INTERACTIVE_GRACE_MS) {
-                        // Still in grace period — keep showing
-                    } else {
-                        // Grace period expired — hide
-                        state.hover_start = None;
-                        state.is_showing = false;
-                        state.leave_time = None;
-                        return None;
-                    }
-                } else {
-                    // Non-interactive: hide immediately
+        // Fast path for unhovered tooltips: avoid allocating a String key,
+        // inserting an empty TooltipState, or computing anchor bounds when the
+        // tooltip is not active.
+        if !is_hovered {
+            let mut states = self.tooltip_states.borrow_mut();
+            let state = states.get_mut(key)?;
+            if state.is_showing && reg.interactive {
+                let leave = state.leave_time.get_or_insert_with(Instant::now);
+                if leave.elapsed() >= Duration::from_millis(INTERACTIVE_GRACE_MS) {
                     state.hover_start = None;
                     state.is_showing = false;
                     state.leave_time = None;
-
-                    // Record dismiss time for delay group
-                    if let Some(ref group) = reg.delay_group {
-                        self.delay_group_states
-                            .borrow_mut()
-                            .insert(group.clone(), Instant::now());
-                    }
-
                     return None;
                 }
+            } else {
+                let was_showing = state.is_showing;
+                state.hover_start = None;
+                state.is_showing = false;
+                state.leave_time = None;
+                if was_showing && let Some(ref group) = reg.delay_group {
+                    self.delay_group_states
+                        .borrow_mut()
+                        .insert(group.clone(), Instant::now());
+                }
+                return None;
             }
+            drop(states);
+        } else {
+            // Check delay group: if another tooltip in the same group was recently showing,
+            // skip the delay for this one
+            let group_armed = if let Some(ref group) = reg.delay_group {
+                self.delay_group_states
+                    .borrow()
+                    .get(group)
+                    .map(|t| t.elapsed() < Duration::from_millis(500))
+                    .unwrap_or(false)
+            } else {
+                false
+            };
+
+            let mut states = self.tooltip_states.borrow_mut();
+            let state = states.entry(key.to_string()).or_default();
+
+            match (state.hover_start, state.is_showing) {
+                // Started hovering — begin delay timer (or skip if group is armed)
+                (None, false) => {
+                    state.leave_time = None;
+                    if group_armed {
+                        state.hover_start = Some(Instant::now());
+                        state.is_showing = true;
+                        tracing::debug!(key = %key, "tooltip shown (delay group armed)");
+                    } else {
+                        state.hover_start = Some(Instant::now());
+                        return None;
+                    }
+                }
+
+                // Still hovering, no tooltip yet — check if delay elapsed
+                (Some(start), false) => {
+                    state.leave_time = None;
+                    if start.elapsed() < reg.delay {
+                        return None;
+                    }
+                    state.is_showing = true;
+                    tracing::debug!(key = %key, delay_ms = reg.delay.as_millis(), "tooltip shown");
+                }
+
+                // Hovering with tooltip showing — keep it
+                (_, true) => {
+                    state.leave_time = None;
+                }
+            }
+            drop(states); // Release borrow before creating ViewTree
         }
-        drop(states); // Release borrow before creating ViewTree
+
+        let anchor_bounds = anchor_bounds();
 
         // Record active time for delay group
         if let Some(ref group) = reg.delay_group {
@@ -835,13 +882,14 @@ impl StandardResolver {
         &self,
         key: &str,
         reg: &DropdownRegistration,
-        anchor_bounds: Rect,
+        anchor_bounds: impl FnOnce() -> Rect,
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
         if !reg.visible.get() {
             return None;
         }
+        let anchor_bounds = anchor_bounds();
 
         let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = self.overlay_tree(content)?;
@@ -880,13 +928,14 @@ impl StandardResolver {
         &self,
         key: &str,
         reg: &PopoverRegistration,
-        anchor_bounds: Rect,
+        anchor_bounds: impl FnOnce() -> Rect,
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
         if !reg.visible.get() {
             return None;
         }
+        let anchor_bounds = anchor_bounds();
 
         let content = build_in_scope(key, || (reg.content)());
         let content = match reg.surface {
@@ -933,11 +982,11 @@ impl StandardResolver {
     /// main tree is scanned first (the handlers work before any `resolve()`,
     /// as the unit tests exercise them), then the live layers' trees.
     fn dismiss(&self, tree: &ViewTree, overlay_key: &str, reason: UserDismissReason) -> bool {
-        let main = tree.query_user_data::<OverlayRegistration>();
+        let main = tree.query_user_data_views::<OverlayRegistration>();
         let nested = tree
             .overlays()
-            .flat_map(|layer| layer.tree.query_user_data::<OverlayRegistration>());
-        for (_, key, registration, _) in main.chain(nested) {
+            .flat_map(|layer| layer.tree.query_user_data_views::<OverlayRegistration>());
+        for (_, key, registration) in main.chain(nested) {
             if key == Some(overlay_key) {
                 return Self::dismiss_registration(overlay_key, registration, reason);
             }
@@ -1049,48 +1098,77 @@ impl OverlayResolver for StandardResolver {
             chain
         };
 
-        // Discover all overlay registrations
-        for (view_id, stable_key, registration, bounds) in
-            tree.query_user_data::<OverlayRegistration>()
+        let cache_refreshed = self.ensure_registration_cache(tree);
+
+        // Discover all overlay registrations from the cached generation index.
+        // Anchor bounds are computed lazily via `tree.get_bounds` only when a
+        // registration actually opens, so closed dropdowns/popovers and
+        // unhovered tooltips pay zero bounds work.
         {
-            // Use the View's stable key as identity; skip views without keys
-            let Some(key) = stable_key else {
-                continue;
-            };
+            let cache_ref = self.registration_cache.borrow();
+            let overlay_views = cache_ref
+                .as_ref()
+                .map(|c| c.overlay_views.as_slice())
+                .unwrap_or(&[]);
 
-            let layer = match registration {
-                OverlayRegistration::Presentation(reg) => {
-                    self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
-                }
-                OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
-                    key,
-                    reg,
-                    bounds,
-                    view_id,
-                    &hovered_ancestors,
-                    &mut measurer,
-                    viewport,
-                ),
-                OverlayRegistration::Dropdown(reg) => {
-                    self.resolve_dropdown(key, reg, bounds, &mut measurer, viewport)
-                }
-                OverlayRegistration::Popover(reg) => {
-                    self.resolve_popover(key, reg, bounds, &mut measurer, viewport)
-                }
-                OverlayRegistration::ContextMenu(reg) => {
-                    self.resolve_context_menu(key, reg, &mut measurer, viewport)
-                }
-                OverlayRegistration::Floating(reg) => {
-                    self.resolve_floating(key, reg, &mut measurer, viewport)
-                }
-                #[cfg(feature = "toast")]
-                OverlayRegistration::ToastStack(reg) => {
-                    self.resolve_toast_stack(key, reg, &mut measurer, viewport)
-                }
-            };
+            for &view_id in overlay_views {
+                let Some(view) = tree.view_at(view_id) else {
+                    continue;
+                };
+                let Some(key) = view.get_key() else {
+                    continue;
+                };
+                let Some(registration) = view.get_user_data::<OverlayRegistration>() else {
+                    continue;
+                };
+                let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
 
-            if let Some(layer) = layer {
-                layers.push(layer);
+                let layer = match registration {
+                    OverlayRegistration::Presentation(reg) => {
+                        self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
+                        key,
+                        reg,
+                        anchor_bounds,
+                        view_id,
+                        &hovered_ancestors,
+                        &mut measurer,
+                        viewport,
+                    ),
+                    OverlayRegistration::Dropdown(reg) => {
+                        self.resolve_dropdown(key, reg, anchor_bounds, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Popover(reg) => {
+                        self.resolve_popover(key, reg, anchor_bounds, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::ContextMenu(reg) => {
+                        self.resolve_context_menu(key, reg, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Floating(reg) => {
+                        self.resolve_floating(key, reg, &mut measurer, viewport)
+                    }
+                    #[cfg(feature = "toast")]
+                    OverlayRegistration::ToastStack(reg) => {
+                        self.resolve_toast_stack(key, reg, &mut measurer, viewport)
+                    }
+                };
+
+                if let Some(layer) = layer {
+                    layers.push(layer);
+                }
+            }
+
+            // Clean up stale tooltip states only when the main tree's
+            // registrations changed and there is tracked tooltip state to prune.
+            if cache_refreshed && !self.tooltip_states.borrow().is_empty() {
+                let active_keys: HashSet<&str> = overlay_views
+                    .iter()
+                    .filter_map(|&id| tree.view_at(id).and_then(View::get_key))
+                    .collect();
+                self.tooltip_states
+                    .borrow_mut()
+                    .retain(|k, _| active_keys.contains(k.as_str()));
             }
         }
 
@@ -1106,19 +1184,23 @@ impl OverlayResolver for StandardResolver {
                 .map(|t| t.offset)
                 .unwrap_or((0.0, 0.0));
 
-            for (view_id, stable_key, registration, local_bounds) in
-                parent_layer.tree.query_user_data::<OverlayRegistration>()
+            for (view_id, stable_key, registration) in parent_layer
+                .tree
+                .query_user_data_views::<OverlayRegistration>()
             {
                 let Some(key) = stable_key else {
                     continue;
                 };
 
-                // Transform anchor bounds from overlay-local to screen coordinates
-                let screen_bounds = Rect {
-                    x: local_bounds.x + parent_offset.0,
-                    y: local_bounds.y + parent_offset.1,
-                    width: local_bounds.width,
-                    height: local_bounds.height,
+                // Transform anchor bounds from overlay-local to screen coordinates lazily
+                let screen_bounds = || {
+                    let local_bounds = parent_layer.tree.get_bounds(view_id).unwrap_or_default();
+                    Rect {
+                        x: local_bounds.x + parent_offset.0,
+                        y: local_bounds.y + parent_offset.1,
+                        width: local_bounds.width,
+                        height: local_bounds.height,
+                    }
                 };
 
                 let layer = match registration {
@@ -1173,16 +1255,6 @@ impl OverlayResolver for StandardResolver {
             );
         }
 
-        // Clean up stale tooltip states
-        let active_keys: std::collections::HashSet<_> = tree
-            .query_user_data::<OverlayRegistration>()
-            .filter_map(|(_, key, _, _)| key.map(|k| k.to_string()))
-            .collect();
-
-        self.tooltip_states
-            .borrow_mut()
-            .retain(|k, _| active_keys.contains(k));
-
         layers
     }
 
@@ -1211,14 +1283,27 @@ impl OverlayResolver for StandardResolver {
         viewport: (f32, f32),
     ) -> ScreenTransitionResolution {
         self.design_tokens.set(*tree.design_tokens());
+        self.ensure_registration_cache(tree);
         // The first registration still in flight. A finalized one (settle
         // already reported) is about to be dropped by the next build, so
         // ignore it and let the slot clear. Cloning detaches the borrow on
         // `tree` so we can read `tree.screen_transition()` below.
-        let found = tree
-            .query_user_data::<NavTransitionRegistration>()
-            .find(|(_, _, reg, _)| !reg.is_finalized())
-            .map(|(_, _, reg, bounds)| (reg.clone(), bounds));
+        let found = {
+            let cache_ref = self.registration_cache.borrow();
+            let nav_views = cache_ref
+                .as_ref()
+                .map(|c| c.nav_transition_views.as_slice())
+                .unwrap_or(&[]);
+            nav_views.iter().find_map(|&view_id| {
+                let view = tree.view_at(view_id)?;
+                let reg = view.get_user_data::<NavTransitionRegistration>()?;
+                if reg.is_finalized() {
+                    return None;
+                }
+                let bounds = tree.get_bounds(view_id).unwrap_or_default();
+                Some((reg.clone(), bounds))
+            })
+        };
 
         let Some((reg, container_bounds)) = found else {
             self.last_screen_transition.set(None);
@@ -1856,7 +1941,7 @@ mod tests {
             layer = resolver.resolve_tooltip(
                 "tip",
                 &reg,
-                anchor,
+                || anchor,
                 anchor_id,
                 &[anchor_id],
                 &mut measurer,
@@ -2501,7 +2586,7 @@ mod tests {
         };
         let mut m = MockMeasurer;
         let mut measurer: &mut dyn TextMeasurer = &mut m;
-        resolver.resolve_popover("pop", reg, anchor, &mut measurer, (800.0, 600.0))
+        resolver.resolve_popover("pop", reg, || anchor, &mut measurer, (800.0, 600.0))
     }
 
     #[test]
@@ -2893,7 +2978,7 @@ mod tests {
             layer = resolver.resolve_tooltip(
                 "tip",
                 &reg,
-                anchor,
+                || anchor,
                 anchor_id,
                 &[anchor_id],
                 &mut measurer,
@@ -4435,6 +4520,136 @@ mod tests {
                 st.incoming.cached_bounds(),
                 Some(Rect::new(0.0, 0.0, 360.0, 540.0))
             );
+        }
+    }
+
+    mod registration_cache {
+        use super::*;
+
+        fn dropdown_reg(visible: &lumina::Signal<bool>) -> OverlayRegistration {
+            OverlayRegistration::Dropdown(DropdownRegistration {
+                visible: visible.clone(),
+                content: Rc::new(|| View::new().style(Style::new().width(100.0).height(40.0))),
+                placement: Alignment::BottomStart,
+                offset: 4.0,
+                flip: false,
+                dismiss_on_outside: true,
+                dismiss_on_select: true,
+                blocks_pointer: true,
+            })
+        }
+
+        #[test]
+        fn cache_hits_preserve_live_scrolled_anchor_bounds() {
+            let visible = lumina::Signal::new(true);
+            let scroller = View::new()
+                .key("scroller")
+                .style(
+                    Style::new()
+                        .column()
+                        .width(400.0)
+                        .height(300.0)
+                        .overflow(lumina::Overflow::Scroll),
+                )
+                .child(View::new().style(Style::new().width(80.0).height(120.0)))
+                .child(
+                    View::new()
+                        .key("dd")
+                        .style(Style::new().width(80.0).height(30.0))
+                        .user_data(dropdown_reg(&visible)),
+                );
+            let mut tree = ViewTree::new(scroller).unwrap();
+            tree.compute_layout(400.0, 300.0).unwrap();
+            let scroller_id = tree.view_by_key("scroller").unwrap().0;
+
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+
+            // First resolve populates the cache (miss).
+            let layers1 = OverlayResolver::resolve(&resolver, &tree, &mut measurer, (400.0, 300.0));
+            assert_eq!(layers1.len(), 1);
+            let y1 = layers1[0].tree.transform().unwrap().offset.1;
+
+            // Scroll without rebuilding: cache hits, yet dropdown moves with the scrolled anchor.
+            let rebuild_before = tree.rebuild_counter();
+            tree.set_scroll_offset(scroller_id, 0.0, -50.0);
+            assert_eq!(tree.rebuild_counter(), rebuild_before);
+            assert!(!resolver.ensure_registration_cache(&tree));
+
+            let layers2 = OverlayResolver::resolve(&resolver, &tree, &mut measurer, (400.0, 300.0));
+            assert_eq!(layers2.len(), 1);
+            let y2 = layers2[0].tree.transform().unwrap().offset.1;
+            assert!(
+                (y2 - (y1 - 50.0)).abs() < 0.01,
+                "expected scrolled dropdown y={} to shift by -50 from {}",
+                y2,
+                y1
+            );
+        }
+
+        #[test]
+        fn cache_invalidates_on_patch_subtree_set_root_and_tree_switch() {
+            let visible_a = lumina::Signal::new(true);
+            let visible_b = lumina::Signal::new(true);
+            let root = View::new()
+                .key("root")
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(
+                    View::new()
+                        .key("slot")
+                        .style(Style::new().width(80.0).height(30.0)),
+                );
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.compute_layout(400.0, 300.0).unwrap();
+
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+
+            // Initially no registrations.
+            let layers = OverlayResolver::resolve(&resolver, &tree, &mut measurer, (400.0, 300.0));
+            assert!(layers.is_empty());
+            assert!(!resolver.ensure_registration_cache(&tree));
+
+            // patch_subtree bumps rebuild_counter and invalidates the cache.
+            tree.patch_subtree(
+                "slot",
+                View::new()
+                    .key("slot")
+                    .style(Style::new().width(80.0).height(30.0))
+                    .user_data(dropdown_reg(&visible_a)),
+            )
+            .unwrap();
+            tree.compute_layout(400.0, 300.0).unwrap();
+            let layers = OverlayResolver::resolve(&resolver, &tree, &mut measurer, (400.0, 300.0));
+            assert_eq!(layers.len(), 1);
+            assert_eq!(layers[0].key, "slot");
+
+            // set_root invalidates the cache and drops removed registrations.
+            tree.set_root(
+                View::new()
+                    .key("root")
+                    .style(Style::new().width(400.0).height(300.0)),
+            )
+            .unwrap();
+            tree.compute_layout(400.0, 300.0).unwrap();
+            let layers = OverlayResolver::resolve(&resolver, &tree, &mut measurer, (400.0, 300.0));
+            assert!(layers.is_empty());
+
+            // Switching to a fresh ViewTree (rebuild_counter == 0, different root_id) invalidates cache.
+            let mut other_tree = ViewTree::new(
+                View::new()
+                    .key("other-dd")
+                    .style(Style::new().width(80.0).height(30.0))
+                    .user_data(dropdown_reg(&visible_b)),
+            )
+            .unwrap();
+            other_tree.compute_layout(400.0, 300.0).unwrap();
+            let layers =
+                OverlayResolver::resolve(&resolver, &other_tree, &mut measurer, (400.0, 300.0));
+            assert_eq!(layers.len(), 1);
+            assert_eq!(layers[0].key, "other-dd");
         }
     }
 }
