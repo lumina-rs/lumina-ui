@@ -129,7 +129,7 @@ mod app;
 #[cfg(feature = "app-runner")]
 pub use app::{
     ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder, AppContext, AppRunError,
-    SetupContext, app,
+    SetupContext, UnloadDecision, app,
 };
 #[cfg(feature = "app-runner")]
 mod app_root;

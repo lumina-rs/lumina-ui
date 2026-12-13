@@ -65,11 +65,25 @@ lumina-devtools = { version = "0.1", path = "../lumina-devtools", optional = tru
   "debug-overlay",
 ] }
 
+# macOS default application menu — replaces winit's built-in menu so
+# Quit / ⌘Q routes through `request_close()` and `on_close` instead of
+# AppKit's direct `terminate:`. Only muda's safe API is used.
+[target.'cfg(target_os = "macos")'.dependencies]
+muda = { version = "0.17", default-features = false, optional = true }
+
 # Web app runner dependencies (wasm32 only)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1.7"
-web-sys = { version = "0.3", features = ["console", "CssStyleDeclaration"] }
+web-sys = { version = "0.3", features = [
+  "BeforeUnloadEvent",
+  "CssStyleDeclaration",
+  "Event",
+  "EventTarget",
+  "Window",
+  "console",
+] }
 
 # NOTE: Do not add taffy directly - use lumina's layout system instead
 
@@ -154,7 +168,7 @@ ime = []
 # =============================================================================
 
 # App runner — zero-boilerplate window/renderer/event loop
-app-runner = ["dep:winit", "dep:pollster", "dep:wgpu", "dep:tracing-subscriber"]
+app-runner = ["dep:winit", "dep:pollster", "dep:wgpu", "dep:tracing-subscriber", "dep:muda"]
 
 # Profiles forward the same-named lumina profile: a lumina-ui profile means
 # "these widgets on that engine footprint", never widgets alone.

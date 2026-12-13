@@ -205,10 +205,12 @@ never compiled, and its Linux arm attached nothing. Its macOS arm
     takes the `AppContext`, which exists only once the window does. `resumed`
     can fire more than once on some platforms, so attach only on the first.
 - **Standard menus.** The first submenu becomes the app menu on macOS. lumina-ui
-  supplies the app menu (About, Services, Hide, Hide Others, Show All, Quit)
-  and Window (Minimize, Zoom) from muda's predefined items, Edit from
-  `edit_menu()`, and merges the app's own `MenuBarItem`s in
-  between. The Window and Help submenus are registered with
+  supplies the app menu (About, Services, Hide, Hide Others, Show All from
+  muda's predefined items, plus a **custom `MenuItem` for Quit bound to `⌘Q`**
+  routing through `request_close()` — not `PredefinedMenuItem::quit`, which
+  sends `terminate:` and bypasses `on_close`) and Window (Minimize, Zoom) from
+  muda's predefined items, Edit from `edit_menu()`, and merges the app's own
+  `MenuBarItem`s in between. The Window and Help submenus are registered with
   `set_as_windows_menu_for_nsapp` / `set_as_help_menu_for_nsapp`, so AppKit
   lists open windows and adds the Help search field itself.
 

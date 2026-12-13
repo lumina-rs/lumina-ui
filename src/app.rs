@@ -48,6 +48,8 @@ use crate::theme::ThemeContext;
 mod headless;
 #[cfg(not(target_arch = "wasm32"))]
 pub use headless::{ScriptAction, SnapConfig, SnapError};
+#[cfg(target_os = "macos")]
+mod macos_menu;
 
 /// Why an [`AppBuilder::run`] ended before the window closed normally.
 ///
@@ -201,6 +203,63 @@ fn take_close_request() -> bool {
 #[cfg(not(target_arch = "wasm32"))]
 fn close_allowed(close_fn: &mut Option<Box<dyn FnMut() -> bool>>) -> bool {
     close_fn.as_mut().is_none_or(|f| f())
+}
+
+/// Whether the browser should prompt before unloading the page.
+///
+/// Returned by [`AppBuilder::on_before_unload`]. Using an explicit enum avoids
+/// polarity confusion with [`AppBuilder::on_close`], where `true` *allows*
+/// closing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnloadDecision {
+    /// Let the tab close or navigate away without prompting.
+    Allow,
+    /// Ask the browser to show its native "Leave site?" confirmation dialog.
+    Prompt,
+}
+
+#[cfg(target_arch = "wasm32")]
+struct BeforeUnloadGuard {
+    window: web_sys::Window,
+    closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::BeforeUnloadEvent)>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for BeforeUnloadGuard {
+    fn drop(&mut self) {
+        use wasm_bindgen::JsCast;
+        let _ = self.window.remove_event_listener_with_callback(
+            "beforeunload",
+            self.closure.as_ref().unchecked_ref(),
+        );
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn install_before_unload_listener(
+    mut f: Box<dyn FnMut() -> UnloadDecision>,
+) -> Option<BeforeUnloadGuard> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
+
+    let window = web_sys::window()?;
+    let closure = Closure::<dyn FnMut(web_sys::BeforeUnloadEvent)>::new(
+        move |event: web_sys::BeforeUnloadEvent| {
+            if f() == UnloadDecision::Prompt {
+                // Both calls are required across browsers: `preventDefault`
+                // per the HTML spec and `returnValue = ""` for Chromium/Safari.
+                event.prevent_default();
+                event.set_return_value("");
+            }
+        },
+    );
+    if window
+        .add_event_listener_with_callback("beforeunload", closure.as_ref().unchecked_ref())
+        .is_err()
+    {
+        return None;
+    }
+    Some(BeforeUnloadGuard { window, closure })
 }
 
 /// An OS-level file drag-and-drop event.
@@ -838,6 +897,8 @@ pub struct AppBuilder {
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
+    #[cfg(target_arch = "wasm32")]
+    before_unload_fn: Option<Box<dyn FnMut() -> UnloadDecision>>,
     #[cfg(not(target_arch = "wasm32"))]
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
@@ -942,6 +1003,8 @@ impl AppBuilder {
             shortcut_interceptors: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             close_fn: None,
+            #[cfg(target_arch = "wasm32")]
+            before_unload_fn: None,
             #[cfg(not(target_arch = "wasm32"))]
             file_drop_fn: None,
             event_fn: None,
@@ -1237,9 +1300,11 @@ impl AppBuilder {
 
     /// Registers a close handler that can prevent the window from closing.
     ///
-    /// It is asked when the user closes the window and when the app calls
-    /// [`request_close`]. Return `true` to allow the close, `false` to cancel
-    /// it. If no handler is registered, the window closes immediately.
+    /// It is asked when the user closes the window, when the app calls
+    /// [`request_close`], and on macOS when the user chooses Quit or presses
+    /// `⌘Q` from the default application menu. Return `true` to allow the
+    /// close, `false` to cancel it. If no handler is registered, the window
+    /// closes immediately.
     ///
     /// # Example
     ///
@@ -1257,6 +1322,31 @@ impl AppBuilder {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn on_close(mut self, f: impl FnMut() -> bool + 'static) -> Self {
         self.close_fn = Some(Box::new(f));
+        self
+    }
+
+    /// Registers a non-interactive guard for the browser's `beforeunload` event.
+    ///
+    /// On `wasm32`, this closure runs synchronously when the user tries to
+    /// close or navigate away from the tab. Returning [`UnloadDecision::Prompt`]
+    /// asks the browser to show its native "Leave site?" confirmation dialog;
+    /// returning [`UnloadDecision::Allow`] lets the navigation proceed silently.
+    ///
+    /// Unlike [`on_close`](Self::on_close), `beforeunload` cannot display custom
+    /// UI, run async work, or report whether the user chose "Stay" or "Leave".
+    /// Keep the closure pure and side-effect free (do not clear drafts or tear
+    /// down state here). On native targets this is a no-op; use
+    /// [`on_close`](Self::on_close) for interactive close confirmation.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
+    pub fn on_before_unload(mut self, f: impl FnMut() -> UnloadDecision + 'static) -> Self {
+        #[cfg(target_arch = "wasm32")]
+        {
+            self.before_unload_fn = Some(Box::new(f));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = f;
+        }
         self
     }
 
@@ -1551,6 +1641,17 @@ impl AppBuilder {
             return self.run_headless(snap);
         }
 
+        let build_fn = Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?));
+
+        // Disable winit's built-in macOS menu so `MacOsAppMenu` can install an
+        // equivalent app menu whose Quit / ⌘Q item routes through `on_close`
+        // instead of AppKit's direct `terminate:`.
+        #[cfg(target_os = "macos")]
+        let event_loop = {
+            use winit::platform::macos::EventLoopBuilderExtMacOS;
+            EventLoop::builder().with_default_menu(false).build()?
+        };
+        #[cfg(not(target_os = "macos"))]
         let event_loop = EventLoop::new()?;
         if self.continuous_redraw {
             event_loop.set_control_flow(ControlFlow::Poll);
@@ -1590,6 +1691,11 @@ impl AppBuilder {
             })
             .collect();
 
+        #[cfg(target_arch = "wasm32")]
+        let before_unload_guard = self
+            .before_unload_fn
+            .and_then(install_before_unload_listener);
+
         let runner = RunnerState {
             title: self.title,
             width: self.width,
@@ -1600,7 +1706,7 @@ impl AppBuilder {
             resizable: self.resizable,
             background: self.background,
             setup_fn: self.setup_fn,
-            build_fn: Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?)),
+            build_fn,
             shortcuts: self.shortcuts,
             actions: self.actions,
             shortcut_interceptors: self.shortcut_interceptors,
@@ -1671,8 +1777,12 @@ impl AppBuilder {
             },
             #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
             profiler_target_fps_override: self.profiler_target_fps.is_some(),
+            #[cfg(target_os = "macos")]
+            macos_app_menu: None,
             #[cfg(target_arch = "wasm32")]
             web_pending_init: Rc::new(RefCell::new(None)),
+            #[cfg(target_arch = "wasm32")]
+            _before_unload_guard: before_unload_guard,
         };
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -1860,9 +1970,14 @@ struct RunnerState {
     #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
     profiler_target_fps_override: bool,
 
+    #[cfg(target_os = "macos")]
+    macos_app_menu: Option<macos_menu::MacOsAppMenu>,
+
     // Web: async renderer initialization result
     #[cfg(target_arch = "wasm32")]
     web_pending_init: Rc<RefCell<Option<Renderer<'static>>>>,
+    #[cfg(target_arch = "wasm32")]
+    _before_unload_guard: Option<BeforeUnloadGuard>,
 }
 
 impl RunnerState {
@@ -2427,6 +2542,13 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             };
             self.window = Some(window);
+            #[cfg(target_os = "macos")]
+            if self.macos_app_menu.is_none() {
+                match macos_menu::MacOsAppMenu::install(&self.title) {
+                    Ok(menu) => self.macos_app_menu = Some(menu),
+                    Err(err) => tracing::warn!("failed to install macOS app menu: {err}"),
+                }
+            }
             self.finish_init(renderer);
         }
 
@@ -3043,6 +3165,13 @@ impl winit::application::ApplicationHandler for RunnerState {
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &self.macos_app_menu
+            && menu.take_quit_requested()
+        {
+            request_close();
+        }
+
         // Acted on here, not inside `request_close`: its caller is a handler
         // still running, which may hold the app state `on_close` reads.
         #[cfg(not(target_arch = "wasm32"))]
@@ -3550,6 +3679,13 @@ mod tests {
         assert!(!close_allowed(&mut close_fn), "the first answer is no");
         assert!(close_allowed(&mut close_fn), "the second answer is yes");
         assert_eq!(asked.get(), 2);
+    }
+
+    #[test]
+    fn on_before_unload_compiles_cross_platform() {
+        let _builder = crate::app("Test")
+            .on_before_unload(|| UnloadDecision::Prompt)
+            .build(|_cx| View::new());
     }
 
     #[test]
