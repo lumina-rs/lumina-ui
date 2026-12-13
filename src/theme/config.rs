@@ -29,8 +29,8 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[cfg(feature = "overlays")]
 use super::ContextMenuTheme;
 use super::color_math::{
-    Oklch, ThemeColorRole, ThemePolarity, best_ink, derive_hover, derive_pressed,
-    derive_semantic_harmonics, derive_surface_ramp, retint_hue,
+    Oklch, ThemeColorRole, ThemePolarity, best_ink, derive_focus_ring, derive_hover,
+    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, retint_hue,
 };
 use super::{
     AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme, CheckboxTheme,
@@ -721,7 +721,7 @@ impl Default for ThemeSeed {
             neutral_hue: 250.0,
             neutral_chroma: 0.0,
             surface_contrast: 1.0,
-            accent: Color::hex(0x007AFF),
+            accent: Color::hex(0x0070E8),
             success: None,
             warning: None,
             error: None,
@@ -1173,7 +1173,10 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
             ),
             (ThemeColorRole::Border, ramp.border),
             (ThemeColorRole::Divider, ramp.divider),
-            (ThemeColorRole::FocusRing, seed.accent.with_alpha(0.7)),
+            (
+                ThemeColorRole::FocusRing,
+                derive_focus_ring(seed.accent, ramp.surface),
+            ),
             (ThemeColorRole::Selection, seed.accent.with_alpha(0.30)),
             (ThemeColorRole::HoverOverlay, ramp.hover_overlay),
             (ThemeColorRole::PressOverlay, ramp.press_overlay),
@@ -1261,7 +1264,7 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
     let primary_changed = !color_approx_eq(cfg.colors.primary, base.colors.primary);
     if primary_changed && cfg.seed.is_none() {
         if !is_explicit(explicit, "colors.focus_ring") {
-            cfg.colors.focus_ring = cfg.colors.primary.with_alpha(0.7);
+            cfg.colors.focus_ring = derive_focus_ring(cfg.colors.primary, cfg.colors.surface);
         }
         if !is_explicit(explicit, "colors.selection") {
             cfg.colors.selection = cfg.colors.primary.with_alpha(0.30);
@@ -2503,6 +2506,26 @@ ghost_text_color = "$primary"
         for &role in ThemeColorRole::ALL {
             role.set(&mut colors, probe);
             assert!(color_close(role.get(&colors), probe));
+        }
+    }
+
+    #[test]
+    fn cascaded_focus_ring_clears_wcag_ui_contrast_on_light_and_dark_bases() {
+        use super::super::contrast_ratio;
+
+        for (base, accent) in [
+            ("frosted", "#006EE6"),
+            ("obsidian", "#0A74E6"),
+            ("frosted", "#FACC15"),
+            ("obsidian", "#5B4AE0"),
+        ] {
+            let toml = format!("base = \"{base}\"\n\n[colors]\nprimary = \"{accent}\"\n");
+            let theme = CustomTheme::from_toml(&toml).expect("parses");
+            let ratio = contrast_ratio(theme.focus_ring().color, theme.colors().surface);
+            assert!(
+                ratio >= 3.0,
+                "base={base} accent={accent} cascaded focus ring ratio {ratio:.2} < 3.0"
+            );
         }
     }
 }

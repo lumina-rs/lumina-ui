@@ -7,7 +7,7 @@
 //!
 //! | Token | Hex | Purpose |
 //! |-------|-----|---------|
-//! | Accent | #0A84FF | Primary accent (elevated blue) |
+//! | Accent | #0A74E6 | Primary accent (elevated blue) |
 //! | Success | #30D158 | Success states (elevated green) |
 //! | Warning | #FF9F0A | Warning states (elevated orange) |
 //! | Error | #FF453A | Error states (elevated red) |
@@ -34,10 +34,10 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent colors — derived from elevated dark-mode blue
-    pub const ACCENT: Color = Color::hex(0x0A84FF);
-    pub const ACCENT_HOVER: Color = Color::hex(0x0C90FF);
-    pub const ACCENT_PRESSED: Color = Color::hex(0x0877E7);
+    // Accent colors — WCAG AA dark-mode blue (>= 4.5:1 with white text)
+    pub const ACCENT: Color = Color::hex(0x0A74E6);
+    pub const ACCENT_HOVER: Color = Color::hex(0x1680F2);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x0868D1);
 
     // Semantic colors — elevated for dark mode
     pub const SUCCESS: Color = Color::hex(0x30D158);
@@ -48,7 +48,7 @@ pub mod palette {
     // Text colors
     pub const TEXT_PRIMARY: Color = Color::WHITE;
     pub const TEXT_SECONDARY: Color = Color::hex(0x98989D);
-    pub const TEXT_TERTIARY: Color = Color::hex(0x636366);
+    pub const TEXT_TERTIARY: Color = Color::hex(0x68686C);
 
     // Backgrounds — soft dark gray, not pure black
     pub const BACKGROUND: Color = Color::hex(0x121214);
@@ -60,11 +60,11 @@ pub mod palette {
     pub const BORDER_FOCUSED: Color = ACCENT;
     pub const DIVIDER: Color = Color::hex(0x38383A);
 
-    // Focus — accent @ 70% alpha
-    pub const FOCUS_RING: Color = Color::hex(0x0A84FF).with_alpha(0.7);
+    // Focus — accent @ 80% alpha (>= 3.0:1 non-text contrast over dark surface)
+    pub const FOCUS_RING: Color = Color::hex(0x0A74E6).with_alpha(0.80);
 
     // Selection — accent @ 30% alpha
-    pub const SELECTION: Color = Color::hex(0x0A84FF).with_alpha(0.30);
+    pub const SELECTION: Color = Color::hex(0x0A74E6).with_alpha(0.30);
     pub const SELECTION_INACTIVE: Color = Color::WHITE.with_alpha(0.1);
 
     // Overlays (white-based for dark mode)
@@ -74,7 +74,7 @@ pub mod palette {
     // Disabled — DISABLED_BG must differ from SURFACE_ELEVATED so disabled
     // buttons remain visible on panels.
     pub const DISABLED_BG: Color = Color::hex(0x333335);
-    pub const DISABLED_TEXT: Color = Color::hex(0x636366);
+    pub const DISABLED_TEXT: Color = Color::hex(0x68686C);
 }
 
 /// Obsidian theme - Dark mode with vibrancy and depth.
@@ -618,5 +618,30 @@ mod tests {
             "Contrast ratio {} should be > 4.5",
             contrast
         );
+    }
+
+    #[test]
+    fn obsidian_meets_wcag_aa_contrast_defaults() {
+        use crate::theme::contrast_ratio;
+
+        let theme = ObsidianTheme::new();
+        let c = theme.colors();
+        assert!(contrast_ratio(c.text, c.background) >= 4.5);
+        assert!(contrast_ratio(c.text, c.surface) >= 4.5);
+        assert!(contrast_ratio(c.text_secondary, c.surface) >= 4.5);
+        assert!(contrast_ratio(c.text_tertiary, c.surface) >= 3.0);
+        assert!(
+            contrast_ratio(
+                theme.button().primary_text.unwrap(),
+                theme.button().primary_background.unwrap(),
+            ) >= 4.5
+        );
+        assert!(
+            contrast_ratio(
+                theme.list().selected_text.unwrap(),
+                theme.list().selected_background.unwrap(),
+            ) >= 4.5
+        );
+        assert!(contrast_ratio(theme.focus_ring().color, c.surface) >= 3.0);
     }
 }

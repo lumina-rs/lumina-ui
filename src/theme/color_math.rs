@@ -646,6 +646,52 @@ pub fn nudge_lightness_for_contrast(fg: Color, bg: Color, target_ratio: f32) -> 
     }
 }
 
+/// Adjusts `fg` to meet `target_ratio` over `bg` while preserving hue and
+/// chroma as much as possible.
+///
+/// For translucent colors (`fg.a < 1.0`), raises alpha toward `1.0` first so
+/// translucent focus rings and borders keep their hue instead of collapsing to
+/// gray/black at low opacity. If opaque `fg` still falls short of
+/// `target_ratio`, falls back to [`nudge_lightness_for_contrast`] at full
+/// opacity.
+pub fn nudge_for_contrast(fg: Color, bg: Color, target_ratio: f32) -> Color {
+    if contrast_ratio(fg, bg) >= target_ratio {
+        return fg;
+    }
+
+    if fg.a < 0.9999 {
+        let opaque = fg.with_alpha(1.0);
+        if contrast_ratio(opaque, bg) >= target_ratio {
+            let mut lo = fg.a.clamp(0.0, 1.0);
+            let mut hi = 1.0_f32;
+            for _ in 0..18 {
+                let mid = 0.5 * (lo + hi);
+                if contrast_ratio(fg.with_alpha(mid), bg) >= target_ratio {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            return fg.with_alpha(hi);
+        }
+        return nudge_lightness_for_contrast(opaque, bg, target_ratio);
+    }
+
+    nudge_lightness_for_contrast(fg, bg, target_ratio)
+}
+
+/// Derives a keyboard focus ring color from `accent` that meets WCAG 1.4.11
+/// (`>= 3.0:1`) against `surface`.
+///
+/// Starts at `accent.with_alpha(0.7)` (preserving translucent focus halos when
+/// they already clear `3.0:1`, such as bright accents on dark surfaces) and
+/// raises alpha — or nudges lightness if opaque `accent` is still too low
+/// contrast — until the ring clears `3.05:1` (leaving headroom for 8-bit hex
+/// serialization).
+pub fn derive_focus_ring(accent: Color, surface: Color) -> Color {
+    nudge_for_contrast(accent.with_alpha(0.7), surface, 3.05)
+}
+
 /// Derives a perceptually balanced hover state color from `base`.
 pub fn derive_hover(base: Color, polarity: ThemePolarity) -> Color {
     let delta = match polarity {
@@ -905,6 +951,53 @@ mod tests {
                     "{polarity:?} tertiary text contrast {tertiary_r:.2} < 3.0"
                 );
                 assert_ne!(ramp.disabled, ramp.surface_elevated);
+            }
+        }
+    }
+
+    #[test]
+    fn nudge_for_contrast_raises_alpha_before_changing_hue_or_lightness() {
+        let light_surface = Color::hex(0xF2F2F7);
+        let faint_ring = Color::hex(0x0070E8).with_alpha(0.5);
+        assert!(contrast_ratio(faint_ring, light_surface) < 3.0);
+
+        let fixed = nudge_for_contrast(faint_ring, light_surface, 3.05);
+        assert!(
+            contrast_ratio(fixed, light_surface) >= 3.0,
+            "fixed focus ring contrast was {}",
+            contrast_ratio(fixed, light_surface)
+        );
+        // RGB channels stay identical; only alpha increased.
+        assert!((fixed.r - faint_ring.r).abs() < 1e-5);
+        assert!((fixed.g - faint_ring.g).abs() < 1e-5);
+        assert!((fixed.b - faint_ring.b).abs() < 1e-5);
+        assert!(fixed.a > faint_ring.a);
+
+        // Translucent black border on light surface cannot darken further, so alpha rises.
+        let hairline = Color::BLACK.with_alpha(0.18);
+        let stronger = nudge_for_contrast(hairline, light_surface, 1.5);
+        assert!(contrast_ratio(stronger, light_surface) >= 1.49);
+        assert!(stronger.a > hairline.a);
+    }
+
+    #[test]
+    fn derive_focus_ring_meets_non_text_contrast_on_light_and_dark_surfaces() {
+        let light_surface = Color::hex(0xF2F2F7);
+        let dark_surface = Color::hex(0x1C1C1E);
+
+        for accent in [
+            Color::hex(0x0070E8),
+            Color::hex(0x0A74E6),
+            Color::hex(0xF1CF88),
+            Color::hex(0xFACC15),
+        ] {
+            for surface in [light_surface, dark_surface] {
+                let ring = derive_focus_ring(accent, surface);
+                let ratio = contrast_ratio(ring, surface);
+                assert!(
+                    ratio >= 3.0,
+                    "focus ring {ring:?} for {accent:?} on {surface:?} had contrast {ratio:.2}"
+                );
             }
         }
     }

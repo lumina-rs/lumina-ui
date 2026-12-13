@@ -7,7 +7,7 @@
 //!
 //! | Token | Hex | Purpose |
 //! |-------|-----|---------|
-//! | Accent | #007AFF | Primary accent (blue) |
+//! | Accent | #0070E8 | Primary accent (blue) |
 //! | Success | #34C759 | Success states (green) |
 //! | Warning | #FF9500 | Warning states (orange) |
 //! | Error | #FF3B30 | Error states (red) |
@@ -34,10 +34,10 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent colors — derived from primary blue
-    pub const ACCENT: Color = Color::hex(0x007AFF);
-    pub const ACCENT_HOVER: Color = Color::hex(0x0071ED);
-    pub const ACCENT_PRESSED: Color = Color::hex(0x0067DA);
+    // Accent colors — derived from WCAG AA primary blue (>= 4.5:1 with white text)
+    pub const ACCENT: Color = Color::hex(0x0070E8);
+    pub const ACCENT_HOVER: Color = Color::hex(0x0066D6);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x005CC4);
 
     // Semantic colors
     pub const SUCCESS: Color = Color::hex(0x34C759);
@@ -48,7 +48,7 @@ pub mod palette {
     // Text colors
     pub const TEXT_PRIMARY: Color = Color::hex(0x1D1D1F);
     pub const TEXT_SECONDARY: Color = Color::hex(0x6E6E73);
-    pub const TEXT_TERTIARY: Color = Color::hex(0x8E8E93);
+    pub const TEXT_TERTIARY: Color = Color::hex(0x8A8A8F);
 
     // Backgrounds — gray page so white cards pop
     pub const BACKGROUND: Color = Color::hex(0xE4E4E7);
@@ -60,11 +60,11 @@ pub mod palette {
     pub const BORDER_FOCUSED: Color = ACCENT;
     pub const DIVIDER: Color = Color::BLACK.with_alpha(0.12);
 
-    // Focus — accent @ 50% alpha
-    pub const FOCUS_RING: Color = Color::hex(0x007AFF).with_alpha(0.5);
+    // Focus — accent @ 90% alpha (>= 3.0:1 non-text contrast over light surface)
+    pub const FOCUS_RING: Color = Color::hex(0x0070E8).with_alpha(0.90);
 
     // Selection — accent @ 25% alpha
-    pub const SELECTION: Color = Color::hex(0x007AFF).with_alpha(0.25);
+    pub const SELECTION: Color = Color::hex(0x0070E8).with_alpha(0.25);
     pub const SELECTION_INACTIVE: Color = Color::BLACK.with_alpha(0.1);
 
     // Overlays
@@ -559,5 +559,30 @@ mod tests {
         assert!(sm.softness < md.softness);
         assert!(md.softness < lg.softness);
         assert!(lg.softness < xl.softness);
+    }
+
+    #[test]
+    fn frosted_meets_wcag_aa_contrast_defaults() {
+        use crate::theme::contrast_ratio;
+
+        let theme = FrostedTheme::new();
+        let c = theme.colors();
+        assert!(contrast_ratio(c.text, c.background) >= 4.5);
+        assert!(contrast_ratio(c.text, c.surface) >= 4.5);
+        assert!(contrast_ratio(c.text_secondary, c.surface) >= 4.5);
+        assert!(contrast_ratio(c.text_tertiary, c.surface) >= 3.0);
+        assert!(
+            contrast_ratio(
+                theme.button().primary_text.unwrap(),
+                theme.button().primary_background.unwrap(),
+            ) >= 4.5
+        );
+        assert!(
+            contrast_ratio(
+                theme.list().selected_text.unwrap(),
+                theme.list().selected_background.unwrap(),
+            ) >= 4.5
+        );
+        assert!(contrast_ratio(theme.focus_ring().color, c.surface) >= 3.0);
     }
 }
