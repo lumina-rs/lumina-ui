@@ -1282,19 +1282,64 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         let accent_pressed = derive_pressed(accent, polarity);
         let on_accent = best_ink(accent);
 
-        if !is_explicit(explicit, "button.primary_background") {
-            cfg.button.primary_background = Some(accent);
+        let base_button_uses_surface =
+            base.button.primary_surface.is_some() && base.button.primary_background.is_none();
+        let base_button_uses_solid_primary = !base_button_uses_surface
+            && base
+                .button
+                .primary_background
+                .is_none_or(|bg| color_approx_eq(bg, base.colors.primary));
+
+        if base_button_uses_solid_primary {
+            if !is_explicit(explicit, "button.primary_background") {
+                cfg.button.primary_background = Some(accent);
+            }
+            if !is_explicit(explicit, "button.primary_hover") {
+                cfg.button.primary_hover = Some(accent_hover);
+            }
+            if !is_explicit(explicit, "button.primary_pressed") {
+                cfg.button.primary_pressed = Some(accent_pressed);
+            }
+            if !is_explicit(explicit, "button.primary_text") {
+                cfg.button.primary_text = Some(on_accent);
+            }
+        } else if !base_button_uses_surface {
+            // Non-solid button faces (e.g. Breeze's lightly tinted default button):
+            // preserve the face's lightness/character by retinting its hue instead
+            // of replacing it with a solid accent block.
+            if !is_explicit(explicit, "button.primary_background")
+                && let Some(bg) = base.button.primary_background
+            {
+                cfg.button.primary_background = Some(retint_hue(bg, accent));
+            }
+            if !is_explicit(explicit, "button.primary_hover")
+                && let Some(bg) = base.button.primary_hover
+            {
+                cfg.button.primary_hover = Some(retint_hue(bg, accent));
+            }
+            if !is_explicit(explicit, "button.primary_pressed")
+                && let Some(bg) = base.button.primary_pressed
+            {
+                cfg.button.primary_pressed = Some(retint_hue(bg, accent));
+            }
+            if !is_explicit(explicit, "button.primary_text")
+                && let Some(fg) = base.button.primary_text
+                && color_approx_eq(fg, base.colors.primary)
+            {
+                cfg.button.primary_text = Some(accent);
+            }
+            if !is_explicit(explicit, "button.primary_border")
+                && let Some((w, border_c)) = base.button.primary_border
+            {
+                cfg.button.primary_border = Some((w, retint_hue(border_c, accent)));
+            }
         }
-        if !is_explicit(explicit, "button.primary_hover") {
-            cfg.button.primary_hover = Some(accent_hover);
-        }
-        if !is_explicit(explicit, "button.primary_pressed") {
-            cfg.button.primary_pressed = Some(accent_pressed);
-        }
-        if !is_explicit(explicit, "button.primary_text") {
-            cfg.button.primary_text = Some(on_accent);
-        }
-        if !is_explicit(explicit, "button.secondary_text") {
+        if !is_explicit(explicit, "button.secondary_text")
+            && base
+                .button
+                .secondary_text
+                .is_none_or(|fg| color_approx_eq(fg, base.colors.primary))
+        {
             cfg.button.secondary_text = Some(accent);
         }
         if !is_explicit(explicit, "button.primary_surface")
@@ -1320,7 +1365,12 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "text_input.focus_border_color") {
             cfg.text_input.focus_border_color = Some(accent);
         }
-        if !is_explicit(explicit, "text_input.cursor_color") {
+        if !is_explicit(explicit, "text_input.cursor_color")
+            && base
+                .text_input
+                .cursor_color
+                .is_none_or(|c| color_approx_eq(c, base.colors.primary))
+        {
             cfg.text_input.cursor_color = Some(accent);
         }
         if !is_explicit(explicit, "checkbox.checked_background") {
@@ -1332,20 +1382,45 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "slider.track_fill") {
             cfg.slider.track_fill = Some(accent);
         }
-        if !is_explicit(explicit, "list.selected_background") {
-            cfg.list.selected_background = Some(accent);
+        let base_list_uses_solid_primary = base
+            .list
+            .selected_background
+            .is_none_or(|bg| color_approx_eq(bg, base.colors.primary));
+        if base_list_uses_solid_primary {
+            if !is_explicit(explicit, "list.selected_background") {
+                cfg.list.selected_background = Some(accent);
+            }
+            if !is_explicit(explicit, "list.selected_text") {
+                cfg.list.selected_text = Some(on_accent);
+            }
+        } else if !is_explicit(explicit, "list.selected_background")
+            && let Some(bg) = base.list.selected_background
+        {
+            cfg.list.selected_background = Some(retint_hue(bg, accent));
         }
-        if !is_explicit(explicit, "list.selected_text") {
-            cfg.list.selected_text = Some(on_accent);
-        }
-        if !is_explicit(explicit, "menu.hover_background") {
+        if !is_explicit(explicit, "menu.hover_background")
+            && base
+                .menu
+                .hover_background
+                .is_none_or(|bg| color_approx_eq(bg, base.colors.primary))
+        {
             cfg.menu.hover_background = Some(accent);
         }
-        if !is_explicit(explicit, "menu.selected_background") {
-            cfg.menu.selected_background = Some(accent);
-        }
-        if !is_explicit(explicit, "menu.selected_text") {
-            cfg.menu.selected_text = Some(on_accent);
+        let base_menu_uses_solid_primary = base
+            .menu
+            .selected_background
+            .is_none_or(|bg| color_approx_eq(bg, base.colors.primary));
+        if base_menu_uses_solid_primary {
+            if !is_explicit(explicit, "menu.selected_background") {
+                cfg.menu.selected_background = Some(accent);
+            }
+            if !is_explicit(explicit, "menu.selected_text") {
+                cfg.menu.selected_text = Some(on_accent);
+            }
+        } else if !is_explicit(explicit, "menu.selected_background")
+            && let Some(bg) = base.menu.selected_background
+        {
+            cfg.menu.selected_background = Some(retint_hue(bg, accent));
         }
         if !is_explicit(explicit, "tabs.indicator_color") {
             cfg.tabs.indicator_color = Some(accent);
@@ -2527,5 +2602,63 @@ ghost_text_color = "$primary"
                 "base={base} accent={accent} cascaded focus ring ratio {ratio:.2} < 3.0"
             );
         }
+    }
+
+    #[test]
+    fn primary_cascade_preserves_nonsolid_widget_fills_on_breeze_and_vista() {
+        // Breeze Light's primary button is a lightly tinted face, not a solid
+        // accent block; changing `colors.primary` must keep it light rather
+        // than overwriting it with a dark solid fill.
+        let breeze_base = BreezeTheme::new();
+        let breeze =
+            CustomTheme::from_toml("base = \"breeze_light\"\n\n[colors]\nprimary = \"#0E71A3\"\n")
+                .expect("breeze custom parses");
+        let btn_bg = breeze.button().primary_background.expect("primary bg");
+        assert!(
+            btn_bg.luminance() > 0.65,
+            "Breeze tinted primary button must stay light, got lum={:.3}",
+            btn_bg.luminance()
+        );
+        assert!(
+            color_close(breeze.button().primary_text.unwrap(), Color::hex(0x0E71A3)),
+            "Breeze accent label should follow the updated primary accent"
+        );
+        assert!(
+            color_close(
+                breeze.button().secondary_text.unwrap(),
+                breeze_base.button().secondary_text.unwrap()
+            ),
+            "Breeze neutral secondary button text must stay dark"
+        );
+
+        // Vista's primary button uses an Aero surface gradient with dark ink,
+        // and its list selection is a pale tinted blue with dark ink.
+        let vista_base = VistaTheme::new();
+        let vista = CustomTheme::from_toml("base = \"vista\"\n\n[colors]\nprimary = \"#205888\"\n")
+            .expect("vista custom parses");
+        assert!(
+            vista.button().primary_background.is_none(),
+            "Vista gradient button should keep primary_background unset"
+        );
+        assert!(
+            color_close(
+                vista.button().primary_text.unwrap(),
+                vista_base.button().primary_text.unwrap()
+            ),
+            "Vista Aero button text must stay dark over its light silver gradient"
+        );
+        let sel_bg = vista.list().selected_background.expect("list selected bg");
+        assert!(
+            sel_bg.luminance() > 0.60,
+            "Vista pale list selection should stay light, got lum={:.3}",
+            sel_bg.luminance()
+        );
+        assert!(
+            color_close(
+                vista.list().selected_text.unwrap(),
+                vista_base.list().selected_text.unwrap()
+            ),
+            "Vista list selection text must stay dark"
+        );
     }
 }
