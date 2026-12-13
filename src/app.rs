@@ -2961,14 +2961,24 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // a theme switch in step without an extra effect.
                 renderer.set_design_tokens(ThemeContext::current_theme().tokens());
                 let (w, h) = renderer.size();
+                #[cfg(feature = "profiler")]
+                let view_tree_layout_start = Instant::now();
                 if let Err(e) = renderer.layout_view_tree(tree, w, h, frame_dt) {
                     eprintln!("Layout error: {e}");
                 }
+                #[cfg(feature = "profiler")]
+                let view_tree_layout_dur = view_tree_layout_start.elapsed();
                 // Image sources (raster bytes, SVGs at their laid-out size)
                 // become textures here, so this must run after layout and
                 // before quads are generated.
+                #[cfg(feature = "profiler")]
+                let resolve_images_start = Instant::now();
                 renderer.resolve_images(tree);
+                #[cfg(feature = "profiler")]
+                let resolve_images_dur = resolve_images_start.elapsed();
 
+                #[cfg(feature = "profiler")]
+                let post_layout_start = Instant::now();
                 self.animations_active |= run_post_layout(
                     tree,
                     renderer.interaction_state_mut(),
@@ -2976,14 +2986,20 @@ impl winit::application::ApplicationHandler for RunnerState {
                     &mut self.shared_on_complete,
                     &mut self.after_layout_fns,
                 );
+                #[cfg(feature = "profiler")]
+                let post_layout_dur = post_layout_start.elapsed();
                 // Any manual overlay installed inside an `after_layout` hook
                 // (e.g. canvas selection frames/badges) still needs text
                 // measurement and image resolution before this frame renders.
+                #[cfg(feature = "profiler")]
+                let pending_overlays_start = Instant::now();
                 match renderer.layout_pending_overlays(tree, w, h) {
                     Ok(true) => renderer.resolve_images(tree),
                     Ok(false) => {}
                     Err(e) => eprintln!("Overlay layout error: {e}"),
                 }
+                #[cfg(feature = "profiler")]
+                let pending_overlays_dur = pending_overlays_start.elapsed();
 
                 #[cfg(feature = "profiler")]
                 let layout_dur = layout_start.elapsed();
@@ -2997,6 +3013,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                     profiler.record_phase("app:rebuild", rebuild_dur);
                     profiler.record_phase("app:tick", tick_dur);
                     profiler.record_phase("app:layout", layout_dur);
+                    profiler.record_phase("layout:view_tree", view_tree_layout_dur);
+                    profiler.record_phase("layout:resolve_images", resolve_images_dur);
+                    profiler.record_phase("layout:post_layout", post_layout_dur);
+                    profiler.record_phase("layout:pending_overlays", pending_overlays_dur);
 
                     // Drain sub-phase measurements recorded by build closures
                     // via the thread-local accumulator.
@@ -3120,7 +3140,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                     if let Ok(mut slot) = self.pending_frame_capture.lock()
                         && let Some(capture) = slot.take()
                     {
-                        dt.broadcast_frame_capture(&capture);
+                        #[cfg(feature = "profiler")]
+                        let profile = self
+                            .renderer
+                            .as_ref()
+                            .and_then(|r| r.compositor().profiler().latest());
+                        #[cfg(not(feature = "profiler"))]
+                        let profile: Option<&lumina::FrameProfile> = None;
+                        dt.broadcast_frame_capture_with_profile(&capture, profile);
                     }
                     dt.tick(tree, self.renderer.as_mut());
                 }
