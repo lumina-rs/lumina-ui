@@ -48,8 +48,8 @@ fn set_dragged(divider: &str, dragged: bool) {
     });
 }
 
-fn is_dragged(divider: &str) -> bool {
-    DRAGGED_DIVIDERS.with(|keys| keys.borrow().contains(divider))
+fn any_dragged() -> bool {
+    DRAGGED_DIVIDERS.with(|keys| !keys.borrow().is_empty())
 }
 
 // =============================================================================
@@ -173,6 +173,16 @@ fn clamp_size(
 // Split View Builder
 // =============================================================================
 
+/// How the split view allocates space between its two panes along the split axis.
+enum SplitSizing {
+    /// Proportional allocation (`0.0..=1.0` to the first pane).
+    Ratio(Signal<f32>),
+    /// First pane pinned to a fixed pixel size; second pane flex-fills.
+    FirstSize(Signal<f32>),
+    /// Second pane pinned to a fixed pixel size; first pane flex-fills.
+    SecondSize(Signal<f32>),
+}
+
 /// A resizable split view builder that creates a `View` when finalized.
 ///
 /// Use `split_view(first, second)` to create a builder, then configure
@@ -181,13 +191,14 @@ pub struct SplitView {
     first: View,
     second: View,
     direction: SplitDirection,
-    ratio: Signal<f32>,
+    sizing: SplitSizing,
     min_first: f32,
     min_second: f32,
     max_first: f32,
     max_second: f32,
     collapsible: bool,
-    first_size: Option<Signal<f32>>,
+    first_collapsed: Option<bool>,
+    second_collapsed: Option<bool>,
     colors: Option<SplitViewThemeColors>,
 }
 
@@ -197,13 +208,14 @@ impl SplitView {
             first,
             second,
             direction: SplitDirection::Horizontal,
-            ratio: Signal::new(0.5),
+            sizing: SplitSizing::Ratio(Signal::new(0.5)),
             min_first: 0.0,
             min_second: 0.0,
             max_first: 0.0,
             max_second: 0.0,
             collapsible: false,
-            first_size: None,
+            first_collapsed: None,
+            second_collapsed: None,
             colors: None,
         }
     }
@@ -228,13 +240,13 @@ impl SplitView {
     /// The ratio is a value between 0.0 and 1.0 representing the proportion
     /// of the total size allocated to the first pane.
     pub fn ratio(mut self, ratio: &Signal<f32>) -> Self {
-        self.ratio = ratio.clone();
+        self.sizing = SplitSizing::Ratio(ratio.clone());
         self
     }
 
     /// Sets the initial ratio as a fixed value (0.0 to 1.0).
     pub fn initial_ratio(mut self, ratio: f32) -> Self {
-        self.ratio = Signal::new(ratio.clamp(0.0, 1.0));
+        self.sizing = SplitSizing::Ratio(Signal::new(ratio.clamp(0.0, 1.0)));
         self
     }
 
@@ -247,9 +259,9 @@ impl SplitView {
     /// clamped to the `min_*`/`max_*` constraints. It is the model a docked
     /// sidebar wants — a nav pane keeps its width on a wider window rather than
     /// scaling up like [`ratio`](Self::ratio) would. Setting this overrides any
-    /// ratio binding.
+    /// ratio or [`second_size`](Self::second_size) binding.
     pub fn first_size(mut self, size: &Signal<f32>) -> Self {
-        self.first_size = Some(size.clone());
+        self.sizing = SplitSizing::FirstSize(size.clone());
         self
     }
 
@@ -257,7 +269,53 @@ impl SplitView {
     /// owns — the uncontrolled counterpart to [`first_size`](Self::first_size),
     /// for callers that don't need to persist or drive it.
     pub fn initial_first_size(mut self, size: f32) -> Self {
-        self.first_size = Some(Signal::new(size.max(0.0)));
+        self.sizing = SplitSizing::FirstSize(Signal::new(size.max(0.0)));
+        self
+    }
+
+    /// Pins the second pane to a fixed pixel size along the split axis, bound to
+    /// `size` for external control and persistence.
+    ///
+    /// The trailing counterpart to [`first_size`](Self::first_size): the second
+    /// pane holds `size` pixels as the container resizes (the first pane absorbs
+    /// the change), and dragging the divider adjusts `size` directly in pixels.
+    /// Ideal for right-docked inspectors and bottom drawers. Setting this
+    /// overrides any ratio or [`first_size`](Self::first_size) binding.
+    pub fn second_size(mut self, size: &Signal<f32>) -> Self {
+        self.sizing = SplitSizing::SecondSize(size.clone());
+        self
+    }
+
+    /// Sets the second pane's fixed pixel size as an initial value the widget
+    /// owns — the uncontrolled counterpart to [`second_size`](Self::second_size).
+    pub fn initial_second_size(mut self, size: f32) -> Self {
+        self.sizing = SplitSizing::SecondSize(Signal::new(size.max(0.0)));
+        self
+    }
+
+    /// Programmatically collapses or expands the first pane on a spring while
+    /// keeping the split view mounted.
+    ///
+    /// When `collapsed` is `true`, the first pane and divider spring smoothly
+    /// to `0px` (marked inert and hidden from accessibility) while the second
+    /// pane expands to fill the full container. In [`first_size`](Self::first_size)
+    /// mode, the pane's content holds its open size and slides cleanly off the
+    /// leading edge rather than squishing while animating.
+    pub fn first_collapsed(mut self, collapsed: bool) -> Self {
+        self.first_collapsed = Some(collapsed);
+        self
+    }
+
+    /// Programmatically collapses or expands the second pane on a spring while
+    /// keeping the split view mounted.
+    ///
+    /// When `collapsed` is `true`, the second pane and divider spring smoothly
+    /// to `0px` (marked inert and hidden from accessibility) while the first
+    /// pane expands to fill the full container. In [`second_size`](Self::second_size)
+    /// mode, the pane's content holds its open size and slides cleanly off the
+    /// trailing edge rather than squishing while animating.
+    pub fn second_collapsed(mut self, collapsed: bool) -> Self {
+        self.second_collapsed = Some(collapsed);
         self
     }
 
@@ -326,18 +384,30 @@ impl SplitView {
             .take()
             .unwrap_or_else(|| SplitViewThemeColors::from_theme(&*ThemeContext::current_theme()));
 
+        let a11y_ratio = match &self.sizing {
+            SplitSizing::Ratio(r) => r.get(),
+            SplitSizing::FirstSize(_) | SplitSizing::SecondSize(_) => 0.5,
+        };
+
         tracing::trace!(
             direction = ?self.direction,
-            ratio = self.ratio.get(),
+            ratio = a11y_ratio,
             min_first = self.min_first,
             min_second = self.min_second,
             max_first = self.max_first,
             max_second = self.max_second,
+            first_collapsed = ?self.first_collapsed,
+            second_collapsed = ?self.second_collapsed,
             "split_view: building"
         );
 
         let tc = &colors;
         let is_horizontal = self.direction == SplitDirection::Horizontal;
+        let first_is_collapsed = self.first_collapsed == Some(true);
+        let second_is_collapsed = self.second_collapsed == Some(true);
+        let any_collapsed = first_is_collapsed || second_is_collapsed;
+        let has_programmatic_collapse =
+            self.first_collapsed.is_some() || self.second_collapsed.is_some();
 
         let cursor = if is_horizontal {
             CursorStyle::ColResize
@@ -367,10 +437,13 @@ impl SplitView {
             None
         };
 
-        // Build divider
-        let divider_style = if is_horizontal {
+        // Build divider. When either pane is programmatically collapsed, the
+        // divider springs to 0px and becomes inert so it disappears cleanly
+        // alongside the pane instead of snapping or lingering at the edge.
+        let divider_extent = if any_collapsed { 0.0 } else { tc.divider_width };
+        let mut divider_style = if is_horizontal {
             Style::new()
-                .width(tc.divider_width)
+                .width(divider_extent)
                 .height_percent(100.0)
                 .flex_shrink(0.0)
                 .background(tc.divider_color)
@@ -380,30 +453,73 @@ impl SplitView {
         } else {
             Style::new()
                 .width_percent(100.0)
-                .height(tc.divider_width)
+                .height(divider_extent)
                 .flex_shrink(0.0)
                 .background(tc.divider_color)
                 .cursor(cursor)
                 .align(AlignItems::Center)
                 .justify(JustifyContent::Center)
         };
+        if has_programmatic_collapse {
+            divider_style = divider_style
+                .overflow(lumina::Overflow::Hidden)
+                .set_inert(any_collapsed);
+        }
 
-        // Divider is interactive — owns drag handlers, hover/pressed styles,
-        // and resize cursor. Uses parent_width/parent_height from PointerEvent
-        // (added to Lumina) for pixel-perfect size/ratio computation via deltas.
-        let first_size_sig = self.first_size.clone();
-        let divider_key = match &first_size_sig {
-            Some(s) => format!("__split_divider_px_{:?}", s.id()),
-            None => format!("__split_divider_{:?}", self.ratio.id()),
+        // Stable signal-derived keys for the divider AND both panes so nested
+        // split views never steal each other's size springs via positional
+        // auto-keys when an outer split mounts or unmounts.
+        let (divider_key, first_pane_key, second_pane_key) = match &self.sizing {
+            SplitSizing::FirstSize(s) => (
+                format!("__split_divider_px_{:?}", s.id()),
+                format!("__split_first_px_{:?}", s.id()),
+                format!("__split_second_px_{:?}", s.id()),
+            ),
+            SplitSizing::SecondSize(s) => (
+                format!("__split_divider_px2_{:?}", s.id()),
+                format!("__split_first_px2_{:?}", s.id()),
+                format!("__split_second_px2_{:?}", s.id()),
+            ),
+            SplitSizing::Ratio(r) => (
+                format!("__split_divider_{:?}", r.id()),
+                format!("__split_first_{:?}", r.id()),
+                format!("__split_second_{:?}", r.id()),
+            ),
         };
 
-        let ratio_sig = self.ratio.clone();
         let min_first = self.min_first;
         let min_second = self.min_second;
         let max_first = self.max_first;
         let max_second = self.max_second;
 
-        let dragged = is_dragged(&divider_key);
+        // Suppress size springs across all split views while any divider is
+        // actively dragged so nested splits track the pointer without lag.
+        let dragged = any_dragged();
+
+        // Critically damped spring using the ambient theme duration: zero
+        // overshoot means 0px collapse never bounces off the floor clamp and
+        // enter/exit trajectories are exact mirror images.
+        let spring_duration = ThemeContext::current_theme()
+            .motion_profile()
+            .transition()
+            .duration();
+        let pane_transition = lumina::Transition::spring(spring_duration, 0.0);
+        let with_axis_transition = |v: View, animate: bool| -> View {
+            if !animate {
+                v
+            } else if is_horizontal {
+                v.width_transition(pane_transition)
+            } else {
+                v.height_transition(pane_transition)
+            }
+        };
+
+        let drag_sizing = match &self.sizing {
+            SplitSizing::Ratio(r) => SplitSizing::Ratio(r.clone()),
+            SplitSizing::FirstSize(s) => SplitSizing::FirstSize(s.clone()),
+            SplitSizing::SecondSize(s) => SplitSizing::SecondSize(s.clone()),
+        };
+
         let mut divider = View::new()
             .key(divider_key.clone())
             .style(divider_style)
@@ -412,13 +528,10 @@ impl SplitView {
             .transition(lumina::Transition::SNAPPY)
             // pointer_down: just capture — don't change position on click
             .on_pointer_down(|_: &lumina::PointerEvent| EventResult::ConsumeAndCapture)
-            // pointer_move: apply the pixel delta — to the first pane's size in
-            // fixed mode, or to the ratio otherwise — using the parent size.
+            // pointer_move: apply the pixel delta to the bound size or ratio.
             // Only a move with the button held is a drag, so a double-click
             // that never moves still collapses on a spring.
             .on_pointer_move({
-                let ratio = ratio_sig.clone();
-                let first_size = first_size_sig.clone();
                 let horizontal = is_horizontal;
                 let divider = divider_key.clone();
                 move |e: &lumina::PointerEvent| {
@@ -431,30 +544,45 @@ impl SplitView {
                             (e.local_y - e.view_height / 2.0, e.parent_height)
                         };
                         if parent_size > 0.0 {
-                            if let Some(size) = &first_size {
-                                size.update(|s| {
-                                    *s = clamp_size(
-                                        *s + offset_from_center,
-                                        parent_size,
-                                        min_first,
-                                        min_second,
-                                        max_first,
-                                        max_second,
-                                    );
-                                });
-                            } else {
-                                let delta_ratio = offset_from_center / parent_size;
-                                ratio.update(|r| {
-                                    let new = (*r + delta_ratio).clamp(0.0, 1.0);
-                                    *r = clamp_ratio(
-                                        new,
-                                        parent_size,
-                                        min_first,
-                                        min_second,
-                                        max_first,
-                                        max_second,
-                                    );
-                                });
+                            match &drag_sizing {
+                                SplitSizing::FirstSize(size) => {
+                                    size.update(|s| {
+                                        *s = clamp_size(
+                                            *s + offset_from_center,
+                                            parent_size,
+                                            min_first,
+                                            min_second,
+                                            max_first,
+                                            max_second,
+                                        );
+                                    });
+                                }
+                                SplitSizing::SecondSize(size) => {
+                                    size.update(|s| {
+                                        *s = clamp_size(
+                                            *s - offset_from_center,
+                                            parent_size,
+                                            min_second,
+                                            min_first,
+                                            max_second,
+                                            max_first,
+                                        );
+                                    });
+                                }
+                                SplitSizing::Ratio(ratio) => {
+                                    let delta_ratio = offset_from_center / parent_size;
+                                    ratio.update(|r| {
+                                        let new = (*r + delta_ratio).clamp(0.0, 1.0);
+                                        *r = clamp_ratio(
+                                            new,
+                                            parent_size,
+                                            min_first,
+                                            min_second,
+                                            max_first,
+                                            max_second,
+                                        );
+                                    });
+                                }
                             }
                         }
                     }
@@ -475,145 +603,308 @@ impl SplitView {
 
         // Double-click divider to collapse/restore.
         if self.collapsible {
-            if let Some(size) = first_size_sig.clone() {
-                // Fixed mode collapses to zero and restores to a constraint-
-                // derived width (max, else min, else a sensible default). The
-                // restore target is constraint-based, not the pre-collapse
-                // width, so it survives the rebuild the collapse triggers.
-                let restore = if max_first > 0.0 {
-                    max_first
-                } else if min_first > 0.0 {
-                    min_first
-                } else {
-                    240.0
-                };
-                divider = divider.on_double_click(move |_| {
-                    if size.get() > 1.0 {
-                        size.set(0.0);
+            match &self.sizing {
+                SplitSizing::FirstSize(s) => {
+                    let size = s.clone();
+                    let restore = if max_first > 0.0 {
+                        max_first
+                    } else if min_first > 0.0 {
+                        min_first
                     } else {
-                        size.set(restore);
-                    }
-                    EventResult::Consume
-                });
-            } else {
-                let collapse_sig = self.ratio.clone();
-                divider = divider.on_double_click(move |_| {
-                    let current = collapse_sig.get();
-                    if !(0.05..=0.95).contains(&current) {
-                        collapse_sig.set(0.5);
+                        240.0
+                    };
+                    divider = divider.on_double_click(move |_| {
+                        if size.get() > 1.0 {
+                            size.set(0.0);
+                        } else {
+                            size.set(restore);
+                        }
+                        EventResult::Consume
+                    });
+                }
+                SplitSizing::SecondSize(s) => {
+                    let size = s.clone();
+                    let restore = if max_second > 0.0 {
+                        max_second
+                    } else if min_second > 0.0 {
+                        min_second
                     } else {
-                        collapse_sig.set(1.0);
-                    }
-                    EventResult::Consume
-                });
+                        240.0
+                    };
+                    divider = divider.on_double_click(move |_| {
+                        if size.get() > 1.0 {
+                            size.set(0.0);
+                        } else {
+                            size.set(restore);
+                        }
+                        EventResult::Consume
+                    });
+                }
+                SplitSizing::Ratio(r) => {
+                    let collapse_sig = r.clone();
+                    divider = divider.on_double_click(move |_| {
+                        let current = collapse_sig.get();
+                        if !(0.05..=0.95).contains(&current) {
+                            collapse_sig.set(0.5);
+                        } else {
+                            collapse_sig.set(1.0);
+                        }
+                        EventResult::Consume
+                    });
+                }
             }
         }
 
-        {
-            divider = divider
-                .role(Role::Slider)
-                .label("Split view divider")
-                .a11y_number(self.ratio.get() as f64, 0.0..=1.0);
+        divider = divider
+            .role(Role::Slider)
+            .label("Split view divider")
+            .a11y_number(a11y_ratio as f64, 0.0..=1.0);
+        if any_collapsed {
+            divider = divider.a11y_hidden(true);
         }
+        divider = with_axis_transition(divider, !dragged && has_programmatic_collapse);
 
-        // Panes. In ratio mode both panes use percentage bases (see below); in
-        // fixed mode the first pane is pinned to its pixel size and the second
-        // flex-fills the remainder.
+        // Panes.
         let mut first_style = Style::new()
             .min_width(0.0)
             .min_height(0.0)
             .overflow(lumina::Overflow::Hidden);
 
         let mut second_style = Style::new()
-            .flex_grow(1.0)
-            .flex_shrink(1.0)
             .min_width(0.0)
             .min_height(0.0)
             .overflow(lumina::Overflow::Hidden);
 
-        if let Some(size) = first_size_sig.as_ref().map(|s| s.get()) {
-            // Fixed mode: the first pane holds its pixel size (no grow/shrink),
-            // the second absorbs all remaining space. The min/max constraints
-            // guard against an out-of-range bound Signal.
-            first_style = first_style.flex_grow(0.0).flex_shrink(0.0);
+        let apply_bounds = |mut style: Style, min: f32, max: f32| -> Style {
             if is_horizontal {
-                first_style = first_style.width(size);
-                if min_first > 0.0 {
-                    first_style = first_style.min_width(min_first);
+                if min > 0.0 {
+                    style = style.min_width(min);
                 }
-                if max_first > 0.0 {
-                    first_style = first_style.max_width(max_first);
-                }
-                if min_second > 0.0 {
-                    second_style = second_style.min_width(min_second);
-                }
-                if max_second > 0.0 {
-                    second_style = second_style.max_width(max_second);
+                if max > 0.0 {
+                    style = style.max_width(max);
                 }
             } else {
-                first_style = first_style.height(size);
-                if min_first > 0.0 {
-                    first_style = first_style.min_height(min_first);
+                if min > 0.0 {
+                    style = style.min_height(min);
                 }
-                if max_first > 0.0 {
-                    first_style = first_style.max_height(max_first);
-                }
-                if min_second > 0.0 {
-                    second_style = second_style.min_height(min_second);
-                }
-                if max_second > 0.0 {
-                    second_style = second_style.max_height(max_second);
+                if max > 0.0 {
+                    style = style.max_height(max);
                 }
             }
-        } else {
-            // Ratio mode — use percentage bases from the ratio so taffy has an
-            // explicit flex basis. Without this, taffy does not redistribute
-            // freed space when a pane is capped by max_width (it just leaves
-            // dead space). Both panes get flex_grow=1 so that when one hits a
-            // max constraint, the other absorbs the freed space.
-            let ratio = self.ratio.get();
-            first_style = first_style.flex_grow(1.0).flex_shrink(1.0);
-            if is_horizontal {
-                first_style = first_style.width_percent(ratio * 100.0);
-                second_style = second_style.width_percent((1.0 - ratio) * 100.0);
-                if min_first > 0.0 {
-                    first_style = first_style.min_width(min_first);
-                }
-                if max_first > 0.0 {
-                    first_style = first_style.max_width(max_first);
-                }
-                if min_second > 0.0 {
-                    second_style = second_style.min_width(min_second);
-                }
-                if max_second > 0.0 {
-                    second_style = second_style.max_width(max_second);
-                }
-            } else {
-                first_style = first_style.height_percent(ratio * 100.0);
-                second_style = second_style.height_percent((1.0 - ratio) * 100.0);
-                if min_first > 0.0 {
-                    first_style = first_style.min_height(min_first);
-                }
-                if max_first > 0.0 {
-                    first_style = first_style.max_height(max_first);
-                }
-                if min_second > 0.0 {
-                    second_style = second_style.min_height(min_second);
-                }
-                if max_second > 0.0 {
-                    second_style = second_style.max_height(max_second);
-                }
-            }
-        }
+            style
+        };
 
-        let mut first_pane = View::new().style(first_style).child(self.first);
-        let mut second_pane = View::new().style(second_style).child(self.second);
-        // A collapse, a restore, or a ratio set from outside moves the panes
-        // on a spring, and the divider with them.
-        if !dragged {
-            first_pane = first_pane.animate_size();
-            second_pane = second_pane.animate_size();
+        let clamp_fixed = |raw: f32, min: f32, max: f32| -> f32 {
+            let mut v = raw.max(0.0);
+            if min > 0.0 {
+                v = v.max(min);
+            }
+            if max > 0.0 {
+                v = v.min(max);
+            }
+            v
+        };
+
+        let (first_content, second_content, animate_first, animate_second) = match &self.sizing {
+            SplitSizing::FirstSize(sig) => {
+                let size = sig.get();
+                if first_is_collapsed {
+                    first_style = first_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                    first_style = if is_horizontal {
+                        first_style.width(0.0)
+                    } else {
+                        first_style.height(0.0)
+                    };
+                } else {
+                    first_style = first_style.flex_grow(0.0).flex_shrink(0.0);
+                    first_style = if is_horizontal {
+                        first_style.width(size)
+                    } else {
+                        first_style.height(size)
+                    };
+                    first_style = apply_bounds(first_style, min_first, max_first);
+                }
+
+                if second_is_collapsed {
+                    second_style = second_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                    second_style = if is_horizontal {
+                        second_style.width(0.0)
+                    } else {
+                        second_style.height(0.0)
+                    };
+                } else {
+                    second_style = second_style.flex_grow(1.0).flex_shrink(1.0);
+                    if !first_is_collapsed {
+                        second_style = apply_bounds(second_style, min_second, max_second);
+                    }
+                }
+
+                let first_child = if self.first_collapsed.is_some() {
+                    let open_px = clamp_fixed(size, min_first, max_first);
+                    first_style = if is_horizontal {
+                        first_style.row().justify(JustifyContent::End)
+                    } else {
+                        first_style.column().justify(JustifyContent::End)
+                    };
+                    let inner_style = if is_horizontal {
+                        Style::new()
+                            .width(open_px)
+                            .height_percent(100.0)
+                            .flex_shrink(0.0)
+                    } else {
+                        Style::new()
+                            .width_percent(100.0)
+                            .height(open_px)
+                            .flex_shrink(0.0)
+                    };
+                    View::new().style(inner_style).child(self.first)
+                } else {
+                    self.first
+                };
+
+                // In fixed-first mode, animating first_pane lets the flexing
+                // second_pane reflow in lockstep on every frame with zero gap.
+                (
+                    first_child,
+                    self.second,
+                    !dragged && !second_is_collapsed,
+                    !dragged && second_is_collapsed,
+                )
+            }
+            SplitSizing::SecondSize(sig) => {
+                let size = sig.get();
+                if first_is_collapsed {
+                    first_style = first_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                    first_style = if is_horizontal {
+                        first_style.width(0.0)
+                    } else {
+                        first_style.height(0.0)
+                    };
+                } else {
+                    first_style = first_style.flex_grow(1.0).flex_shrink(1.0);
+                    if !second_is_collapsed {
+                        first_style = apply_bounds(first_style, min_first, max_first);
+                    }
+                }
+
+                if second_is_collapsed {
+                    second_style = second_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                    second_style = if is_horizontal {
+                        second_style.width(0.0)
+                    } else {
+                        second_style.height(0.0)
+                    };
+                } else {
+                    second_style = second_style.flex_grow(0.0).flex_shrink(0.0);
+                    second_style = if is_horizontal {
+                        second_style.width(size)
+                    } else {
+                        second_style.height(size)
+                    };
+                    second_style = apply_bounds(second_style, min_second, max_second);
+                }
+
+                let second_child = if self.second_collapsed.is_some() {
+                    let open_px = clamp_fixed(size, min_second, max_second);
+                    second_style = if is_horizontal {
+                        second_style.row().justify(JustifyContent::Start)
+                    } else {
+                        second_style.column().justify(JustifyContent::Start)
+                    };
+                    let inner_style = if is_horizontal {
+                        Style::new()
+                            .width(open_px)
+                            .height_percent(100.0)
+                            .flex_shrink(0.0)
+                    } else {
+                        Style::new()
+                            .width_percent(100.0)
+                            .height(open_px)
+                            .flex_shrink(0.0)
+                    };
+                    View::new().style(inner_style).child(self.second)
+                } else {
+                    self.second
+                };
+
+                // In fixed-second mode, animating second_pane lets the flexing
+                // first_pane reflow in lockstep on every frame with zero gap.
+                (
+                    self.first,
+                    second_child,
+                    !dragged && first_is_collapsed,
+                    !dragged && !first_is_collapsed,
+                )
+            }
+            SplitSizing::Ratio(sig) => {
+                let ratio = sig.get();
+                if first_is_collapsed {
+                    first_style = first_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                    first_style = if is_horizontal {
+                        first_style.width(0.0)
+                    } else {
+                        first_style.height(0.0)
+                    };
+                    if second_is_collapsed {
+                        second_style = second_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                        second_style = if is_horizontal {
+                            second_style.width(0.0)
+                        } else {
+                            second_style.height(0.0)
+                        };
+                    } else {
+                        second_style = second_style.flex_grow(1.0).flex_shrink(1.0);
+                    }
+                    (self.first, self.second, !dragged, false)
+                } else if second_is_collapsed {
+                    first_style = first_style.flex_grow(1.0).flex_shrink(1.0);
+                    second_style = second_style.flex_grow(0.0).flex_shrink(0.0).set_inert(true);
+                    second_style = if is_horizontal {
+                        second_style.width(0.0)
+                    } else {
+                        second_style.height(0.0)
+                    };
+                    (self.first, self.second, false, !dragged)
+                } else {
+                    // Ratio mode — use percentage bases from the ratio so taffy
+                    // has an explicit flex basis. Without this, taffy does not
+                    // redistribute freed space when a pane is capped by
+                    // max_width (it just leaves dead space). Both panes get
+                    // flex_grow=1 so that when one hits a max constraint, the
+                    // other absorbs the freed space.
+                    first_style = first_style.flex_grow(1.0).flex_shrink(1.0);
+                    second_style = second_style.flex_grow(1.0).flex_shrink(1.0);
+                    if is_horizontal {
+                        first_style = first_style.width_percent(ratio * 100.0);
+                        second_style = second_style.width_percent((1.0 - ratio) * 100.0);
+                    } else {
+                        first_style = first_style.height_percent(ratio * 100.0);
+                        second_style = second_style.height_percent((1.0 - ratio) * 100.0);
+                    }
+                    first_style = apply_bounds(first_style, min_first, max_first);
+                    second_style = apply_bounds(second_style, min_second, max_second);
+                    (self.first, self.second, !dragged, !dragged)
+                }
+            }
+        };
+
+        let mut first_pane = View::new()
+            .key(first_pane_key)
+            .style(first_style)
+            .child(first_content);
+        if first_is_collapsed {
+            first_pane = first_pane.a11y_hidden(true);
         }
+        first_pane = with_axis_transition(first_pane, animate_first);
+
+        let mut second_pane = View::new()
+            .key(second_pane_key)
+            .style(second_style)
+            .child(second_content);
+        if second_is_collapsed {
+            second_pane = second_pane.a11y_hidden(true);
+        }
+        second_pane = with_axis_transition(second_pane, animate_second);
 
         // Container — no handlers, no cursor. Just layout.
         let container_style = if is_horizontal {
@@ -1092,5 +1383,241 @@ mod tests {
             first_width(&mut ctx, &mut tree);
         }
         assert_eq!(first_width(&mut ctx, &mut tree), 0.0);
+    }
+
+    #[test]
+    fn first_and_second_collapsed_are_reciprocal_and_preserve_sidebar_content_width() {
+        let left_w = Signal::new(230.0);
+        let right_w = Signal::new(340.0);
+        let dt = 1.0 / 60.0;
+
+        let build = |show_left: bool, show_right: bool| -> View {
+            let left = View::new()
+                .key("left-content")
+                .style(Style::new().width_percent(100.0).height_percent(100.0));
+            let center = View::new()
+                .key("center-stage")
+                .style(Style::new().width_percent(100.0).height_percent(100.0));
+            let right = View::new()
+                .key("right-content")
+                .style(Style::new().width_percent(100.0).height_percent(100.0));
+            let inner = split_view(center, right)
+                .second_size(&right_w)
+                .second_collapsed(!show_right)
+                .min_first(320.0)
+                .min_second(280.0)
+                .max_second(420.0)
+                .build();
+            View::new()
+                .style(Style::new().width(1280.0).height(600.0))
+                .child(
+                    split_view(left, inner)
+                        .first_size(&left_w)
+                        .first_collapsed(!show_left)
+                        .min_first(190.0)
+                        .max_first(290.0)
+                        .min_second(420.0)
+                        .build(),
+                )
+        };
+
+        let bounds_of = |tree: &lumina::ViewTree, key: &str| {
+            tree.get_bounds(tree.find_view_by_key(key).expect(key))
+                .expect("bounds")
+        };
+
+        let mut ctx = lumina::InteractionContext::new();
+        let mut tree = lumina::ViewTree::new(build(true, true)).expect("tree");
+        ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+            .expect("initial");
+
+        let open_center = bounds_of(&tree, "center-stage");
+        let open_right = bounds_of(&tree, "right-content");
+        assert!((open_right.width - 340.0).abs() <= 1.0);
+        assert!((bounds_of(&tree, "left-content").width - 230.0).abs() <= 1.0);
+
+        // Collapse left sidebar: center expands leftward, right stays steady,
+        // left content slides off the left edge without squishing.
+        tree.set_root(build(false, true)).expect("collapse left");
+        let mut exit_center_w = Vec::new();
+        let mut exit_center_x = Vec::new();
+        loop {
+            ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+                .expect("exit step");
+            let c = bounds_of(&tree, "center-stage");
+            let l = bounds_of(&tree, "left-content");
+            let r = bounds_of(&tree, "right-content");
+            assert!(
+                (l.width - 230.0).abs() <= 1.0,
+                "left content must keep 230px width while sliding, got {}",
+                l.width
+            );
+            assert!(
+                (r.width - 340.0).abs() <= 1.0 && (r.x - open_right.x).abs() <= 1.0,
+                "right inspector must stay stationary while left collapses: {r:?} vs {open_right:?}"
+            );
+            exit_center_w.push(c.width);
+            exit_center_x.push(c.x);
+            if !tree.has_animating_sizes() {
+                break;
+            }
+            assert!(exit_center_w.len() < 300);
+        }
+        let closed_center = bounds_of(&tree, "center-stage");
+        assert_eq!(closed_center.x, 0.0);
+        assert!(closed_center.width > open_center.width + 225.0);
+        assert!(
+            exit_center_w.windows(2).all(|w| w[1] >= w[0]),
+            "center width must widen monotonically on left collapse: {exit_center_w:?}"
+        );
+        assert!(
+            exit_center_x.windows(2).all(|x| x[1] <= x[0]),
+            "center x must slide left monotonically: {exit_center_x:?}"
+        );
+
+        // Expand left sidebar: exact mirror image of collapse.
+        tree.set_root(build(true, true)).expect("expand left");
+        let mut enter_center_w = Vec::new();
+        let mut enter_center_x = Vec::new();
+        loop {
+            ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+                .expect("enter step");
+            let c = bounds_of(&tree, "center-stage");
+            let l = bounds_of(&tree, "left-content");
+            let r = bounds_of(&tree, "right-content");
+            assert!((l.width - 230.0).abs() <= 1.0);
+            assert!((r.width - 340.0).abs() <= 1.0 && (r.x - open_right.x).abs() <= 1.0);
+            enter_center_w.push(c.width);
+            enter_center_x.push(c.x);
+            if !tree.has_animating_sizes() {
+                break;
+            }
+            assert!(enter_center_w.len() < 300);
+        }
+        assert_eq!(
+            exit_center_w.len(),
+            enter_center_w.len(),
+            "left collapse and expand must take identical frame counts"
+        );
+        let w_sum = open_center.width + closed_center.width;
+        let x_sum = open_center.x + closed_center.x;
+        for (i, ((ew, nw), (ex, nx))) in exit_center_w
+            .iter()
+            .zip(enter_center_w.iter())
+            .zip(exit_center_x.iter().zip(enter_center_x.iter()))
+            .enumerate()
+        {
+            assert!(
+                ((ew + nw) - w_sum).abs() <= 2.0,
+                "frame {i}: left exit/enter widths not reciprocal: exit={ew}, enter={nw}, sum={w_sum}"
+            );
+            assert!(
+                ((ex + nx) - x_sum).abs() <= 2.0,
+                "frame {i}: left exit/enter x not reciprocal: exit={ex}, enter={nx}, sum={x_sum}"
+            );
+        }
+
+        // Collapse & expand right sidebar: reciprocal rightward expansion,
+        // left sidebar stays stationary.
+        tree.set_root(build(true, false)).expect("collapse right");
+        let mut exit_right_w = Vec::new();
+        loop {
+            ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+                .expect("right exit");
+            let c = bounds_of(&tree, "center-stage");
+            let r = bounds_of(&tree, "right-content");
+            assert!((r.width - 340.0).abs() <= 1.0);
+            assert!((c.x - open_center.x).abs() <= 1.0);
+            exit_right_w.push(c.width);
+            if !tree.has_animating_sizes() {
+                break;
+            }
+            assert!(exit_right_w.len() < 300);
+        }
+        let right_closed_w = *exit_right_w.last().unwrap();
+        assert!(right_closed_w > open_center.width + 335.0);
+        assert!(exit_right_w.windows(2).all(|w| w[1] >= w[0]));
+
+        tree.set_root(build(true, true)).expect("expand right");
+        let mut enter_right_w = Vec::new();
+        loop {
+            ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+                .expect("right enter");
+            let c = bounds_of(&tree, "center-stage");
+            let r = bounds_of(&tree, "right-content");
+            assert!((r.width - 340.0).abs() <= 1.0);
+            assert!((c.x - open_center.x).abs() <= 1.0);
+            enter_right_w.push(c.width);
+            if !tree.has_animating_sizes() {
+                break;
+            }
+            assert!(enter_right_w.len() < 300);
+        }
+        assert_eq!(exit_right_w.len(), enter_right_w.len());
+        let rw_sum = open_center.width + right_closed_w;
+        for (i, (ew, nw)) in exit_right_w.iter().zip(enter_right_w.iter()).enumerate() {
+            assert!(
+                ((ew + nw) - rw_sum).abs() <= 2.0,
+                "frame {i}: right exit/enter widths not reciprocal: exit={ew}, enter={nw}, sum={rw_sum}"
+            );
+        }
+    }
+
+    #[test]
+    fn conditional_outer_split_does_not_steal_inner_pane_springs() {
+        let outer_w = Signal::new(230.0);
+        let inner_ratio = Signal::new(0.67);
+        let dt = 1.0 / 60.0;
+
+        let build = |show_outer: bool| -> View {
+            let inner = split_view(
+                View::new()
+                    .key("center")
+                    .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                View::new()
+                    .key("right")
+                    .style(Style::new().width_percent(100.0).height_percent(100.0)),
+            )
+            .ratio(&inner_ratio)
+            .build();
+            let body = if show_outer {
+                split_view(
+                    View::new()
+                        .key("left")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    inner,
+                )
+                .first_size(&outer_w)
+                .build()
+            } else {
+                inner
+            };
+            View::new()
+                .style(Style::new().width(1280.0).height(600.0))
+                .child(body)
+        };
+
+        let mut ctx = lumina::InteractionContext::new();
+        let mut tree = lumina::ViewTree::new(build(true)).expect("tree");
+        ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+            .expect("initial");
+        let open_center = tree
+            .get_bounds(tree.find_view_by_key("center").expect("center"))
+            .expect("bounds")
+            .width;
+
+        // Unmounting outer must NOT let inner's first pane inherit outer's
+        // 230px size spring via positional auto-key collision.
+        tree.set_root(build(false)).expect("unmount outer");
+        ctx.layout_frame(&mut tree, 1280.0, 600.0, dt, &mut NoText)
+            .expect("frame 1");
+        let after_center = tree
+            .get_bounds(tree.find_view_by_key("center").expect("center"))
+            .expect("bounds")
+            .width;
+        assert!(
+            after_center >= open_center - 1.0,
+            "inner center must never shrink to outer's 230px width (was {open_center}, got {after_center})"
+        );
     }
 }
