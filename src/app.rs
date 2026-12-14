@@ -1731,6 +1731,7 @@ impl AppBuilder {
             #[cfg(not(target_arch = "wasm32"))]
             startup_error: None,
             window: None,
+            active_window: Rc::new(RefCell::new(None)),
             renderer: None,
             engine: Engine::new(240),
             view_tree: None,
@@ -1755,6 +1756,8 @@ impl AppBuilder {
             _build_effect: None,
             #[cfg(feature = "devtools")]
             devtools: None,
+            #[cfg(feature = "devtools")]
+            devtools_window: Arc::new(std::sync::Mutex::new(None)),
             #[cfg(feature = "devtools")]
             pending_frame_capture: Arc::new(std::sync::Mutex::new(None)),
             #[cfg(feature = "inspector")]
@@ -1931,6 +1934,10 @@ struct RunnerState {
 
     // Framework
     window: Option<Arc<Window>>,
+    /// Live window mirror shared with the build Effect and component redraw
+    /// requester so `suspended()` can release the old OS window without
+    /// rebuilding subscriptions and `resumed()` swaps in the new one.
+    active_window: Rc<RefCell<Option<Arc<Window>>>>,
     renderer: Option<Renderer<'static>>,
     engine: Engine,
     view_tree: Option<ViewTree>,
@@ -1959,6 +1966,10 @@ struct RunnerState {
 
     #[cfg(feature = "devtools")]
     devtools: Option<lumina_devtools::DevToolsServer>,
+    /// Window mirror for the devtools server's cross-thread wake hook so
+    /// `suspended()` releases the old OS window cleanly.
+    #[cfg(feature = "devtools")]
+    devtools_window: Arc<std::sync::Mutex<Option<Arc<Window>>>>,
     #[cfg(feature = "devtools")]
     pending_frame_capture: Arc<std::sync::Mutex<Option<lumina::FrameCapture>>>,
     #[cfg(feature = "inspector")]
@@ -1981,6 +1992,31 @@ struct RunnerState {
 }
 
 impl RunnerState {
+    /// Updates the active OS window across the runner, build Effect, component
+    /// redraw requester, and (when enabled) devtools wake hook.
+    fn set_active_window(&mut self, window: Option<Arc<Window>>) {
+        *self.active_window.borrow_mut() = window.clone();
+        #[cfg(feature = "devtools")]
+        if let Ok(mut slot) = self.devtools_window.lock() {
+            *slot = window.clone();
+        }
+        self.window = window;
+    }
+
+    /// Builds `WindowAttributes` matching the `AppBuilder` configuration.
+    fn window_attributes(&self) -> winit::window::WindowAttributes {
+        let attrs = Window::default_attributes()
+            .with_title(&self.title)
+            .with_inner_size(LogicalSize::new(self.width, self.height))
+            .with_maximized(self.maximized)
+            .with_resizable(self.resizable.unwrap_or(true));
+        if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
+            attrs.with_min_inner_size(LogicalSize::new(w, h))
+        } else {
+            attrs
+        }
+    }
+
     /// Creates (or recreates) the build Effect.
     ///
     /// The Effect runs the build function immediately (producing a pending View)
@@ -2000,17 +2036,19 @@ impl RunnerState {
         let build_fn = self.build_fn.clone();
         let pending_view = self.pending_view.clone();
         let needs_rebuild = self.needs_rebuild.clone();
-        // Only reached via `finish_init`, which runs after `self.window` is set.
-        #[allow(clippy::unwrap_used)]
-        let window = self.window.clone().unwrap();
+        let active_window = self.active_window.clone();
 
         // Install the component system's redraw requester so that
         // `component()` effects can wake the event loop when they
-        // fire outside of the normal build cycle. Pointed at the
-        // same window that the build effect drives.
+        // fire outside of the normal build cycle. Reads through the
+        // shared slot so suspend/resume swaps windows cleanly.
         crate::component::set_redraw_requester(Rc::new({
-            let window = window.clone();
-            move || window.request_redraw()
+            let active_window = active_window.clone();
+            move || {
+                if let Some(window) = active_window.borrow().as_ref() {
+                    window.request_redraw();
+                }
+            }
         }));
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
@@ -2028,7 +2066,7 @@ impl RunnerState {
             let _ = crate::preferences();
             crate::reset_build_ids();
             let cx = AppContext {
-                window: Some(window.clone()),
+                window: active_window.borrow().clone(),
                 clock: AppClock::Real(start_time),
                 shortcut_registry: shortcut_registry.clone(),
                 actions: actions.clone(),
@@ -2425,8 +2463,14 @@ impl RunnerState {
                     // Inbound tool commands (resize, snapshot requests) must
                     // wake the loop — an idle app (ControlFlow::Wait) would
                     // otherwise leave them queued until the next OS event.
-                    let wake = window.clone();
-                    dt.set_wake_hook(move || wake.request_redraw());
+                    let wake_slot = Arc::clone(&self.devtools_window);
+                    dt.set_wake_hook(move || {
+                        if let Ok(slot) = wake_slot.lock()
+                            && let Some(window) = slot.as_ref()
+                        {
+                            window.request_redraw();
+                        }
+                    });
                     let capture_slot = Arc::clone(&self.pending_frame_capture);
                     if let Some(renderer) = &mut self.renderer {
                         renderer.compositor_mut().on_frame_capture(move |capture| {
@@ -2511,6 +2555,17 @@ impl RunnerState {
 }
 
 impl winit::application::ApplicationHandler for RunnerState {
+    fn suspended(&mut self, event_loop: &ActiveEventLoop) {
+        self.pacer.observe_suspended(Instant::now());
+        self.pending_resize = None;
+        self.rendering = false;
+        if let Some(renderer) = &mut self.renderer {
+            renderer.release_surface();
+        }
+        self.set_active_window(None);
+        event_loop.set_control_flow(ControlFlow::Wait);
+    }
+
     // On wasm the canvas is sized by the page, so the window attributes
     // built here are only consumed by the native path.
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
@@ -2519,22 +2574,42 @@ impl winit::application::ApplicationHandler for RunnerState {
             return;
         }
 
-        let attrs = Window::default_attributes()
-            .with_title(&self.title)
-            .with_inner_size(LogicalSize::new(self.width, self.height))
-            .with_maximized(self.maximized)
-            .with_resizable(self.resizable.unwrap_or(true));
-
-        let attrs = if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
-            attrs.with_min_inner_size(LogicalSize::new(w, h))
-        } else {
-            attrs
-        };
-
-        let renderer_config = self.renderer_config.clone();
+        let attrs = self.window_attributes();
 
         #[cfg(not(target_arch = "wasm32"))]
         {
+            if let Some(renderer) = self.renderer.as_mut() {
+                match renderer.resume_window(attrs, event_loop) {
+                    Ok(window) => {
+                        let size = window.inner_size();
+                        let scale = window.scale_factor() as f32;
+                        if size.width > 0 && size.height > 0 && scale > 0.0 {
+                            crate::viewport().set(crate::layout::Viewport {
+                                width: size.width as f32 / scale,
+                                height: size.height as f32 / scale,
+                            });
+                        }
+                        #[cfg(feature = "profiler")]
+                        if !self.profiler_target_fps_override
+                            && let Some(mh) = window
+                                .current_monitor()
+                                .and_then(|mon| mon.refresh_rate_millihertz())
+                        {
+                            self.profiler_panel.set_target_fps(mh as f32 / 1000.0);
+                        }
+                        self.set_active_window(Some(Arc::clone(&window)));
+                        self.pacer.observe_resumed(Instant::now());
+                        window.request_redraw();
+                    }
+                    Err(err) => {
+                        self.startup_error = Some(err.into());
+                        event_loop.exit();
+                    }
+                }
+                return;
+            }
+
+            let renderer_config = self.renderer_config.clone();
             let (renderer, window) = match pollster::block_on(Renderer::create_window_with_config(
                 attrs,
                 event_loop,
@@ -2547,7 +2622,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
             };
-            self.window = Some(window);
+            self.set_active_window(Some(window));
             #[cfg(target_os = "macos")]
             if self.macos_app_menu.is_none() {
                 match macos_menu::MacOsAppMenu::install(&self.title) {
@@ -2561,6 +2636,7 @@ impl winit::application::ApplicationHandler for RunnerState {
         #[cfg(target_arch = "wasm32")]
         {
             use winit::platform::web::WindowAttributesExtWebSys;
+            let renderer_config = self.renderer_config.clone();
 
             // Use the browser viewport size instead of the AppBuilder default
             let dpr = web_sys::window()
@@ -2592,7 +2668,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                     .create_window(attrs)
                     .expect("Failed to create window"),
             );
-            self.window = Some(window.clone());
+            self.set_active_window(Some(window.clone()));
 
             // Style the canvas for full-viewport rendering
             {
@@ -2755,6 +2831,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                             return;
                         }
                     }
+                }
+
+                // Skip redraws while suspended with no active window/surface.
+                if self.window.is_none() {
+                    return;
                 }
 
                 // Drain main-thread callback channel (background task results)
@@ -3212,6 +3293,11 @@ impl winit::application::ApplicationHandler for RunnerState {
             event_loop.exit();
         }
 
+        if self.window.is_none() {
+            event_loop.set_control_flow(ControlFlow::Wait);
+            return;
+        }
+
         let now = Instant::now();
 
         // Signal-driven rebuilds (e.g. cursor moved via arrow key) need an
@@ -3298,6 +3384,7 @@ fn is_transient_surface_error(err: &RenderError) -> bool {
     matches!(
         err,
         RenderError::SurfaceOccluded
+            | RenderError::SurfaceDetached
             | RenderError::SurfaceAcquire(
                 SurfaceFailure::Lost | SurfaceFailure::Outdated | SurfaceFailure::Timeout,
             )
@@ -4264,5 +4351,21 @@ mod tests {
             false,
         );
         assert_eq!(count.get(), 4);
+    }
+
+    #[test]
+    fn transient_surface_error_classifies_detached_and_permanent_errors() {
+        assert!(is_transient_surface_error(&RenderError::SurfaceDetached));
+        assert!(is_transient_surface_error(&RenderError::SurfaceOccluded));
+        assert!(is_transient_surface_error(&RenderError::SurfaceAcquire(
+            SurfaceFailure::Lost,
+        )));
+        assert!(!is_transient_surface_error(&RenderError::OffscreenSurface));
+        assert!(!is_transient_surface_error(
+            &RenderError::IncompatibleSurfaceFormat {
+                expected: wgpu::TextureFormat::Bgra8UnormSrgb,
+            },
+        ));
+        assert!(!is_transient_surface_error(&RenderError::AdapterRequest));
     }
 }
