@@ -1,11 +1,13 @@
 //! Form Demo
 //!
-//! Demonstrates rich text labels and form validation:
-//! - Rich text with bold, colored, and sized spans
-//! - Text input with declarative validation (Required, MinLength, Email, MaxLength)
-//! - Error and warning visual states (border, focus ring, inline message)
-//! - Theme switching (Frosted / Obsidian)
-//! - Live value preview, submission handling
+//! Demonstrates modern `lumina-ui` form controls, declarative validation,
+//! IME content types, responsive scrolling, and touch text-selection chrome:
+//! - Reactive `TextFieldState` and `NumberInputState` (zero `on_tick` polling)
+//! - Single-line `text_input` (text, email, revealable password, disabled),
+//!   `number_input`, and multi-line `text_area`
+//! - Live theme switching between Apple (Frosted/Obsidian) and Material
+//!   (Solstice/Ember) idioms plus Light/Dark mode
+//! - Responsive scrolling `page()` container with safe-area padding
 //!
 //! # Running
 //!
@@ -13,63 +15,25 @@
 //! cargo run --example form_demo
 //! ```
 
-use lumina::{Key, Modifier, Shortcut, Signal};
-use lumina_ui::TextFieldState;
+use lumina::{Key, Modifier, Shortcut};
+use lumina_ui::example_scenes::form_demo::{self, FormDemoState};
 
 fn main() {
-    let submitted = Signal::new(String::new());
-
-    let name_field = TextFieldState::new("");
-    let email_field = TextFieldState::new("");
-    let bio_field = TextFieldState::new("");
-    let disabled_field = TextFieldState::new("This field is read-only");
-
-    // Revision signal — polled each tick to trigger rebuilds when text changes.
-    // TextFieldState isn't a Signal, so the Effect can't track it directly.
-    let field_revision = Signal::new(0u64);
+    let state = FormDemoState::new();
 
     lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
-        .min_size(400, 600)
+        .min_size(360, 480)
         .scroll(false)
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
+            lumina_ui::request_close();
         })
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
             lumina_ui::toggle_color_scheme,
         )
-        .on_tick({
-            let name_field = name_field.clone();
-            let email_field = email_field.clone();
-            let bio_field = bio_field.clone();
-            let field_revision = field_revision.clone();
-            let mut last_rev = 0u64;
-            move |_dt| {
-                let rev = name_field.revision() + email_field.revision() + bio_field.revision();
-                if rev != last_rev {
-                    last_rev = rev;
-                    field_revision.set(rev);
-                }
-            }
-        })
-        .build({
-            let submitted = submitted.clone();
-            let field_revision = field_revision.clone();
-
-            move |_cx| {
-                let _rev = field_revision.get();
-                lumina_ui::example_scenes::form_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
-                    &name_field,
-                    &email_field,
-                    &bio_field,
-                    &disabled_field,
-                    &submitted,
-                )
-            }
-        })
+        .build(move |_cx| form_demo::scene(&state))
         .run()
         .expect("failed to run app");
 }

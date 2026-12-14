@@ -138,14 +138,10 @@ pub fn select_demo() -> View {
     )
 }
 
-/// Form demo with light theme defaults.
+/// Form demo with default state.
 pub fn form_demo() -> View {
-    let name = crate::TextFieldState::new("");
-    let email = crate::TextFieldState::new("");
-    let bio = crate::TextFieldState::new("");
-    let disabled = crate::TextFieldState::new("This field is read-only");
-    let submitted = Signal::new(String::new());
-    form_demo::scene(false, &name, &email, &bio, &disabled, &submitted)
+    let state = form_demo::FormDemoState::new();
+    form_demo::scene(&state)
 }
 
 /// Drag demo with light theme defaults.

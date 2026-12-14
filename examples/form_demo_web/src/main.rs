@@ -1,11 +1,10 @@
 //! Form Demo — browser harness.
 //!
-//! The same scene as `cargo run --example form_demo`, run through the app
-//! runner's wasm path. The runner creates the canvas, drives winit via
-//! `spawn_app`, and owns the web text-input driver — nothing here is
-//! web-specific except dropping the quit shortcut (no process to exit) and
-//! enabling the root scroll (the browser window is the viewport, and
-//! keyboard avoidance needs a scroll container to work with).
+//! The same responsive, scrollable scene as `cargo run --example form_demo`,
+//! run through the app runner's wasm path. The runner creates the canvas,
+//! drives winit via `spawn_app`, and owns the web text-input driver (IME
+//! composition, soft keyboards, clipboard, keyboard avoidance, and touch
+//! selection handles/magnifier).
 //!
 //! # Running
 //!
@@ -14,25 +13,19 @@
 //! trunk serve --release
 //! ```
 
-use lumina::{Key, Modifier, Shortcut, Signal};
-use lumina_ui::TextFieldState;
+use lumina::{Key, Modifier, Shortcut};
+use lumina_ui::example_scenes::form_demo::{self, FormDemoState};
 
 fn main() {
-    let submitted = Signal::new(String::new());
-
-    let name_field = TextFieldState::new("");
-    let email_field = TextFieldState::new("");
-    let bio_field = TextFieldState::new("");
-    let disabled_field = TextFieldState::new("This field is read-only");
-
-    // Revision signal — polled each tick to trigger rebuilds when text changes.
-    // TextFieldState isn't a Signal, so the Effect can't track it directly.
-    let field_revision = Signal::new(0u64);
+    let state = FormDemoState::new();
 
     let app = lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
-        .min_size(400, 600)
-        .scroll(true)
+        .min_size(360, 480)
+        // `form_demo::scene` wraps its content in a scrolling `page()` container
+        // with safe-area padding, so disable the outer runner wrapper to avoid
+        // nesting two vertical scrollers.
+        .scroll(false)
         // The wasm build only bundles Inter — no system font directory to
         // fall back to for CJK (or any other script), so typed hanzi/kana
         // would render as tofu boxes. On-demand fallback fetches the right
@@ -54,41 +47,11 @@ fn main() {
             "Toggle Dark Mode",
             lumina_ui::toggle_color_scheme,
         )
-        .on_tick({
-            let name_field = name_field.clone();
-            let email_field = email_field.clone();
-            let bio_field = bio_field.clone();
-            let field_revision = field_revision.clone();
-            let mut last_rev = 0u64;
-            move |_dt| {
-                let rev = name_field.revision() + email_field.revision() + bio_field.revision();
-                if rev != last_rev {
-                    last_rev = rev;
-                    field_revision.set(rev);
-                }
-            }
-        })
-        .build({
-            let submitted = submitted.clone();
-            let field_revision = field_revision.clone();
+        .build(move |_cx| form_demo::scene(&state));
 
-            move |_cx| {
-                let _rev = field_revision.get();
-                lumina_ui::example_scenes::form_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
-                    &name_field,
-                    &email_field,
-                    &bio_field,
-                    &disabled_field,
-                    &submitted,
-                )
-            }
-        });
-
-    // Escape-to-quit only makes sense where there's a process to exit.
     #[cfg(not(target_arch = "wasm32"))]
     let app = app.global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-        std::process::exit(0)
+        lumina_ui::request_close();
     });
 
     app.run().expect("failed to run app");
