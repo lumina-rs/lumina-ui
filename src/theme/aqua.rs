@@ -497,6 +497,23 @@ fn sunken_trough_gloss(with_rim: bool) -> Gloss {
     .shadows(shadows)
 }
 
+/// Recessed accent-tinted trough for the on-state toggle track: dark inset
+/// shadow along the top lip brightening smoothly into the lower basin, so the
+/// convex silver orb reads as sliding inside a sunken well rather than stacked
+/// on top of a second convex gel button.
+fn sunken_accent_trough_gloss(p: &AquaAccentPalette) -> Gloss {
+    Gloss::new(vec![
+        (p.selection_stops[3], 0.0),
+        (p.selection_stops[2], 0.28),
+        (p.selection_stops[1], 0.68),
+        (p.selection_stops[0], 1.0),
+    ])
+    .shadows(vec![
+        inset_rim(p.selection_rim),
+        top_crease(Color::BLACK.with_alpha(0.32), 3.0),
+    ])
+}
+
 /// Crisp white recessed Aqua text field with inset top bevel and rim.
 fn aqua_field_gloss() -> Gloss {
     Gloss::new(vec![
@@ -818,6 +835,9 @@ impl AquaTheme {
                 shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.18)),
                 ..Default::default()
             },
+            // Classic Aqua had checkboxes rather than sliding switches; dress
+            // the switch track as a recessed trough so only the silver gel orb
+            // reads as convex glass.
             toggle: ToggleTheme {
                 track_width: 36.0,
                 track_height: 18.0,
@@ -829,7 +849,7 @@ impl AquaTheme {
                 knob_color: Some(Color::WHITE),
                 track_border_width: 0.0,
                 off_gloss: Some(sunken_trough_gloss(true)),
-                on_gloss: Some(accent_flush.clone()),
+                on_gloss: Some(sunken_accent_trough_gloss(&p)),
                 knob_gloss: Some(silver_small.clone()),
                 ..Default::default()
             },
