@@ -21,8 +21,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, FontWeight, JustifyContent, Key, KeyEvent, Radius,
-    Role, Signal, Space, Style, StyleOverride, View,
+    AlignItems, ChildAnimation, Color, CursorStyle, EventResult, FontWeight, JustifyContent, Key,
+    KeyEvent, Position, Radius, Role, Signal, Space, Style, StyleOverride, View, ViewTransition,
 };
 
 use crate::theme::{
@@ -231,7 +231,40 @@ impl SegmentedControl {
             .filter(|&i| i < self.options.len());
 
         let count = self.options.len();
-        let mut children = Vec::with_capacity(count);
+        let bar_key = self
+            .key
+            .clone()
+            .unwrap_or_else(|| super::generate_widget_key("segmented"));
+        let seg_keys: Vec<String> = (0..count).map(|i| format!("{bar_key}-{i}")).collect();
+        let measured_slots = crate::register_slot_bounds(&bar_key, seg_keys.clone());
+        let use_sliding_pill = !self.disabled && active_idx.is_some() && measured_slots.is_some();
+
+        let mut children = Vec::with_capacity(count + usize::from(use_sliding_pill));
+
+        if use_sliding_pill
+            && let (Some(idx), Some(slots)) = (active_idx, &measured_slots)
+            && let Some(&(rel_x, slot_w)) = slots.get(idx)
+        {
+            let pill_left = (rel_x - tc.border_width).max(0.0);
+            let pill = View::new()
+                .key(format!("{bar_key}::indicator"))
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .left(pill_left)
+                        .top(track_pad)
+                        .bottom(track_pad)
+                        .width(slot_w)
+                        .background(tc.active_bg)
+                        .border(tc.border_width, tc.active_border)
+                        .corner_radius(Radius::Px(item_radius))
+                        .pointer_events(false),
+                )
+                .animate_layout(true)
+                .animate_width()
+                .a11y_hidden(true);
+            children.push(pill);
+        }
 
         for (i, opt_label) in self.options.iter().enumerate() {
             let is_active = active_idx == Some(i);
@@ -247,7 +280,7 @@ impl SegmentedControl {
                     Color::TRANSPARENT
                 };
                 (bg, 0.0, Color::TRANSPARENT, tc.disabled_text)
-            } else if is_active {
+            } else if is_active && !use_sliding_pill {
                 (
                     tc.active_bg,
                     tc.border_width,
@@ -257,7 +290,7 @@ impl SegmentedControl {
             } else {
                 (
                     Color::TRANSPARENT,
-                    0.0,
+                    tc.border_width,
                     Color::TRANSPARENT,
                     tc.inactive_text,
                 )
@@ -284,18 +317,28 @@ impl SegmentedControl {
                 seg_style = seg_style.cursor(CursorStyle::Pointer);
             }
 
+            let text_key = format!("{}-label", seg_keys[i]);
             let mut text_view = View::new()
+                .key(text_key.clone())
                 .text(opt_label)
                 .truncate()
                 .typography(font)
                 .font_family(&tc.font_family)
                 .text_color(fg)
                 .style(Style::new().pointer_events(false));
+            if !self.disabled && use_sliding_pill {
+                text_view =
+                    text_view.selected_style(StyleOverride::new().text_color(tc.active_text));
+                crate::register_post_build(move |ctx| {
+                    ctx.set_selected(text_key.clone(), is_active);
+                });
+            }
             if is_active {
                 text_view = text_view.text_weight(FontWeight::SemiBold);
             }
 
             let mut seg = View::new()
+                .key(seg_keys[i].clone())
                 .style(seg_style)
                 .child(text_view)
                 .role(Role::RadioButton)
@@ -303,12 +346,16 @@ impl SegmentedControl {
                 .a11y_checked(is_active)
                 .a11y_disabled(self.disabled);
 
-            if let Some(ref prefix) = self.key {
-                seg = seg.key(format!("{prefix}-{i}"));
-            }
-
             if !self.disabled {
-                let hover_bg = if is_active { tc.active_bg } else { tc.hover_bg };
+                let hover_bg = if is_active {
+                    if use_sliding_pill {
+                        Color::TRANSPARENT
+                    } else {
+                        tc.active_bg
+                    }
+                } else {
+                    tc.hover_bg
+                };
                 let mut pressed = StyleOverride::new().background(tc.press_bg);
                 if let InteractionFeedback::Scale { factor } = tc.interaction_feedback {
                     pressed = pressed.scale(factor);
@@ -387,17 +434,27 @@ impl SegmentedControl {
             track_style = track_style.width_percent(100.0);
         }
 
-        let mut track = View::new()
+        let identity = ViewTransition {
+            opacity: 1.0,
+            scale: 1.0,
+            scale_anchor: [0.5, 0.5],
+            offset: [0.0, 0.0],
+        };
+        let motion = ThemeContext::current_theme().motion_profile().transition();
+
+        View::new()
+            .key(bar_key)
             .style(track_style)
+            .animate_children(
+                ChildAnimation::new()
+                    .enter(identity.clone())
+                    .exit(identity)
+                    .layout(false)
+                    .spring(motion),
+            )
             .role(Role::Group)
             .label(&self.label)
-            .children(children);
-
-        if let Some(ref key) = self.key {
-            track = track.key(key.clone());
-        }
-
-        track
+            .children(children)
     }
 }
 
@@ -544,5 +601,96 @@ mod tests {
         );
         assert!(tree.dispatch_click(seg1));
         assert_eq!(picked.get(), Some(1));
+    }
+
+    #[test]
+    fn sliding_pill_glides_and_resizes_across_segments() {
+        use lumina::{InteractionContext, Rect, ViewTree};
+
+        struct WidthText;
+        impl lumina::TextMeasurer for WidthText {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (text.len() as f32 * 8.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let selected = Signal::new(0usize);
+        let theme = FrostedTheme::new();
+        let build_scene = || {
+            crate::widgets::reset_widget_keys();
+            segmented_control(&["Go", "Configuration"], &selected)
+                .key("seg-glide")
+                .theme(&theme)
+                .build()
+        };
+        let bounds = |tree: &ViewTree, key: &str| -> Rect { tree.view_by_key(key).expect(key).1 };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build_scene()).expect("frame 0");
+        assert!(
+            tree.view_by_key("seg-glide::indicator").is_none(),
+            "frame 0 uses inline fallback until slot bounds are measured"
+        );
+        ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+            .expect("layout 0");
+        crate::apply_measured_sizes(&tree);
+
+        // Frame 1: measured slots mount the single keyed sliding pill over segment 0.
+        tree.set_root(build_scene()).expect("frame 1");
+        ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+            .expect("layout 1");
+        ctx.update_presence_animations(&mut tree, DT);
+        for _ in 0..60 {
+            ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+                .expect("settle 1");
+            ctx.update_presence_animations(&mut tree, DT);
+        }
+
+        let seg0 = bounds(&tree, "seg-glide-0");
+        let seg1 = bounds(&tree, "seg-glide-1");
+        assert!(
+            seg1.width > seg0.width + 20.0,
+            "segments must have distinct widths to exercise width spring"
+        );
+        let pill0 = bounds(&tree, "seg-glide::indicator");
+        assert!((pill0.x - seg0.x).abs() < 1.0);
+        assert!((pill0.width - seg0.width).abs() < 1.0);
+
+        // Switch selection: pill FLIP-glides in X and springs its width to segment 1.
+        selected.set(1);
+        tree.set_root(build_scene()).expect("frame 2");
+        ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+            .expect("layout 2");
+        let presence_active = ctx.update_presence_animations(&mut tree, DT);
+        assert!(presence_active, "pill should FLIP-glide horizontally");
+        assert!(
+            tree.has_animating_sizes(),
+            "pill width should spring toward wider segment"
+        );
+        let mid_w = bounds(&tree, "seg-glide::indicator").width;
+        assert!(
+            mid_w > seg0.width && mid_w < seg1.width,
+            "expected mid-flight pill width between {} and {}, got {mid_w}",
+            seg0.width,
+            seg1.width
+        );
+
+        for _ in 0..90 {
+            ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+                .expect("settle 2");
+            ctx.update_presence_animations(&mut tree, DT);
+        }
+        let pill1 = bounds(&tree, "seg-glide::indicator");
+        assert!((pill1.x - seg1.x).abs() < 1.0);
+        assert!((pill1.width - seg1.width).abs() < 1.0);
     }
 }

@@ -25,7 +25,66 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use lumina::Signal;
+use lumina::{Color, Signal, Space, Style, View};
+
+use crate::theme::{StyledText, TextMetrics};
+use crate::widgets::collapsible::collapsible;
+
+thread_local! {
+    /// Remembers the last non-empty validation message per field key so a
+    /// clearing error/warning clips its text smoothly to `0px` instead of
+    /// shrinking an empty void.
+    static LAST_VALIDATION_MESSAGE: RefCell<HashMap<String, (String, bool)>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Builds a height-animated validation message drawer beneath a form control.
+///
+/// While `validation` carries an error or warning, the drawer springs open to
+/// reveal the message with a `4px` top gutter. When validation clears, the
+/// cached last message stays mounted inside the inert `0px` drawer so closing
+/// clips the text away cleanly and refills the form layout in lockstep.
+pub(crate) fn validation_message_drawer(
+    key: &str,
+    validation: &ValidationResult,
+    error_color: Color,
+    warning_color: Color,
+    font: TextMetrics,
+    font_family: &str,
+) -> View {
+    let open = validation.message().is_some();
+    let (display_text, is_error) = if let Some(msg) = validation.message() {
+        let is_err = validation.is_error();
+        LAST_VALIDATION_MESSAGE.with(|cache| {
+            cache
+                .borrow_mut()
+                .insert(key.to_string(), (msg.to_string(), is_err));
+        });
+        (msg.to_string(), is_err)
+    } else {
+        LAST_VALIDATION_MESSAGE.with(|cache| {
+            cache
+                .borrow()
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| (String::new(), true))
+        })
+    };
+
+    let msg_color = if is_error { error_color } else { warning_color };
+    let message_view = View::new()
+        .text(&display_text)
+        .typography(font)
+        .text_color(msg_color)
+        .font_family(font_family)
+        .style(
+            Style::new()
+                .padding_top(Space::Px(4.0))
+                .pointer_events(false),
+        );
+
+    collapsible(open, message_view).key(key).build()
+}
 
 /// Result of validating a text value.
 #[derive(Debug, Clone, PartialEq)]
@@ -938,5 +997,124 @@ mod tests {
         // OnChange validates immediately.
         state.on_change("bio", ValidationTrigger::OnChange, "x", &rules);
         assert_eq!(state.result_untracked("bio").message(), Some("Too short"));
+    }
+
+    #[test]
+    fn validation_message_drawer_animates_open_and_clips_on_clear() {
+        use lumina::{InteractionContext, Rect, ViewTree};
+
+        struct FixedText;
+        impl lumina::TextMeasurer for FixedText {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                if text.is_empty() {
+                    (0.0, 0.0)
+                } else {
+                    (text.len() as f32 * 7.0, 16.0)
+                }
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let build_scene = |result: ValidationResult| {
+            crate::widgets::reset_widget_keys();
+            let font = crate::theme::ThemeContext::current_theme()
+                .text_style(crate::theme::TextTier::Caption);
+            let drawer = validation_message_drawer(
+                "val-drawer-test",
+                &result,
+                Color::RED,
+                Color::rgb(230, 180, 0),
+                font,
+                "Inter",
+            );
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .gap(Space::Px(0.0))
+                        .width(260.0)
+                        .height(120.0),
+                )
+                .children(vec![
+                    drawer,
+                    View::new()
+                        .key("next-field")
+                        .style(Style::new().width_percent(100.0).height(32.0)),
+                ])
+        };
+
+        let bounds = |tree: &ViewTree, key: &str| -> Rect { tree.view_by_key(key).expect(key).1 };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build_scene(ValidationResult::Valid)).expect("tree");
+        ctx.layout_frame(&mut tree, 260.0, 120.0, DT, &mut FixedText)
+            .expect("valid layout");
+        assert_eq!(bounds(&tree, "val-drawer-test").height, 0.0);
+        assert_eq!(bounds(&tree, "next-field").y, 0.0);
+
+        // Trigger error: drawer springs open and pushes next-field down smoothly.
+        tree.set_root(build_scene(ValidationResult::Error(
+            "Required field".into(),
+        )))
+        .expect("error root");
+        ctx.layout_frame(&mut tree, 260.0, 120.0, DT, &mut FixedText)
+            .expect("open frame");
+        assert!(tree.has_animating_sizes());
+        let open_mid = bounds(&tree, "val-drawer-test").height;
+        assert!(
+            open_mid > 0.0 && open_mid < 20.0,
+            "expected mid-flight open height, got {open_mid}"
+        );
+        assert!(
+            (bounds(&tree, "next-field").y - open_mid).abs() < 0.5,
+            "next field must stay flush below animating validation drawer"
+        );
+
+        for _ in 0..90 {
+            ctx.layout_frame(&mut tree, 260.0, 120.0, DT, &mut FixedText)
+                .expect("settle open");
+        }
+        let open_settled = bounds(&tree, "val-drawer-test").height;
+        assert!(
+            (open_settled - 20.0).abs() < 0.5,
+            "settled open height should match 16px text + 4px top gutter, got {open_settled}"
+        );
+
+        // Clear error: cached message stays inside the inert drawer while clipping smoothly to 0.
+        let cleared = build_scene(ValidationResult::Valid);
+        let drawer_view = &cleared.child_views()[0];
+        assert!(drawer_view.a11y().hidden);
+        assert_eq!(
+            drawer_view.child_views()[0].child_views()[0]
+                .text_content()
+                .expect("cached message")
+                .text,
+            "Required field"
+        );
+
+        tree.set_root(cleared).expect("clear root");
+        ctx.layout_frame(&mut tree, 260.0, 120.0, DT, &mut FixedText)
+            .expect("close frame");
+        assert!(tree.has_animating_sizes());
+        let close_mid = bounds(&tree, "val-drawer-test").height;
+        assert!(
+            close_mid > 0.0 && close_mid < open_settled,
+            "expected mid-flight close height, got {close_mid}"
+        );
+
+        for _ in 0..90 {
+            ctx.layout_frame(&mut tree, 260.0, 120.0, DT, &mut FixedText)
+                .expect("settle close");
+        }
+        assert!(bounds(&tree, "val-drawer-test").height < 0.5);
+        assert!(bounds(&tree, "next-field").y < 0.5);
     }
 }

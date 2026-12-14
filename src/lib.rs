@@ -447,12 +447,61 @@ pub use scroll_registry::{
 
 use lumina::Signal;
 
+struct SlotBoundsEntry {
+    signal: Signal<u64>,
+    slot_keys: Vec<String>,
+    bounds: Vec<(f32, f32)>,
+}
+
 thread_local! {
     /// View keys whose laid-out size is pushed into a signal after each layout
     /// pass — the backing of any widget that has to size itself from the box it
     /// landed in rather than from its own content.
     static MEASURED_SIZES: RefCell<HashMap<String, Signal<Viewport>>> =
         RefCell::new(HashMap::new());
+
+    /// Measured `(relative_x, width)` slot geometry per bar key (segmented
+    /// controls, tab bars) so a single sliding indicator can glide across
+    /// variable-width slots without a caller-owned state struct.
+    static MEASURED_SLOTS: RefCell<HashMap<String, SlotBoundsEntry>> =
+        RefCell::new(HashMap::new());
+}
+
+/// Registers a bar's slot keys for post-layout measurement and returns the last
+/// measured `(relative_x, width)` for each slot when available.
+///
+/// Tracks an internal revision signal that bumps only when the measured slots
+/// change by more than half a pixel (initial layout or container resize), so
+/// steady-state frames pay zero extra rebuilds.
+pub(crate) fn register_slot_bounds(
+    bar_key: &str,
+    slot_keys: Vec<String>,
+) -> Option<Vec<(f32, f32)>> {
+    let (signal, cached) = MEASURED_SLOTS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        let entry = map
+            .entry(bar_key.to_string())
+            .or_insert_with(|| SlotBoundsEntry {
+                signal: Signal::new(0),
+                slot_keys: Vec::new(),
+                bounds: Vec::new(),
+            });
+        let count_changed = entry.slot_keys.len() != slot_keys.len();
+        entry.slot_keys = slot_keys;
+        if count_changed {
+            entry.bounds.clear();
+        }
+        let cached = if entry.bounds.len() == entry.slot_keys.len() && !entry.bounds.is_empty() {
+            Some(entry.bounds.clone())
+        } else {
+            None
+        };
+        (entry.signal.clone(), cached)
+    });
+    // Tracked read so the one-time initial layout measurement (or a container
+    // resize) refreshes the sliding indicator's target slot geometry.
+    let _ = signal.get();
+    cached
 }
 
 /// Registers `signal` to receive the laid-out size of the view keyed `view_key`,
@@ -499,6 +548,49 @@ pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
                 });
             }
         }
+    }
+
+    let slot_bars: Vec<(String, Vec<String>)> = MEASURED_SLOTS.with(|cell| {
+        cell.borrow()
+            .iter()
+            .map(|(k, e)| (k.clone(), e.slot_keys.clone()))
+            .collect()
+    });
+    let mut slot_bumps: Vec<Signal<u64>> = Vec::new();
+    for (bar_key, slot_keys) in slot_bars {
+        let Some((_, bar_rect)) = tree.view_by_key(&bar_key) else {
+            continue;
+        };
+        let mut measured = Vec::with_capacity(slot_keys.len());
+        let mut complete = true;
+        for slot_key in &slot_keys {
+            if let Some((_, rect)) = tree.view_by_key(slot_key) {
+                measured.push((rect.x - bar_rect.x, rect.width));
+            } else {
+                complete = false;
+                break;
+            }
+        }
+        if !complete || measured.is_empty() {
+            continue;
+        }
+        MEASURED_SLOTS.with(|cell| {
+            if let Some(entry) = cell.borrow_mut().get_mut(&bar_key) {
+                let changed = entry.bounds.len() != measured.len()
+                    || entry
+                        .bounds
+                        .iter()
+                        .zip(measured.iter())
+                        .any(|((ax, aw), (bx, bw))| (ax - bx).abs() > 0.5 || (aw - bw).abs() > 0.5);
+                if changed {
+                    entry.bounds = measured;
+                    slot_bumps.push(entry.signal.clone());
+                }
+            }
+        });
+    }
+    for sig in slot_bumps {
+        sig.set(sig.get_untracked().wrapping_add(1));
     }
 }
 

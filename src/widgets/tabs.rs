@@ -16,8 +16,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Radius, Signal, Space,
-    Style, StyleOverride, View,
+    AlignItems, ChildAnimation, Color, CursorStyle, EventResult, Key, KeyEvent, Position, Radius,
+    Signal, Space, Style, StyleOverride, View, ViewTransition,
 };
 
 use lumina::Role;
@@ -205,8 +205,14 @@ impl Tabs {
         let tab_count = self.labels.len();
         let bar_key = super::generate_widget_key("tabs");
         let tab_keys: Vec<String> = (0..tab_count).map(|i| format!("{bar_key}-{i}")).collect();
+        let measured_slots = crate::register_slot_bounds(&bar_key, tab_keys.clone());
+        let use_sliding_indicator = !self.disabled
+            && tc.indicator_height > 0.0
+            && measured_slots.is_some()
+            && self.active < tab_count;
 
-        let mut tab_views: Vec<View> = Vec::with_capacity(tab_count);
+        let mut tab_views: Vec<View> =
+            Vec::with_capacity(tab_count + usize::from(use_sliding_indicator));
 
         for (i, label_text) in self.labels.iter().enumerate() {
             let is_active = i == self.active;
@@ -302,8 +308,11 @@ impl Tabs {
                 .style(tab_style)
                 .child(content_view);
 
-            // Active indicator (bottom bar)
-            if is_active && !self.disabled && tc.indicator_height > 0.0 {
+            // Active indicator (bottom bar): on the first frame before layout
+            // measures tab widths, attach inline on the active tab so single-
+            // pass renders are pixel-exact; once measured, a single keyed
+            // bar-level indicator glides across tabs on a spring.
+            if is_active && !self.disabled && tc.indicator_height > 0.0 && !use_sliding_indicator {
                 let indicator_style = Style::new()
                     .position(Position::Absolute)
                     .bottom(0.0)
@@ -486,8 +495,49 @@ impl Tabs {
             bar_style = bar_style.border_left(w, c);
         }
 
+        let left_bw = tc.border_left.map_or(0.0, |(w, _)| w);
+        if use_sliding_indicator
+            && let Some(slots) = &measured_slots
+            && let Some(&(rel_x, slot_w)) = slots.get(self.active)
+        {
+            let ind_left = (rel_x - left_bw).max(0.0);
+            let indicator = View::new()
+                .key(format!("{bar_key}::indicator"))
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .bottom(0.0)
+                        .left(ind_left)
+                        .width(slot_w)
+                        .height(tc.indicator_height)
+                        .background(tc.indicator_color)
+                        .corner_radius(Radius::Px(tc.indicator_radius))
+                        .pointer_events(false),
+                )
+                .animate_layout(true)
+                .animate_width()
+                .a11y_hidden(true);
+            tab_views.push(indicator);
+        }
+
+        let identity = ViewTransition {
+            opacity: 1.0,
+            scale: 1.0,
+            scale_anchor: [0.5, 0.5],
+            offset: [0.0, 0.0],
+        };
+        let motion = ThemeContext::current_theme().motion_profile().transition();
+
         View::new()
+            .key(bar_key)
             .style(bar_style)
+            .animate_children(
+                ChildAnimation::new()
+                    .enter(identity.clone())
+                    .exit(identity)
+                    .layout(false)
+                    .spring(motion),
+            )
             .children(tab_views)
             .role(Role::TabList)
             .label("Tab navigation")
@@ -734,5 +784,91 @@ mod tests {
         state.set_focused(Some("elsewhere"));
         crate::run_post_build(&mut state);
         assert_eq!(state.focused(), Some("elsewhere"));
+    }
+
+    #[test]
+    fn sliding_indicator_glides_and_resizes_across_tabs() {
+        use lumina::{InteractionContext, Rect, ViewTree};
+
+        struct WidthText;
+        impl lumina::TextMeasurer for WidthText {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (text.len() as f32 * 8.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let active = Signal::new(0usize);
+        let theme = FrostedTheme::new();
+        let build_scene = || {
+            super::super::reset_widget_keys();
+            tabs(&["Go", "Configuration"], &active)
+                .theme(&theme)
+                .build()
+        };
+        let bounds = |tree: &ViewTree, key: &str| -> Rect { tree.view_by_key(key).expect(key).1 };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build_scene()).expect("frame 0");
+        ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+            .expect("layout 0");
+        crate::apply_measured_sizes(&tree);
+
+        // Frame 1: measured slots mount the bar-level sliding indicator under tab 0.
+        tree.set_root(build_scene()).expect("frame 1");
+        ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+            .expect("layout 1");
+        ctx.update_presence_animations(&mut tree, DT);
+        for _ in 0..60 {
+            ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+                .expect("settle 1");
+            ctx.update_presence_animations(&mut tree, DT);
+        }
+
+        let tab0 = bounds(&tree, "tabs-0-0");
+        let tab1 = bounds(&tree, "tabs-0-1");
+        assert!(
+            tab1.width > tab0.width + 20.0,
+            "tabs must have distinct widths to exercise width spring"
+        );
+        let ind0 = bounds(&tree, "tabs-0::indicator");
+        assert!((ind0.x - tab0.x).abs() < 1.0);
+        assert!((ind0.width - tab0.width).abs() < 1.0);
+
+        // Switch active tab: indicator FLIP-glides in X and springs its width to tab 1.
+        active.set(1);
+        tree.set_root(build_scene()).expect("frame 2");
+        ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+            .expect("layout 2");
+        let presence_active = ctx.update_presence_animations(&mut tree, DT);
+        assert!(presence_active, "indicator should FLIP-glide horizontally");
+        assert!(
+            tree.has_animating_sizes(),
+            "indicator width should spring toward wider tab"
+        );
+        let mid_w = bounds(&tree, "tabs-0::indicator").width;
+        assert!(
+            mid_w > tab0.width && mid_w < tab1.width,
+            "expected mid-flight indicator width between {} and {}, got {mid_w}",
+            tab0.width,
+            tab1.width
+        );
+
+        for _ in 0..90 {
+            ctx.layout_frame(&mut tree, 360.0, 60.0, DT, &mut WidthText)
+                .expect("settle 2");
+            ctx.update_presence_animations(&mut tree, DT);
+        }
+        let ind1 = bounds(&tree, "tabs-0::indicator");
+        assert!((ind1.x - tab1.x).abs() < 1.0);
+        assert!((ind1.width - tab1.width).abs() < 1.0);
     }
 }

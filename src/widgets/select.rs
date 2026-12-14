@@ -584,11 +584,9 @@ impl Select {
             );
         }
 
-        // Resolve open state: signal takes priority over static bool
-        let open = open_signal
-            .as_ref()
-            .map(|s| s.get_untracked())
-            .unwrap_or(open);
+        // Resolve open state (tracked so `.a11y_expanded` and the chevron
+        // rotation spring update whenever the dropdown opens or closes).
+        let open = open_signal.as_ref().map(|s| s.get()).unwrap_or(open);
 
         let on_change: Option<Rc<dyn Fn(usize, &str)>> = on_change.map(|f| Rc::from(f));
 
@@ -627,20 +625,30 @@ impl Select {
                 .with_style(|s| s.pointer_events(false).flex_shrink(0.0))
         });
 
-        // Chevron indicator — pass-through for pointer
+        // Chevron indicator — rotates 180° on a spring while the dropdown is open.
         let chevron_size = tc.font.size;
         let chevron_source = if let Some(icons) = widget_icons {
             icons.chevron_down
         } else {
             IconSource::glyph('\u{25BE}') // ▾ fallback
         };
+        let chevron_key = match open_signal.as_ref() {
+            Some(sig) => super::claim_scoped_key(&format!("__select_chevron_{:?}", sig.id()), None),
+            None => super::claim_scoped_key(&format!("__select_chevron_{display_text}"), None),
+        };
         let chevron = icon(chevron_source)
             .size(chevron_size)
             .color(text_color)
             .build()
-            .with_style(|s| s.pointer_events(false));
+            .key(chevron_key.clone())
+            .with_style(|s| s.pointer_events(false))
+            .selected_style(StyleOverride::new().rotation_degrees(180.0));
+        crate::register_post_build(move |ctx| {
+            ctx.set_selected(chevron_key.clone(), open);
+        });
 
         // Trigger style
+        let has_validation = validation.is_some();
         let validation = validation.unwrap_or(ValidationResult::Valid);
         let border_color = match &validation {
             ValidationResult::Error(_) => tc.error_color,
@@ -742,24 +750,28 @@ impl Select {
             );
         }
 
-        // Helper to append validation error/warning text below the trigger
-        // while keeping any Dropdown registration anchored to the trigger itself.
+        // Helper to append an animated validation message drawer below the
+        // trigger while keeping any Dropdown registration anchored to the
+        // trigger itself.
+        let validation_key = match open_signal.as_ref() {
+            Some(sig) => {
+                super::claim_scoped_key(&format!("__select_validation_{:?}", sig.id()), None)
+            }
+            None => super::claim_scoped_key("__select_validation", None),
+        };
         let attach_validation = |base: View| -> View {
-            if let Some(msg) = validation.message() {
-                let msg_color = if validation.is_error() {
-                    tc.error_color
-                } else {
-                    tc.warning_color
-                };
-                let message_view = View::new()
-                    .text(msg)
-                    .typography(tc.error_font)
-                    .text_color(msg_color)
-                    .font_family(&tc.font_family)
-                    .style(Style::new().pointer_events(false));
+            if has_validation {
+                let drawer = crate::widgets::validation::validation_message_drawer(
+                    &validation_key,
+                    &validation,
+                    tc.error_color,
+                    tc.warning_color,
+                    tc.error_font,
+                    &tc.font_family,
+                );
                 View::new()
-                    .style(Style::new().column().gap(Space::Px(4.0)))
-                    .children(vec![base, message_view])
+                    .style(Style::new().column().gap(Space::Px(0.0)))
+                    .children(vec![base, drawer])
             } else {
                 base
             }
@@ -1249,7 +1261,9 @@ mod tests {
             .build();
 
         assert_eq!(view.child_views().len(), 2);
-        let msg = view.child_views()[1]
+        let drawer = &view.child_views()[1];
+        assert!(!drawer.a11y().hidden);
+        let msg = drawer.child_views()[0].child_views()[0]
             .text_content()
             .expect("error message text");
         assert_eq!(msg.text, "Selection required");
@@ -1260,5 +1274,76 @@ mod tests {
             .filter(|(_, _, r, _)| matches!(r, OverlayRegistration::Dropdown(_)))
             .count();
         assert_eq!(dropdowns, 1, "dropdown registration must remain on trigger");
+    }
+
+    #[test]
+    fn select_open_rotates_chevron_via_selected_style() {
+        use lumina::{InteractionContext, ViewTree};
+
+        struct NoText;
+        impl lumina::TextMeasurer for NoText {
+            fn measure_text(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (40.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let selected = Signal::new(Some(0usize));
+        let open = Signal::new(false);
+        let chevron_key = format!("__select_chevron_{:?}", open.id());
+
+        let build_scene = || {
+            crate::widgets::reset_widget_keys();
+            select(&["One", "Two"], &selected, &open).build()
+        };
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+
+        let closed_view = build_scene();
+        assert_eq!(closed_view.a11y().expanded, Some(false));
+        let mut tree = ViewTree::new(closed_view).expect("tree");
+        ctx.layout_frame(&mut tree, 240.0, 60.0, DT, &mut NoText)
+            .expect("layout");
+        crate::run_post_build(&mut ctx);
+        ctx.init_animations_from_tree(&tree, lumina::Transition::SMOOTH);
+        ctx.settle_animations();
+
+        let pos = |ctx: &InteractionContext| -> f32 {
+            ctx.get_animation(&chevron_key)
+                .expect("chevron animation")
+                .selected
+                .position()
+        };
+        assert!(pos(&ctx).abs() < 0.01, "closed chevron starts at 0°");
+
+        open.set(true);
+        let open_view = build_scene();
+        assert_eq!(open_view.a11y().expanded, Some(true));
+        tree.set_root(open_view).expect("open root");
+        ctx.layout_frame(&mut tree, 240.0, 60.0, DT, &mut NoText)
+            .expect("open layout");
+        crate::run_post_build(&mut ctx);
+        ctx.update_animations(DT);
+
+        let mid = pos(&ctx);
+        assert!(
+            mid > 0.0 && mid < 1.0,
+            "chevron should rotate smoothly mid-flight, got {mid}"
+        );
+
+        ctx.settle_animations();
+        assert!(
+            (pos(&ctx) - 1.0).abs() < 0.01,
+            "open chevron settles at 180° (selected = 1.0)"
+        );
     }
 }

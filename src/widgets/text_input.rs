@@ -799,6 +799,7 @@ impl TextInput {
         let echo = mask.and(lumina::platform::password_echo());
 
         // --- Validation ---
+        let has_validation = self.validation_override.is_some() || !self.rules.is_empty();
         let validation = if let Some(result) = self.validation_override {
             result
         } else if self.rules.is_empty() {
@@ -1350,28 +1351,23 @@ impl TextInput {
         }
 
         // --- Validation message ---
-        if let Some(msg) = validation.message() {
-            let msg_color = if validation.is_error() {
-                td.error_color
-            } else {
-                td.warning_color
-            };
-
-            let message_view = View::new()
-                .text(msg)
-                .typography(td.error_font)
-                .text_color(msg_color)
-                .font_family(&td.font_family)
-                .style(Style::new().pointer_events(false));
-
+        if has_validation {
+            let drawer = crate::widgets::validation::validation_message_drawer(
+                &format!("{key}::validation"),
+                &validation,
+                td.error_color,
+                td.warning_color,
+                td.error_font,
+                &td.font_family,
+            );
             View::new()
                 .style(
                     Style::new()
                         .column()
-                        .gap(Space::Px(4.0))
+                        .gap(Space::Px(0.0))
                         .width_percent(100.0),
                 )
-                .children(vec![input_view, message_view])
+                .children(vec![input_view, drawer])
         } else {
             input_view
         }

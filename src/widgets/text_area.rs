@@ -34,8 +34,7 @@ use lumina::text::{
 };
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
-    ThemeContext,
+    ControlShape, FocusIndicatorStyle, TextFieldVariant, TextMetrics, TextTier, Theme, ThemeContext,
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info, map_spans_for_ime};
@@ -523,6 +522,7 @@ impl TextArea {
         );
 
         // --- Validation ---
+        let has_validation = self.validation_override.is_some() || !self.rules.is_empty();
         let validation = if let Some(result) = self.validation_override {
             result
         } else if self.rules.is_empty() {
@@ -986,27 +986,23 @@ impl TextArea {
             }
         }
 
-        if let Some(msg) = validation.message() {
-            let msg_color = if validation.is_error() {
-                td.error_color
-            } else {
-                td.warning_color
-            };
-            let message_view = View::new()
-                .text(msg)
-                .typography(td.error_font)
-                .text_color(msg_color)
-                .font_family(&td.font_family)
-                .style(Style::new().pointer_events(false));
-
+        if has_validation {
+            let drawer = crate::widgets::validation::validation_message_drawer(
+                &format!("{key}::validation"),
+                &validation,
+                td.error_color,
+                td.warning_color,
+                td.error_font,
+                &td.font_family,
+            );
             View::new()
                 .style(
                     Style::new()
                         .column()
-                        .gap(Space::Px(4.0))
+                        .gap(Space::Px(0.0))
                         .width_percent(100.0),
                 )
-                .children(vec![area_view, message_view])
+                .children(vec![area_view, drawer])
         } else {
             area_view
         }
@@ -1708,7 +1704,9 @@ mod tests {
             .validation(ValidationResult::Error("Bio is required".into()))
             .build();
         assert_eq!(view.child_views().len(), 2);
-        let msg = view.child_views()[1]
+        let drawer = &view.child_views()[1];
+        assert!(!drawer.a11y().hidden);
+        let msg = drawer.child_views()[0].child_views()[0]
             .text_content()
             .expect("error message text");
         assert_eq!(msg.text, "Bio is required");

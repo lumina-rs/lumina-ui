@@ -2310,6 +2310,11 @@ pub(crate) fn run_post_layout(
     }
 
     crate::run_post_build(interaction_state);
+    if let Some(st) = tree.screen_transition() {
+        let ambient = tree.design_tokens().motion.transition();
+        interaction_state.init_animations_from_tree(&st.outgoing, ambient);
+        interaction_state.init_animations_from_tree(&st.incoming, ambient);
+    }
     crate::scroll_registry::drive_bounds_and_sync(tree);
     crate::scroll_registry::drive_overlays(tree);
     interaction_state.drive_scroll_timelines(tree);
