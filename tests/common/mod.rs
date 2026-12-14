@@ -218,9 +218,13 @@ impl WidgetTestHarness {
     /// Draws a laid-out tree without collecting it: the reference side of a
     /// reftest, which the review need not show twice.
     pub fn draw(&mut self, tree: &ViewTree) -> Result<Vec<u8>, WidgetTestError> {
-        self.context
+        let pixels = self
+            .context
             .render_clipped_view_tree(tree, clear_color())
-            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))
+            .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
+        let hit_caches = self.context.compositor().text_hit_caches().clone();
+        lumina_ui::set_text_hit_cache(hit_caches);
+        Ok(pixels)
     }
 
     /// Presses Tab in `tree` as a keyboard user does, then lets the focus

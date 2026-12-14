@@ -52,7 +52,9 @@ mod types;
 
 #[cfg(feature = "toast")]
 pub use components::ToastLayerExt;
-pub use components::{Dropdown, Modal, Popover, PresentExt, Presented, Tooltip, popover_panel};
+pub use components::{
+    Dropdown, Floating, Modal, Popover, PresentExt, Presented, Tooltip, popover_panel,
+};
 #[cfg(feature = "toast")]
 pub use registration::ToastStackRegistration;
 pub use registration::{

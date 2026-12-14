@@ -850,7 +850,24 @@ impl StandardResolver {
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
 
-        Some(OverlayLayer::new(key, overlay_tree))
+        let mut layer = OverlayLayer::new(key, overlay_tree)
+            .blocks_pointer(false)
+            .focus(OverlayFocus::Unreachable)
+            .hit_test_content(reg.hit_test_content)
+            .layout_size(viewport.0, viewport.1)
+            .z_index(reg.z_index);
+
+        if reg.instant {
+            let identity = ViewTransition {
+                opacity: 1.0,
+                scale: 1.0,
+                scale_anchor: [0.5, 0.5],
+                offset: [0.0, 0.0],
+            };
+            layer = layer.entry(identity).spring(Transition::INSTANT);
+        }
+
+        Some(layer)
     }
 
     /// Resolves the toast stack registration into a full-viewport,

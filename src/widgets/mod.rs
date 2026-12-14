@@ -464,6 +464,7 @@ mod toggle;
 mod toolbar;
 #[cfg(feature = "overlays")]
 mod toolbar_overflow;
+pub(crate) mod touch_selection;
 mod tree_view;
 pub mod validation;
 mod virtual_list;

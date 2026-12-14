@@ -550,6 +550,24 @@ impl Theme for HighContrastTheme {
         &self.text_input
     }
 
+    fn selection_handles(&self) -> super::HandleTheme {
+        super::HandleTheme {
+            border_width: BORDER_WIDTH,
+            border_color: Some(self.colors.background),
+            ..super::HandleTheme::teardrop()
+        }
+    }
+
+    fn selection_magnifier(&self) -> super::MagnifierTheme {
+        super::MagnifierTheme {
+            zoom: 1.5,
+            border_width: BORDER_WIDTH,
+            border_color: Some(self.colors.border),
+            shadow_level: super::ShadowLevel::None,
+            ..super::MagnifierTheme::bar(6.0)
+        }
+    }
+
     fn checkbox(&self) -> &CheckboxTheme {
         &self.checkbox
     }

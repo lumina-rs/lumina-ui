@@ -934,6 +934,14 @@ impl Theme for AquaTheme {
         &self.text_input
     }
 
+    fn selection_handles(&self) -> super::HandleTheme {
+        super::HandleTheme::lollipop()
+    }
+
+    fn selection_magnifier(&self) -> super::MagnifierTheme {
+        super::MagnifierTheme::round()
+    }
+
     fn checkbox(&self) -> &CheckboxTheme {
         &self.checkbox
     }

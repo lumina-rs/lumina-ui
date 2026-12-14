@@ -22,8 +22,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Position, Radius, ScrollEvent, Signal, Space, Style,
-    StyleOverride, StyledSpan, TextOverflow, View,
+    JustifyContent, KeyEvent, PointerEvent, PointerType, Position, Radius, ScrollEvent, Signal,
+    Space, Style, StyleOverride, StyledSpan, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -38,6 +38,10 @@ use crate::theme::{
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info, map_spans_for_ime};
+use crate::widgets::touch_selection::{
+    TouchChromeTheme, TouchSelectionConfig, build_touch_selection_overlays, handle_touch_down,
+    handle_touch_long_press, handle_touch_move, handle_touch_up,
+};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -74,6 +78,7 @@ struct TextAreaThemeData {
     control_shape: ControlShape,
     density_scale: f32,
     focus_style: FocusIndicatorStyle,
+    touch_chrome: TouchChromeTheme,
 }
 
 impl TextAreaThemeData {
@@ -113,6 +118,7 @@ impl TextAreaThemeData {
             control_shape: theme.control_shape(),
             density_scale: density.scale,
             focus_style: fr.style,
+            touch_chrome: TouchChromeTheme::from_theme(theme),
         }
     }
 }
@@ -851,6 +857,7 @@ impl TextArea {
                         if ch.is_control() {
                             return EventResult::Propagate;
                         }
+                        state.dismiss_touch_selection();
                         state.with_field(|f| {
                             f.insert_char(*ch);
                         });
@@ -866,8 +873,10 @@ impl TextArea {
                             modifiers.ctrl,
                             modifiers.alt,
                             modifiers.meta,
-                        ) && apply_multiline_edit_action(&state, action, &text_key)
-                        {
+                        ) && {
+                            state.dismiss_touch_selection();
+                            apply_multiline_edit_action(&state, action, &text_key)
+                        } {
                             if let Some(ref cb) = on_change {
                                 cb(&state.get_untracked());
                             }
@@ -891,6 +900,7 @@ impl TextArea {
                 let on_change = on_change.clone();
                 move |event: &ImeEvent| {
                     let before = state.get_untracked();
+                    state.dismiss_touch_selection();
                     state.with_field(|f| {
                         f.handle_ime(event);
                     });
@@ -911,11 +921,27 @@ impl TextArea {
             area_view =
                 area_view.ime_content(ImeContentType::new(ImeContentKind::Text).multiline());
 
-            // Click to position cursor using text hit-test cache
+            // Click / touch to position cursor using text hit-test cache
+            let handle_style = td.touch_chrome.handles.style;
+            let touch_cfg = TouchSelectionConfig {
+                state: state.clone(),
+                text_key: text_key.clone(),
+                mask: None,
+                password: false,
+                numeric_filter: false,
+                on_change: on_change.clone(),
+                on_edit: None,
+            };
             area_view = area_view.on_pointer_down({
                 let state = state.clone();
                 let text_key = text_key.clone();
+                let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
+                    let was_focused = !state.take_just_focused();
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
+                    }
+                    state.dismiss_touch_selection();
                     let len = state.with_field_ref(|f| f.text().len());
                     let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
@@ -931,11 +957,21 @@ impl TextArea {
                 }
             });
 
-            // Drag to extend selection
+            // Long-press: Apple idiom places caret with loupe; Google idiom selects word
+            area_view = area_view.on_long_press({
+                let touch_cfg = touch_cfg.clone();
+                move |e: &PointerEvent| handle_touch_long_press(&touch_cfg, e, handle_style)
+            });
+
+            // Drag to extend selection (mouse) or slide caret/word (touch long-press)
             area_view = area_view.on_pointer_move({
                 let state = state.clone();
                 let text_key = text_key.clone();
+                let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_move(&touch_cfg, e);
+                    }
                     if e.buttons_down & 1 != 0 {
                         let len = state.with_field_ref(|f| f.text().len());
                         let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
@@ -948,22 +984,40 @@ impl TextArea {
                 }
             });
 
-            // Pointer up: end drag, release capture
-            area_view = area_view.on_pointer_up(move |_: &PointerEvent| EventResult::Release);
+            // Pointer up: end drag, release capture, and reveal touch edit toolbar
+            area_view = area_view.on_pointer_up({
+                let touch_cfg = touch_cfg.clone();
+                move |e: &PointerEvent| {
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_up(&touch_cfg);
+                    }
+                    EventResult::Release
+                }
+            });
+
+            // Touch selection handles, magnifier loupe, and edit toolbar overlays
+            for overlay_carrier in build_touch_selection_overlays(&key, touch_cfg, &td.touch_chrome)
+            {
+                area_view = area_view.child(overlay_carrier);
+            }
 
             // Focus/blur tracking
             area_view = area_view.on_focus({
+                let state = state.clone();
                 let focused = state.focused_signal();
                 move || {
                     focused.set(true);
+                    state.mark_focused();
                     EventResult::Propagate
                 }
             });
             let on_blur = self.on_blur;
             area_view = area_view.on_blur({
+                let state = state.clone();
                 let focused = state.focused_signal();
                 move || {
                     focused.set(false);
+                    state.dismiss_touch_selection();
                     if let Some(ref cb) = on_blur {
                         cb();
                     }

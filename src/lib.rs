@@ -86,16 +86,17 @@ pub mod theme;
 pub use theme::{
     AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContrastGrade, ControlPlacement,
     ControlShape, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle,
-    FrostedTheme, GlassTheme, Gloss, HighContrastTheme, HighlightAnchor, InteractionFeedback,
-    MotionProfile, ObsidianTheme, Oklch, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel,
-    ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel,
-    SurfaceRamp, TextDensity, TextFieldVariant, TextMetrics, TextTier, TextTierStyle,
-    TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TypeRamp, TypeScale, VistaTheme,
-    Win11Theme, accessible_ink, aqua_palette, best_ink, breeze_palette, composite_over,
-    contrast_ratio, derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
-    derive_surface_ramp, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
-    nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette, retint_hue,
-    solstice_palette, system_font_family, tonal_surface, vista_palette, win11_palette,
+    FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor,
+    InteractionFeedback, MagnifierStyle, MagnifierTheme, MotionProfile, ObsidianTheme, Oklch,
+    Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, Space,
+    SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, SurfaceRamp, TextDensity,
+    TextFieldVariant, TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeColorRole,
+    ThemeContext, ThemePolarity, TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink,
+    aqua_palette, best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring,
+    derive_hover, derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette,
+    frosted_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
+    nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
+    system_font_family, tonal_surface, vista_palette, win11_palette,
 };
 #[cfg(feature = "serde")]
 pub use theme::{
@@ -231,7 +232,7 @@ pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
     Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
-    DropdownRegistration, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
+    DropdownRegistration, Floating, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
     OverlayRegistration, OverlayResolver, Popover, PopoverRegistration, PopoverSurface, PresentExt,
     Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip, TooltipContent,
     TooltipRegistration, UserDismissReason, popover_panel,
@@ -313,6 +314,11 @@ thread_local! {
     /// that key's rows change.
     static TEXT_GEOMETRY_REVISIONS: RefCell<HashMap<String, Signal<u64>>> =
         RefCell::new(HashMap::new());
+    /// One revision per key read through [`text_caret_rect`], bumped when
+    /// either `text_origin` or rows change so active touch-selection overlays
+    /// track scrolled text without waking `with_text_geometry`.
+    static TEXT_ORIGIN_REVISIONS: RefCell<HashMap<String, Signal<u64>>> =
+        RefCell::new(HashMap::new());
 }
 
 /// Sets the ambient text hit-test cache (called by the app after each render frame).
@@ -327,14 +333,23 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
 
     // Cloned out before any is bumped: a bump runs the effects that read the
     // revision, and they read both maps.
-    let woken: Vec<Signal<u64>> = TEXT_HIT_CACHE.with(|cell| {
+    let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) = TEXT_HIT_CACHE.with(|cell| {
         let current = cell.borrow();
         let rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
             (Some(was), Some(now)) => was.rows != now.rows || was.line_height != now.line_height,
             (None, None) => false,
             _ => true,
         };
-        TEXT_GEOMETRY_REVISIONS.with(|cell| {
+        let origin_or_rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
+            (Some(was), Some(now)) => {
+                was.text_origin != now.text_origin
+                    || was.rows != now.rows
+                    || was.line_height != now.line_height
+            }
+            (None, None) => false,
+            _ => true,
+        };
+        let woken = TEXT_GEOMETRY_REVISIONS.with(|cell| {
             let mut revisions = cell.borrow_mut();
             let woken = revisions
                 .iter()
@@ -345,9 +360,20 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
             // next read registers it again.
             revisions.retain(|key, _| current.contains_key(key));
             woken
-        })
+        });
+        let woken_origin = TEXT_ORIGIN_REVISIONS.with(|cell| {
+            let mut revisions = cell.borrow_mut();
+            let woken = revisions
+                .iter()
+                .filter(|(key, _)| origin_or_rows_changed(key))
+                .map(|(_, revision)| revision.clone())
+                .collect();
+            revisions.retain(|key, _| current.contains_key(key));
+            woken
+        });
+        (woken, woken_origin)
     });
-    for revision in woken {
+    for revision in woken.into_iter().chain(woken_origin) {
         revision.update(|r| *r = r.wrapping_add(1));
     }
 }
@@ -362,6 +388,51 @@ pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
             .get(key)
             .and_then(|cache| cache.hit_test(window_x, window_y))
     })
+}
+
+/// Maps a byte offset in the text identified by `key` to its logical
+/// window-space caret rectangle `(x, y, 1.0, line_height)`.
+///
+/// Inverse of [`text_hit_test`]: uses the shaped grapheme boundaries and row
+/// bounds recorded on the last presented frame (including scroll-cache
+/// translations). Read inside a build or overlay closure, subscribes to
+/// origin and row updates for `key`.
+pub fn text_caret_rect(key: &str, byte_offset: usize) -> Option<lumina::Rect> {
+    let revision = TEXT_ORIGIN_REVISIONS.with(|cell| {
+        cell.borrow_mut()
+            .entry(key.to_string())
+            .or_insert_with(|| Signal::new(0))
+            .clone()
+    });
+    revision.get();
+    TEXT_HIT_CACHE.with(|cell| {
+        let cache = cell.borrow();
+        let hit = cache.get(key)?;
+        let (row, x) = hit.caret_position(byte_offset).unwrap_or((0, 0.0));
+        let (y_top, height) = hit
+            .row_bounds
+            .get(row)
+            .map(|&(top, bottom)| (top, (bottom - top).max(1.0)))
+            .unwrap_or_else(|| (row as f32 * hit.line_height, hit.line_height.max(1.0)));
+        Some(lumina::Rect::new(
+            hit.text_origin[0] + x,
+            hit.text_origin[1] + y_top,
+            1.0,
+            height,
+        ))
+    })
+}
+
+/// Maps a selection `(anchor, active)` in the text identified by `key` to its
+/// logical-order `(start_rect, end_rect)` window-space edge rectangles.
+pub fn text_selection_rects(
+    key: &str,
+    anchor: usize,
+    active: usize,
+) -> Option<(lumina::Rect, lumina::Rect)> {
+    let lo = anchor.min(active);
+    let hi = anchor.max(active);
+    Some((text_caret_rect(key, lo)?, text_caret_rect(key, hi)?))
 }
 
 /// Runs `f` on the rows the text keyed `key` was laid out in on the last
@@ -902,7 +973,7 @@ pub mod prelude {
     #[cfg(feature = "overlays")]
     pub use crate::{
         Alignment, Backdrop, ContextMenu, ContextMenuRegistration, ContextMenuTheme, Detent,
-        DrawerEdge, Dropdown, DropdownRegistration, FloatingRegistration, Menu, MenuBar,
+        DrawerEdge, Dropdown, DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar,
         MenuBarDirection, MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop,
         OverlayLayer, OverlayRegistration, OverlayResolver, PresentExt, Presentation,
         PresentationRegistration, Presented, Select, SelectOption, SidebarLayout, StandardResolver,

@@ -27,8 +27,8 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
-    JustifyContent, KeyEvent, PointerEvent, Radius, ScrollEvent, ScrollPhase, Signal, Space, Style,
-    StyleOverride, TextOverflow, View,
+    JustifyContent, KeyEvent, PointerEvent, PointerType, Radius, ScrollEvent, ScrollPhase, Signal,
+    Space, Style, StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -43,6 +43,10 @@ use crate::widgets::ControlSize;
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::TextFieldState;
+use crate::widgets::touch_selection::{
+    TouchChromeTheme, TouchSelectionConfig, build_touch_selection_overlays, handle_touch_down,
+    handle_touch_long_press, handle_touch_move, handle_touch_up,
+};
 use crate::widgets::validation::ValidationResult;
 
 // =============================================================================
@@ -473,6 +477,7 @@ struct NumberInputThemeData {
     control_shape: ControlShape,
     density_scale: f32,
     focus_style: FocusIndicatorStyle,
+    touch_chrome: TouchChromeTheme,
 }
 
 impl NumberInputThemeData {
@@ -523,6 +528,7 @@ impl NumberInputThemeData {
             control_shape: theme.control_shape(),
             density_scale: density.scale,
             focus_style: fr.style,
+            touch_chrome: TouchChromeTheme::from_theme(theme),
         }
     }
 }
@@ -1146,6 +1152,8 @@ impl NumberInput {
                 let state = state.clone();
                 move || {
                     state.focused.set(true);
+                    state.field.focused_signal().set(true);
+                    state.field.mark_focused();
                     EventResult::Propagate
                 }
             });
@@ -1157,6 +1165,8 @@ impl NumberInput {
                 let on_change = on_change.clone();
                 move || {
                     state.focused.set(false);
+                    state.field.focused_signal().set(false);
+                    state.field.dismiss_touch_selection();
                     state.scrub.set(ScrubPhase::Idle);
                     if state.editing.get_untracked()
                         && let Some(new) = state.commit_edit(min, max, precision)
@@ -1199,6 +1209,7 @@ impl NumberInput {
                                     f.delete_selection();
                                 });
                             }
+                            state.field.dismiss_touch_selection();
                             state.field.with_field(|f| {
                                 f.insert_char(*ch);
                             });
@@ -1271,6 +1282,7 @@ impl NumberInput {
                                             state.start_editing(precision);
                                         }
                                         if state.editing.get_untracked() {
+                                            state.field.dismiss_touch_selection();
                                             let handled =
                                                 apply_numeric_edit_action(&state.field, action);
                                             if handled {
@@ -1340,6 +1352,7 @@ impl NumberInput {
                                     f.delete_selection();
                                 });
                             }
+                            state.field.dismiss_touch_selection();
                             state.field.with_field(|f| {
                                 for ch in digits.chars() {
                                     f.insert_char(ch);
@@ -1391,13 +1404,28 @@ impl NumberInput {
             // enters edit mode on release). When editing or drag-to-scrub is
             // disabled, position the caret directly.
             let text_key = format!("{}-text", key);
+            let handle_style = td.touch_chrome.handles.style;
+            let touch_cfg = TouchSelectionConfig {
+                state: state.field.clone(),
+                text_key: text_key.clone(),
+                mask: None,
+                password: false,
+                numeric_filter: true,
+                on_change: None,
+                on_edit: Some({
+                    let state = state.clone();
+                    Rc::new(move || state.bump())
+                }),
+            };
             input_view = input_view.on_pointer_down({
                 let state = state.clone();
                 let text_key = text_key.clone();
+                let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
                     if e.button != 0 {
                         return EventResult::Propagate;
                     }
+                    let was_focused = !state.field.take_just_focused();
                     if drag_to_scrub && !state.editing.get_untracked() {
                         state.begin_scrub_press(e.x);
                         return EventResult::ConsumeAndCapture;
@@ -1405,6 +1433,10 @@ impl NumberInput {
                     if !state.editing.get_untracked() {
                         state.start_editing(precision);
                     }
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
+                    }
+                    state.field.dismiss_touch_selection();
                     let len = state.field.with_field_ref(|f| f.text().len());
                     let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
@@ -1421,13 +1453,31 @@ impl NumberInput {
                 }
             });
 
+            // Long-press: enter edit mode if needed and engage touch selection
+            input_view = input_view.on_long_press({
+                let state = state.clone();
+                let touch_cfg = touch_cfg.clone();
+                move |e: &PointerEvent| {
+                    if !state.editing.get_untracked() {
+                        state.scrub.set(ScrubPhase::Idle);
+                        state.start_editing(precision);
+                        state.bump();
+                    }
+                    handle_touch_long_press(&touch_cfg, e, handle_style)
+                }
+            });
+
             // Pointer move: scrub value when dragging a non-editing field, or
             // extend text selection when editing.
             input_view = input_view.on_pointer_move({
                 let state = state.clone();
                 let text_key = text_key.clone();
                 let on_change = on_change.clone();
+                let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
+                    if e.pointer_type == PointerType::Touch && state.editing.get_untracked() {
+                        return handle_touch_move(&touch_cfg, e);
+                    }
                     if e.buttons_down & 1 != 0 {
                         if state.editing.get_untracked() {
                             let len = state.field.with_field_ref(|f| f.text().len());
@@ -1461,7 +1511,11 @@ impl NumberInput {
             // and release capture.
             input_view = input_view.on_pointer_up({
                 let state = state.clone();
-                move |_: &PointerEvent| {
+                let touch_cfg = touch_cfg.clone();
+                move |e: &PointerEvent| {
+                    if e.pointer_type == PointerType::Touch && state.editing.get_untracked() {
+                        return handle_touch_up(&touch_cfg);
+                    }
                     if state.end_scrub_press() && !state.editing.get_untracked() {
                         state.start_editing(precision);
                         state.bump();
@@ -1469,6 +1523,12 @@ impl NumberInput {
                     EventResult::Release
                 }
             });
+
+            // Touch selection handles, magnifier loupe, and edit toolbar overlays
+            for overlay_carrier in build_touch_selection_overlays(&key, touch_cfg, &td.touch_chrome)
+            {
+                input_view = input_view.child(overlay_carrier);
+            }
 
             // Scroll-to-step: in `WhenFocused` mode (default), unfocused fields
             // propagate so enclosing scroll views keep scrolling; focused

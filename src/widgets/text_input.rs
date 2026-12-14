@@ -28,8 +28,8 @@ use web_time::Instant;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeAction, ImeContentKind, ImeContentType,
-    ImeEvent, JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, PreeditStyle, Radius, Signal,
-    Space, SpanStyle, Style, StyleOverride, StyledSpan, TextOverflow, View,
+    ImeEvent, JustifyContent, Key, KeyEvent, Modifiers, PointerEvent, PointerType, PreeditStyle,
+    Radius, Signal, Space, SpanStyle, Style, StyleOverride, StyledSpan, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -47,6 +47,10 @@ use crate::widgets::ControlSize;
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::masked_text::MaskedText;
+use crate::widgets::touch_selection::{
+    TouchChromeTheme, TouchSelectionConfig, TouchSelectionSnapshot, build_touch_selection_overlays,
+    handle_touch_down, handle_touch_long_press, handle_touch_move, handle_touch_up,
+};
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
 // =============================================================================
@@ -98,6 +102,15 @@ struct TextFieldInner {
     scroll_revision: Signal<u64>,
     /// Last `revision` reconciled with `scroll_y` for caret-following.
     last_caret_follow_rev: Cell<Option<u64>>,
+    /// Active touch-selection handles / magnifier / edit-menu state.
+    touch_selection: Signal<TouchSelectionSnapshot>,
+    /// Persistent overlay visibility signal for selection handles + edit toolbar.
+    touch_handles_visible: Signal<bool>,
+    /// Persistent overlay visibility signal for the live magnifier loupe.
+    touch_magnifier_visible: Signal<bool>,
+    /// Set by `on_focus`, consumed by the immediately following `on_pointer_down`
+    /// so the focusing tap is not mistaken for a tap on an already-focused caret.
+    just_focused: Cell<bool>,
 }
 
 /// A just-typed grapheme a password field draws in clear: shown while the
@@ -129,6 +142,10 @@ impl TextFieldState {
                 scroll_y: Cell::new(0.0),
                 scroll_revision: Signal::new(0u64),
                 last_caret_follow_rev: Cell::new(None),
+                touch_selection: Signal::new(TouchSelectionSnapshot::default()),
+                touch_handles_visible: Signal::new(false),
+                touch_magnifier_visible: Signal::new(false),
+                just_focused: Cell::new(false),
             })),
         }
     }
@@ -232,6 +249,18 @@ impl TextFieldState {
     /// Returns the current cursor byte position.
     pub fn cursor(&self) -> usize {
         self.inner.borrow().field.cursor()
+    }
+
+    /// Returns the current selection as `(anchor, active)` byte offsets.
+    pub fn selection(&self) -> (usize, usize) {
+        let sel = self.inner.borrow().field.selection();
+        (sel.anchor, sel.active)
+    }
+
+    /// Adjusts selection endpoints `(anchor, active)` without canceling an
+    /// active IME composition or breaking undo grouping.
+    pub fn adjust_selection(&self, anchor: usize, active: usize) {
+        self.with_field(|f| f.adjust_selection(anchor, active));
     }
 
     /// Returns true if there is an active selection.
@@ -358,6 +387,95 @@ impl TextFieldState {
         let live = Instant::now() < echo.until && inner.focused.get_untracked();
         (unchanged && live).then_some(echo.range)
     }
+
+    /// Returns the reactive touch-selection state signal.
+    pub(crate) fn touch_selection_signal(&self) -> Signal<TouchSelectionSnapshot> {
+        self.inner.borrow().touch_selection.clone()
+    }
+
+    /// Returns the persistent visibility signal for selection handles and edit menu.
+    #[cfg(feature = "overlays")]
+    pub(crate) fn touch_handles_visible(&self) -> Signal<bool> {
+        self.inner.borrow().touch_handles_visible.clone()
+    }
+
+    /// Returns the persistent visibility signal for the live magnifier loupe.
+    #[cfg(feature = "overlays")]
+    pub(crate) fn touch_magnifier_visible(&self) -> Signal<bool> {
+        self.inner.borrow().touch_magnifier_visible.clone()
+    }
+
+    /// Updates touch-selection state and keeps overlay visibility signals in sync.
+    pub(crate) fn set_touch_selection(&self, snap: TouchSelectionSnapshot) {
+        let (focused, touch_sig, handles_vis, mag_vis) = {
+            let inner = self.inner.borrow();
+            (
+                inner.focused.get_untracked(),
+                inner.touch_selection.clone(),
+                inner.touch_handles_visible.clone(),
+                inner.touch_magnifier_visible.clone(),
+            )
+        };
+        let show_handles = focused && snap.active;
+        let show_mag = show_handles && snap.drag.is_some();
+        touch_sig.set(snap);
+        if handles_vis.get_untracked() != show_handles {
+            handles_vis.set(show_handles);
+        }
+        if mag_vis.get_untracked() != show_mag {
+            mag_vis.set(show_mag);
+        }
+    }
+
+    /// Dismisses any active touch-selection handles, magnifier, or edit toolbar.
+    pub(crate) fn dismiss_touch_selection(&self) {
+        let (was_active, touch_sig, handles_vis, mag_vis) = {
+            let inner = self.inner.borrow();
+            (
+                inner.touch_selection.get_untracked().active
+                    || inner.touch_handles_visible.get_untracked()
+                    || inner.touch_magnifier_visible.get_untracked(),
+                inner.touch_selection.clone(),
+                inner.touch_handles_visible.clone(),
+                inner.touch_magnifier_visible.clone(),
+            )
+        };
+        if was_active {
+            touch_sig.set(TouchSelectionSnapshot::default());
+            if handles_vis.get_untracked() {
+                handles_vis.set(false);
+            }
+            if mag_vis.get_untracked() {
+                mag_vis.set(false);
+            }
+        }
+    }
+
+    /// Marks that focus just arrived on this field and reconciles overlay visibility.
+    pub(crate) fn mark_focused(&self) {
+        let (snap, handles_vis, mag_vis) = {
+            let inner = self.inner.borrow();
+            inner.just_focused.set(true);
+            (
+                inner.touch_selection.get_untracked(),
+                inner.touch_handles_visible.clone(),
+                inner.touch_magnifier_visible.clone(),
+            )
+        };
+        let show_handles = snap.active;
+        let show_mag = show_handles && snap.drag.is_some();
+        if handles_vis.get_untracked() != show_handles {
+            handles_vis.set(show_handles);
+        }
+        if mag_vis.get_untracked() != show_mag {
+            mag_vis.set(show_mag);
+        }
+    }
+
+    /// Returns `true` once if `mark_focused` fired since the last pointer press.
+    pub(crate) fn take_just_focused(&self) -> bool {
+        self.inner.borrow().just_focused.replace(false)
+    }
 }
 
 /// The grapheme an edit typed: `after` is `before` with exactly one grapheme
@@ -415,6 +533,7 @@ pub(crate) struct TextInputThemeData {
     control_shape: ControlShape,
     density_scale: f32,
     focus_style: FocusIndicatorStyle,
+    touch_chrome: TouchChromeTheme,
 }
 
 impl TextInputThemeData {
@@ -454,6 +573,7 @@ impl TextInputThemeData {
             control_shape: theme.control_shape(),
             density_scale: density.scale,
             focus_style: fr.style,
+            touch_chrome: TouchChromeTheme::from_theme(theme),
         }
     }
 }
@@ -1026,7 +1146,20 @@ impl TextInput {
         };
 
         // Wrap the text children in a flex-grow container to fill space between icons
-        let text_content = View::new()
+        let text_key = format!("{}-text", key);
+        let on_change: Option<Rc<dyn Fn(&str)>> =
+            self.on_change.map(|f| Rc::from(f) as Rc<dyn Fn(&str)>);
+        let handle_style = td.touch_chrome.handles.style;
+        let touch_cfg = (!disabled).then(|| TouchSelectionConfig {
+            state: state.clone(),
+            text_key: text_key.clone(),
+            mask,
+            password,
+            numeric_filter: false,
+            on_change: on_change.clone(),
+            on_edit: None,
+        });
+        let mut text_content = View::new()
             .style(
                 Style::new()
                     .row()
@@ -1036,6 +1169,13 @@ impl TextInput {
                     .align(AlignItems::Center),
             )
             .children(children);
+        if let Some(ref cfg) = touch_cfg {
+            for overlay_carrier in
+                build_touch_selection_overlays(&key, cfg.clone(), &td.touch_chrome)
+            {
+                text_content = text_content.child(overlay_carrier);
+            }
+        }
 
         let mut row_children: Vec<View> = Vec::with_capacity(3);
 
@@ -1140,9 +1280,7 @@ impl TextInput {
         }
 
         // --- Event handlers ---
-        if !disabled {
-            let on_change: Option<Rc<dyn Fn(&str)>> =
-                self.on_change.map(|f| Rc::from(f) as Rc<dyn Fn(&str)>);
+        if let Some(touch_cfg) = touch_cfg {
             let on_submit: Option<Rc<dyn Fn(&str)>> =
                 self.on_submit.map(|f| Rc::from(f) as Rc<dyn Fn(&str)>);
 
@@ -1168,6 +1306,7 @@ impl TextInput {
                                 return EventResult::Propagate;
                             }
                             let before = echo.map(|_| state.get_untracked());
+                            state.dismiss_touch_selection();
                             state.with_field(|f| {
                                 f.insert_char(*ch);
                             });
@@ -1203,6 +1342,7 @@ impl TextInput {
                                 }) else {
                                     return EventResult::Consume;
                                 };
+                                state.dismiss_touch_selection();
                                 if apply_edit_action(&state, action, on_submit.as_deref()) {
                                     if let Some(ref cb) = on_change {
                                         cb(&state.get_untracked());
@@ -1230,6 +1370,7 @@ impl TextInput {
                 let on_change = on_change.clone();
                 move |event: &ImeEvent| {
                     let before = state.get_untracked();
+                    state.dismiss_touch_selection();
                     state.with_field(|f| {
                         f.handle_ime(event);
                     });
@@ -1262,12 +1403,17 @@ impl TextInput {
             }
             input_view = input_view.ime_content(content_type);
 
-            // Click to position cursor using text hit-test cache
-            let text_key = format!("{}-text", key);
+            // Click / touch to position cursor using text hit-test cache
             input_view = input_view.on_pointer_down({
                 let state = state.clone();
                 let text_key = text_key.clone();
+                let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
+                    let was_focused = !state.take_just_focused();
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
+                    }
+                    state.dismiss_touch_selection();
                     let len = state.with_field_ref(|f| f.text().len());
                     let byte_idx =
                         hit_text_offset(&state, &text_key, e.x, e.y, mask).unwrap_or(len);
@@ -1284,11 +1430,22 @@ impl TextInput {
                 }
             });
 
-            // Drag to extend selection
+            // Long-press: Apple idiom places caret with live loupe; Google
+            // idiom selects word with handles and edit toolbar.
+            input_view = input_view.on_long_press({
+                let touch_cfg = touch_cfg.clone();
+                move |e: &PointerEvent| handle_touch_long_press(&touch_cfg, e, handle_style)
+            });
+
+            // Drag to extend selection (mouse) or slide caret/word (touch long-press)
             input_view = input_view.on_pointer_move({
                 let state = state.clone();
                 let text_key = text_key.clone();
+                let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_move(&touch_cfg, e);
+                    }
                     if e.buttons_down & 1 != 0 {
                         let len = state.with_field_ref(|f| f.text().len());
                         let byte_idx =
@@ -1302,23 +1459,35 @@ impl TextInput {
                 }
             });
 
-            // Pointer up: end drag, release capture
-            input_view = input_view.on_pointer_up(move |_: &PointerEvent| EventResult::Release);
+            // Pointer up: end drag, release capture, and reveal touch edit toolbar
+            input_view = input_view.on_pointer_up({
+                let touch_cfg = touch_cfg.clone();
+                move |e: &PointerEvent| {
+                    if e.pointer_type == PointerType::Touch {
+                        return handle_touch_up(&touch_cfg);
+                    }
+                    EventResult::Release
+                }
+            });
 
             // Focus/blur tracking
             input_view = input_view.on_focus({
+                let state = state.clone();
                 let focused = state.focused_signal();
                 move || {
                     focused.set(true);
+                    state.mark_focused();
                     EventResult::Propagate
                 }
             });
             input_view = input_view.on_blur({
+                let state = state.clone();
                 let focused = state.focused_signal();
                 let user_blur: Option<Rc<dyn Fn()>> =
                     self.on_blur.take().map(|f| Rc::from(f) as Rc<dyn Fn()>);
                 move || {
                     focused.set(false);
+                    state.dismiss_touch_selection();
                     if let Some(ref cb) = user_blur {
                         cb();
                     }

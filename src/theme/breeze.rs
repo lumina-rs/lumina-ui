@@ -600,6 +600,14 @@ impl Theme for BreezeTheme {
         &self.text_input
     }
 
+    fn selection_handles(&self) -> super::HandleTheme {
+        super::HandleTheme::teardrop()
+    }
+
+    fn selection_magnifier(&self) -> super::MagnifierTheme {
+        super::MagnifierTheme::bar(4.0)
+    }
+
     fn checkbox(&self) -> &CheckboxTheme {
         &self.checkbox
     }

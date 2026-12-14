@@ -311,9 +311,10 @@ pub struct ContextMenuRegistration {
 
 /// Registration for a lightweight floating overlay.
 ///
-/// Content renders as-is (caller handles positioning via absolute layout),
-/// does not block pointer events, and has no backdrop. The overlay exists
-/// while `visible` is true.
+/// Content renders at viewport dimensions (caller handles positioning via
+/// absolute layout), does not block pointer events, stays out of the focus
+/// system ([`OverlayFocus::Unreachable`](lumina::layout::OverlayFocus::Unreachable)),
+/// and has no backdrop. The overlay exists while `visible` is true.
 #[derive(Clone)]
 pub struct FloatingRegistration {
     /// Controls visibility.
@@ -321,6 +322,31 @@ pub struct FloatingRegistration {
 
     /// Content builder — called each frame while visible.
     pub content: Rc<dyn Fn() -> View>,
+
+    /// When `true` (default), only views actually rendered inside the overlay
+    /// receive pointer events; empty regions pass through to the tree below.
+    pub hit_test_content: bool,
+
+    /// Explicit z-order band (`0` is the presentation default, `100` is the
+    /// toast stack, `1000` is devtools).
+    pub z_index: i32,
+
+    /// When `true`, skips entrance/exit overlay spring interpolation so
+    /// pointer-tracking overlays (selection handles, magnifier loupes) follow
+    /// the pointer with zero lag.
+    pub instant: bool,
+}
+
+impl Default for FloatingRegistration {
+    fn default() -> Self {
+        Self {
+            visible: Signal::new(false),
+            content: Rc::new(View::new),
+            hit_test_content: true,
+            z_index: 0,
+            instant: false,
+        }
+    }
 }
 
 /// Registration for the toast stack layer.

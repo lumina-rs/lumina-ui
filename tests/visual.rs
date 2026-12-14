@@ -54,6 +54,8 @@ mod toasts;
 mod toolbars;
 #[path = "visual/tooltips.rs"]
 mod tooltips;
+#[path = "visual/touch_selection.rs"]
+mod touch_selection;
 #[path = "visual/transitions.rs"]
 mod transitions;
 #[path = "visual/typography.rs"]

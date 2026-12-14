@@ -2098,6 +2098,180 @@ impl Default for TextInputTheme {
     }
 }
 
+/// Visual geometry and interaction idiom for touch text-selection handles.
+///
+/// The handle style controls both how handles are drawn and the default
+/// long-press gesture inside editable text:
+/// - [`Lollipop`](Self::Lollipop) (Apple idiom): circular knob mounted on a
+///   thin vertical bar (top-left for start, bottom-right for end); long-press
+///   places the caret under a live magnifier loupe.
+/// - [`Teardrop`](Self::Teardrop) (Android / Material idiom): droplet hanging
+///   below the line (mirrored for start/end, symmetric for insertion);
+///   long-press selects the word under the finger and reveals handles and the
+///   edit menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum HandleStyle {
+    /// Circular knob on a thin stem along the selection edge (Apple idiom).
+    Lollipop,
+    /// Droplet hanging beneath the selection edge (Android / Material idiom).
+    #[default]
+    Teardrop,
+}
+
+/// Theme tokens for touch text-selection handles.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct HandleTheme {
+    /// Visual handle shape and touch-selection gesture idiom.
+    pub style: HandleStyle,
+    /// Handle fill color (`None` falls back to `theme.colors().primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub color: Option<Color>,
+    /// Vertical stem thickness in logical pixels (used by [`HandleStyle::Lollipop`]).
+    pub stem_width: f32,
+    /// Visual knob / droplet diameter in logical pixels.
+    pub knob_size: f32,
+    /// Optional contrasting outline width around the handle (used e.g. in high-contrast themes).
+    pub border_width: f32,
+    /// Optional outline color (`None` falls back to `theme.colors().background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub border_color: Option<Color>,
+    /// Minimum touch hit target size in logical pixels (also floored by `Density::min_target_size`).
+    pub target_size: f32,
+}
+
+impl HandleTheme {
+    /// Apple-style lollipop handle preset (12px knob, 2px stem, 44px touch target).
+    pub fn lollipop() -> Self {
+        Self {
+            style: HandleStyle::Lollipop,
+            color: None,
+            stem_width: 2.0,
+            knob_size: 12.0,
+            border_width: 0.0,
+            border_color: None,
+            target_size: 44.0,
+        }
+    }
+
+    /// Material/Android-style teardrop handle preset (18px drop, 44px touch target).
+    pub fn teardrop() -> Self {
+        Self {
+            style: HandleStyle::Teardrop,
+            color: None,
+            stem_width: 2.0,
+            knob_size: 18.0,
+            border_width: 0.0,
+            border_color: None,
+            target_size: 44.0,
+        }
+    }
+}
+
+impl Default for HandleTheme {
+    fn default() -> Self {
+        Self::teardrop()
+    }
+}
+
+/// Visual shape of the floating touch text-selection magnifier loupe.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum MagnifierStyle {
+    /// Circular/oval loupe centered above the finger (Apple idiom).
+    Round,
+    /// Rounded horizontal bar loupe above the finger (Android / Material idiom).
+    #[default]
+    Bar,
+}
+
+/// Theme tokens for the touch text-selection magnifier loupe.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct MagnifierTheme {
+    /// Loupe geometry (`Round` ellipse or `Bar` rounded rectangle).
+    pub style: MagnifierStyle,
+    /// Loupe width in logical pixels.
+    pub width: f32,
+    /// Loupe height in logical pixels.
+    pub height: f32,
+    /// Magnification factor (`1.25` = 125%, `1.5` = 150%).
+    pub zoom: f32,
+    /// Vertical clearance above the sampled text point in logical pixels.
+    pub vertical_offset: f32,
+    /// Corner radius in logical pixels for [`MagnifierStyle::Bar`].
+    pub corner_radius: f32,
+    /// Border width around the loupe frame in logical pixels.
+    pub border_width: f32,
+    /// Border color (`None` falls back to `theme.colors().border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub border_color: Option<Color>,
+    /// Shadow elevation level for the floating loupe.
+    pub shadow_level: ShadowLevel,
+}
+
+impl MagnifierTheme {
+    /// Apple-style round loupe preset (92x92 ellipse, 1.5x zoom, 56px offset).
+    pub fn round() -> Self {
+        Self {
+            style: MagnifierStyle::Round,
+            width: 92.0,
+            height: 92.0,
+            zoom: 1.5,
+            vertical_offset: 66.0,
+            corner_radius: 46.0,
+            border_width: 1.5,
+            border_color: None,
+            shadow_level: ShadowLevel::Lg,
+        }
+    }
+
+    /// Android/Material-style horizontal bar loupe preset (108x48, 1.25x zoom, 50px offset).
+    pub fn bar(corner_radius: f32) -> Self {
+        Self {
+            style: MagnifierStyle::Bar,
+            width: 108.0,
+            height: 48.0,
+            zoom: 1.25,
+            vertical_offset: 50.0,
+            corner_radius,
+            border_width: 1.5,
+            border_color: None,
+            shadow_level: ShadowLevel::Lg,
+        }
+    }
+}
+
+impl Default for MagnifierTheme {
+    fn default() -> Self {
+        Self::bar(8.0)
+    }
+}
+
 /// Checkbox widget theme configuration.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -5112,6 +5286,16 @@ pub trait Theme {
 
     /// Get text input-specific theme configuration.
     fn text_input(&self) -> &TextInputTheme;
+
+    /// Get touch text-selection handle configuration.
+    fn selection_handles(&self) -> HandleTheme {
+        HandleTheme::default()
+    }
+
+    /// Get touch text-selection magnifier loupe configuration.
+    fn selection_magnifier(&self) -> MagnifierTheme {
+        MagnifierTheme::default()
+    }
 
     /// Get checkbox-specific theme configuration.
     fn checkbox(&self) -> &CheckboxTheme;

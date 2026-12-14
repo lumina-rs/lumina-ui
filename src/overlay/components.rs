@@ -43,8 +43,9 @@ use lumina::{
 #[cfg(feature = "toast")]
 use super::registration::ToastStackRegistration;
 use super::registration::{
-    DropdownRegistration, OverlayRegistration, PopoverRegistration, PresentationRegistration,
-    TooltipContent, TooltipRegistration, UserDismissReason, generate_overlay_key,
+    DropdownRegistration, FloatingRegistration, OverlayRegistration, PopoverRegistration,
+    PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
+    generate_overlay_key,
 };
 use super::types::{Alignment, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
 use crate::theme::{Theme, ThemeContext};
@@ -1227,6 +1228,96 @@ impl PresentExt for View {
 
     fn modal(self, visible: &Signal<bool>, content: impl Fn() -> View + 'static) -> View {
         self.present(visible, Presentation::modal(), content)
+    }
+}
+
+// =============================================================================
+// Floating overlay builder
+// =============================================================================
+
+/// Lightweight non-blocking floating overlay rendered above the main view tree.
+///
+/// Unlike [`Modal`] or [`Popover`], a floating overlay never blocks pointer
+/// events outside its own rendered views (`hit_test_content = true` by default)
+/// and stays outside the keyboard focus system (`OverlayFocus::Unreachable`),
+/// so pressing controls inside it does not blur an underlying focused input.
+pub struct Floating {
+    visible: Signal<bool>,
+    content: Option<Rc<dyn Fn() -> View>>,
+    key: Option<String>,
+    hit_test_content: bool,
+    z_index: i32,
+    instant: bool,
+}
+
+impl Floating {
+    /// Creates a new floating overlay controlled by `visible`.
+    pub fn new(visible: &Signal<bool>) -> Self {
+        Self {
+            visible: visible.clone(),
+            content: None,
+            key: None,
+            hit_test_content: true,
+            z_index: 0,
+            instant: false,
+        }
+    }
+
+    /// Sets the content builder called each frame while `visible` is true.
+    pub fn content(mut self, f: impl Fn() -> View + 'static) -> Self {
+        self.content = Some(Rc::new(f));
+        self
+    }
+
+    /// Sets a stable overlay key.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Controls whether hit testing checks actual views inside the overlay
+    /// (`true`, default) or the full overlay bounding box (`false`).
+    pub fn hit_test_content(mut self, hit_test_content: bool) -> Self {
+        self.hit_test_content = hit_test_content;
+        self
+    }
+
+    /// Sets the overlay z-index band.
+    pub fn z_index(mut self, z_index: i32) -> Self {
+        self.z_index = z_index;
+        self
+    }
+
+    /// Skips entrance/exit spring interpolation so pointer-tracking content
+    /// (such as selection handles or a magnifier loupe) updates with zero lag.
+    pub fn instant(mut self, instant: bool) -> Self {
+        self.instant = instant;
+        self
+    }
+
+    /// Builds a layout-neutral zero-size carrier view holding the registration.
+    pub fn build(self) -> View {
+        let Some(content) = self.content else {
+            return View::new();
+        };
+        let key = self.key.unwrap_or_else(|| generate_overlay_key("floating"));
+        View::new()
+            .key(key)
+            .style(
+                Style::new()
+                    .absolute()
+                    .width(0.0)
+                    .height(0.0)
+                    .pointer_events(false),
+            )
+            .a11y_hidden(true)
+            .user_data(OverlayRegistration::Floating(FloatingRegistration {
+                visible: self.visible,
+                content,
+                hit_test_content: self.hit_test_content,
+                z_index: self.z_index,
+                instant: self.instant,
+            }))
     }
 }
 
