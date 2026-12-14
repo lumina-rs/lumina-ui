@@ -8,7 +8,7 @@ use lumina::ColorScheme;
 
 use crate::theme::{
     AquaTheme, BreezeTheme, DefaultTheme, EmberTheme, FrostedTheme, GlassTheme, ObsidianTheme,
-    SolsticeTheme, Theme, ThemeContext, VistaTheme,
+    SolsticeTheme, Theme, ThemeContext, VistaTheme, Win11Theme,
 };
 
 /// Theme names, in cycle order. Every other item here indexes this.
@@ -16,7 +16,7 @@ use crate::theme::{
 /// High Contrast is absent on purpose: it is an accessibility setting the
 /// user asks the system for, which [`ThemeContext::system`] follows, not a
 /// design language to browse.
-pub const THEME_NAMES: [&str; 10] = [
+pub const THEME_NAMES: [&str; 12] = [
     "Default",
     "Frosted",
     "Obsidian",
@@ -25,6 +25,8 @@ pub const THEME_NAMES: [&str; 10] = [
     "Glass",
     "Aqua",
     "Vista",
+    "Windows 11",
+    "Windows 11 Dark",
     "Breeze",
     "Breeze Dark",
 ];
@@ -70,8 +72,10 @@ pub fn make_theme(index: usize) -> Box<dyn Theme> {
         5 => Box::new(GlassTheme::new()),
         6 => Box::new(AquaTheme::new()),
         7 => Box::new(VistaTheme::new()),
-        8 => Box::new(BreezeTheme::new()),
-        9 => Box::new(BreezeTheme::dark()),
+        8 => Box::new(Win11Theme::new()),
+        9 => Box::new(Win11Theme::dark()),
+        10 => Box::new(BreezeTheme::new()),
+        11 => Box::new(BreezeTheme::dark()),
         _ => Box::new(FrostedTheme::new()),
     }
 }

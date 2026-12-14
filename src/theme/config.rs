@@ -41,7 +41,8 @@ use super::{
     ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
     ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme, StatusBarTheme,
     TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors, ThemeTiming,
-    ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme, system_font_family,
+    ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme, Win11Theme,
+    system_font_family,
 };
 
 // =============================================================================
@@ -115,6 +116,8 @@ pub const BUILTIN_THEME_NAMES: &[&str] = &[
     "aqua_graphite",
     "vista",
     "vista_graphite",
+    "win11_light",
+    "win11_dark",
     "breeze_light",
     "breeze_dark",
     "high_contrast",
@@ -143,6 +146,8 @@ pub fn resolve_builtin_theme(name: &str) -> Option<Box<dyn Theme>> {
         "aqua_graphite" => Some(Box::new(AquaTheme::graphite())),
         "vista" => Some(Box::new(VistaTheme::new())),
         "vista_graphite" => Some(Box::new(VistaTheme::graphite())),
+        "win11" | "win11_light" => Some(Box::new(Win11Theme::new())),
+        "win11_dark" => Some(Box::new(Win11Theme::dark())),
         "breeze" | "breeze_light" => Some(Box::new(BreezeTheme::new())),
         "breeze_dark" => Some(Box::new(BreezeTheme::dark())),
         "high_contrast" | "high_contrast_light" => Some(Box::new(HighContrastTheme::new())),

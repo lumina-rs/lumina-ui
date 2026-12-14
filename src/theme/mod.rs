@@ -14,6 +14,7 @@
 //! | [`SolsticeTheme`] | Nocturnal precision with geometric clarity |
 //! | [`AquaTheme`] | Mac OS X gel controls over pinstriped gray |
 //! | [`VistaTheme`] | Windows Aero glass over two-tone glossy controls |
+//! | [`Win11Theme`] | Windows 11 Fluent 2 / WinUI 3 — Light and Dark |
 //! | [`BreezeTheme`] | KDE Plasma flat controls — Breeze Light and Dark |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
 //!
@@ -67,6 +68,7 @@ mod high_contrast;
 mod obsidian;
 mod solstice;
 mod vista;
+mod win11;
 
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
@@ -88,6 +90,7 @@ pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
 pub use vista::{VistaTheme, palette as vista_palette};
+pub use win11::{Win11Theme, palette as win11_palette};
 
 use std::rc::Rc;
 use std::time::Duration;
@@ -5947,6 +5950,8 @@ pub(crate) fn every_theme() -> Vec<(&'static str, Box<dyn Theme>)> {
         ("Breeze Dark", Box::new(BreezeTheme::dark())),
         ("Vista", Box::new(VistaTheme::new())),
         ("Vista Graphite", Box::new(VistaTheme::graphite())),
+        ("Windows 11", Box::new(Win11Theme::new())),
+        ("Windows 11 Dark", Box::new(Win11Theme::dark())),
         ("High Contrast", Box::new(HighContrastTheme::new())),
         ("High Contrast Dark", Box::new(HighContrastTheme::dark())),
     ]
@@ -6417,6 +6422,8 @@ mod tests {
             ("Solstice", Box::new(SolsticeTheme::new())),
             ("Breeze", Box::new(BreezeTheme::new())),
             ("Breeze-Dark", Box::new(BreezeTheme::dark())),
+            ("Win11", Box::new(Win11Theme::new())),
+            ("Win11-Dark", Box::new(Win11Theme::dark())),
         ]
     }
 
@@ -6700,6 +6707,8 @@ mod tests {
             ("high-contrast-dark", Box::new(HighContrastTheme::dark())),
             ("aqua", Box::new(AquaTheme::new())),
             ("vista", Box::new(VistaTheme::new())),
+            ("win11", Box::new(Win11Theme::new())),
+            ("win11-dark", Box::new(Win11Theme::dark())),
             ("breeze", Box::new(BreezeTheme::new())),
             ("breeze-dark", Box::new(BreezeTheme::dark())),
             ("ember", Box::new(EmberTheme::new())),

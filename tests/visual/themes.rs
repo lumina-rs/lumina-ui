@@ -10,8 +10,9 @@ use lumina::layout::{PositionedText, ViewTree};
 use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, ColorScheme, PointerEvent, PointerEventKind, Role, Shadow, ViewId};
 use lumina_ui::theme::{
-    AquaTheme, BreezeTheme, ButtonSurface, HighContrastTheme, Theme, VistaTheme,
+    AquaTheme, BreezeTheme, ButtonSurface, HighContrastTheme, Theme, VistaTheme, Win11Theme,
     aqua_palette as aqua, high_contrast_palette as hc, vista_palette as vista,
+    win11_palette as win11,
 };
 use lumina_ui::widgets::ButtonVariant;
 
@@ -782,6 +783,16 @@ fn theme_faces_are_live() {
         assert_faces_are_live(&mut harness, "vista", &vista, variant);
     }
 
+    let win11_light = Win11Theme::new();
+    for variant in [ButtonVariant::Primary, ButtonVariant::Secondary] {
+        assert_faces_are_live(&mut harness, "win11", &win11_light, variant);
+    }
+
+    let win11_dark = Win11Theme::dark();
+    for variant in [ButtonVariant::Primary, ButtonVariant::Secondary] {
+        assert_faces_are_live(&mut harness, "win11_dark", &win11_dark, variant);
+    }
+
     let breeze = BreezeTheme::new();
     for variant in [
         ButtonVariant::Primary,
@@ -1421,6 +1432,106 @@ fn vista_glass() {
         spread(&scene.pixels) >= 4,
         "the glass blurs the icon's edge over {} px",
         spread(&scene.pixels)
+    );
+}
+
+// =============================================================================
+// Windows 11 (Fluent 2 / WinUI 3)
+// =============================================================================
+
+/// Windows 11 Light sweep: `#005FB8` accent with white ink, directional Control
+/// Elevation Borders on buttons and select, bottom-accented text field, solid
+/// accent radio disc with white dot, double-ring slider thumb, and pill
+/// scrollbar inside an 8px Layer card.
+#[test]
+fn win11_widgets() {
+    let mut harness = harness(580, 580);
+    let scene = harness
+        .render("win11_widgets", scenes::win11_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    assert_eq!(theme.colors().primary, win11::LIGHT_ACCENT);
+    assert_eq!(theme.colors().background, win11::LIGHT_BACKGROUND);
+    assert_page_fills(&scene);
+
+    let button = theme.button();
+    assert_surfaced(
+        tree,
+        &runs_reading(tree, "Save")[0],
+        button.primary_surface.as_ref().expect("primary surface"),
+        Face::Rest,
+        Color::WHITE,
+        "Save",
+    );
+    assert_surfaced(
+        tree,
+        &runs_reading(tree, "Cancel")[0],
+        button
+            .secondary_surface
+            .as_ref()
+            .expect("secondary surface"),
+        Face::Rest,
+        win11::LIGHT_TEXT,
+        "Cancel",
+    );
+
+    let state = harness.context_mut().interaction_state_mut();
+    assert_eq!(
+        effective_style(tree, state, control_of(tree, "Mica")).background,
+        win11::LIGHT_ACCENT,
+        "on-state toggle fills with Windows 11 Light accent"
+    );
+    let thumb_id = keyed(tree, "slider__thumb");
+    assert_eq!(style(tree, thumb_id).background, win11::LIGHT_ACCENT);
+    assert_border(tree, thumb_id, 5.0, win11::LIGHT_THUMB_RING, "Light thumb");
+}
+
+/// Windows 11 Dark sweep: `#60CDFF` accent with black ink across accent
+/// button, checked checkbox, solid-disc radio dot, and on-state toggle knob.
+#[test]
+fn win11_dark_widgets() {
+    let mut harness = harness(580, 580);
+    let scene = harness
+        .render("win11_dark_widgets", scenes::win11_dark_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    assert_eq!(theme.colors().primary, win11::DARK_ACCENT);
+    assert_eq!(theme.colors().background, win11::DARK_BACKGROUND);
+    assert_page_fills(&scene);
+
+    let button = theme.button();
+    assert_surfaced(
+        tree,
+        &runs_reading(tree, "Save")[0],
+        button.primary_surface.as_ref().expect("primary surface"),
+        Face::Rest,
+        Color::BLACK,
+        "Dark Save",
+    );
+    let thumb_id = keyed(tree, "slider__thumb");
+    assert_eq!(style(tree, thumb_id).background, win11::DARK_ACCENT);
+    assert_border(tree, thumb_id, 5.0, win11::DARK_THUMB_RING, "Dark thumb");
+}
+
+/// Fluent 2 Acrylic flyout wears `Win11Theme::acrylic_material()` over a
+/// vibrant backdrop.
+#[test]
+fn win11_acrylic() {
+    let mut harness = harness(460, 260);
+    let scene = harness
+        .render("win11_acrylic", scenes::win11_acrylic())
+        .expect("render");
+    let pane = keyed(&scene.tree, "acrylic_pane");
+    let material = style(&scene.tree, pane)
+        .inline_material
+        .as_ref()
+        .expect("the flyout is Acrylic");
+    assert_eq!(
+        material.quad(),
+        Win11Theme::dark().acrylic_material().quad(),
+        "the flyout wears Fluent 2 Acrylic"
     );
 }
 

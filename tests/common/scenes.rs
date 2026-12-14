@@ -3759,6 +3759,207 @@ pub fn vista_list_selection() -> View {
     folder_list()
 }
 
+// =============================================================================
+// Windows 11 (Fluent 2 / WinUI 3) Theme Scenes
+// =============================================================================
+
+/// Windows 11 Light widget sweep inside an 8px-rounded Fluent 2 Layer card
+/// over the `#F3F3F3` Mica base.
+pub fn win11_widgets() -> View {
+    use lumina_ui::theme::Win11Theme;
+    win11_widgets_with(Win11Theme::new(), Win11Theme::dark(), 0)
+}
+
+/// Windows 11 Dark widget sweep showing the flipped `#60CDFF` accent with
+/// black ink over the `#202020` / `#2B2B2B` dark layer palette.
+pub fn win11_dark_widgets() -> View {
+    use lumina_ui::theme::Win11Theme;
+    win11_widgets_with(Win11Theme::dark(), Win11Theme::new(), 1)
+}
+
+fn win11_widgets_with(
+    win11: lumina_ui::theme::Win11Theme,
+    alt: lumina_ui::theme::Win11Theme,
+    mode_idx: usize,
+) -> View {
+    use lumina_ui::label;
+    use lumina_ui::widgets::{
+        NumberInputState, number_input, progress_bar, radio_group, scroll_view, select_static,
+        slider, toggle,
+    };
+    ThemeContext::set_current(ThemeContext::new(win11.clone(), alt));
+
+    let text_state = TextFieldState::new("Fluent 2");
+    let num_state = NumberInputState::new(11.0);
+    let slider_val = Signal::new(60.0f32);
+    let on = Signal::new(true);
+    let off = Signal::new(false);
+    let choice = Signal::new(1usize);
+
+    let bg = win11.colors().background;
+    let surface = win11.colors().surface;
+    let divider = win11.colors().divider;
+
+    let scroll_items = vstack((1..=12).map(|i| label(format!("Item {i}")).build()))
+        .gap(Space::Xs)
+        .build()
+        .with_style(|s| s.padding(Space::Sm));
+    let scroller = scroll_view(scroll_items)
+        .viewport_height(92.0)
+        .content_height(260.0)
+        .theme(&win11)
+        .build()
+        .with_style(move |s| {
+            s.width_percent(100.0)
+                .background(surface)
+                .border(1.0, divider)
+                .corner_radius(Radius::Px(4.0))
+        });
+
+    let card = vstack([
+        hstack([
+            button("Save").theme(&win11).build(),
+            button("Cancel")
+                .variant(ButtonVariant::Secondary)
+                .theme(&win11)
+                .build(),
+            button("Delete")
+                .variant(ButtonVariant::Danger)
+                .theme(&win11)
+                .build(),
+            button("More")
+                .variant(ButtonVariant::Ghost)
+                .theme(&win11)
+                .build(),
+        ])
+        .gap(Space::Sm)
+        .build(),
+        tabs_static(&["System", "Bluetooth", "Personalization"], 0)
+            .theme(&win11)
+            .build(),
+        hstack([
+            text_input(&text_state)
+                .theme(&win11)
+                .placeholder("Search settings")
+                .key("field")
+                .build()
+                .with_style(|s| s.flex_grow(1.0).min_width(110.0)),
+            number_input(&num_state)
+                .key("qty")
+                .width(88.0)
+                .theme(&win11)
+                .build()
+                .with_style(|s| s.flex_shrink(0.0)),
+            select_static(&["Light", "Dark"], Some(mode_idx))
+                .theme(&win11)
+                .build()
+                .with_style(|s| s.min_width(120.0)),
+        ])
+        .gap(Space::Sm)
+        .build(),
+        hstack([
+            checkbox(true, "Snap").theme(&win11).build(),
+            checkbox(false, "Auto-hide").theme(&win11).build(),
+            toggle(&on, "Mica").theme(&win11).build(),
+            toggle(&off, "Muted").theme(&win11).build(),
+        ])
+        .gap(Space::Px(14.0))
+        .build(),
+        radio_group(&["Compact", "Default", "Comfortable"], &choice)
+            .horizontal()
+            .theme(&win11)
+            .build(),
+        slider(&slider_val).theme(&win11).key("slider").build(),
+        progress_bar(0.65).theme(&win11).build(),
+        scroller,
+    ])
+    .gap(Space::Px(12.0))
+    .build()
+    .with_style(move |s| {
+        s.padding(Space::Px(16.0))
+            .background(surface)
+            .border(1.0, divider)
+            .corner_radius(Radius::Px(8.0))
+    });
+
+    center_in_frame(card)
+        .with_style(move |s| s.width_percent(100.0).height_percent(100.0).background(bg))
+}
+
+/// Fluent 2 Acrylic flyout over a vibrant Windows 11 Bloom-inspired backdrop.
+pub fn win11_acrylic() -> View {
+    use lumina_ui::label;
+    use lumina_ui::theme::Win11Theme;
+    let win11 = Win11Theme::dark();
+    ThemeContext::set_current(ThemeContext::new(win11.clone(), Win11Theme::new()));
+
+    let wallpaper = View::new().style(
+        Style::new()
+            .absolute()
+            .top(0.0)
+            .left(0.0)
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .inline_gradient(
+                lumina::Gradient::linear(135.0)
+                    .stop(Color::hex(0x0B192C), 0.0)
+                    .stop(Color::hex(0x005FB8), 0.50)
+                    .stop(Color::hex(0x60CDFF), 1.0)
+                    .build(),
+            ),
+    );
+
+    let orb = |x: f32, y: f32, size: f32, color: Color| {
+        View::new().style(
+            Style::new()
+                .absolute()
+                .left(x)
+                .top(y)
+                .size(size, size)
+                .corner_radius(Radius::Px(size / 2.0))
+                .background(color),
+        )
+    };
+
+    let flyout = View::new()
+        .key("acrylic_pane")
+        .style(
+            Style::new()
+                .column()
+                .width(280.0)
+                .corner_radius(Radius::Px(8.0))
+                .padding(Space::Px(16.0))
+                .gap(Space::Px(12.0))
+                .with_material(win11.acrylic_material()),
+        )
+        .children(vec![
+            label("Quick Settings").subheading().build(),
+            hstack([
+                button("Connect").theme(&win11).build(),
+                button("Dismiss")
+                    .variant(ButtonVariant::Secondary)
+                    .theme(&win11)
+                    .build(),
+            ])
+            .gap(Space::Sm)
+            .build(),
+        ]);
+
+    View::new()
+        .style(
+            Style::new()
+                .column()
+                .width_percent(100.0)
+                .height_percent(100.0),
+        )
+        .children(vec![
+            wallpaper,
+            orb(80.0, 40.0, 96.0, Color::hex(0x3B82F6)),
+            orb(240.0, 90.0, 110.0, Color::hex(0xA855F7)),
+            center_in_frame(flyout).with_style(|s| s.flex_grow(1.0)),
+        ])
+}
+
 /// Three folders in a `list_view` keyed `"list"`, "Users" selected, on the
 /// ambient theme's list surface.
 fn folder_list() -> View {
