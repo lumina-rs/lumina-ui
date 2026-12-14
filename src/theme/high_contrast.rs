@@ -461,7 +461,8 @@ impl HighContrastTheme {
             toggle: ToggleTheme {
                 on_color: Some(p.accent),
                 off_color: Some(p.disabled_bg),
-                knob_color: Some(p.on_fill),
+                knob_color: Some(p.text),
+                on_knob_color: Some(p.on_fill),
                 track_border_width: 2.0,
                 off_border_color: Some(p.border),
                 on_border_color: Some(p.accent),

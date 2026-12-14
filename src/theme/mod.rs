@@ -71,9 +71,9 @@ mod vista;
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
 pub use color_math::{
-    ContrastGrade, Oklch, SurfaceRamp, ThemeColorRole, ThemePolarity, best_ink, composite_over,
-    composite_over_srgb, contrast_ratio, derive_focus_ring, derive_hover, derive_pressed,
-    derive_semantic_harmonics, derive_surface_ramp, nudge_for_contrast,
+    ContrastGrade, Oklch, SurfaceRamp, ThemeColorRole, ThemePolarity, accessible_ink, best_ink,
+    composite_over, composite_over_srgb, contrast_ratio, derive_focus_ring, derive_hover,
+    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, nudge_for_contrast,
     nudge_lightness_for_contrast, retint_hue,
 };
 #[cfg(feature = "serde")]
@@ -1208,22 +1208,22 @@ impl Default for ThemeColors {
     fn default() -> Self {
         Self {
             // Modern, accessible defaults
-            primary: Color::hex(0x0066FF),                    // Blue
-            secondary: Color::hex(0x6B7280),                  // Gray
-            background: Color::hex(0xFFFFFF),                 // White
-            surface: Color::hex(0xF9FAFB),                    // Light gray — cards, panels
-            surface_elevated: Color::hex(0xFFFFFF),           // White — popovers, modals
-            text: Color::hex(0x111827),                       // Near black
-            text_secondary: Color::hex(0x6B7280),             // Medium gray
-            text_tertiary: Color::hex(0x9CA3AF),              // Light gray — placeholders
-            disabled: Color::hex(0xD1D5DB),                   // Light gray
-            error: Color::hex(0xFF3B30),                      // Red
-            success: Color::hex(0x34C759),                    // Green
-            warning: Color::hex(0xFF9500),                    // Orange
-            border: Color::hex(0xE5E7EB),                     // Light border
-            divider: Color::hex(0xF3F4F6),                    // Very subtle separator
-            focus_ring: Color::hex(0x0066FF).with_alpha(0.5), // Blue with alpha
-            selection: Color::hex(0x0066FF).with_alpha(0.25), // Blue tint
+            primary: Color::hex(0x0066FF),                     // Blue
+            secondary: Color::hex(0x6B7280),                   // Gray
+            background: Color::hex(0xFFFFFF),                  // White
+            surface: Color::hex(0xF9FAFB),                     // Light gray — cards, panels
+            surface_elevated: Color::hex(0xFFFFFF),            // White — popovers, modals
+            text: Color::hex(0x111827),                        // Near black
+            text_secondary: Color::hex(0x6B7280),              // Medium gray
+            text_tertiary: Color::hex(0x768499),               // Slate — >= 3.5:1 placeholders
+            disabled: Color::hex(0xD1D5DB),                    // Light gray
+            error: Color::hex(0xDC2626),                       // Red-600
+            success: Color::hex(0x047857),                     // Emerald-700
+            warning: Color::hex(0xB45309),                     // Amber-700
+            border: Color::hex(0xE5E7EB),                      // Light border
+            divider: Color::hex(0xF3F4F6),                     // Very subtle separator
+            focus_ring: Color::hex(0x0066FF).with_alpha(0.85), // Blue with >= 3:1 focus contrast
+            selection: Color::hex(0x0066FF).with_alpha(0.25),  // Blue tint
             hover_overlay: Color::BLACK.with_alpha(0.04),
             press_overlay: Color::BLACK.with_alpha(0.08),
             row_stripe: Color::BLACK.with_alpha(0.02),
@@ -2234,7 +2234,7 @@ pub struct ToggleTheme {
         )
     )]
     pub off_color: Option<Color>,
-    /// Knob color.
+    /// Knob color (used in both states unless `on_knob_color` overrides the on state).
     #[cfg_attr(
         feature = "serde",
         serde(
@@ -2244,6 +2244,17 @@ pub struct ToggleTheme {
         )
     )]
     pub knob_color: Option<Color>,
+    /// Knob color when toggled on. `None` = reuse `knob_color`.
+    /// Useful when a dark theme pairs a dark off-track with a bright accent on-track.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub on_knob_color: Option<Color>,
     /// Track hover overlay color when off.
     #[cfg_attr(
         feature = "serde",
@@ -2338,6 +2349,7 @@ impl Default for ToggleTheme {
             on_color: None,   // Falls back to theme.colors.primary
             off_color: None,  // Falls back to theme.colors.border
             knob_color: None, // Falls back to Color::WHITE
+            on_knob_color: None,
             off_hover_color: None,
             on_hover_color: None,
             knob_shadow_softness: 2.0,
@@ -5497,11 +5509,11 @@ impl DefaultTheme {
         let surface = Color::WHITE; // White cards on off-white
         let text = Color::hex(0x1E1E2E); // Warm near-black
         let text_secondary = Color::hex(0x64748B); // Slate-500
-        let text_tertiary = Color::hex(0x94A3B8); // Slate-400
+        let text_tertiary = Color::hex(0x768499); // Slate-450 (>= 3.5:1 on white)
         let border = Color::BLACK.with_alpha(0.12);
         let divider = Color::BLACK.with_alpha(0.06);
         let disabled_bg = Color::hex(0xE2E8F0); // Slate-200
-        let disabled_text = Color::hex(0x94A3B8); // Slate-400
+        let disabled_text = Color::hex(0x768499);
         let hover_overlay = Color::BLACK.with_alpha(0.04);
 
         Self {
@@ -5516,11 +5528,11 @@ impl DefaultTheme {
                 text_tertiary,
                 disabled: disabled_bg,
                 error: Color::hex(0xDC2626),   // Red-600
-                success: Color::hex(0x059669), // Emerald-600
-                warning: Color::hex(0xD97706), // Amber-600
+                success: Color::hex(0x047857), // Emerald-700
+                warning: Color::hex(0xB45309), // Amber-700
                 border,
                 divider,
-                focus_ring: accent.with_alpha(0.5),
+                focus_ring: accent.with_alpha(0.85),
                 selection: accent.with_alpha(0.25),
                 hover_overlay,
                 press_overlay: Color::BLACK.with_alpha(0.08),
@@ -5530,7 +5542,7 @@ impl DefaultTheme {
             radii: RadiusScale::default(),
             timing: ThemeTiming::default(),
             focus_ring: FocusRingTheme {
-                color: accent.with_alpha(0.5),
+                color: accent.with_alpha(0.85),
                 danger_color: Color::hex(0xDC2626).with_alpha(0.4),
                 ..Default::default()
             },
@@ -6456,6 +6468,80 @@ mod tests {
             assert!(
                 ratio >= 2.0,
                 "{name}: text_tertiary/surface contrast {ratio:.1} < 2.0"
+            );
+        }
+    }
+
+    #[test]
+    fn wcag_audit_original_builtin_themes() {
+        // Original Lumina themes (excluding OS replicas Aqua/Vista/Breeze).
+        let themes: Vec<(&str, Box<dyn Theme>)> = vec![
+            ("Default", Box::new(DefaultTheme::new())),
+            ("Frosted", Box::new(FrostedTheme::new())),
+            ("Obsidian", Box::new(ObsidianTheme::new())),
+            ("Glass", Box::new(GlassTheme::new())),
+            ("Ember", Box::new(EmberTheme::new())),
+            ("Solstice", Box::new(SolsticeTheme::new())),
+        ];
+        for (name, theme) in themes {
+            let c = theme.colors();
+            let surface = if c.surface.a < 0.9999 {
+                composite_over(c.surface, c.background)
+            } else {
+                c.surface
+            };
+            assert!(
+                contrast_ratio(c.text, surface) >= 4.5,
+                "{name}: text/surface"
+            );
+            assert!(
+                contrast_ratio(c.text_secondary, surface) >= 4.5,
+                "{name}: text_secondary/surface"
+            );
+            assert!(
+                contrast_ratio(c.text_tertiary, surface) >= 3.0,
+                "{name}: text_tertiary/surface"
+            );
+            assert!(
+                contrast_ratio(theme.focus_ring().color, surface) >= 3.0,
+                "{name}: focus_ring/surface"
+            );
+            let btn_bg = theme.button().primary_background.unwrap_or(c.primary);
+            let btn_fg = theme
+                .button()
+                .primary_text
+                .unwrap_or_else(|| best_ink(btn_bg));
+            assert!(
+                contrast_ratio(btn_fg, btn_bg) >= 4.5,
+                "{name}: primary button ink"
+            );
+            let sel_bg = theme.list().selected_background.unwrap_or(c.primary);
+            let sel_fg = theme
+                .list()
+                .selected_text
+                .unwrap_or_else(|| best_ink(sel_bg));
+            assert!(
+                contrast_ratio(sel_fg, sel_bg) >= 4.5,
+                "{name}: list selected ink"
+            );
+            assert!(
+                contrast_ratio(c.error, surface) >= 4.5,
+                "{name}: error/surface"
+            );
+            assert!(
+                contrast_ratio(c.success, surface) >= 4.5,
+                "{name}: success/surface"
+            );
+            assert!(
+                contrast_ratio(c.warning, surface) >= 4.5,
+                "{name}: warning/surface"
+            );
+            let tg = theme.toggle();
+            let on_bg = tg.on_color.unwrap_or(c.primary);
+            let on_knob = tg.on_knob_color.or(tg.knob_color).unwrap_or(Color::WHITE);
+            assert!(
+                contrast_ratio(on_knob, on_bg) >= 3.0,
+                "{name}: toggle on-knob contrast"
             );
         }
     }

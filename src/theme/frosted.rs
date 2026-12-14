@@ -7,10 +7,10 @@
 //!
 //! | Token | Hex | Purpose |
 //! |-------|-----|---------|
-//! | Accent | #0070E8 | Primary accent (blue) |
-//! | Success | #34C759 | Success states (green) |
-//! | Warning | #FF9500 | Warning states (orange) |
-//! | Error | #FF3B30 | Error states (red) |
+//! | Accent | #0066D6 | Primary accent (blue) |
+//! | Success | #197A32 | Success states (green) |
+//! | Warning | #9C5A00 | Warning states (amber) |
+//! | Error | #C8231A | Error states (red) |
 //! | Text Primary | #1D1D1F | Primary text |
 //! | Text Secondary | #6E6E73 | Secondary text |
 //! | Background | #E4E4E7 | App background |
@@ -34,15 +34,15 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent colors — derived from WCAG AA primary blue (>= 4.5:1 with white text)
-    pub const ACCENT: Color = Color::hex(0x0070E8);
-    pub const ACCENT_HOVER: Color = Color::hex(0x0066D6);
-    pub const ACCENT_PRESSED: Color = Color::hex(0x005CC4);
+    // Accent colors — WCAG AA both with white text (>= 5.4:1) and on light surfaces (>= 4.5:1)
+    pub const ACCENT: Color = Color::hex(0x0066D6);
+    pub const ACCENT_HOVER: Color = Color::hex(0x005CC4);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x004FA8);
 
-    // Semantic colors
-    pub const SUCCESS: Color = Color::hex(0x34C759);
-    pub const WARNING: Color = Color::hex(0xFF9500);
-    pub const ERROR: Color = Color::hex(0xFF3B30);
+    // Semantic colors — WCAG AA (>= 4.5:1) on light surfaces
+    pub const SUCCESS: Color = Color::hex(0x197A32);
+    pub const WARNING: Color = Color::hex(0x9C5A00);
+    pub const ERROR: Color = Color::hex(0xC8231A);
     pub const INFO: Color = Color::hex(0x5AC8FA);
 
     // Text colors
@@ -61,10 +61,10 @@ pub mod palette {
     pub const DIVIDER: Color = Color::BLACK.with_alpha(0.12);
 
     // Focus — accent @ 90% alpha (>= 3.0:1 non-text contrast over light surface)
-    pub const FOCUS_RING: Color = Color::hex(0x0070E8).with_alpha(0.90);
+    pub const FOCUS_RING: Color = Color::hex(0x0066D6).with_alpha(0.90);
 
     // Selection — accent @ 25% alpha
-    pub const SELECTION: Color = Color::hex(0x0070E8).with_alpha(0.25);
+    pub const SELECTION: Color = Color::hex(0x0066D6).with_alpha(0.25);
     pub const SELECTION_INACTIVE: Color = Color::BLACK.with_alpha(0.1);
 
     // Overlays

@@ -60,6 +60,7 @@ struct ToggleThemeColors {
 
     // Knob
     knob_color: Color,
+    on_knob_color: Option<Color>,
     knob_gloss: Option<Gloss>,
     knob_shadow_softness: f32,
     knob_shadow_color: Color,
@@ -116,6 +117,7 @@ impl ToggleThemeColors {
             off_gloss: tg.off_gloss.clone(),
             on_gloss: tg.on_gloss.clone(),
             knob_color: tg.knob_color.unwrap_or(Color::WHITE),
+            on_knob_color: tg.on_knob_color,
             knob_gloss: tg.knob_gloss.clone(),
             knob_shadow_softness: tg.knob_shadow_softness,
             knob_shadow_color: tg.knob_shadow_color,
@@ -315,10 +317,20 @@ impl Toggle {
             super::claim_scoped_key(&toggle_knob_key(&self.label), Some(&sig_hint))
         };
 
+        let mut knob_selected = StyleOverride::new().translation(delta_x, 0.0);
+        if let Some(on_knob) = tc.on_knob_color {
+            let on_knob_bg = if self.disabled {
+                on_knob.with_alpha(on_knob.a * 0.7)
+            } else {
+                on_knob
+            };
+            knob_selected = knob_selected.background(on_knob_bg);
+        }
+
         let knob = View::new()
             .key(knob_key_str.clone())
             .style(knob_style)
-            .selected_style(StyleOverride::new().translation(delta_x, 0.0))
+            .selected_style(knob_selected)
             .a11y_hidden(true);
 
         // Build track: base style is "off" and `selected_style` is "on", so
@@ -869,6 +881,25 @@ mod tests {
         assert!(
             mid > 0.0 && mid < 1.0,
             "track selected spring must animate mid-flight, got {mid}"
+        );
+    }
+
+    #[test]
+    fn on_knob_color_applies_to_selected_style() {
+        let on = Signal::new(false);
+        let theme = crate::theme::EmberTheme::new();
+        let view = toggle(&on, "Mode").theme(&theme).build();
+        let knob = &view.child_views()[0].child_views()[0];
+        let sel = knob
+            .interactive_styles()
+            .expect("knob interactive styles")
+            .selected
+            .as_ref()
+            .expect("knob selected style");
+        assert_eq!(
+            sel.background,
+            theme.toggle().on_knob_color,
+            "Ember's on_knob_color should override knob background when toggled on"
         );
     }
 }

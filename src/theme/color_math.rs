@@ -700,6 +700,24 @@ pub fn nudge_for_contrast(fg: Color, bg: Color, target_ratio: f32) -> Color {
     nudge_lightness_for_contrast(fg, bg, target_ratio)
 }
 
+/// Derives an opaque foreground ink color from `accent` that meets
+/// `target_ratio` against `bg`.
+///
+/// When opaque `accent` already clears `target_ratio` over `bg` (for example,
+/// a bright accent on a dark surface), it is returned unchanged. Otherwise its
+/// OKLCH lightness is minimally nudged away from `bg` via
+/// [`nudge_lightness_for_contrast`] while preserving hue and chroma — turning
+/// bright light-mode fill accents (such as golden amber) into legible text ink
+/// on light surfaces or tinted pills without altering the theme's fill accent.
+pub fn accessible_ink(accent: Color, bg: Color, target_ratio: f32) -> Color {
+    let opaque = accent.with_alpha(1.0);
+    if contrast_ratio(opaque, bg) >= target_ratio {
+        opaque
+    } else {
+        nudge_lightness_for_contrast(opaque, bg, target_ratio)
+    }
+}
+
 /// Derives a keyboard focus ring color from `accent` that meets WCAG 1.4.11
 /// (`>= 3.0:1`) against `surface`.
 ///
@@ -1020,5 +1038,29 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn accessible_ink_preserves_passing_accents_and_nudges_light_mode_fills() {
+        let light_surface = Color::hex(0xFEFDFC);
+        let dark_surface = Color::hex(0x33312D);
+        let light_amber = Color::hex(0xE2BA5A);
+        let dark_amber = Color::hex(0xF1CF88);
+
+        assert_eq!(accessible_ink(dark_amber, dark_surface, 4.5), dark_amber);
+
+        let nudged = accessible_ink(light_amber, light_surface, 4.5);
+        assert!(
+            contrast_ratio(nudged, light_surface) >= 4.49,
+            "nudged amber contrast {} < 4.5",
+            contrast_ratio(nudged, light_surface)
+        );
+        assert_eq!(nudged.a, 1.0);
+        let orig_h = Oklch::from_color(light_amber).h;
+        let nudged_h = Oklch::from_color(nudged).h;
+        assert!(
+            (orig_h - nudged_h).abs() < 5.0,
+            "hue drifted from {orig_h:.1} to {nudged_h:.1}"
+        );
     }
 }

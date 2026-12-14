@@ -13,7 +13,7 @@
 //!
 //! | Token | Value | Purpose |
 //! |-------|-------|---------|
-//! | Accent | `#0A84FF` | Elevated dark-mode blue |
+//! | Accent | `#0A74E6` | Elevated dark-mode blue |
 //! | Background | `#0E0E13` | Deep neutral fallback (gradient drawn on top in demos) |
 //! | Surface | `rgba(28, 28, 36, 0.55)` | Translucent card |
 //! | Surface Elevated | `rgba(40, 40, 48, 0.72)` | Translucent popover / menu |
@@ -49,10 +49,10 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent — elevated dark-mode blue
-    pub const ACCENT: Color = Color::hex(0x0A84FF);
-    pub const ACCENT_HOVER: Color = Color::hex(0x1E90FF);
-    pub const ACCENT_PRESSED: Color = Color::hex(0x0066CC);
+    // Accent — elevated dark-mode blue (>= 4.5:1 with white button text)
+    pub const ACCENT: Color = Color::hex(0x0A74E6);
+    pub const ACCENT_HOVER: Color = Color::hex(0x1680F2);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x0868D1);
 
     // Semantic colors — elevated for dark mode
     pub const SUCCESS: Color = Color::hex(0x30D158);
@@ -82,11 +82,11 @@ pub mod palette {
     pub const BORDER_STRONG: Color = Color::WHITE.with_alpha(0.18);
     pub const DIVIDER: Color = Color::WHITE.with_alpha(0.08);
 
-    // Focus — accent at high alpha, more visible against translucent backgrounds.
-    pub const FOCUS_RING: Color = Color::hex(0x0A84FF).with_alpha(0.75);
+    // Focus — accent at high alpha (>= 3.0:1 over dark glass surface)
+    pub const FOCUS_RING: Color = Color::hex(0x0A74E6).with_alpha(0.85);
 
     // Selection — accent at moderate alpha.
-    pub const SELECTION: Color = Color::hex(0x0A84FF).with_alpha(0.30);
+    pub const SELECTION: Color = Color::hex(0x0A74E6).with_alpha(0.30);
 
     // Hover background — solid accent blue. Items being pointed at need to
     // read at a glance over translucent glass; a faint white wash didn't.

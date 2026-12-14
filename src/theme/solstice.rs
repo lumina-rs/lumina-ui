@@ -24,7 +24,7 @@
 //!
 //! | Token | Hex | Purpose |
 //! |-------|-----|---------|
-//! | Accent | #7B6FEE | Luminous violet |
+//! | Accent | #6D5FE6 | Luminous violet |
 //! | Success | #4ADE80 | Cool green |
 //! | Warning | #FACC15 | Warm yellow |
 //! | Error | #F87171 | Soft red |
@@ -56,10 +56,10 @@ use super::{
 pub mod palette {
     use lumina::Color;
 
-    // Accent colors — luminous violet
-    pub const ACCENT: Color = Color::hex(0x7B6FEE);
-    pub const ACCENT_HOVER: Color = Color::hex(0x8D83F2);
-    pub const ACCENT_PRESSED: Color = Color::hex(0x6A5ED6);
+    // Accent colors — luminous violet (>= 4.5:1 with white ink)
+    pub const ACCENT: Color = Color::hex(0x6D5FE6);
+    pub const ACCENT_HOVER: Color = Color::hex(0x7D70ED);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x5E50D4);
 
     // Semantic colors — tuned for readability on indigo
     pub const SUCCESS: Color = Color::hex(0x4ADE80);
@@ -70,7 +70,7 @@ pub mod palette {
     // Text colors — cool off-white, not warm
     pub const TEXT_PRIMARY: Color = Color::hex(0xE2E4EE);
     pub const TEXT_SECONDARY: Color = Color::hex(0x8B8FA4);
-    pub const TEXT_TERTIARY: Color = Color::hex(0x585C72);
+    pub const TEXT_TERTIARY: Color = Color::hex(0x676B84);
 
     // Surfaces — deep indigo progression
     //   background (deepest) → surface → surface_elevated
@@ -83,11 +83,11 @@ pub mod palette {
     pub const BORDER_FOCUSED: Color = ACCENT;
     pub const DIVIDER: Color = Color::hex(0x222538);
 
-    // Focus — violet ring
-    pub const FOCUS_RING: Color = Color::hex(0x7B6FEE).with_alpha(0.55);
+    // Focus — violet ring (>= 3.0:1 on surface)
+    pub const FOCUS_RING: Color = Color::hex(0x6D5FE6).with_alpha(0.85);
 
     // Selection — violet at low alpha
-    pub const SELECTION: Color = Color::hex(0x7B6FEE).with_alpha(0.20);
+    pub const SELECTION: Color = Color::hex(0x6D5FE6).with_alpha(0.20);
 
     // Overlays — cool white-blue tinted
     pub const HOVER_OVERLAY: Color = Color::hex(0xC0C8E0).with_alpha(0.06);
@@ -486,6 +486,7 @@ impl SolsticeTheme {
                 on_color: Some(palette::ACCENT),
                 off_color: Some(palette::BORDER),
                 knob_color: Some(palette::TEXT_PRIMARY),
+                on_knob_color: None,
                 off_hover_color: Some(Color::hex(0x343858)),
                 on_hover_color: Some(palette::ACCENT_HOVER),
                 knob_shadow_softness: 0.0,

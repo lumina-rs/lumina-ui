@@ -20,8 +20,7 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Radius, Space, Style, V
 use lumina::Role;
 
 use crate::theme::{
-    StyledText, TextMetrics, Theme, ThemeContext, best_ink, composite_over_srgb, contrast_ratio,
-    nudge_lightness_for_contrast,
+    StyledText, TextMetrics, Theme, ThemeContext, accessible_ink, best_ink, composite_over_srgb,
 };
 
 // =============================================================================
@@ -108,13 +107,8 @@ impl BadgeThemeData {
         let badge_ink = |accent: Color, bg_tint: Color| -> Color {
             let on_surface = composite_over_srgb(bg_tint, colors.surface);
             let on_page = composite_over_srgb(bg_tint, colors.background);
-            let mut ink = accent.with_alpha(1.0);
-            for eff_bg in [on_surface, on_page] {
-                if contrast_ratio(ink, eff_bg) < 4.5 {
-                    ink = nudge_lightness_for_contrast(ink, eff_bg, 4.5);
-                }
-            }
-            ink
+            let ink = accessible_ink(accent, on_surface, 4.5);
+            accessible_ink(ink, on_page, 4.5)
         };
 
         let info_bg = colors.primary.with_alpha(badge_alpha);
@@ -460,6 +454,7 @@ pub fn chip(label: impl Into<String>) -> Chip {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::theme::contrast_ratio;
 
     #[test]
     fn badge_creates() {

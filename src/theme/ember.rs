@@ -26,7 +26,7 @@
 //! | Accent | #D48A2E | Amber (warm, firelight) |
 //! | Success | #5CB870 | Warm green |
 //! | Warning | #E8A832 | Gold |
-//! | Error | #D04840 | Warm red |
+//! | Error | #E56B62 | Warm red |
 //! | Text Primary | #F0E8E0 | Cream white |
 //! | Text Secondary | #A09890 | Warm gray |
 //! | Background | #1A1614 | Deep warm brown |
@@ -63,13 +63,13 @@ pub mod palette {
     // Semantic colors — warm-shifted to match the palette
     pub const SUCCESS: Color = Color::hex(0x5CB870);
     pub const WARNING: Color = Color::hex(0xE8A832);
-    pub const ERROR: Color = Color::hex(0xD04840);
+    pub const ERROR: Color = Color::hex(0xE56B62);
     pub const INFO: Color = Color::hex(0x5E9ECF);
 
     // Text colors — cream, not pure white
     pub const TEXT_PRIMARY: Color = Color::hex(0xF0E8E0);
     pub const TEXT_SECONDARY: Color = Color::hex(0xA09890);
-    pub const TEXT_TERTIARY: Color = Color::hex(0x6E6660);
+    pub const TEXT_TERTIARY: Color = Color::hex(0x7A726C);
 
     // Surfaces — warm charcoal progression
     //   background (deepest) → surface → surface_elevated (warmest)
@@ -483,6 +483,7 @@ impl EmberTheme {
                 on_color: Some(palette::ACCENT),
                 off_color: Some(Color::hex(0xF0E0D0).with_alpha(0.08)),
                 knob_color: Some(palette::TEXT_PRIMARY),
+                on_knob_color: Some(palette::BACKGROUND),
                 off_hover_color: Some(Color::hex(0xF0E0D0).with_alpha(0.12)),
                 on_hover_color: Some(palette::ACCENT_HOVER),
                 knob_shadow_softness: 2.0,
