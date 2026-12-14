@@ -160,16 +160,9 @@ fn double_tap_selects_word_shows_handles_and_copy_preserves_focus() {
     );
 
     // Find the "Copy" button in the edit menu and tap it.
-    let copy_bounds = (0..4)
-        .filter_map(|i| sel_layer.tree.view_by_key(&format!("msg::edit-menu-{i}")))
-        .find(|(id, _)| {
-            sel_layer
-                .tree
-                .view_at(*id)
-                .and_then(|v| v.a11y().label.as_deref())
-                == Some("Copy")
-        })
-        .map(|(_, b)| b)
+    let (_, copy_bounds) = sel_layer
+        .tree
+        .view_by_key("msg::edit-menu-copy")
         .expect("Copy button in edit menu");
 
     let cx = copy_bounds.x + copy_bounds.width * 0.5;
@@ -177,9 +170,14 @@ fn double_tap_selects_word_shows_handles_and_copy_preserves_focus() {
     tree.handle_touch(&mut ctx, 3, TouchPhase::Started, cx, cy);
     tree.handle_touch(&mut ctx, 3, TouchPhase::Ended, cx, cy);
 
-    // Clicking Copy inside the unreachable floating overlay must NOT blur the input!
+    // Clicking Copy inside the unreachable floating overlay must NOT blur the input,
+    // and dismissing on click must not strand `pressed` state in InteractionContext.
     assert_eq!(ctx.focused(), Some("msg"));
     assert!(state.focused_signal().get_untracked());
+    assert!(
+        !ctx.is_pressed("msg::edit-menu-copy"),
+        "tapping an edit menu button must not leave pressed state stuck after dismiss"
+    );
 
     relayout(&mut tree, &mut measurer);
     assert!(
@@ -496,18 +494,14 @@ fn password_field_hides_cut_copy_and_selects_full_value() {
 
     relayout(&mut tree, &mut measurer);
     if let Some(sel_layer) = overlay_by_key(&tree, "pw::touch-selection") {
-        for i in 0..4 {
-            if let Some((id, _)) = sel_layer.tree.view_by_key(&format!("pw::edit-menu-{i}")) {
-                let label = sel_layer
-                    .tree
-                    .view_at(id)
-                    .and_then(|v| v.a11y().label.as_deref());
-                assert!(
-                    label != Some("Cut") && label != Some("Copy"),
-                    "password edit menu must never expose Cut or Copy (found {label:?})"
-                );
-            }
-        }
+        assert!(
+            sel_layer.tree.view_by_key("pw::edit-menu-cut").is_none(),
+            "password edit menu must never expose Cut"
+        );
+        assert!(
+            sel_layer.tree.view_by_key("pw::edit-menu-copy").is_none(),
+            "password edit menu must never expose Copy"
+        );
     }
 }
 

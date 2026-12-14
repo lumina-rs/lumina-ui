@@ -113,6 +113,16 @@ impl EditMenuAction {
             Self::SelectAll => "Select All",
         }
     }
+
+    /// Stable key suffix identifying this action independently of list order.
+    pub(crate) const fn key_suffix(self) -> &'static str {
+        match self {
+            Self::Cut => "cut",
+            Self::Copy => "copy",
+            Self::Paste => "paste",
+            Self::SelectAll => "select-all",
+        }
+    }
 }
 
 /// Widget-specific hooks shared by [`text_input`](super::text_input),
@@ -725,8 +735,6 @@ pub(crate) struct TouchChromeTheme {
     #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     text: Color,
     #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
-    hover_bg: Color,
-    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     pressed_bg: Color,
     #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     divider: Color,
@@ -763,11 +771,6 @@ impl TouchChromeTheme {
             }
         };
         let is_dark = colors.background.luminance() < 0.5;
-        let hover_bg = if is_dark {
-            Color::WHITE.with_alpha(0.10)
-        } else {
-            Color::BLACK.with_alpha(0.06)
-        };
         let pressed_bg = if is_dark {
             Color::WHITE.with_alpha(0.18)
         } else {
@@ -779,7 +782,6 @@ impl TouchChromeTheme {
             surface: popover.background.unwrap_or(colors.surface_elevated),
             border: popover.border_color.unwrap_or(colors.border),
             text: colors.text,
-            hover_bg,
             pressed_bg,
             divider: colors.border,
             menu_radius,
@@ -1207,8 +1209,12 @@ fn build_edit_menu_view(
             .style(Style::new().text_color(chrome.text).pointer_events(false))
             .a11y_hidden(true);
 
+        // Touch-only chrome: omit `hover_style` so synthetic touch moves never
+        // leave a sticky hover tint on a button when the bar reappears, and
+        // execute on `on_click` (after `handle_pointer_up` clears `pressed`)
+        // so dismissing the overlay never strands `pressed` in InteractionContext.
         let btn = View::new()
-            .key(format!("{field_key}::edit-menu-{idx}"))
+            .key(format!("{field_key}::edit-menu-{}", action.key_suffix()))
             .role(Role::Button)
             .label(action.label())
             .style(
@@ -1225,17 +1231,15 @@ fn build_edit_menu_view(
                         Space::Px(btn_pad_h),
                     ),
             )
-            .hover_style(StyleOverride::new().background(chrome.hover_bg))
             .pressed_style(StyleOverride::new().background(chrome.pressed_bg))
             .child(label_view)
-            .on_pointer_down({
+            .on_click({
                 let cfg = cfg.clone();
-                move |_: &PointerEvent| {
+                move || {
                     let dismiss = apply_menu_action(&cfg, action);
                     if dismiss {
                         cfg.state.dismiss_touch_selection();
                     }
-                    EventResult::Consume
                 }
             });
         row_children.push(btn);
