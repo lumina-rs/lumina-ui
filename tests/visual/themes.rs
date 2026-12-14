@@ -887,6 +887,49 @@ fn aqua_widgets() {
         "Aqua text field stays crisp, not pill-shaped"
     );
 
+    // Number input wears field_gloss on the box and silver/blue gel on its steppers.
+    let qty_id = keyed(tree, "qty");
+    assert_has_gloss(
+        style(tree, qty_id),
+        theme
+            .text_input()
+            .field_gloss
+            .as_ref()
+            .expect("field gloss"),
+        "Aqua number input",
+    );
+    let stepper_col = children(tree, qty_id)[1];
+    let stepper_btns = children(tree, stepper_col);
+    assert_eq!(stepper_btns.len(), 2, "up and down stepper halves");
+    let stepper_gloss = theme
+        .text_input()
+        .stepper_gloss
+        .as_ref()
+        .expect("stepper gloss");
+    let pressed_gloss = theme
+        .text_input()
+        .stepper_pressed_gloss
+        .as_ref()
+        .expect("stepper pressed gloss");
+    for (name, btn) in [("Increase", stepper_btns[0]), ("Decrease", stepper_btns[1])] {
+        assert_has_gloss(style(tree, btn), stepper_gloss, name);
+        let interactive = tree
+            .view_at(btn)
+            .expect("stepper view")
+            .interactive_styles()
+            .expect("stepper interactive styles");
+        let pressed = interactive.pressed.as_ref().expect("stepper pressed style");
+        assert_eq!(
+            pressed
+                .inline_gradient
+                .as_deref()
+                .map(|g| g.stops.len())
+                .unwrap_or(0),
+            pressed_gloss.fill.len(),
+            "{name} pressed gloss stop count"
+        );
+    }
+
     // Checkboxes are rounded squares (not circles) with silver/blue gel gloss.
     let cb = theme.checkbox();
     let checked_box = control_of(tree, "Checked");

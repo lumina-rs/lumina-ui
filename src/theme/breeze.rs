@@ -861,6 +861,8 @@ mod tests {
             assert!(b.danger_surface.is_none());
             assert!(b.gradient_strength == 0.0);
             assert!(theme.text_input().field_gloss.is_none());
+            assert!(theme.text_input().stepper_gloss.is_none());
+            assert!(theme.text_input().stepper_pressed_gloss.is_none());
             assert!(theme.checkbox().unchecked_gloss.is_none());
             assert!(theme.checkbox().checked_gloss.is_none());
             assert!(theme.radio().circle_gloss.is_none());

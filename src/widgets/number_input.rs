@@ -465,6 +465,8 @@ struct NumberInputThemeData {
     stepper_hover_color: Color,
     stepper_disabled_color: Color,
     stepper_width: f32,
+    stepper_gloss: Option<Gloss>,
+    stepper_pressed_gloss: Option<Gloss>,
 
     // Platform abstractions
     text_field_variant: TextFieldVariant,
@@ -506,10 +508,16 @@ impl NumberInputThemeData {
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
 
-            stepper_color: colors.text_secondary,
+            stepper_color: if ti.stepper_gloss.is_some() {
+                colors.text
+            } else {
+                colors.text_secondary
+            },
             stepper_hover_color: colors.primary,
             stepper_disabled_color: colors.disabled,
             stepper_width: ti.stepper_width,
+            stepper_gloss: ti.stepper_gloss.clone(),
+            stepper_pressed_gloss: ti.stepper_pressed_gloss.clone(),
 
             text_field_variant: theme.text_field_variant(),
             control_shape: theme.control_shape(),
@@ -861,11 +869,29 @@ impl NumberInput {
             IconSource::glyph('\u{25BE}') // ▾ fallback
         };
 
-        let btn_style = Style::new()
-            .flex_grow(1.0)
-            .width_percent(100.0)
-            .justify(JustifyContent::Center)
-            .align(AlignItems::Center);
+        let stepper_gloss = td.stepper_gloss.as_ref().map(|g| g.scaled(density));
+        let stepper_pressed_gloss = td.stepper_pressed_gloss.as_ref().map(|g| g.scaled(density));
+        let make_btn_style = |enabled: bool| {
+            let mut s = Style::new()
+                .flex_grow(1.0)
+                .width_percent(100.0)
+                .justify(JustifyContent::Center)
+                .align(AlignItems::Center)
+                .cursor(if enabled {
+                    CursorStyle::Pointer
+                } else {
+                    CursorStyle::Default
+                });
+            if let Some(gloss) = &stepper_gloss {
+                let g = if enabled {
+                    gloss.clone()
+                } else {
+                    gloss.with_opacity(0.5)
+                };
+                s = g.apply(s);
+            }
+            s
+        };
 
         // Up chevron (increment)
         let up_icon = icon(up_source)
@@ -876,19 +902,21 @@ impl NumberInput {
 
         let mut up_btn = View::new()
             .child(up_icon)
-            .style(btn_style.clone().cursor(if can_increment {
-                CursorStyle::Pointer
-            } else {
-                CursorStyle::Default
-            }))
+            .style(make_btn_style(can_increment))
             .role(Role::Button)
             .label("Increase")
             .a11y_disabled(!can_increment);
 
         if can_increment {
-            up_btn = up_btn.hover_style(
-                StyleOverride::new().background(td.stepper_hover_color.with_alpha(0.08)),
-            );
+            let hover_override = if stepper_gloss.is_some() {
+                StyleOverride::new().brightness(0.06)
+            } else {
+                StyleOverride::new().background(td.stepper_hover_color.with_alpha(0.08))
+            };
+            up_btn = up_btn.hover_style(hover_override);
+            if let Some(gloss) = &stepper_pressed_gloss {
+                up_btn = up_btn.pressed_style(gloss.apply_override(StyleOverride::new()));
+            }
         }
 
         // Down chevron (decrement)
@@ -900,19 +928,21 @@ impl NumberInput {
 
         let mut down_btn = View::new()
             .child(down_icon)
-            .style(btn_style.cursor(if can_decrement {
-                CursorStyle::Pointer
-            } else {
-                CursorStyle::Default
-            }))
+            .style(make_btn_style(can_decrement))
             .role(Role::Button)
             .label("Decrease")
             .a11y_disabled(!can_decrement);
 
         if can_decrement {
-            down_btn = down_btn.hover_style(
-                StyleOverride::new().background(td.stepper_hover_color.with_alpha(0.08)),
-            );
+            let hover_override = if stepper_gloss.is_some() {
+                StyleOverride::new().brightness(0.06)
+            } else {
+                StyleOverride::new().background(td.stepper_hover_color.with_alpha(0.08))
+            };
+            down_btn = down_btn.hover_style(hover_override);
+            if let Some(gloss) = &stepper_pressed_gloss {
+                down_btn = down_btn.pressed_style(gloss.apply_override(StyleOverride::new()));
+            }
         }
 
         // --- Value display / edit area ---
@@ -1033,6 +1063,7 @@ impl NumberInput {
                 Style::new()
                     .width(stepper_col_w)
                     .height_percent(100.0)
+                    .flex_shrink(0.0)
                     .column()
                     .gap(Space::Px(0.0))
                     .align(AlignItems::Center)

@@ -689,7 +689,10 @@ impl AquaTheme {
                 selection_color: Some(accent.with_alpha(0.30)),
                 cursor_color: Some(palette::TEXT_PRIMARY),
                 corner_radius: 3.0,
+                stepper_width: 28.0,
                 field_gloss: Some(aqua_field_gloss()),
+                stepper_gloss: Some(silver_flush.clone()),
+                stepper_pressed_gloss: Some(accent_flush.clone()),
                 ..Default::default()
             },
             checkbox: CheckboxTheme {
@@ -1100,6 +1103,8 @@ mod tests {
     fn aqua_controls_carry_gloss_and_classic_metrics() {
         for theme in [AquaTheme::new(), AquaTheme::graphite()] {
             assert!(theme.text_input().field_gloss.is_some());
+            assert!(theme.text_input().stepper_gloss.is_some());
+            assert!(theme.text_input().stepper_pressed_gloss.is_some());
             assert!(theme.checkbox().unchecked_gloss.is_some());
             assert!(theme.checkbox().checked_gloss.is_some());
             assert!(theme.checkbox().corner_radius < theme.checkbox().size / 2.0);

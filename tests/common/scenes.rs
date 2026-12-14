@@ -3289,11 +3289,13 @@ fn aqua_widgets_with(
     use lumina_ui::label;
     use lumina_ui::theme::aqua_palette;
     use lumina_ui::widgets::{
-        progress_bar, radio_group, scroll_view, select_static, slider, spinner, toggle,
+        NumberInputState, number_input, progress_bar, radio_group, scroll_view, select_static,
+        slider, spinner, toggle,
     };
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), alt));
 
     let text_state = TextFieldState::new("Aqua");
+    let num_state = NumberInputState::new(42.0);
     let slider_val = Signal::new(60.0f32);
     let on = Signal::new(true);
     let choice = Signal::new(1usize);
@@ -3334,10 +3336,17 @@ fn aqua_widgets_with(
                     .placeholder("Type here...")
                     .key("field")
                     .build()
-                    .with_style(|s| s.flex_grow(1.0)),
+                    .with_style(|s| s.flex_grow(1.0).min_width(90.0)),
+                number_input(&num_state)
+                    .key("qty")
+                    .width(84.0)
+                    .theme(&aqua)
+                    .build()
+                    .with_style(|s| s.flex_shrink(0.0)),
                 select_static(&["Blue", "Graphite"], Some(appearance_idx))
                     .theme(&aqua)
-                    .build(),
+                    .build()
+                    .with_style(|s| s.min_width(130.0)),
             ])
             .gap(Space::Md)
             .build(),

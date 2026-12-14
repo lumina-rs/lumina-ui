@@ -1376,6 +1376,11 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "text_input.focus_border_color") {
             cfg.text_input.focus_border_color = Some(accent);
         }
+        if !is_explicit(explicit, "text_input.stepper_pressed_gloss")
+            && let Some(ref mut gloss) = cfg.text_input.stepper_pressed_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
         if !is_explicit(explicit, "text_input.cursor_color")
             && base
                 .text_input

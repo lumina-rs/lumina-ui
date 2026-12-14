@@ -2047,6 +2047,21 @@ pub struct TextInputTheme {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub field_gloss: Option<Gloss>,
+    /// Glossy resting face for number-input stepper buttons (`▲`/`▼`).
+    /// When `None`, steppers render as transparent icon buttons with a flat
+    /// hover wash.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub stepper_gloss: Option<Gloss>,
+    /// Glossy pressed face for the active number-input stepper half (e.g.
+    /// Aqua's blue/graphite gel on press).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub stepper_pressed_gloss: Option<Gloss>,
     /// What a password field draws for each character of its text. • (U+2022,
     /// WebKit's and Flutter's) by default; ● (U+25CF) is Windows' and Qt's.
     pub password_mask: char,
@@ -2073,6 +2088,8 @@ impl Default for TextInputTheme {
             line_height_multiplier: None,
             stepper_width: 32.0,
             field_gloss: None,
+            stepper_gloss: None,
+            stepper_pressed_gloss: None,
             password_mask: '\u{2022}',
         }
     }
@@ -4690,7 +4707,11 @@ impl TextInputTheme {
         if let Some(lh) = self.line_height_multiplier {
             assert_positive!(lh);
         }
-        validate_glosses([&self.field_gloss]);
+        validate_glosses([
+            &self.field_gloss,
+            &self.stepper_gloss,
+            &self.stepper_pressed_gloss,
+        ]);
     }
 }
 
