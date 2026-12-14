@@ -736,6 +736,20 @@ impl Gloss {
         }
     }
 
+    /// Applies this face onto a [`StyleOverride`](lumina::StyleOverride) so a
+    /// control can spring between flat and glossy (or two glossy) states.
+    pub(crate) fn apply_override(&self, style: lumina::StyleOverride) -> lumina::StyleOverride {
+        if self.fill.len() < 2 {
+            return style;
+        }
+        let style = style.inline_gradient(self.gradient());
+        if self.shadows.is_empty() {
+            style
+        } else {
+            style.box_shadow(self.shadows.clone())
+        }
+    }
+
     /// Returns a copy with every color's alpha multiplied by `opacity`, so a
     /// glossy face can take part in a fade (an auto-hiding scrollbar) the same
     /// way a flat color does.

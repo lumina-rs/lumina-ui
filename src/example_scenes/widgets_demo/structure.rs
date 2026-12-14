@@ -543,8 +543,9 @@ fn disclosure_specimen(state: &WidgetsDemoState) -> View {
             advanced,
             locked,
             note(
-                "A collapsed group never builds its body, so a long inspector \
-                  costs only what is open.",
+                "Toggling springs the drawer height and rotates the chevron; \
+                 collapsed bodies stay clipped at 0px, inert, and hidden from \
+                 assistive technology.",
             ),
         ])
         .gap(Space::Md)

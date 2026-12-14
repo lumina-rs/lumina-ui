@@ -862,25 +862,22 @@ fn close_icon(color: Color) -> View {
         .with_style(|s| s.pointer_events(false).margin_bottom(1.0))
 }
 
-/// Builds a disclosure icon (▶ or ▼) for collapsible sections.
-pub(super) fn disclosure_icon(expanded: bool, color: Color) -> View {
+/// Builds a rotating disclosure chevron for collapsible sections.
+pub(super) fn disclosure_icon(key: &str, expanded: bool, color: Color) -> View {
     let source = match WidgetIcons::current() {
-        Some(icons) => {
-            if expanded {
-                icons.disclosure_down
-            } else {
-                icons.disclosure_right
-            }
-        }
-        None => {
-            if expanded {
-                IconSource::glyph('\u{25BC}') // ▼
-            } else {
-                IconSource::glyph('\u{25B6}') // ▶
-            }
-        }
+        Some(icons) => icons.disclosure_right,
+        None => IconSource::glyph('\u{25B6}'),
     };
-    icon(source).size(10.0).color(color).build()
+    let key_owned = key.to_string();
+    crate::register_post_build(move |ctx| {
+        ctx.set_selected(key_owned.clone(), expanded);
+    });
+    icon(source)
+        .size(10.0)
+        .color(color)
+        .build()
+        .key(key.to_string())
+        .selected_style(StyleOverride::new().rotation_degrees(90.0))
 }
 
 /// Quantize a microsecond timing value to reduce unique formatted strings.

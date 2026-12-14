@@ -238,12 +238,20 @@ fn assert_active_tab(tree: &ViewTree, active: &str) {
 fn assert_section(tree: &ViewTree, title: &str, open: bool) {
     let header = parent(tree, property_text(tree, title).view_id);
     let section = parent(tree, header);
+    let parts = children(tree, section);
     assert_eq!(
-        children(tree, section).len(),
-        if open { 2 } else { 1 },
-        "{title} is {}",
-        if open { "open" } else { "closed" }
+        parts.len(),
+        2,
+        "{title} carries header + collapsible drawer"
     );
+    let drawer = parts[1];
+    if open {
+        assert!(!style(tree, drawer).inert, "{title} drawer is interactive");
+        assert!(bounds(tree, drawer).height > 0.0, "{title} drawer is open");
+    } else {
+        assert!(style(tree, drawer).inert, "{title} drawer is inert");
+        assert_eq!(bounds(tree, drawer).height, 0.0, "{title} is closed");
+    }
 }
 
 /// The inspector panel in dark and light modes on one shared harness:

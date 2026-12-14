@@ -37,7 +37,7 @@ use crate::theme::ThemeContext;
 pub struct Collapsible {
     open: bool,
     body: View,
-    key: String,
+    key: Option<String>,
     transition: Option<Transition>,
 }
 
@@ -46,7 +46,7 @@ impl Collapsible {
         Self {
             open,
             body,
-            key: super::generate_widget_key("collapsible"),
+            key: None,
             transition: None,
         }
     }
@@ -58,7 +58,7 @@ impl Collapsible {
     /// key when the collapsible may reorder among siblings or when tests query
     /// it by key.
     pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = key.into();
+        self.key = Some(key.into());
         self
     }
 
@@ -107,8 +107,12 @@ impl Collapsible {
             )
             .child(self.body);
 
+        let key = self
+            .key
+            .unwrap_or_else(|| super::generate_widget_key("collapsible"));
+
         View::new()
-            .key(self.key)
+            .key(key)
             .style(outer_style)
             .height_transition(transition)
             .a11y_hidden(!self.open)

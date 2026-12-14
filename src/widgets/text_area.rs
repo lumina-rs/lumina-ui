@@ -532,6 +532,7 @@ impl TextArea {
         };
 
         // --- Container style ---
+        let static_focused = self.focused;
         let bg = if disabled {
             td.background.with_alpha(td.background.a * 0.5)
         } else {
@@ -540,7 +541,7 @@ impl TextArea {
         let border_color = match &validation {
             ValidationResult::Error(_) => td.error_color,
             ValidationResult::Warning(_) => td.warning_color,
-            ValidationResult::Valid if focused && !disabled => td.focus_border_color,
+            ValidationResult::Valid if static_focused && !disabled => td.focus_border_color,
             ValidationResult::Valid => td.border_color,
         };
         let border_col = if disabled {
@@ -751,13 +752,18 @@ impl TextArea {
         }
 
         // --- Focus indicator ---
+        let ring_color = match &validation {
+            ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
+            ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
+            ValidationResult::Valid => td.focus_ring_color,
+        };
+        let focus_border_target = match &validation {
+            ValidationResult::Error(_) => td.error_color,
+            ValidationResult::Warning(_) => td.warning_color,
+            ValidationResult::Valid => td.focus_border_color,
+        };
         let mut final_style = container_style;
-        if focused && !disabled {
-            let ring_color = match &validation {
-                ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
-                ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
-                ValidationResult::Valid => td.focus_ring_color,
-            };
+        if static_focused && !disabled {
             match td.focus_style {
                 FocusIndicatorStyle::Ring => {
                     final_style = final_style.outline(td.focus_ring_width, ring_color);
@@ -772,29 +778,60 @@ impl TextArea {
             .style(final_style)
             .key(key.clone())
             .focusable(!disabled)
-            .focused_style(StyleOverride::new())
-            .children(children)
-            .on_scroll({
-                let state = state.clone();
-                move |event: &ScrollEvent| {
-                    if max_scroll <= 0.0 {
-                        return EventResult::Propagate;
-                    }
-                    let dy = event.scroll_up_amount();
-                    // Precise events (trackpad) arrive in logical pixels;
-                    // discrete mouse wheel steps arrive in lines.
-                    let px_delta = if event.precise {
-                        -dy
-                    } else {
-                        -dy * line_h * 2.0
-                    };
-                    if state.scroll_by_y(px_delta, max_scroll) {
-                        EventResult::Consume
-                    } else {
-                        EventResult::Propagate
+            .children(children);
+
+        if !disabled {
+            let mut focused_override = StyleOverride::new().border_color(focus_border_target);
+            match td.focus_style {
+                FocusIndicatorStyle::Ring => {
+                    focused_override = focused_override.outline(td.focus_ring_width, ring_color);
+                    area_view = area_view.focused_style(focused_override);
+                }
+                FocusIndicatorStyle::Underline => {
+                    area_view = area_view.focused_style(focused_override);
+                    if !static_focused {
+                        area_view = area_view.interaction_group().child(
+                            View::new()
+                                .style(
+                                    Style::new()
+                                        .position(Position::Absolute)
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .bottom(0.0)
+                                        .height(td.focus_ring_width)
+                                        .background(ring_color.with_alpha(0.0))
+                                        .pointer_events(false),
+                                )
+                                .focused_style(StyleOverride::new().background(ring_color))
+                                .follow_group(lumina::InteractionState::Focused)
+                                .a11y_hidden(true),
+                        );
                     }
                 }
-            });
+            }
+        }
+
+        area_view = area_view.on_scroll({
+            let state = state.clone();
+            move |event: &ScrollEvent| {
+                if max_scroll <= 0.0 {
+                    return EventResult::Propagate;
+                }
+                let dy = event.scroll_up_amount();
+                // Precise events (trackpad) arrive in logical pixels;
+                // discrete mouse wheel steps arrive in lines.
+                let px_delta = if event.precise {
+                    -dy
+                } else {
+                    -dy * line_h * 2.0
+                };
+                if state.scroll_by_y(px_delta, max_scroll) {
+                    EventResult::Consume
+                } else {
+                    EventResult::Propagate
+                }
+            }
+        });
 
         // --- Event handlers ---
         if !disabled {

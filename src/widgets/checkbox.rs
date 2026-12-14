@@ -45,7 +45,6 @@ struct CheckboxThemeColors {
     unchecked_border: Color,
     checked_bg: Color,
     check_color: Color,
-    hover_bg: Color,
 
     // Label
     text_primary: Color,
@@ -88,7 +87,6 @@ impl CheckboxThemeColors {
             unchecked_border: cb.unchecked_border.unwrap_or(colors.border),
             checked_bg: cb.checked_background.unwrap_or(colors.primary),
             check_color: cb.check_color.unwrap_or(colors.background),
-            hover_bg: cb.hover_background.unwrap_or(colors.hover_overlay),
             text_primary: colors.text,
             text_disabled: colors.text_secondary,
             size: cb.size,
@@ -185,51 +183,66 @@ impl Checkbox {
             ControlShape::Sharp => 0.0,
         };
 
-        // Checkbox box styling. Disabled fades the enabled paint by scaling
-        // its alpha, so a translucent token stays translucent.
+        // Checkbox box styling: base style is the unchecked state and
+        // `selected_style` is the checked state, so fill and border spring in
+        // lockstep with the check mark. Disabled fades the enabled paint by
+        // scaling its alpha, so a translucent token stays translucent.
         let faded = |color: Color, factor: f32| color.with_alpha(color.a * factor);
-        let (box_bg, box_border_color, box_border_width) = if self.disabled && self.checked {
-            (faded(tc.checked_bg, 0.5), faded(tc.checked_bg, 0.3), 0.0)
-        } else if self.disabled {
-            (
-                faded(tc.unchecked_bg, 0.5),
-                faded(tc.unchecked_border, 0.3),
-                tc.border_width,
-            )
-        } else if self.checked {
-            (tc.checked_bg, tc.checked_bg, 0.0)
+        let unchecked_bg = if self.disabled {
+            faded(tc.unchecked_bg, 0.5)
         } else {
-            (tc.unchecked_bg, tc.unchecked_border, tc.border_width)
+            tc.unchecked_bg
+        };
+        let unchecked_border = if self.disabled {
+            faded(tc.unchecked_border, 0.3)
+        } else {
+            tc.unchecked_border
+        };
+        let checked_bg = if self.disabled {
+            faded(tc.checked_bg, 0.5)
+        } else {
+            tc.checked_bg
+        };
+        let checked_border = if self.disabled {
+            faded(tc.checked_bg, 0.3)
+        } else {
+            tc.checked_bg
         };
 
         // A gloss replaces the box's flat fill. Disabled states wash the flat
         // colors out to half alpha above; the gloss fades to match.
-        let box_gloss = if self.checked {
-            tc.checked_gloss.as_ref()
-        } else {
-            tc.unchecked_gloss.as_ref()
-        }
-        .map(|g| {
-            let g = g.scaled(density);
-            if self.disabled {
-                g.with_opacity(0.5)
-            } else {
-                g
-            }
-        });
+        let prep_gloss = |gloss: Option<&Gloss>| {
+            gloss.map(|g| {
+                let g = g.scaled(density);
+                if self.disabled {
+                    g.with_opacity(0.5)
+                } else {
+                    g
+                }
+            })
+        };
+        let unchecked_gloss = prep_gloss(tc.unchecked_gloss.as_ref());
+        let checked_gloss = prep_gloss(tc.checked_gloss.as_ref());
+        let has_gloss = unchecked_gloss.is_some() || checked_gloss.is_some();
 
         let size = tc.size * density;
         let mut box_style = Style::new()
             .size(size, size)
             .flex_shrink(0.0)
             .corner_radius(Radius::Px(box_radius))
-            .border(box_border_width, box_border_color);
-        box_style = match &box_gloss {
+            .border(tc.border_width, unchecked_border);
+        box_style = match &unchecked_gloss {
             Some(gloss) => gloss.apply(box_style),
-            None => box_style.background(box_bg),
+            None => box_style.background(unchecked_bg),
         };
 
-        let mut box_view = View::new().style(box_style);
+        let mut box_selected = StyleOverride::new()
+            .border_width(0.0)
+            .border_color(checked_border);
+        box_selected = match &checked_gloss {
+            Some(gloss) => gloss.apply_override(box_selected),
+            None => box_selected.background(checked_bg),
+        };
 
         // The check mark is always in the tree so it can spring in and out:
         // the base style is its hidden state, `selected_style` the shown one,
@@ -244,6 +257,13 @@ impl Checkbox {
         } else {
             super::claim_scoped_key(&check_mark_key(&self.label), None)
         };
+        let box_key = format!("{check_key}__box");
+
+        let mut box_view = View::new()
+            .key(box_key.clone())
+            .style(box_style)
+            .selected_style(box_selected);
+
         let check_view = View::new()
             .key(check_key.clone())
             .text("\u{2713}")
@@ -264,21 +284,26 @@ impl Checkbox {
         let checked = self.checked;
         crate::register_post_build(move |ctx| {
             ctx.set_selected(check_key.clone(), checked);
+            ctx.set_selected(box_key.clone(), checked);
         });
 
-        // Hover/pressed interactive styles on the box (only if not disabled)
+        // Hover/pressed interactive styles on the box (only if not disabled).
+        // Relative brightness on hover keeps the checked ↔ unchecked fill
+        // spring visible when clicking with the pointer still over the box.
         if !self.disabled {
-            let hover_bg = if self.checked {
-                crate::theme::scale_srgb(tc.checked_bg, 0.9)
+            let hover_override = if has_gloss {
+                StyleOverride::new().brightness(0.06)
+            } else if tc.unchecked_bg.a > 0.05 {
+                let delta = if tc.unchecked_bg.luminance() > 0.25 {
+                    -0.08
+                } else {
+                    0.08
+                };
+                StyleOverride::new().brightness(delta)
             } else {
-                tc.hover_bg
-            };
-
-            // A glossy box has no flat background to swap, so hover lightens
-            // the gradient instead — the same delta the gel button applies.
-            let hover_override = match &box_gloss {
-                Some(_) => StyleOverride::new().brightness(0.06),
-                None => StyleOverride::new().background(hover_bg),
+                StyleOverride::new()
+                    .border_color(tc.checked_bg)
+                    .brightness(0.08)
             };
             let mut pressed_override = StyleOverride::new();
 
@@ -680,6 +705,40 @@ mod tests {
         assert!(ctx.is_selected(&k_empty_on));
         assert!(!ctx.is_selected(&k_dup_off));
         assert!(ctx.is_selected(&k_dup_on));
+    }
+
+    #[test]
+    fn checkbox_box_springs_in_lockstep_with_check_mark() {
+        use lumina::{InteractionContext, Transition, ViewTree};
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        crate::reset_build_ids();
+
+        let v_off = checkbox(false, "Sync").build();
+        let box_key = v_off.child_views()[0]
+            .get_key()
+            .expect("box key")
+            .to_string();
+        let mut tree = ViewTree::new(v_off).expect("tree");
+        crate::run_post_build(&mut ctx);
+        ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
+        ctx.settle_animations();
+        assert_eq!(
+            ctx.get_animation(&box_key).unwrap().selected.position(),
+            0.0
+        );
+
+        crate::reset_build_ids();
+        tree.set_root(checkbox(true, "Sync").build())
+            .expect("rebuild");
+        crate::run_post_build(&mut ctx);
+        ctx.update_animations(1.0 / 60.0);
+        let mid = ctx.get_animation(&box_key).unwrap().selected.position();
+        assert!(
+            mid > 0.0 && mid < 1.0,
+            "box selected spring must animate mid-flight, got {mid}"
+        );
     }
 
     #[test]

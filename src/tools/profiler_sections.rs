@@ -582,7 +582,7 @@ fn prop_row(name: &str, value: &str, colors: &ProfilerColors) -> View {
 // Collapsible section (shared pattern)
 // =============================================================================
 
-/// A collapsible section with a clickable header and optional children.
+/// A collapsible section with a clickable header and animated body drawer.
 fn collapsible_section(
     title: &'static str,
     expanded_set: &Signal<HashSet<&'static str>>,
@@ -590,57 +590,60 @@ fn collapsible_section(
     children: Vec<View>,
 ) -> View {
     let is_expanded = expanded_set.get().contains(title);
+    let section_key = format!("__profiler_section_{title}");
+    let chevron_key = format!("{section_key}::chevron");
+    let body_key = format!("{section_key}::body");
 
-    let mut items: Vec<View> = vec![
-        // Section header (clickable)
-        hstack([
-            disclosure_icon(is_expanded, colors.section_text),
-            label(title)
-                .tool_tier(TextTier::Footnote)
-                .color(colors.section_text)
-                .build(),
-        ])
-        .gap(Space::Md)
-        .padding_edges(Space::Sm, Space::Md, Space::Sm, Space::Md)
-        .build()
-        .with_style(|s| {
-            s.background(colors.section_header_bg)
-                .corner_radius(Radius::Px(4.0))
-                .min_height(28.0)
-                .cursor(CursorStyle::Pointer)
-        })
-        .hover_style(
-            StyleOverride::new().background(
-                colors
-                    .section_header_bg
-                    .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
-            ),
-        )
-        .transition(Transition::SNAPPY)
-        .role(Role::Button)
-        .label(format!("Toggle {title} section"))
-        .on_click({
-            let signal = expanded_set.clone();
-            move || {
-                let mut set = signal.get();
-                if set.contains(title) {
-                    set.remove(title);
-                } else {
-                    set.insert(title);
-                }
-                signal.set(set);
+    let header = hstack([
+        disclosure_icon(&chevron_key, is_expanded, colors.section_text),
+        label(title)
+            .tool_tier(TextTier::Footnote)
+            .color(colors.section_text)
+            .build(),
+    ])
+    .gap(Space::Md)
+    .padding_edges(Space::Sm, Space::Md, Space::Sm, Space::Md)
+    .build()
+    .key(format!("{section_key}::header"))
+    .with_style(|s| {
+        s.background(colors.section_header_bg)
+            .corner_radius(Radius::Px(4.0))
+            .min_height(28.0)
+            .cursor(CursorStyle::Pointer)
+    })
+    .hover_style(
+        StyleOverride::new().background(
+            colors
+                .section_header_bg
+                .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
+        ),
+    )
+    .transition(Transition::SNAPPY)
+    .role(Role::Button)
+    .label(format!("Toggle {title} section"))
+    .on_click({
+        let signal = expanded_set.clone();
+        move || {
+            let mut set = signal.get();
+            if set.contains(title) {
+                set.remove(title);
+            } else {
+                set.insert(title);
             }
-        }),
-    ];
+            signal.set(set);
+        }
+    });
 
-    if is_expanded {
-        items.push(
-            vstack(children)
-                .gap(Space::Sm)
-                .build()
-                .with_style(|s| s.padding_left(Space::Lg)),
-        );
-    }
+    let body = vstack(children)
+        .gap(Space::Sm)
+        .build()
+        .with_style(|s| s.padding_top(Space::Sm).padding_left(Space::Lg));
+    let drawer = crate::widgets::collapsible(is_expanded, body)
+        .key(body_key)
+        .build();
 
-    vstack(items).gap(Space::Sm).build()
+    View::new()
+        .key(section_key)
+        .style(Style::new().column().gap(Space::Px(0.0)))
+        .children([header, drawer])
 }

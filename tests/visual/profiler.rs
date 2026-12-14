@@ -463,7 +463,9 @@ fn assert_section(tree: &ViewTree, title: &str, lines: &[Line]) {
     let section = parent(tree, parent(tree, text_view(tree, title)));
     let parts = children(tree, section);
     assert_eq!(parts.len(), 2, "{title} is open");
-    let rows = children(tree, parts[1]);
+    let inner = children(tree, parts[1])[0];
+    let body = children(tree, inner)[0];
+    let rows = children(tree, body);
     assert_eq!(rows.len(), lines.len(), "{title}'s lines");
     for (&row, line) in rows.iter().zip(lines) {
         let what = format!("{title}: {}", line.name);

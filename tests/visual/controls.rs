@@ -15,8 +15,9 @@ use lumina_ui::widgets::{
 };
 
 use crate::common::inspect::{
-    assert_border, assert_no_border, assert_reads, assert_same_color, bounds, children, icon_svg,
-    keyed, over, page, parent, srgb, style, svg_of, text_color, text_view, theme,
+    assert_border, assert_no_border, assert_reads, assert_same_color, bounds, children,
+    effective_style, icon_svg, keyed, over, page, parent, srgb, style, svg_of, text_color,
+    text_view, theme,
 };
 use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
 
@@ -411,7 +412,7 @@ fn faded(color: Color, factor: f32) -> Color {
 /// Each state's track takes its fill, the knob dims when disabled, and an
 /// enabled knob sits at the end its state puts it: an opaque knob reads as
 /// itself there and not at the other end.
-fn assert_toggle_states(scene: &Rendered) {
+fn assert_toggle_states(harness: &mut WidgetTestHarness, scene: &Rendered) {
     let tree = &scene.tree;
     let theme = theme();
     let (colors, t) = (theme.colors(), theme.toggle());
@@ -427,7 +428,8 @@ fn assert_toggle_states(scene: &Rendered) {
         let track = control_of(tree, label);
         let rest = if on { t.on_color } else { t.off_color }.expect("the theme names it");
         let fill = if disabled { faded(rest, 0.5) } else { rest };
-        assert_eq!(style(tree, track).background, fill, "{label}'s track");
+        let settled = effective_style(tree, harness.context_mut().interaction_state_mut(), track);
+        assert_eq!(settled.background, fill, "{label}'s track");
         let knob_id = children(tree, track)[0];
         let knob_fill = if disabled { faded(knob, 0.7) } else { knob };
         assert_eq!(style(tree, knob_id).background, knob_fill, "{label}'s knob");
@@ -470,7 +472,7 @@ fn toggle_states() {
     let scene = harness
         .render("toggle_states", scenes::toggle_states())
         .expect("render");
-    assert_toggle_states(&scene);
+    assert_toggle_states(&mut harness, &scene);
 }
 
 /// Where the pointer is put on a control's row.

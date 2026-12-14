@@ -717,9 +717,8 @@ impl NumberInput {
         let placeholder = self.placeholder;
 
         let editing = state.editing.get();
-        let state_focused = state.focused.get();
+        let _state_focused = state.focused.get();
         let _revision = state.revision.get(); // establish reactive tracking for edits
-        let focused = self.focused || state_focused || editing;
         let drag_to_scrub = self.drag_to_scrub;
         let scroll_mode = self.scroll_to_step;
         let builder_focused = self.focused;
@@ -760,7 +759,7 @@ impl NumberInput {
         let border_color = match &validation {
             ValidationResult::Error(_) => td.error_color,
             ValidationResult::Warning(_) => td.warning_color,
-            ValidationResult::Valid if focused && !disabled => td.focus_border_color,
+            ValidationResult::Valid if builder_focused && !disabled => td.focus_border_color,
             ValidationResult::Valid => td.border_color,
         };
         let border_col = if disabled {
@@ -1025,13 +1024,18 @@ impl NumberInput {
             .children(vec![up_btn, down_btn]);
 
         // --- Focus indicator ---
+        let ring_color = match &validation {
+            ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
+            ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
+            ValidationResult::Valid => td.focus_ring_color,
+        };
+        let focus_border_target = match &validation {
+            ValidationResult::Error(_) => td.error_color,
+            ValidationResult::Warning(_) => td.warning_color,
+            ValidationResult::Valid => td.focus_border_color,
+        };
         let mut final_style = container_style;
-        if focused && !disabled {
-            let ring_color = match &validation {
-                ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
-                ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
-                ValidationResult::Valid => td.focus_ring_color,
-            };
+        if builder_focused && !disabled {
             match td.focus_style {
                 FocusIndicatorStyle::Ring => {
                     final_style = final_style.outline(td.focus_ring_width, ring_color);
@@ -1046,8 +1050,38 @@ impl NumberInput {
             .style(final_style)
             .key(key.clone())
             .focusable(!disabled)
-            .focused_style(StyleOverride::new())
             .children(vec![value_view, stepper_column]);
+
+        if !disabled {
+            let mut focused_override = StyleOverride::new().border_color(focus_border_target);
+            match td.focus_style {
+                FocusIndicatorStyle::Ring => {
+                    focused_override = focused_override.outline(td.focus_ring_width, ring_color);
+                    input_view = input_view.focused_style(focused_override);
+                }
+                FocusIndicatorStyle::Underline => {
+                    input_view = input_view.focused_style(focused_override);
+                    if !builder_focused {
+                        input_view = input_view.interaction_group().child(
+                            View::new()
+                                .style(
+                                    Style::new()
+                                        .position(lumina::Position::Absolute)
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .bottom(0.0)
+                                        .height(td.focus_ring_width)
+                                        .background(ring_color.with_alpha(0.0))
+                                        .pointer_events(false),
+                                )
+                                .focused_style(StyleOverride::new().background(ring_color))
+                                .follow_group(lumina::InteractionState::Focused)
+                                .a11y_hidden(true),
+                        );
+                    }
+                }
+            }
+        }
 
         // --- Event handlers ---
         if !disabled {

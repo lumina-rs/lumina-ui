@@ -55,8 +55,6 @@ struct ToggleThemeColors {
     // Track colors
     on_color: Color,
     off_color: Color,
-    off_hover_color: Color,
-    on_hover_color: Color,
 
     // Knob
     knob_color: Color,
@@ -112,10 +110,6 @@ impl ToggleThemeColors {
         Self {
             on_color,
             off_color,
-            off_hover_color: tg.off_hover_color.unwrap_or(colors.hover_overlay),
-            on_hover_color: tg
-                .on_hover_color
-                .unwrap_or_else(|| crate::theme::scale_srgb(on_color, 0.9)),
             knob_color: tg.knob_color.unwrap_or(Color::WHITE),
             knob_shadow_softness: tg.knob_shadow_softness,
             knob_shadow_color: tg.knob_shadow_color,
@@ -230,12 +224,15 @@ impl Toggle {
 
         // A disabled toggle is the enabled one at half strength. Scaling the
         // alpha, not setting it, keeps a translucent track translucent.
-        let rest_bg = if enabled { tc.on_color } else { tc.off_color };
-        let track_bg = if self.disabled {
-            rest_bg.with_alpha(rest_bg.a * 0.5)
-        } else {
-            rest_bg
+        let fade = |c: Color| {
+            if self.disabled {
+                c.with_alpha(c.a * 0.5)
+            } else {
+                c
+            }
         };
+        let off_bg = fade(tc.off_color);
+        let on_bg = fade(tc.on_color);
 
         // Knob animation: always positioned at "off" in base style.
         // selected_style translates it to "on" position.
@@ -293,29 +290,29 @@ impl Toggle {
             .selected_style(StyleOverride::new().translation(delta_x, 0.0))
             .a11y_hidden(true);
 
-        // Build track
+        // Build track: base style is "off" and `selected_style` is "on", so
+        // track fill and border spring in lockstep with the knob.
+        let track_key = format!("{knob_key_str}__track");
         let track_cr = tc.track_radius.unwrap_or(th / 2.0);
         let mut track_style = Style::new()
             .size(tw, th)
             .flex_shrink(0.0)
             .corner_radius(Radius::Px(track_cr))
-            .background(track_bg);
+            .background(off_bg);
+        let mut track_selected = StyleOverride::new().background(on_bg);
 
         if tc.track_border_width > 0.0 {
-            let border_color = if enabled {
-                tc.on_border_color.unwrap_or(Color::TRANSPARENT)
-            } else {
-                tc.off_border_color.unwrap_or(Color::TRANSPARENT)
-            };
-            let border_color = if self.disabled {
-                border_color.with_alpha(border_color.a * 0.5)
-            } else {
-                border_color
-            };
-            track_style = track_style.border(tc.track_border_width, border_color);
+            let off_border = fade(tc.off_border_color.unwrap_or(Color::TRANSPARENT));
+            let on_border = fade(tc.on_border_color.unwrap_or(Color::TRANSPARENT));
+            track_style = track_style.border(tc.track_border_width, off_border);
+            track_selected = track_selected.border_color(on_border);
         }
 
-        let mut track = View::new().style(track_style).child(knob);
+        let mut track = View::new()
+            .key(track_key.clone())
+            .style(track_style)
+            .selected_style(track_selected)
+            .child(knob);
 
         // One flip closure shared by the track and the label row, so both
         // targets write the signal and notify `on_change` identically.
@@ -331,15 +328,16 @@ impl Toggle {
             })
         };
 
-        // Hover/pressed interactive styles + click on track (only if not disabled)
+        // Hover/pressed interactive styles + click on track (only if not disabled).
+        // Hover uses a relative brightness shift rather than an absolute fill so
+        // clicking while hovered still lets the off ↔ on color spring through.
         if !self.disabled {
-            let hover_bg = if enabled {
-                tc.on_hover_color
+            let hover_delta = if tc.off_color.luminance() > 0.25 {
+                -0.08
             } else {
-                tc.off_hover_color
+                0.08
             };
-
-            let hover_override = StyleOverride::new().background(hover_bg);
+            let hover_override = StyleOverride::new().brightness(hover_delta);
             let mut pressed_override = StyleOverride::new();
 
             match tc.interaction_feedback {
@@ -416,12 +414,14 @@ impl Toggle {
             container = container.on_click(move || flip());
         }
 
-        // Register animation sync so the runner handles knob position
-        // automatically — users never need to call set_selected() manually.
+        // Register animation sync so the runner handles knob position and track
+        // fill/border together — users never need to call set_selected() manually.
         let knob_key = knob_key_str;
         let sig = self.enabled.clone();
         crate::register_post_build(move |ctx| {
-            ctx.set_selected(knob_key.clone(), sig.get_untracked());
+            let on = sig.get_untracked();
+            ctx.set_selected(knob_key.clone(), on);
+            ctx.set_selected(track_key.clone(), on);
         });
 
         container
@@ -783,5 +783,52 @@ mod tests {
         crate::run_post_build(&mut ctx);
         assert!(ctx.is_selected(&k_dark), "dark knob flips to on");
         assert!(ctx.is_selected(&k_harm), "auto_harm stays on");
+    }
+
+    #[test]
+    fn track_selected_spring_tracks_knob_and_hover_uses_relative_brightness() {
+        use lumina::{InteractionContext, Transition, ViewTree};
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        crate::reset_build_ids();
+
+        let on = Signal::new(false);
+        let view = toggle(&on, "Wi-Fi").build();
+        let track_key = view.child_views()[0]
+            .get_key()
+            .expect("track key")
+            .to_string();
+        let hover = view.child_views()[0]
+            .interactive_styles()
+            .expect("interactive track")
+            .hover
+            .as_ref()
+            .expect("hover style");
+        assert!(
+            hover.background.is_none() && hover.brightness.is_some(),
+            "hover must use relative brightness so clicking while hovered does not snap track fill"
+        );
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        crate::run_post_build(&mut ctx);
+        ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
+        ctx.settle_animations();
+        assert_eq!(
+            ctx.get_animation(&track_key).unwrap().selected.position(),
+            0.0
+        );
+
+        on.set(true);
+        crate::reset_build_ids();
+        tree.set_root(toggle(&on, "Wi-Fi").build())
+            .expect("rebuild");
+        crate::run_post_build(&mut ctx);
+        ctx.update_animations(1.0 / 60.0);
+        let mid = ctx.get_animation(&track_key).unwrap().selected.position();
+        assert!(
+            mid > 0.0 && mid < 1.0,
+            "track selected spring must animate mid-flight, got {mid}"
+        );
     }
 }

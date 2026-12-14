@@ -328,13 +328,13 @@ fn build_radio_view(
     // Outer shape radius: None = fully round, Some(r) = custom (e.g. sharp/geometric)
     let circle_radius = tc.corner_radius.unwrap_or(circle_size / 2.0);
 
-    // Circle styling
-    let (circle_border_color, circle_border_width) = if disabled {
-        (tc.unchecked_border.with_alpha(0.3), tc.border_width)
-    } else if selected {
-        (tc.checked_border, tc.border_width)
+    // Circle styling: base style is the unselected ring and `selected_style`
+    // transitions the border color on a spring when enabled.
+    let circle_border_width = tc.border_width;
+    let base_border_color = if disabled {
+        tc.unchecked_border.with_alpha(0.3)
     } else {
-        (tc.unchecked_border, tc.border_width)
+        tc.unchecked_border
     };
 
     // The circle is outline-only unless the theme gives it a glossy face.
@@ -346,7 +346,7 @@ fn build_radio_view(
     let mut circle_style = Style::new()
         .size(circle_size, circle_size)
         .corner_radius(Radius::Px(circle_radius))
-        .border(circle_border_width, circle_border_color);
+        .border(circle_border_width, base_border_color);
     circle_style = match &circle_gloss {
         Some(gloss) => gloss.apply(circle_style),
         None => circle_style.background(Color::TRANSPARENT),
@@ -356,31 +356,52 @@ fn build_radio_view(
         circle_style = circle_style.cursor(CursorStyle::Pointer);
     }
 
-    let mut circle_view = View::new().style(circle_style);
+    let circle_key = if label.is_empty() {
+        super::generate_scoped_key(super::KeySpace::CheckMark, "radio-circle")
+    } else {
+        super::claim_scoped_key(&format!("__radio_circle_{label}"), None)
+    };
+    let dot_key = format!("{circle_key}__dot");
 
-    // Inner dot when selected
-    if selected {
-        let dot_size = tc.dot_size * density;
-        let dot_radius = tc.dot_corner_radius.unwrap_or(dot_size / 2.0);
-        // Absolute children position against the padding box (inside the circle border).
-        let dot_offset = (circle_size - dot_size) / 2.0 - circle_border_width;
-
-        let dot_color = if disabled {
-            tc.dot_color.with_alpha(0.3)
-        } else {
-            tc.dot_color
-        };
-
-        let dot_style = Style::new()
-            .position(Position::Absolute)
-            .size(dot_size, dot_size)
-            .background(dot_color)
-            .corner_radius(Radius::Px(dot_radius))
-            .left(dot_offset)
-            .top(dot_offset);
-
-        circle_view = circle_view.child(View::new().style(dot_style));
+    let mut circle_view = View::new().key(circle_key.clone()).style(circle_style);
+    if !disabled {
+        circle_view =
+            circle_view.selected_style(StyleOverride::new().border_color(tc.checked_border));
     }
+
+    // Inner dot stays mounted so it springs in and out via `selected_style`,
+    // matching the checkbox check mark.
+    let dot_size = tc.dot_size * density;
+    let dot_radius = tc.dot_corner_radius.unwrap_or(dot_size / 2.0);
+    // Absolute children position against the padding box (inside the circle border).
+    let dot_offset = (circle_size - dot_size) / 2.0 - circle_border_width;
+    let dot_color = if disabled {
+        tc.dot_color.with_alpha(0.3)
+    } else {
+        tc.dot_color
+    };
+
+    let dot_style = Style::new()
+        .position(Position::Absolute)
+        .size(dot_size, dot_size)
+        .background(dot_color.with_alpha(0.0))
+        .scale_uniform(0.4)
+        .corner_radius(Radius::Px(dot_radius))
+        .left(dot_offset)
+        .top(dot_offset)
+        .pointer_events(false);
+
+    let dot_view = View::new()
+        .key(dot_key.clone())
+        .style(dot_style)
+        .selected_style(StyleOverride::new().background(dot_color).scale(1.0))
+        .a11y_hidden(true);
+    circle_view = circle_view.child(dot_view);
+
+    crate::register_post_build(move |ctx| {
+        ctx.set_selected(circle_key.clone(), selected);
+        ctx.set_selected(dot_key.clone(), selected);
+    });
 
     // Hover/pressed interactive styles on the circle
     if !disabled {
@@ -777,6 +798,53 @@ mod tests {
             "dot cy {} != circle cy {}",
             dot.y + dot.height / 2.0,
             circle.y + circle.height / 2.0
+        );
+    }
+
+    #[test]
+    fn radio_dot_and_ring_spring_on_selection_change() {
+        use lumina::{InteractionContext, Transition, ViewTree};
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+        crate::reset_build_ids();
+
+        let v_off = radio_button("Medium", false).build();
+        let circle_key = v_off.child_views()[0]
+            .get_key()
+            .expect("circle key")
+            .to_string();
+        let dot_key = v_off.child_views()[0].child_views()[0]
+            .get_key()
+            .expect("dot key")
+            .to_string();
+        let mut tree = ViewTree::new(v_off).expect("tree");
+        crate::run_post_build(&mut ctx);
+        ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
+        ctx.settle_animations();
+        assert_eq!(
+            ctx.get_animation(&circle_key).unwrap().selected.position(),
+            0.0
+        );
+        assert_eq!(
+            ctx.get_animation(&dot_key).unwrap().selected.position(),
+            0.0
+        );
+
+        crate::reset_build_ids();
+        tree.set_root(radio_button("Medium", true).build())
+            .expect("rebuild");
+        crate::run_post_build(&mut ctx);
+        ctx.update_animations(1.0 / 60.0);
+        let circle_mid = ctx.get_animation(&circle_key).unwrap().selected.position();
+        let dot_mid = ctx.get_animation(&dot_key).unwrap().selected.position();
+        assert!(
+            circle_mid > 0.0 && circle_mid < 1.0,
+            "radio ring border must spring mid-flight, got {circle_mid}"
+        );
+        assert!(
+            dot_mid > 0.0 && dot_mid < 1.0,
+            "radio dot must spring mid-flight, got {dot_mid}"
         );
     }
 }

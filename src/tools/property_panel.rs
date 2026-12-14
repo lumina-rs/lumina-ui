@@ -519,7 +519,7 @@ fn box_level(
 // Collapsible section
 // =============================================================================
 
-/// A collapsible section with a clickable header and optional children.
+/// A collapsible section with a clickable header and animated body drawer.
 fn collapsible_section(
     title: &'static str,
     expanded_set: &Signal<HashSet<&'static str>>,
@@ -527,72 +527,74 @@ fn collapsible_section(
     children: Vec<View>,
 ) -> View {
     let is_expanded = expanded_set.get().contains(title);
+    let section_key = format!("__prop_section_{title}");
+    let chevron_key = format!("{section_key}::chevron");
+    let body_key = format!("{section_key}::body");
 
-    let mut items: Vec<View> = vec![
-        // Section header (clickable)
-        View::new()
-            .style(
-                Style::new()
-                    .row()
-                    .align(AlignItems::Center)
-                    .gap(Space::Px(6.0))
-                    .padding_edges(
-                        Space::Px(4.0),
-                        Space::Px(8.0),
-                        Space::Px(4.0),
-                        Space::Px(4.0),
-                    )
-                    .background(colors.section_header_bg)
-                    .corner_radius(Radius::Px(4.0))
-                    .min_height(24.0)
-                    .cursor(lumina::CursorStyle::Pointer),
-            )
-            .hover_style(
-                StyleOverride::new().background(
-                    colors
-                        .section_header_bg
-                        .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
-                ),
-            )
-            .transition(Transition::SNAPPY)
-            .children([
-                disclosure_icon_view(is_expanded, colors.section_text),
-                label(title)
-                    .tool_tier(TextTier::Footnote)
-                    .color(colors.section_text)
-                    .build(),
-            ])
-            .on_click({
-                let signal = expanded_set.clone();
-                move || {
-                    let mut set = signal.get();
-                    if set.contains(title) {
-                        set.remove(title);
-                    } else {
-                        set.insert(title);
-                    }
-                    signal.set(set);
-                }
-            }),
-    ];
-
-    if is_expanded {
-        // Wrap children in an indented container
-        items.push(
-            View::new()
-                .style(
-                    Style::new()
-                        .column()
-                        .gap(Space::Px(2.0))
-                        .padding_left(Space::Px(12.0)),
+    let header = View::new()
+        .key(format!("{section_key}::header"))
+        .style(
+            Style::new()
+                .row()
+                .align(AlignItems::Center)
+                .gap(Space::Px(6.0))
+                .padding_edges(
+                    Space::Px(4.0),
+                    Space::Px(8.0),
+                    Space::Px(4.0),
+                    Space::Px(4.0),
                 )
-                .children(children),
-        );
-    }
+                .background(colors.section_header_bg)
+                .corner_radius(Radius::Px(4.0))
+                .min_height(24.0)
+                .cursor(lumina::CursorStyle::Pointer),
+        )
+        .hover_style(
+            StyleOverride::new().background(
+                colors
+                    .section_header_bg
+                    .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
+            ),
+        )
+        .transition(Transition::SNAPPY)
+        .children([
+            disclosure_icon_view(&chevron_key, is_expanded, colors.section_text),
+            label(title)
+                .tool_tier(TextTier::Footnote)
+                .color(colors.section_text)
+                .build(),
+        ])
+        .on_click({
+            let signal = expanded_set.clone();
+            move || {
+                let mut set = signal.get();
+                if set.contains(title) {
+                    set.remove(title);
+                } else {
+                    set.insert(title);
+                }
+                signal.set(set);
+            }
+        });
+
+    let body = View::new()
+        .style(
+            Style::new()
+                .column()
+                .gap(Space::Px(2.0))
+                .padding_top(Space::Px(2.0))
+                .padding_left(Space::Px(12.0)),
+        )
+        .children(children);
+
+    let drawer = crate::widgets::collapsible(is_expanded, body)
+        .key(body_key)
+        .build();
 
     View::new()
-        .style(Style::new().column().gap(Space::Px(2.0)))
-        .children(items)
+        .key(section_key)
+        .style(Style::new().column().gap(Space::Px(0.0)))
+        .children([header, drawer])
 }
 
 // =============================================================================
@@ -618,25 +620,22 @@ fn prop_row(name: &str, value: &str, colors: &PropertyColors) -> View {
     .with_style(|s| s.min_height(22.0))
 }
 
-/// Builds a disclosure icon (▶ or ▼) for collapsible sections.
-fn disclosure_icon_view(expanded: bool, color: Color) -> View {
+/// Builds a rotating disclosure chevron for collapsible sections.
+fn disclosure_icon_view(key: &str, expanded: bool, color: Color) -> View {
     let source = match WidgetIcons::current() {
-        Some(icons) => {
-            if expanded {
-                icons.disclosure_down
-            } else {
-                icons.disclosure_right
-            }
-        }
-        None => {
-            if expanded {
-                IconSource::glyph('\u{25BC}') // ▼
-            } else {
-                IconSource::glyph('\u{25B6}') // ▶
-            }
-        }
+        Some(icons) => icons.disclosure_right,
+        None => IconSource::glyph('\u{25B6}'),
     };
-    icon(source).size(10.0).color(color).build()
+    let key_owned = key.to_string();
+    crate::register_post_build(move |ctx| {
+        ctx.set_selected(key_owned.clone(), expanded);
+    });
+    icon(source)
+        .size(10.0)
+        .color(color)
+        .build()
+        .key(key.to_string())
+        .selected_style(StyleOverride::new().rotation_degrees(90.0))
 }
 
 /// `color` as people read it: `#RRGGBB` in sRGB.

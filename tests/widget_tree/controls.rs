@@ -9,8 +9,9 @@ use lumina_ui::theme::{Space, TextTier};
 use lumina_ui::widgets::{IconSource, TextFieldState, text_area, text_input};
 
 use crate::common::inspect::{
-    assert_border, assert_no_border, assert_same_color, bounds, children, contrast, icon_svg,
-    keyed, over, page, parent, srgb, style, svg_of, text_color, text_view, theme,
+    assert_border, assert_same_color, assert_style_border, assert_style_no_border, bounds,
+    children, contrast, effective_style, icon_svg, keyed, over, page, parent, srgb, style, svg_of,
+    text_color, text_view, theme,
 };
 use crate::common::{TreeTestHarness, scenes, tree_harness};
 
@@ -67,10 +68,11 @@ fn assert_checkbox_states(harness: &mut TreeTestHarness, tree: &ViewTree) {
             (true, true) => (faded(checked, 0.5), None),
             (false, true) => (faded(unchecked, 0.5), Some(faded(border, 0.3))),
         };
-        assert_eq!(style(tree, id).background, fill, "{label}'s box");
+        let settled = effective_style(tree, harness.interaction_state_mut(), id);
+        assert_same_color(settled.background, fill, &format!("{label}'s box"));
         match edge {
-            Some(color) => assert_border(tree, id, cb.border_width, color, label),
-            None => assert_no_border(tree, id, label),
+            Some(color) => assert_style_border(&settled, cb.border_width, color, label),
+            None => assert_style_no_border(&settled, label),
         }
         let mark = children(tree, id)[0];
         assert_eq!(
@@ -106,9 +108,9 @@ fn checkbox_states() {
 // =============================================================================
 
 /// The header of the group titled "Shape Styling": a disclosure triangle
-/// that reports its state, its chevron pointing the way the state does in
-/// a slot the title's size, and the title after it.
-fn assert_disclosure_header(tree: &ViewTree, open: bool) -> ViewId {
+/// that reports its state, its chevron rotated to match the state in a slot
+/// the title's size, and the title after it.
+fn assert_disclosure_header(harness: &mut TreeTestHarness, tree: &ViewTree, open: bool) -> ViewId {
     let theme = theme();
     let icons = theme
         .widget_icons()
@@ -120,15 +122,20 @@ fn assert_disclosure_header(tree: &ViewTree, open: bool) -> ViewId {
     assert_eq!(a11y.expanded, Some(open), "the header reports its state");
 
     let chevron = children(tree, header)[0];
-    let pointing = if open {
-        icons.disclosure_down
+    assert!(
+        svg_of(tree, chevron) == icon_svg(icons.disclosure_right),
+        "the chevron uses the right-pointing icon and rotates on a spring"
+    );
+    let chevron_style = effective_style(tree, harness.interaction_state_mut(), chevron);
+    let expected_rot = if open {
+        std::f32::consts::FRAC_PI_2
     } else {
-        icons.disclosure_right
+        0.0
     };
     assert!(
-        svg_of(tree, chevron) == icon_svg(pointing),
-        "the chevron points {}",
-        if open { "down" } else { "right" }
+        (chevron_style.rotation - expected_rot).abs() < 0.01,
+        "the chevron rotation is {} (expected {expected_rot})",
+        chevron_style.rotation
     );
     let colors = theme.colors();
     assert_eq!(
@@ -157,22 +164,22 @@ fn assert_disclosure_header(tree: &ViewTree, open: bool) -> ViewId {
     header
 }
 
-/// Collapsed, the group is its header alone: the body is never built.
+/// Collapsed, the drawer clips the body to 0px and marks it inert and hidden
+/// from assistive technology so closing clips live content smoothly.
 #[test]
 fn disclosure_collapsed() {
     let mut harness = tree_harness(WIDGET_WIDTH, WIDGET_HEIGHT);
     let tree = harness
         .view_to_tree(scenes::disclosure_collapsed())
         .expect("layout");
-    assert_disclosure_header(&tree, false);
-    let texts: Vec<String> = tree
-        .generate_positioned_text(None)
-        .into_iter()
-        .map(|run| run.text)
-        .collect();
+    let header_id = assert_disclosure_header(&mut harness, &tree, false);
+    let group = parent(&tree, header_id);
+    let drawer = children(&tree, group)[1];
+    assert_eq!(bounds(&tree, drawer).height, 0.0, "drawer collapsed to 0px");
+    assert!(style(&tree, drawer).inert, "collapsed drawer is inert");
     assert!(
-        !texts.iter().any(|text| text.starts_with("Blend mode")),
-        "no body is built: {texts:?}"
+        tree.get_a11y(drawer).expect("drawer a11y").hidden,
+        "collapsed drawer is hidden from assistive technology"
     );
 }
 
@@ -184,7 +191,7 @@ fn disclosure_expanded() {
     let tree = harness
         .view_to_tree(scenes::disclosure_expanded())
         .expect("layout");
-    let header_id = assert_disclosure_header(&tree, true);
+    let header_id = assert_disclosure_header(&mut harness, &tree, true);
     let chevron = bounds(&tree, children(&tree, header_id)[0]);
     let header = bounds(&tree, header_id);
     let theme = theme();

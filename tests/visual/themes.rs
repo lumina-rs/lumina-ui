@@ -16,8 +16,8 @@ use lumina_ui::theme::{
 use lumina_ui::widgets::ButtonVariant;
 
 use crate::common::inspect::{
-    assert_border, assert_no_border, assert_reads, bounds, children, keyed, over, page, parent,
-    srgb, style, text_color, text_view, theme,
+    assert_border, assert_no_border, assert_reads, assert_same_color, bounds, children,
+    effective_style, keyed, over, page, parent, srgb, style, text_color, text_view, theme,
 };
 use crate::common::scenes::Face;
 use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
@@ -850,8 +850,17 @@ fn aqua_widgets() {
         .expect("the active tab's indicator");
     assert_eq!(style(tree, indicator).background, accent, "the indicator");
     assert_eq!(style(tree, keyed(tree, "field")).background, Color::WHITE);
-    assert_eq!(style(tree, control_of(tree, "Checked")).background, accent);
-    assert_eq!(style(tree, control_of(tree, "On")).background, accent);
+    let state = harness.context_mut().interaction_state_mut();
+    assert_same_color(
+        effective_style(tree, state, control_of(tree, "Checked")).background,
+        accent,
+        "Aqua Checked checkbox",
+    );
+    assert_same_color(
+        effective_style(tree, state, control_of(tree, "On")).background,
+        accent,
+        "Aqua On toggle",
+    );
     let slider = children(tree, keyed(tree, "slider"));
     assert_eq!(style(tree, children(tree, slider[1])[0]).background, accent);
     let progress = with_role(tree, Role::ProgressBar);

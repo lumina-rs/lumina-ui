@@ -1,4 +1,4 @@
-//! Disclosure group: a header that shows or hides a section of content.
+//! Disclosure group: a header that smoothly expands or collapses a section of content.
 //!
 //! The open/closed state is a constructor argument. [`disclosure_group`]
 //! takes a `Signal<bool>` and toggles it on click, Enter, or Space;
@@ -7,9 +7,12 @@
 //! [`disclosure_group_static`] renders a fixed state for visual tests and
 //! previews and has nothing to activate.
 //!
-//! The body is a closure, not a view, so a collapsed group never builds
-//! content it will not show. An inspector with a dozen groups stays as
-//! cheap as the groups that are open.
+//! Toggling springs the body container's height smoothly between `0` and its
+//! natural height via [`collapsible`](super::collapsible) while rotating the
+//! header's disclosure chevron `90°` on a spring. Collapsed bodies stay
+//! clipped at `0px`, marked inert and hidden from assistive technology, so
+//! closing clips live content away cleanly while keeping hidden controls out
+//! of pointer, keyboard, and screen-reader reach.
 //!
 //! # Example
 //!
@@ -31,6 +34,7 @@ use crate::theme::{
     FocusIndicatorStyle, InteractionFeedback, StyledText, TextMetrics, TextTier, Theme,
     ThemeContext,
 };
+use crate::widgets::collapsible::collapsible;
 use crate::widgets::focus::mark_focused;
 use crate::widgets::icon::{IconSource, icon};
 
@@ -105,6 +109,7 @@ impl DisclosureThemeColors {
 /// [`disclosure_group_static`].
 pub struct DisclosureGroup {
     title: String,
+    key: Option<String>,
     expanded: bool,
     expanded_signal: Option<Signal<bool>>,
     on_toggle: Option<Box<dyn Fn()>>,
@@ -119,6 +124,7 @@ impl DisclosureGroup {
     fn new(title: &str, expanded: bool, body: impl FnOnce() -> View + 'static) -> Self {
         Self {
             title: title.to_string(),
+            key: None,
             expanded,
             expanded_signal: None,
             on_toggle: None,
@@ -128,6 +134,16 @@ impl DisclosureGroup {
             disabled: false,
             focused: false,
         }
+    }
+
+    /// Sets an explicit stable key for this disclosure group.
+    ///
+    /// By default a collision-free key is derived from the title (and bound
+    /// signal, when present) within the current component scope, so callers
+    /// only need an explicit key when groups with identical titles may reorder.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
     }
 
     /// Sets the theme for this group.
@@ -165,7 +181,7 @@ impl DisclosureGroup {
         self
     }
 
-    /// Builds the view: a header row, and the body beneath it when open.
+    /// Builds the view: a header row and a height-animated body drawer beneath it.
     pub fn build(mut self) -> View {
         let tc = self
             .colors
@@ -174,11 +190,28 @@ impl DisclosureGroup {
         let density = tc.density_scale;
         let is_open = self.expanded;
 
-        let chevron_source = match (tc.widget_icons, is_open) {
-            (Some(icons), true) => icons.disclosure_down,
-            (Some(icons), false) => icons.disclosure_right,
-            (None, true) => IconSource::glyph('\u{25BE}'),
-            (None, false) => IconSource::glyph('\u{25B8}'),
+        let group_key = match self.key.take() {
+            Some(key) => key,
+            None => {
+                let sig_hint = self
+                    .expanded_signal
+                    .as_ref()
+                    .map(|s| format!("{:?}", s.id()));
+                super::claim_scoped_key(
+                    &format!("__disclosure_{}", self.title),
+                    sig_hint.as_deref(),
+                )
+            }
+        };
+        let header_key = format!("{group_key}::header");
+        let chevron_key = format!("{group_key}::chevron");
+        let body_key = format!("{group_key}::body");
+
+        // Rotate one right-pointing chevron 90° clockwise on a spring so the
+        // triangle turns smoothly instead of swapping icons in a single frame.
+        let chevron_source = match tc.widget_icons {
+            Some(icons) => icons.disclosure_right,
+            None => IconSource::glyph('\u{25B8}'),
         };
         let chevron_color = if self.disabled {
             tc.text_disabled
@@ -192,7 +225,13 @@ impl DisclosureGroup {
             .size(tc.font.size)
             .color(chevron_color)
             .build()
-            .with_style(move |s| s.width(slot).pointer_events(false));
+            .key(chevron_key.clone())
+            .with_style(move |s| s.width(slot).pointer_events(false))
+            .selected_style(StyleOverride::new().rotation_degrees(90.0));
+
+        crate::register_post_build(move |ctx| {
+            ctx.set_selected(chevron_key.clone(), is_open);
+        });
 
         let title_color = if self.disabled {
             tc.text_disabled
@@ -233,6 +272,7 @@ impl DisclosureGroup {
         }
 
         let mut header = View::new()
+            .key(header_key)
             .style(header_style)
             .children(header_children)
             .role(Role::DisclosureTriangle)
@@ -296,17 +336,21 @@ impl DisclosureGroup {
             );
         }
 
-        if !is_open {
-            return header;
-        }
-
         // The body shares the chevron's left edge: the header's horizontal
         // padding exists for its hover and focus shapes, not for layout.
-        let body = (self.body)()
-            .with_style(move |s| s.padding_left(Space::Px(tc.header_padding_h * density)));
+        // Putting `body_gap` as top padding inside the collapsible drawer lets
+        // the gap grow and shrink with the body instead of leaving dead space
+        // beneath a collapsed header.
+        let body = (self.body)().with_style(move |s| {
+            s.padding_top(Space::Px(tc.body_gap * density))
+                .padding_left(Space::Px(tc.header_padding_h * density))
+        });
+        let drawer = collapsible(is_open, body).key(body_key).build();
+
         View::new()
-            .style(Style::new().column().gap(Space::Px(tc.body_gap * density)))
-            .children(vec![header, body])
+            .key(group_key)
+            .style(Style::new().column().gap(Space::Px(0.0)))
+            .children(vec![header, drawer])
     }
 }
 
@@ -323,7 +367,7 @@ impl From<DisclosureGroup> for View {
 /// Creates a disclosure group bound to an open/closed signal.
 ///
 /// Clicking the header, or pressing Enter or Space while it has focus,
-/// flips the signal. `body` runs only while the group is open.
+/// flips the signal and springs the body smoothly between collapsed and open.
 ///
 /// # Example
 ///
@@ -352,8 +396,7 @@ pub fn disclosure_group(
 /// Clicking the header, or pressing Enter or Space while it has focus,
 /// invokes `on_toggle`. Use this when open state lives in a shared collection
 /// (such as a `HashSet` of section keys) or is derived from another condition
-/// (such as forcing sections open during a search). `body` runs only while
-/// `expanded` is `true`.
+/// (such as forcing sections open during a search).
 pub fn disclosure_group_controlled(
     title: &str,
     expanded: bool,
@@ -393,51 +436,164 @@ mod tests {
     }
 
     #[test]
-    fn collapsed_group_is_only_the_header() {
+    fn collapsed_group_keeps_header_and_collapsed_drawer() {
         let view = disclosure_group_static("Advanced", false, body).build();
-        assert_eq!(view.a11y().role, Role::DisclosureTriangle);
-        assert_eq!(view.a11y().label.as_deref(), Some("Advanced"));
-        assert_eq!(view.a11y().expanded, Some(false));
+        let children = view.child_views();
+        assert_eq!(children.len(), 2);
+        assert_eq!(children[0].a11y().role, Role::DisclosureTriangle);
+        assert_eq!(children[0].a11y().label.as_deref(), Some("Advanced"));
+        assert_eq!(children[0].a11y().expanded, Some(false));
+        assert!(children[1].a11y().hidden);
+        let drawer_id = children[1].id();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        assert!(tree.get_style(drawer_id).expect("drawer style").inert);
     }
 
     #[test]
-    fn expanded_group_wraps_header_and_body() {
+    fn expanded_group_wraps_header_and_visible_drawer() {
         let view = disclosure_group_static("Advanced", true, body).build();
         let children = view.child_views();
         assert_eq!(children.len(), 2);
         assert_eq!(children[0].a11y().role, Role::DisclosureTriangle);
         assert_eq!(children[0].a11y().expanded, Some(true));
+        assert!(!children[1].a11y().hidden);
+        let drawer_id = children[1].id();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        assert!(!tree.get_style(drawer_id).expect("drawer style").inert);
     }
 
     #[test]
-    fn collapsed_group_never_builds_its_body() {
-        let built = Rc::new(Cell::new(false));
-        let flag = built.clone();
-        let _ = disclosure_group_static("Advanced", false, move || {
-            flag.set(true);
-            body()
-        })
-        .build();
-        assert!(!built.get(), "collapsed body closure must not run");
+    fn opening_and_closing_spring_height_and_rotate_chevron() {
+        use lumina::{InteractionContext, Rect, ViewTree};
 
-        let flag = built.clone();
-        let _ = disclosure_group_static("Advanced", true, move || {
-            flag.set(true);
-            body()
-        })
-        .build();
-        assert!(built.get(), "open body closure must run");
+        struct NoText;
+        impl lumina::TextMeasurer for NoText {
+            fn measure_text(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (0.0, 0.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let build_scene = |open: bool| {
+            crate::widgets::reset_widget_keys();
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .gap(Space::Px(0.0))
+                        .width(320.0)
+                        .height(400.0),
+                )
+                .children(vec![
+                    disclosure_group_static("Section", open, || {
+                        View::new()
+                            .key("section-content")
+                            .style(Style::new().width_percent(100.0).height(100.0))
+                    })
+                    .key("sec")
+                    .build(),
+                    View::new()
+                        .key("below")
+                        .style(Style::new().width_percent(100.0).height(32.0)),
+                ])
+        };
+
+        let bounds = |tree: &ViewTree, key: &str| -> Rect { tree.view_by_key(key).expect(key).1 };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build_scene(false)).expect("tree");
+        ctx.layout_frame(&mut tree, 320.0, 400.0, DT, &mut NoText)
+            .expect("layout");
+        crate::run_post_build(&mut ctx);
+        ctx.init_animations_from_tree(&tree, lumina::Transition::SMOOTH);
+        ctx.settle_animations();
+
+        let header_h = bounds(&tree, "sec::header").height;
+        assert_eq!(bounds(&tree, "sec::body").height, 0.0);
+        assert!((bounds(&tree, "below").y - header_h).abs() < 0.01);
+
+        let chevron_progress = |ctx: &InteractionContext| -> f32 {
+            ctx.get_animation("sec::chevron")
+                .expect("chevron animation")
+                .selected
+                .position()
+        };
+        assert!(chevron_progress(&ctx).abs() < 0.01);
+
+        // Open: height springs from 0 toward natural height, sibling moves in lockstep,
+        // and chevron rotates smoothly toward 90°.
+        tree.set_root(build_scene(true)).expect("open");
+        ctx.layout_frame(&mut tree, 320.0, 400.0, DT, &mut NoText)
+            .expect("open frame");
+        crate::run_post_build(&mut ctx);
+        ctx.update_animations(DT);
+
+        assert!(tree.has_animating_sizes());
+        let open_mid = bounds(&tree, "sec::body").height;
+        assert!(
+            open_mid > 0.0 && open_mid < 100.0,
+            "expected mid-flight opening height, got {open_mid}"
+        );
+        assert!(
+            (bounds(&tree, "below").y - (header_h + open_mid)).abs() < 0.5,
+            "sibling must stay flush below animating disclosure body"
+        );
+        let mid_rot = chevron_progress(&ctx);
+        assert!(
+            mid_rot > 0.0 && mid_rot < 1.0,
+            "expected mid-flight chevron rotation spring, got {mid_rot}"
+        );
+
+        // Settle open.
+        for _ in 0..300 {
+            ctx.layout_frame(&mut tree, 320.0, 400.0, DT, &mut NoText)
+                .expect("settle open");
+            let anim = ctx.update_animations(DT);
+            if !tree.has_animating_sizes() && !anim {
+                break;
+            }
+        }
+        assert!(!tree.has_animating_sizes());
+        let open_full = bounds(&tree, "sec::body").height;
+        assert!(
+            open_full >= 100.0,
+            "expected full body + gap, got {open_full}"
+        );
+        assert!(
+            (chevron_progress(&ctx) - 1.0).abs() < 0.01,
+            "settled open chevron spring must reach 1.0"
+        );
+
+        // Close: height springs back down while inner content keeps natural height.
+        tree.set_root(build_scene(false)).expect("close");
+        ctx.layout_frame(&mut tree, 320.0, 400.0, DT, &mut NoText)
+            .expect("close frame");
+        assert!(tree.has_animating_sizes());
+        let close_mid = bounds(&tree, "sec::body").height;
+        assert!(
+            close_mid > 0.0 && close_mid < open_full,
+            "expected mid-flight closing height, got {close_mid}"
+        );
+        assert_eq!(bounds(&tree, "section-content").height, 100.0);
     }
 
     #[test]
     fn interactive_group_reads_its_signal() {
         let open = Signal::new(true);
         let view = disclosure_group("Advanced", &open, body).build();
-        assert_eq!(view.child_views().len(), 2);
+        assert_eq!(view.child_views()[0].a11y().expanded, Some(true));
 
         open.set(false);
         let view = disclosure_group("Advanced", &open, body).build();
-        assert_eq!(view.a11y().expanded, Some(false));
+        assert_eq!(view.child_views()[0].a11y().expanded, Some(false));
     }
 
     #[test]
@@ -446,7 +602,7 @@ mod tests {
         let view = disclosure_group("Advanced", &open, body)
             .disabled(true)
             .build();
-        assert!(view.a11y().disabled);
+        assert!(view.child_views()[0].a11y().disabled);
     }
 
     /// A static `.focused(true)` draws the ring live focus draws: the
@@ -475,7 +631,15 @@ mod tests {
             .disabled(true)
             .focused(true)
             .build();
-        assert_eq!(view.child_views().len(), 2);
+        let header_id = view.child_views()[0].id();
+        assert_eq!(view.child_views()[0].child_views().len(), 2);
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        assert_eq!(
+            tree.get_style(header_id)
+                .expect("header style")
+                .outline_width,
+            0.0
+        );
     }
 
     #[test]

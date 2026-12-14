@@ -218,9 +218,20 @@ mod inspector {
 
     fn shows_property(tree: &ViewTree, text: &str) -> bool {
         let pane = labelled(tree, "Tree");
-        tree.generate_positioned_text(None)
-            .iter()
-            .any(|run| run.text == text && !under(tree, run.view_id, pane))
+        tree.generate_positioned_text(None).iter().any(|run| {
+            if run.text != text || under(tree, run.view_id, pane) {
+                return false;
+            }
+            // Exclude runs inside a collapsed (0px / inert) section drawer.
+            let mut cur = run.view_id;
+            while let Some(up) = tree.find_parent(cur) {
+                if style(tree, up).inert || bounds(tree, up).height == 0.0 {
+                    return false;
+                }
+                cur = up;
+            }
+            true
+        })
     }
 
     #[track_caller]
@@ -335,12 +346,20 @@ mod inspector {
     fn assert_section(tree: &ViewTree, title: &str, open: bool) {
         let header = parent(tree, property_text(tree, title).view_id);
         let section = parent(tree, header);
+        let parts = children(tree, section);
         assert_eq!(
-            children(tree, section).len(),
-            if open { 2 } else { 1 },
-            "{title} is {}",
-            if open { "open" } else { "closed" }
+            parts.len(),
+            2,
+            "{title} carries header + collapsible drawer"
         );
+        let drawer = parts[1];
+        if open {
+            assert!(!style(tree, drawer).inert, "{title} drawer is interactive");
+            assert!(bounds(tree, drawer).height > 0.0, "{title} drawer is open");
+        } else {
+            assert!(style(tree, drawer).inert, "{title} drawer is inert");
+            assert_eq!(bounds(tree, drawer).height, 0.0, "{title} is closed");
+        }
     }
 
     /// With nothing selected, no row is selected, and the properties pane
@@ -945,7 +964,10 @@ mod profiler {
         let section = parent(tree, parent(tree, text_view(tree, title)));
         let parts = children(tree, section);
         assert_eq!(parts.len(), 2, "{title} is open");
-        let rows = children(tree, parts[1]);
+        // parts[1] is the collapsible wrapper -> inner column -> body vstack.
+        let inner = children(tree, parts[1])[0];
+        let body = children(tree, inner)[0];
+        let rows = children(tree, body);
         assert_eq!(rows.len(), lines.len(), "{title}'s lines");
         for (&row, line) in rows.iter().zip(lines) {
             let what = format!("{title}: {}", line.name);

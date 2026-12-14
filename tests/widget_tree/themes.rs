@@ -9,8 +9,8 @@ use lumina_ui::theme::{
 };
 
 use crate::common::inspect::{
-    assert_border, assert_no_border, bounds, children, keyed, labelled, page, parent, style,
-    text_color, text_view, theme,
+    assert_border, assert_no_border, assert_same_color, assert_style_border, bounds, children,
+    effective_style, keyed, labelled, page, parent, style, text_color, text_view, theme,
 };
 use crate::common::scenes::Face;
 use crate::common::{TreeTestHarness, scenes, tree_harness};
@@ -181,17 +181,22 @@ fn hc_form_controls() {
 
     let checked = control_of(&tree, "Checked");
     assert_eq!(
-        style(&tree, checked).background,
+        effective_style(&tree, harness.interaction_state_mut(), checked).background,
         hc::ACCENT,
         "the checked box"
     );
     let unchecked = control_of(&tree, "Unchecked");
     assert_eq!(
-        style(&tree, unchecked).background,
+        effective_style(&tree, harness.interaction_state_mut(), unchecked).background,
         Color::WHITE,
         "the unchecked box"
     );
-    assert_border(&tree, unchecked, 2.0, hc::BORDER, "the unchecked box");
+    assert_style_border(
+        &effective_style(&tree, harness.interaction_state_mut(), unchecked),
+        2.0,
+        hc::BORDER,
+        "the unchecked box",
+    );
     assert_eq!(cb.border_width, 2.0);
 
     for (label, fill, rim) in [
@@ -199,23 +204,32 @@ fn hc_form_controls() {
         ("Off", hc::DISABLED_BG, hc::BORDER),
     ] {
         let track = control_of(&tree, label);
-        assert_eq!(style(&tree, track).background, fill, "{label}'s track");
-        assert_border(&tree, track, toggle.track_border_width, rim, label);
+        let settled = effective_style(&tree, harness.interaction_state_mut(), track);
+        assert_eq!(settled.background, fill, "{label}'s track");
+        assert_style_border(&settled, toggle.track_border_width, rim, label);
     }
     assert_eq!(toggle.track_border_width, 2.0);
 
     for (label, selected) in [("Option A", false), ("Option B", true), ("Option C", false)] {
         let circle = children(&tree, labelled(&tree, label))[0];
         let rim = if selected { hc::ACCENT } else { hc::BORDER };
-        assert_border(&tree, circle, radio.border_width, rim, label);
+        assert_style_border(
+            &effective_style(&tree, harness.interaction_state_mut(), circle),
+            radio.border_width,
+            rim,
+            label,
+        );
         let dots = children(&tree, circle);
-        assert_eq!(dots.len(), usize::from(selected), "{label}'s dot");
+        assert_eq!(
+            dots.len(),
+            1,
+            "{label}'s dot stays mounted for spring animation"
+        );
+        let dot_bg = effective_style(&tree, harness.interaction_state_mut(), dots[0]).background;
         if selected {
-            assert_eq!(
-                style(&tree, dots[0]).background,
-                hc::ACCENT,
-                "{label}'s dot"
-            );
+            assert_eq!(dot_bg, hc::ACCENT, "{label}'s dot");
+        } else {
+            assert_eq!(dot_bg.a, 0.0, "{label}'s unselected dot is transparent");
         }
     }
 }
@@ -562,14 +576,37 @@ fn aqua_button_truncated() {
 
 /// The face `gloss` paints on `id`: its stops and its shadow stack.
 #[track_caller]
-fn assert_gloss(tree: &ViewTree, id: ViewId, gloss: Option<&Gloss>, what: &str) {
+fn assert_style_gloss(resolved: &lumina::Style, gloss: Option<&Gloss>, what: &str) {
     let gloss = gloss.unwrap_or_else(|| panic!("the theme gives {what} a gloss"));
-    assert_eq!(face_stops(tree, id), gloss.fill, "{what}'s face");
+    let stops: Vec<(Color, f32)> = resolved
+        .inline_gradient
+        .as_deref()
+        .map(|g| g.stops.iter().map(|s| (s.color, s.position)).collect())
+        .unwrap_or_default();
+    assert_eq!(stops.len(), gloss.fill.len(), "{what}'s stop count");
+    for ((got_c, got_p), (exp_c, exp_p)) in stops.iter().zip(gloss.fill.iter()) {
+        assert_same_color(*got_c, *exp_c, &format!("{what}'s face stop"));
+        assert!((got_p - exp_p).abs() < 1e-5, "{what}'s face stop position");
+    }
     assert_eq!(
-        style(tree, id).box_shadows,
-        gloss.shadows,
-        "{what}'s shadows"
+        resolved.box_shadows.len(),
+        gloss.shadows.len(),
+        "{what}'s shadow count"
     );
+    for (got, exp) in resolved.box_shadows.iter().zip(gloss.shadows.iter()) {
+        assert_eq!(got.offset, exp.offset, "{what}'s shadow offset");
+        assert!((got.blur - exp.blur).abs() < 1e-5, "{what}'s shadow blur");
+        assert!(
+            (got.spread - exp.spread).abs() < 1e-5,
+            "{what}'s shadow spread"
+        );
+        assert_eq!(got.inset, exp.inset, "{what}'s shadow inset");
+        assert_same_color(got.color, exp.color, &format!("{what}'s shadow color"));
+    }
+}
+
+fn assert_gloss(tree: &ViewTree, id: ViewId, gloss: Option<&Gloss>, what: &str) {
+    assert_style_gloss(style(tree, id), gloss, what);
 }
 
 /// The "Save" buttons of `rows` rows (primary, then secondary) wear the
@@ -681,15 +718,21 @@ fn vista_widgets() {
         "the field",
     );
     let cb = theme.checkbox();
-    assert_gloss(
-        &tree,
-        control_of(&tree, "Read-only"),
+    assert_style_gloss(
+        &effective_style(
+            &tree,
+            harness.interaction_state_mut(),
+            control_of(&tree, "Read-only"),
+        ),
         cb.checked_gloss.as_ref(),
         "the checked box",
     );
-    assert_gloss(
-        &tree,
-        control_of(&tree, "Hidden"),
+    assert_style_gloss(
+        &effective_style(
+            &tree,
+            harness.interaction_state_mut(),
+            control_of(&tree, "Hidden"),
+        ),
         cb.unchecked_gloss.as_ref(),
         "the unchecked box",
     );
@@ -808,16 +851,36 @@ fn breeze_widgets() {
         style(&tree, field).background,
         theme.text_input().background.expect("named")
     );
-    assert_eq!(
-        style(&tree, control_of(&tree, "Read-only")).background,
-        accent
-    );
-    assert_eq!(style(&tree, control_of(&tree, "Sync")).background, accent);
-    let medium = children(&tree, labelled(&tree, "Medium"))[0];
-    assert_eq!(
-        style(&tree, children(&tree, medium)[0]).background,
+    assert_same_color(
+        effective_style(
+            &tree,
+            harness.interaction_state_mut(),
+            control_of(&tree, "Read-only"),
+        )
+        .background,
         accent,
-        "the dot"
+        "Read-only checkbox",
+    );
+    assert_same_color(
+        effective_style(
+            &tree,
+            harness.interaction_state_mut(),
+            control_of(&tree, "Sync"),
+        )
+        .background,
+        accent,
+        "Sync toggle",
+    );
+    let medium = children(&tree, labelled(&tree, "Medium"))[0];
+    assert_same_color(
+        effective_style(
+            &tree,
+            harness.interaction_state_mut(),
+            children(&tree, medium)[0],
+        )
+        .background,
+        accent,
+        "the dot",
     );
     let slider = children(&tree, keyed(&tree, "slider"));
     assert_eq!(

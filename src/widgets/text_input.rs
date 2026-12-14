@@ -808,10 +808,13 @@ impl TextInput {
         };
 
         // --- Container style ---
+        // Static `.focused(true)` paints the focused border directly for
+        // previews; live focus springs it via `.focused_style(...)` below.
+        let static_focused = self.focused;
         let border_color = match &validation {
             ValidationResult::Error(_) => td.error_color,
             ValidationResult::Warning(_) => td.warning_color,
-            ValidationResult::Valid if focused && !disabled => td.focus_border_color,
+            ValidationResult::Valid if static_focused && !disabled => td.focus_border_color,
             _ => td.border_color,
         };
 
@@ -1074,19 +1077,23 @@ impl TextInput {
         }
 
         // --- Focus indicator ---
+        let ring_color = match &validation {
+            ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
+            ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
+            _ => td.focus_ring_color,
+        };
+        let focus_border_target = match &validation {
+            ValidationResult::Error(_) => td.error_color,
+            ValidationResult::Warning(_) => td.warning_color,
+            ValidationResult::Valid => td.focus_border_color,
+        };
         let mut final_style = container_style;
-        if focused && !disabled {
-            let ring_color = match &validation {
-                ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
-                ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
-                _ => td.focus_ring_color,
-            };
+        if static_focused && !disabled {
             match td.focus_style {
                 FocusIndicatorStyle::Ring => {
                     final_style = final_style.outline(td.focus_ring_width, ring_color);
                 }
                 FocusIndicatorStyle::Underline => {
-                    // Underline focus: thicken the bottom border
                     final_style = final_style.border_bottom(td.focus_ring_width, ring_color);
                 }
             }
@@ -1096,8 +1103,38 @@ impl TextInput {
             .style(final_style)
             .key(key.clone())
             .focusable(!disabled)
-            .focused_style(StyleOverride::new())
             .children(row_children);
+
+        if !disabled {
+            let mut focused_override = StyleOverride::new().border_color(focus_border_target);
+            match td.focus_style {
+                FocusIndicatorStyle::Ring => {
+                    focused_override = focused_override.outline(td.focus_ring_width, ring_color);
+                    input_view = input_view.focused_style(focused_override);
+                }
+                FocusIndicatorStyle::Underline => {
+                    input_view = input_view.focused_style(focused_override);
+                    if !static_focused {
+                        input_view = input_view.interaction_group().child(
+                            View::new()
+                                .style(
+                                    Style::new()
+                                        .position(lumina::Position::Absolute)
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .bottom(0.0)
+                                        .height(td.focus_ring_width)
+                                        .background(ring_color.with_alpha(0.0))
+                                        .pointer_events(false),
+                                )
+                                .focused_style(StyleOverride::new().background(ring_color))
+                                .follow_group(lumina::InteractionState::Focused)
+                                .a11y_hidden(true),
+                        );
+                    }
+                }
+            }
+        }
 
         // --- Event handlers ---
         if !disabled {
@@ -2483,6 +2520,43 @@ mod tests {
             find_text_spans(&revealed).len(),
             1,
             "revealed password field should render caller spans"
+        );
+    }
+
+    #[test]
+    fn live_focus_springs_focus_ring_instead_of_snapping() {
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers, Transition, ViewTree};
+
+        let state = TextFieldState::new("Hello");
+        let view = text_input(&state).key("name-field").build();
+        let focused_ov = view
+            .interactive_styles()
+            .expect("interactive styles")
+            .focused
+            .as_ref()
+            .expect("focused style");
+        assert!(
+            focused_ov.outline_width.is_some() && focused_ov.border_color.is_some(),
+            "focused_style must carry focus ring and border color so focus springs"
+        );
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(300.0, 60.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+        ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
+        ctx.settle_animations();
+        assert_eq!(
+            ctx.get_animation("name-field").unwrap().focused.position(),
+            0.0
+        );
+
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert_eq!(ctx.focused(), Some("name-field"));
+        ctx.update_animations(1.0 / 60.0);
+        let mid = ctx.get_animation("name-field").unwrap().focused.position();
+        assert!(
+            mid > 0.0 && mid < 1.0,
+            "focus ring must spring mid-flight on Tab focus, got {mid}"
         );
     }
 }
