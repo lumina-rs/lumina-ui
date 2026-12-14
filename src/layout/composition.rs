@@ -138,8 +138,18 @@ impl PageContainer {
             .min_height(0.0)
             .align(AlignItems::Center);
         let centered = View::new().style(centered_style).children(vec![inner]);
+        // Auto-hiding scrollbars float cleanly inside the page's outer margin
+        // without eating mobile width; persistent scrollbars reserve symmetric
+        // lanes on both sides so centered content stays centered and never
+        // lands underneath an opaque track.
+        let gutter = if theme.scroll_view().auto_hide {
+            crate::widgets::ScrollbarGutter::Overlay
+        } else {
+            crate::widgets::ScrollbarGutter::StableBothEdges
+        };
         let viewport = crate::widgets::scroll_view(centered)
             .scroll(&scroll)
+            .scrollbar_gutter(gutter)
             .key_prefix(prefix)
             .build();
         outer(viewport)
@@ -801,6 +811,90 @@ mod tests {
             .get_bounds(tree.root().child_views()[0].id())
             .expect("inner bounds");
         assert_eq!(inner.height, 800.0, "the inner is held to the window");
+    }
+
+    #[test]
+    fn scrolling_page_centers_symmetrically_across_overlay_and_classic_themes() {
+        use crate::theme::{FrostedTheme, Theme, VistaTheme};
+        use lumina::ViewTree;
+
+        struct ThemeReset;
+        impl Drop for ThemeReset {
+            fn drop(&mut self) {
+                ThemeContext::set_current(ThemeContext::system());
+            }
+        }
+        let _guard = ThemeReset;
+
+        let measure = |width: f32, max_width: f32, fixed: bool| -> lumina::Rect {
+            let block = View::new()
+                .key("centered-block")
+                .style(Style::new().height(1200.0));
+            let builder = page(block).max_width(max_width);
+            let view = if fixed {
+                builder.fixed().build()
+            } else {
+                builder.build()
+            };
+            let mut tree = ViewTree::new(view).expect("tree");
+            tree.compute_layout(width, 400.0).expect("layout");
+            tree.view_by_key("centered-block")
+                .expect("block laid out")
+                .1
+        };
+
+        // Overlay theme (Frosted, auto_hide: true): scrolling page matches
+        // fixed page pixel-for-pixel both above and below max_width.
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+        for (w, cap) in [(800.0, 400.0), (390.0, 580.0)] {
+            let scrolled = measure(w, cap, false);
+            let fixed = measure(w, cap, true);
+            assert!(
+                (scrolled.x - fixed.x).abs() < 0.5 && (scrolled.width - fixed.width).abs() < 0.5,
+                "overlay theme at w={w}, cap={cap}: scrolling {:?} must match fixed {:?}",
+                scrolled,
+                fixed
+            );
+            let right_margin = w - (scrolled.x + scrolled.width);
+            assert!(
+                (scrolled.x - right_margin).abs() < 0.5,
+                "overlay theme at w={w}: left ({}) must equal right ({right_margin})",
+                scrolled.x
+            );
+        }
+
+        // Classic always-visible theme (Vista, auto_hide: false, 19px opaque track):
+        // symmetric gutters keep content dead-center above and below max_width,
+        // and below max_width the card clears the 19px track on the right.
+        let vista = VistaTheme::new();
+        let vista_sv = crate::widgets::ScrollbarConfig::from_theme(&vista);
+        let vista_gutter = vista_sv.width + vista_sv.padding * 2.0;
+        let vista_pad = vista.spacing().lg * vista.density().scale;
+        ThemeContext::set_current(ThemeContext::new(vista.clone(), vista));
+
+        let wide = measure(800.0, 400.0, false);
+        let wide_right = 800.0 - (wide.x + wide.width);
+        assert!(
+            (wide.x - wide_right).abs() < 0.5,
+            "classic theme wide: left ({}) must equal right ({wide_right})",
+            wide.x
+        );
+        assert!(
+            (wide.x - (200.0 + vista_pad)).abs() < 0.5,
+            "classic theme wide: inner stays at (800 - 400)/2 + pad"
+        );
+
+        let narrow = measure(360.0, 580.0, false);
+        let narrow_right = 360.0 - (narrow.x + narrow.width);
+        assert!(
+            (narrow.x - narrow_right).abs() < 0.5,
+            "classic theme narrow: left ({}) must equal right ({narrow_right})",
+            narrow.x
+        );
+        assert!(
+            narrow_right >= vista_gutter + vista_pad - 0.5,
+            "classic theme narrow: right margin ({narrow_right}) clears scrollbar gutter ({vista_gutter}) + page pad ({vista_pad})"
+        );
     }
 
     /// The key of the page's scroll viewport in a laid-out tree.

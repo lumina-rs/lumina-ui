@@ -83,6 +83,15 @@ pub enum ScrollbarGutter {
     /// never jumps when content crosses the overflow threshold.
     #[default]
     Stable,
+    /// Reserves equal space on both the leading and trailing edges of each
+    /// scrolling axis (`padding_left` + `padding_right` for vertical,
+    /// `padding_top` + `padding_bottom` for horizontal) whenever scrollbars
+    /// are enabled.
+    ///
+    /// Mirrors CSS `scrollbar-gutter: stable both-edges`: centered content
+    /// stays optically centered in the container while preserving a dedicated
+    /// scrollbar lane that never overlaps trailing controls.
+    StableBothEdges,
     /// Floats the scrollbar over the viewport with zero inset (macOS-style
     /// overlay bar). Use for edge-to-edge full-bleed lists or canvases, or
     /// when the content already provides its own trailing margin.
@@ -369,8 +378,9 @@ impl ScrollViewBuilder {
     ///
     /// Defaults to [`ScrollbarGutter::Stable`], which reserves a dedicated
     /// lane along the scrolling edge(s) so content never lands underneath the
-    /// scrollbar. Pass [`ScrollbarGutter::Overlay`] to float the bar over
-    /// full-bleed content.
+    /// scrollbar. Pass [`ScrollbarGutter::StableBothEdges`] to mirror the lane
+    /// on the opposite edge so centered content stays centered, or
+    /// [`ScrollbarGutter::Overlay`] to float the bar over full-bleed content.
     pub fn scrollbar_gutter(mut self, gutter: ScrollbarGutter) -> Self {
         self.scrollbar_gutter = gutter;
         self
@@ -851,6 +861,27 @@ impl ScrollViewBuilder {
             }
         }
 
+        let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
+        let (gutter_top, gutter_right, gutter_bottom, gutter_left) = if self.show_scrollbar {
+            match (self.scrollbar_gutter, axis) {
+                (ScrollbarGutter::Stable, ScrollAxis::Vertical) => (0.0, gutter_px, 0.0, 0.0),
+                (ScrollbarGutter::Stable, ScrollAxis::Horizontal) => (0.0, 0.0, gutter_px, 0.0),
+                (ScrollbarGutter::Stable, ScrollAxis::Both) => (0.0, gutter_px, gutter_px, 0.0),
+                (ScrollbarGutter::StableBothEdges, ScrollAxis::Vertical) => {
+                    (0.0, gutter_px, 0.0, gutter_px)
+                }
+                (ScrollbarGutter::StableBothEdges, ScrollAxis::Horizontal) => {
+                    (gutter_px, 0.0, gutter_px, 0.0)
+                }
+                (ScrollbarGutter::StableBothEdges, ScrollAxis::Both) => {
+                    (gutter_px, gutter_px, gutter_px, gutter_px)
+                }
+                (ScrollbarGutter::Overlay, _) => (0.0, 0.0, 0.0, 0.0),
+            }
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
+
         // Add scrollbar(s) if enabled. The viewport goes first so the bars
         // paint over it and, since hit-testing walks siblings back to
         // front, receive the pointer over it too.
@@ -863,7 +894,7 @@ impl ScrollViewBuilder {
             // Vertical scrollbar (for Vertical and Both)
             if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
                 let bar = bar_build_state(self.scrollbar.as_ref());
-                if let Some(parts) = scrollbar_view(
+                if let Some(mut parts) = scrollbar_view(
                     content_height,
                     viewport_height,
                     bar,
@@ -872,6 +903,9 @@ impl ScrollViewBuilder {
                     self.scrollbar.clone(),
                     key_prefix,
                 ) {
+                    if gutter_top > 0.0 {
+                        parts.view = parts.view.with_style(|s| s.top(gutter_top));
+                    }
                     thumbs.push(parts.thumb);
                     fades.push(parts.fade);
                     bars.push(parts.view);
@@ -881,7 +915,7 @@ impl ScrollViewBuilder {
             // Horizontal scrollbar (for Horizontal and Both)
             if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
                 let bar = bar_build_state(self.scrollbar_h.as_ref());
-                if let Some(parts) = scrollbar_view_horizontal(
+                if let Some(mut parts) = scrollbar_view_horizontal(
                     content_width,
                     viewport_width,
                     bar,
@@ -890,6 +924,11 @@ impl ScrollViewBuilder {
                     self.scrollbar_h.clone(),
                     key_prefix,
                 ) {
+                    if gutter_left > 0.0 || gutter_right > 0.0 {
+                        parts.view = parts
+                            .view
+                            .with_style(|s| s.left(gutter_left).right(gutter_right));
+                    }
                     thumbs.push(parts.thumb);
                     fades.push(parts.fade);
                     bars.push(parts.view);
@@ -916,18 +955,6 @@ impl ScrollViewBuilder {
         // the parent as the wrapper's cross-axis measurement and
         // squeeze every sibling. Containing the wrapper stops that on
         // both axes. It clips nothing the viewport doesn't already.
-        let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
-        let (gutter_right, gutter_bottom) =
-            if self.show_scrollbar && self.scrollbar_gutter == ScrollbarGutter::Stable {
-                match axis {
-                    ScrollAxis::Vertical => (gutter_px, 0.0),
-                    ScrollAxis::Horizontal => (0.0, gutter_px),
-                    ScrollAxis::Both => (gutter_px, gutter_px),
-                }
-            } else {
-                (0.0, 0.0)
-            };
-
         let mut children = vec![outer];
         children.extend(bars);
         let mut container_style = match axis {
@@ -985,11 +1012,17 @@ impl ScrollViewBuilder {
                 s
             }
         };
+        if gutter_top > 0.0 {
+            container_style = container_style.padding_top(Space::Px(gutter_top));
+        }
         if gutter_right > 0.0 {
             container_style = container_style.padding_right(Space::Px(gutter_right));
         }
         if gutter_bottom > 0.0 {
             container_style = container_style.padding_bottom(Space::Px(gutter_bottom));
+        }
+        if gutter_left > 0.0 {
+            container_style = container_style.padding_left(Space::Px(gutter_left));
         }
 
         outer = View::new()
@@ -1832,6 +1865,93 @@ mod tests {
             "expected viewport height {}, got {}",
             200.0 - gutter,
             viewport.height
+        );
+    }
+
+    #[test]
+    fn stable_both_edges_centers_viewport_and_aligns_bars() {
+        use lumina::ViewTree;
+
+        let cfg = ScrollbarConfig::from_theme(&*ThemeContext::current_theme());
+        let gutter = cfg.width + cfg.padding * 2.0;
+
+        // Vertical: viewport is inset symmetrically on left and right, disjoint from the bar.
+        let v_ctrl = ScrollController::new(300.0, 1200.0).key_prefix("sym-v");
+        let child = View::new()
+            .key("sym-child")
+            .style(Style::new().width(100.0).height(1200.0));
+        let centered = View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .align(AlignItems::Center),
+            )
+            .child(child);
+        let sv = scroll_view(centered)
+            .controller(&v_ctrl)
+            .scrollbar_gutter(ScrollbarGutter::StableBothEdges)
+            .build();
+        let root = View::new()
+            .style(Style::new().column().width(400.0).height(300.0))
+            .child(sv);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+
+        let (_, viewport) = tree.view_by_key("sym-v-scroll-viewport").expect("viewport");
+        let (_, bar) = tree.view_by_key("sym-v-scrollbar").expect("scrollbar");
+        let (_, child_rect) = tree.view_by_key("sym-child").expect("child");
+        assert!((viewport.x - gutter).abs() < 0.5, "leading gutter on left");
+        assert!(
+            (viewport.width - (400.0 - 2.0 * gutter)).abs() < 0.5,
+            "viewport reserves gutter on both left and right"
+        );
+        assert!(
+            viewport.x + viewport.width <= bar.x + 0.5,
+            "viewport stays clear of vertical scrollbar"
+        );
+        assert!(
+            (child_rect.x - 150.0).abs() < 0.5,
+            "centered child lands dead-center in 400px window, got x={}",
+            child_rect.x
+        );
+
+        // Both axes: leading gutters shift the tracks so they stay aligned with the viewport.
+        let b_ctrl =
+            ScrollController::both(300.0 - 2.0 * gutter, 800.0, 200.0 - 2.0 * gutter, 800.0)
+                .key_prefix("sym-b");
+        let content = View::new().style(Style::new().width(800.0).height(800.0));
+        let sv_both = scroll_view(content)
+            .axis(ScrollAxis::Both)
+            .controller(&b_ctrl)
+            .scrollbar_gutter(ScrollbarGutter::StableBothEdges)
+            .fill()
+            .build();
+        let root_both = View::new()
+            .style(Style::new().column().width(300.0).height(200.0))
+            .child(sv_both);
+        let mut tree_both = ViewTree::new(root_both).expect("tree");
+        tree_both.compute_layout(300.0, 200.0).expect("layout");
+
+        let (_, vp_b) = tree_both
+            .view_by_key("sym-b-scroll-viewport")
+            .expect("viewport");
+        let (_, v_bar) = tree_both.view_by_key("sym-b-scrollbar").expect("v bar");
+        let (_, h_bar) = tree_both.view_by_key("sym-b-scrollbar-h").expect("h bar");
+        assert!((vp_b.x - gutter).abs() < 0.5 && (vp_b.y - gutter).abs() < 0.5);
+        assert!(
+            (v_bar.y - vp_b.y).abs() < 0.5,
+            "vertical bar aligns with viewport top"
+        );
+        assert!(
+            (h_bar.x - vp_b.x).abs() < 0.5,
+            "horizontal bar aligns with viewport left"
+        );
+        assert!(
+            (h_bar.width - vp_b.width).abs() < 0.5,
+            "horizontal bar matches viewport width ({} vs {})",
+            h_bar.width,
+            vp_b.width
         );
     }
 

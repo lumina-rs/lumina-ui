@@ -57,12 +57,10 @@ fn starter_screen() {
     let form = parent(tree, text_view(tree, "Name"));
     let regions = parent(tree, form);
     let card = bounds(tree, parent(tree, regions));
-    let sv = lumina_ui::widgets::ScrollbarConfig::from_theme(&*theme);
-    let gutter = sv.width + sv.padding * 2.0;
     assert_eq!(
         [card.x, card.y, card.width],
-        [lg, lg, WIDTH as f32 - gutter - 2.0 * lg],
-        "the card spans the page inside its padding and stable scrollbar gutter"
+        [lg, lg, WIDTH as f32 - 2.0 * lg],
+        "the card spans the page inside its padding"
     );
     let parts: Vec<_> = children(tree, regions)
         .into_iter()
