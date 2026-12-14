@@ -712,9 +712,16 @@ impl Gloss {
         self
     }
 
-    /// Builds the face's gradient definition.
+    /// Builds the face's gradient definition (top → bottom).
     pub(crate) fn gradient(&self) -> lumina::GradientDefinition {
-        vertical_gradient(&self.fill, 0.0)
+        directed_gradient(&self.fill, 90.0, 0.0)
+    }
+
+    /// Builds the face's gradient definition rotated across a horizontal axis
+    /// (left → right), for vertical cylindrical controls such as a vertical
+    /// scrollbar track or thumb.
+    pub(crate) fn horizontal_gradient(&self) -> lumina::GradientDefinition {
+        directed_gradient(&self.fill, 0.0, 0.0)
     }
 
     /// Paints this face onto `style`, replacing whatever flat background it
@@ -733,6 +740,30 @@ impl Gloss {
             style
         } else {
             style.box_shadow(self.shadows.clone())
+        }
+    }
+
+    /// Paints this face rotated 90° so the gradient runs left → right and
+    /// shadow offsets transpose `[x, y] → [y, x]`. Used by vertical scrollbars
+    /// so one cross-sectional [`Gloss`] shades across both vertical and
+    /// horizontal tracks and thumbs.
+    pub(crate) fn apply_horizontal(&self, style: lumina::Style) -> lumina::Style {
+        if self.fill.len() < 2 {
+            return style;
+        }
+        let style = style.inline_gradient(self.horizontal_gradient());
+        if self.shadows.is_empty() {
+            style
+        } else {
+            let shadows: Vec<_> = self
+                .shadows
+                .iter()
+                .map(|s| Shadow {
+                    offset: [s.offset[1], s.offset[0]],
+                    ..*s
+                })
+                .collect();
+            style.box_shadow(shadows)
         }
     }
 
@@ -797,17 +828,27 @@ impl Gloss {
     }
 }
 
+/// Builds a multi-stop linear gradient at `angle_deg` (`90.0` = top → bottom,
+/// `0.0` = left → right) with a static brightness adjustment baked in.
+pub(crate) fn directed_gradient(
+    stops: &[(Color, f32)],
+    angle_deg: f32,
+    brightness: f32,
+) -> lumina::GradientDefinition {
+    let mut gradient = lumina::Gradient::linear(angle_deg);
+    for &(color, position) in stops {
+        gradient = gradient.stop(brighten(color, brightness), position);
+    }
+    gradient.build()
+}
+
 /// Builds a top→bottom multi-stop gradient from `(color, position)` stops,
 /// with a static brightness adjustment baked in.
 pub(crate) fn vertical_gradient(
     stops: &[(Color, f32)],
     brightness: f32,
 ) -> lumina::GradientDefinition {
-    let mut gradient = lumina::Gradient::linear(90.0);
-    for &(color, position) in stops {
-        gradient = gradient.stop(brighten(color, brightness), position);
-    }
-    gradient.build()
+    directed_gradient(stops, 90.0, brightness)
 }
 
 /// Lightens (`adj > 0`) or darkens (`adj < 0`) a color toward white/black,
@@ -2246,6 +2287,24 @@ pub struct ToggleTheme {
         )
     )]
     pub on_border_color: Option<Color>,
+    /// Glossy face for the track when off, replacing [`off_color`](Self::off_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub off_gloss: Option<Gloss>,
+    /// Glossy face for the track when on, replacing [`on_color`](Self::on_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub on_gloss: Option<Gloss>,
+    /// Glossy face for the sliding knob, replacing [`knob_color`](Self::knob_color).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub knob_gloss: Option<Gloss>,
 }
 
 impl Default for ToggleTheme {
@@ -2271,6 +2330,9 @@ impl Default for ToggleTheme {
             track_border_width: 0.0,
             off_border_color: None,
             on_border_color: None,
+            off_gloss: None,
+            on_gloss: None,
+            knob_gloss: None,
         }
     }
 }
@@ -2349,14 +2411,23 @@ pub struct RadioTheme {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub dot_corner_radius: Option<f32>,
-    /// Glossy face for the outer circle. The radio has no background color
-    /// field to replace — it is transparent by default — so a gloss here
-    /// fills a circle that was previously outline-only.
+    /// Glossy face for the outer circle when unselected (and when selected if
+    /// [`checked_gloss`](Self::checked_gloss) is `None`). The radio has no
+    /// background color field to replace — it is transparent by default — so a
+    /// gloss here fills a circle that was previously outline-only.
     #[cfg_attr(
         feature = "serde",
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub circle_gloss: Option<Gloss>,
+    /// Glossy face for the outer circle when selected (e.g. Aqua's blue gel
+    /// orb with a dark center dot). When `None`, the selected circle keeps
+    /// [`circle_gloss`](Self::circle_gloss).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub checked_gloss: Option<Gloss>,
 }
 
 impl Default for RadioTheme {
@@ -2375,6 +2446,7 @@ impl Default for RadioTheme {
             corner_radius: None, // Fully round by default
             dot_corner_radius: None,
             circle_gloss: None,
+            checked_gloss: None,
         }
     }
 }
@@ -2458,6 +2530,14 @@ pub struct ProgressTheme {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub fill_gloss: Option<Gloss>,
+    /// Optional translucent pattern composited over the filled portion (e.g.
+    /// Aqua's repeating horizontal gel water-wave bands). Clipped by the fill's
+    /// rounded bounds.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub fill_overlay: Option<lumina::GradientDefinition>,
     /// Border drawn around the track. `0.0` width = no border.
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color::width_color"))]
     pub track_border: (f32, Color),
@@ -2489,6 +2569,7 @@ impl Default for ProgressTheme {
             fill_color: None,  // Falls back to theme.colors.primary
             track_gloss: None,
             fill_gloss: None,
+            fill_overlay: None,
             track_border: (0.0, Color::TRANSPARENT),
             spinner_size: 24.0,
             spinner_stroke_width: 3.0,
@@ -2559,6 +2640,34 @@ pub struct SliderTheme {
     pub track_fill: Option<Color>,
     /// Thumb visuals for each interaction state.
     pub thumb: InteractionStates<ThumbVisuals>,
+    /// Glossy face for the unfilled track, replacing
+    /// [`track_background`](Self::track_background).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub track_gloss: Option<Gloss>,
+    /// Glossy face for the filled portion of the track, replacing
+    /// [`track_fill`](Self::track_fill).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub fill_gloss: Option<Gloss>,
+    /// Glossy face for the resting thumb, replacing the idle thumb's flat fill
+    /// and single shadow.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub thumb_gloss: Option<Gloss>,
+    /// Glossy face for the pressed thumb when [`thumb_gloss`](Self::thumb_gloss)
+    /// is set.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub thumb_pressed_gloss: Option<Gloss>,
 }
 
 impl Default for SliderTheme {
@@ -2569,6 +2678,10 @@ impl Default for SliderTheme {
             track_background: None,
             track_fill: None, // Uses theme.colors.primary
             thumb: InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE)),
+            track_gloss: None,
+            fill_gloss: None,
+            thumb_gloss: None,
+            thumb_pressed_gloss: None,
         }
     }
 }
@@ -3236,12 +3349,39 @@ pub struct SelectTheme {
     /// still reads as a field beside the inputs around it. A trigger built
     /// for a toolbar ignores this and sizes to its value.
     pub trigger_min_width: f32,
+    /// Glossy face for the field-dressed trigger, replacing the field's flat
+    /// background. Ignored in toolbar and status-bar dresses.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub trigger_gloss: Option<Gloss>,
+    /// Optional glossy endcap rendered flush on the trailing edge around the
+    /// chevron in field dress (e.g. Aqua's blue gel pop-up cap).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub chevron_cap_gloss: Option<Gloss>,
+    /// Chevron glyph color inside [`chevron_cap_gloss`](Self::chevron_cap_gloss).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub chevron_cap_color: Option<Color>,
 }
 
 impl Default for SelectTheme {
     fn default() -> Self {
         Self {
             trigger_min_width: 180.0,
+            trigger_gloss: None,
+            chevron_cap_gloss: None,
+            chevron_cap_color: None,
         }
     }
 }
@@ -3360,6 +3500,13 @@ pub struct TabsTheme {
         serde(default, skip_serializing_if = "Option::is_none")
     )]
     pub active_gloss: Option<Gloss>,
+    /// Glossy face for inactive tabs (e.g. Aqua's silver gel tabs sitting
+    /// beside the active blue gel tab). Uses [`tab_corner_radii`](Self::tab_corner_radii).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub inactive_gloss: Option<Gloss>,
     /// Open-bottom border `(width, color)` drawn around the top, left and
     /// right edges of a raised active tab so the tab body opens seamlessly
     /// through the tab bar's bottom border into its pane.
@@ -3373,8 +3520,9 @@ pub struct TabsTheme {
     )]
     pub active_border: Option<(f32, Color)>,
     /// Per-corner radii `[top-left, top-right, bottom-right, bottom-left]` for
-    /// a tab body. Only consulted when [`active_gloss`](Self::active_gloss) is
-    /// set; a folder-tab look rounds the top two and leaves the bottom square.
+    /// a tab body. Only consulted when [`active_gloss`](Self::active_gloss) or
+    /// [`inactive_gloss`](Self::inactive_gloss) is set; a folder-tab look
+    /// rounds the top two and leaves the bottom square.
     pub tab_corner_radii: [f32; 4],
     /// Ramp tier for tab labels.
     pub text: TextTier,
@@ -3397,6 +3545,7 @@ impl Default for TabsTheme {
             border_left: None,
             indicator_radius: 1.0,
             active_gloss: None,
+            inactive_gloss: None,
             active_border: None,
             tab_corner_radii: [0.0; 4],
             text: TextTier::Control,
@@ -4572,6 +4721,7 @@ impl ToggleTheme {
         if let Some(r) = self.knob_radius {
             assert_non_negative!(r);
         }
+        validate_glosses([&self.off_gloss, &self.on_gloss, &self.knob_gloss]);
     }
 }
 
@@ -4585,7 +4735,7 @@ impl RadioTheme {
         if let Some(r) = self.dot_corner_radius {
             assert_non_negative!(r);
         }
-        validate_glosses([&self.circle_gloss]);
+        validate_glosses([&self.circle_gloss, &self.checked_gloss]);
     }
 }
 
@@ -4605,6 +4755,12 @@ impl SliderTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.track_height, self.thumb.idle.size);
         assert_non_negative!(self.track_radius);
+        validate_glosses([
+            &self.track_gloss,
+            &self.fill_gloss,
+            &self.thumb_gloss,
+            &self.thumb_pressed_gloss,
+        ]);
     }
 }
 
@@ -4672,6 +4828,7 @@ impl MenuBarTheme {
 impl SelectTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.trigger_min_width);
+        validate_glosses([&self.trigger_gloss, &self.chevron_cap_gloss]);
     }
 }
 
@@ -4689,7 +4846,7 @@ impl TabsTheme {
         for radius in self.tab_corner_radii {
             assert_non_negative!(radius);
         }
-        validate_glosses([&self.active_gloss]);
+        validate_glosses([&self.active_gloss, &self.inactive_gloss]);
         for (width, _) in [
             &self.border_top,
             &self.border_right,
@@ -5424,6 +5581,7 @@ impl DefaultTheme {
                     }),
                     focused: None,
                 },
+                ..Default::default()
             },
             label: LabelTheme {
                 color: Some(text),

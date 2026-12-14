@@ -171,15 +171,16 @@ impl Checkbox {
         let tc = &colors;
         let density = tc.density_scale;
 
-        // Honor `CheckboxTheme::corner_radius` under rounded/squircle shapes so
-        // an 8px control radius does not clamp a 16px checkbox into a circle.
+        // Honor `CheckboxTheme::corner_radius` under rounded, squircle, and
+        // pill shapes — a pill button theme (e.g. Aqua) still draws rounded-
+        // square checkboxes rather than circles.
         let box_radius = match tc.control_shape {
             ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => {
                 (tc.corner_radius * density)
                     .min(radius)
                     .min(tc.size * density / 2.0)
             }
-            ControlShape::Pill => tc.size * density / 2.0,
+            ControlShape::Pill => (tc.corner_radius * density).min(tc.size * density / 2.0),
             ControlShape::Sharp => 0.0,
         };
 

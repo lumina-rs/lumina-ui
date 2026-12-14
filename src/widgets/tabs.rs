@@ -50,6 +50,7 @@ struct TabsThemeColors {
     border_left: Option<(f32, Color)>,
     indicator_radius: f32,
     active_gloss: Option<Gloss>,
+    inactive_gloss: Option<Gloss>,
     active_border: Option<(f32, Color)>,
     tab_corner_radii: [f32; 4],
     font: TextMetrics,
@@ -92,6 +93,7 @@ impl TabsThemeColors {
             border_left: t.border_left,
             indicator_radius: t.indicator_radius,
             active_gloss: t.active_gloss.clone(),
+            inactive_gloss: t.inactive_gloss.clone(),
             active_border: t.active_border,
             tab_corner_radii: t.tab_corner_radii,
             font: theme.text_style(t.text),
@@ -228,11 +230,19 @@ impl Tabs {
 
             // A raised active tab: the theme's gloss becomes the tab body,
             // with its own per-corner radii (a folder tab rounds only the top).
-            let body_gloss = tc
+            // Themes like Aqua also dress inactive tabs with a matching silver
+            // gel body (`inactive_gloss`).
+            let active_body_gloss = tc
                 .active_gloss
                 .as_ref()
                 .filter(|_| is_active && !self.disabled)
                 .map(|g| g.scaled(density));
+            let inactive_body_gloss = tc
+                .inactive_gloss
+                .as_ref()
+                .filter(|_| !is_active && !self.disabled)
+                .map(|g| g.scaled(density));
+            let body_gloss = active_body_gloss.as_ref().or(inactive_body_gloss.as_ref());
 
             // Tab container style with density scaling
             let mut tab_style = Style::new()
@@ -242,10 +252,12 @@ impl Tabs {
                 .align(AlignItems::Center)
                 .center();
 
-            if let Some(gloss) = &body_gloss {
+            if let Some(gloss) = body_gloss {
                 tab_style = gloss
                     .apply(tab_style)
                     .corner_radii(tc.tab_corner_radii.map(|r| r * density).map(Radius::Px));
+            }
+            if active_body_gloss.is_some() {
                 if let Some((bw, bc)) = tc.active_border {
                     tab_style = tab_style
                         .border_top(bw, bc)
@@ -330,7 +342,7 @@ impl Tabs {
             if !self.disabled {
                 // The active tab's gradient body would paint over any
                 // background the hover override sets; lighten it instead.
-                let hover_override = match &body_gloss {
+                let hover_override = match body_gloss {
                     Some(_) => StyleOverride::new().brightness(0.05),
                     None => StyleOverride::new().background(tc.hover_bg),
                 };

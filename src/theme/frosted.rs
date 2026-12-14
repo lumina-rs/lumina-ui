@@ -226,6 +226,7 @@ impl FrostedTheme {
                     }),
                     focused: None, // Same as idle
                 },
+                ..Default::default()
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),

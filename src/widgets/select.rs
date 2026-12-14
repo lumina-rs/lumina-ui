@@ -48,8 +48,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Radius, Signal,
-    Space, Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Overflow, Radius,
+    Signal, Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
@@ -57,7 +57,9 @@ use lumina::Role;
 use super::focus::mark_focused;
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
-use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, TextTier, Theme, ThemeContext};
+use crate::theme::{
+    FocusIndicatorStyle, Gloss, StyledText, TextMetrics, TextTier, Theme, ThemeContext,
+};
 use crate::widgets::ControlSize;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::validation::ValidationResult;
@@ -137,6 +139,9 @@ impl SelectOption {
 struct SelectTriggerColors {
     // Trigger button
     background: Color,
+    trigger_gloss: Option<Gloss>,
+    chevron_cap_gloss: Option<Gloss>,
+    chevron_cap_color: Option<Color>,
     border: Color,
     text: Color,
     placeholder: Color,
@@ -175,10 +180,14 @@ impl SelectTriggerColors {
         theme.select().debug_validate();
         let colors = theme.colors();
         let ti = theme.text_input();
+        let sel = theme.select();
         let focus = theme.focus_ring();
 
         Self {
             background: ti.background.unwrap_or(colors.background),
+            trigger_gloss: sel.trigger_gloss.clone(),
+            chevron_cap_gloss: sel.chevron_cap_gloss.clone(),
+            chevron_cap_color: sel.chevron_cap_color,
             border: ti.border_color.unwrap_or(colors.border),
             text: ti.text_color.unwrap_or(colors.text),
             placeholder: ti.placeholder_color.unwrap_or(colors.text_tertiary),
@@ -222,6 +231,9 @@ impl SelectTriggerColors {
 
         Self {
             background: Color::TRANSPARENT,
+            trigger_gloss: None,
+            chevron_cap_gloss: None,
+            chevron_cap_color: None,
             border: Color::TRANSPARENT,
             text: colors.text,
             placeholder: colors.text_tertiary,
@@ -261,6 +273,9 @@ impl SelectTriggerColors {
 
         Self {
             background: Color::TRANSPARENT,
+            trigger_gloss: None,
+            chevron_cap_gloss: None,
+            chevron_cap_color: None,
             border: Color::TRANSPARENT,
             text: sb.text_color.unwrap_or(colors.text_secondary),
             placeholder: colors.text_tertiary,
@@ -636,9 +651,15 @@ impl Select {
             Some(sig) => super::claim_scoped_key(&format!("__select_chevron_{:?}", sig.id()), None),
             None => super::claim_scoped_key(&format!("__select_chevron_{display_text}"), None),
         };
+        let chevron_color = if tc.chevron_cap_gloss.is_some() {
+            let c = tc.chevron_cap_color.unwrap_or(tc.text);
+            if disabled { c.with_alpha(c.a * 0.5) } else { c }
+        } else {
+            text_color
+        };
         let chevron = icon(chevron_source)
             .size(chevron_size)
-            .color(text_color)
+            .color(chevron_color)
             .build()
             .key(chevron_key.clone())
             .with_style(|s| s.pointer_events(false))
@@ -663,6 +684,22 @@ impl Select {
             tc.background
         };
 
+        let trigger_gloss = tc.trigger_gloss.as_ref().map(|g| {
+            if disabled {
+                g.with_opacity(0.5)
+            } else {
+                g.clone()
+            }
+        });
+        let chevron_cap_gloss = tc.chevron_cap_gloss.as_ref().map(|g| {
+            if disabled {
+                g.with_opacity(0.5)
+            } else {
+                g.clone()
+            }
+        });
+        let has_cap = chevron_cap_gloss.is_some();
+
         let mut trigger_style = Style::new()
             .height(tc.height)
             .min_width(tc.min_width)
@@ -671,27 +708,53 @@ impl Select {
             .justify(JustifyContent::SpaceBetween)
             .gap(Space::Px(tc.label_gap))
             .padding_left(Space::Px(tc.padding_horizontal))
-            .padding_right(Space::Px(tc.padding_horizontal))
-            .background(bg)
+            .padding_right(Space::Px(if has_cap { 0.0 } else { tc.padding_horizontal }))
             .border(tc.border_width, border_color)
             .corner_radius(Radius::Px(tc.corner_radius));
+        trigger_style = match &trigger_gloss {
+            Some(gloss) => gloss.apply(trigger_style),
+            None => trigger_style.background(bg),
+        };
+        if has_cap {
+            trigger_style = trigger_style.overflow(Overflow::Hidden);
+        }
 
         if !disabled {
             trigger_style = trigger_style.cursor(CursorStyle::Pointer);
         }
+
+        let trailing = match &chevron_cap_gloss {
+            Some(cap_gloss) => {
+                let cap_style = cap_gloss.apply(
+                    Style::new()
+                        .width((tc.height * 0.85).max(20.0))
+                        .height_percent(100.0)
+                        .flex_shrink(0.0)
+                        .center()
+                        .pointer_events(false),
+                );
+                View::new().style(cap_style).child(chevron)
+            }
+            None => chevron,
+        };
 
         let mut trigger_children = Vec::new();
         if let Some(icon_view) = leading_icon_view {
             trigger_children.push(icon_view);
         }
         trigger_children.push(label_view);
-        trigger_children.push(chevron);
+        trigger_children.push(trailing);
 
         let mut trigger = View::new().style(trigger_style).children(trigger_children);
 
         // Interactive styles
         if !disabled {
-            trigger = trigger.hover_style(StyleOverride::new().background(tc.hover_bg));
+            let hover_override = if trigger_gloss.is_some() {
+                StyleOverride::new().brightness(0.05)
+            } else {
+                StyleOverride::new().background(tc.hover_bg)
+            };
+            trigger = trigger.hover_style(hover_override);
         }
 
         // Keyboard focus draws what a static `.focused(true)` draws: the focus

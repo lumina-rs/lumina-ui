@@ -367,7 +367,7 @@ pub fn scrollbar_view(
     let track_visual = View::new()
         .key(part_key(key_prefix, "scrollbar-track"))
         .style(match &track_gloss {
-            Some(gloss) => gloss.apply(track_base),
+            Some(gloss) => gloss.apply_horizontal(track_base),
             None => track_base.background(track_color),
         })
         .a11y_hidden(true);
@@ -381,7 +381,7 @@ pub fn scrollbar_view(
         .corner_radius(Radius::Px(config.radius))
         .pointer_events_none();
     let thumb_visual = View::new().style(match &thumb_gloss {
-        Some(gloss) => gloss.apply(thumb_base),
+        Some(gloss) => gloss.apply_horizontal(thumb_base),
         None => thumb_base.background(thumb_color),
     });
     let holder_key = part_key(key_prefix, "scrollbar-thumb");
@@ -629,34 +629,42 @@ pub fn scrollbar_view_horizontal(
     } else {
         config.thumb_color
     };
+    let track_gloss = config.track_gloss.clone();
+    let thumb_gloss = if bar.hovered {
+        config.thumb_hover_gloss.clone()
+    } else {
+        config.thumb_gloss.clone()
+    };
 
     // === Visual-only children (pointer_events disabled) ===
 
     // Track visual
+    let track_base = Style::new()
+        .position(Position::Absolute)
+        .bottom(config.padding)
+        .left(config.padding)
+        .height(config.width)
+        .width(track_width)
+        .corner_radius(Radius::Px(config.radius))
+        .pointer_events_none();
     let track_visual = View::new()
         .key(part_key(key_prefix, "scrollbar-h-track"))
-        .style(
-            Style::new()
-                .position(Position::Absolute)
-                .bottom(config.padding)
-                .left(config.padding)
-                .height(config.width)
-                .width(track_width)
-                .background(track_color)
-                .corner_radius(Radius::Px(config.radius))
-                .pointer_events_none(),
-        )
+        .style(match &track_gloss {
+            Some(gloss) => gloss.apply(track_base),
+            None => track_base.background(track_color),
+        })
         .a11y_hidden(true);
 
     // Thumb visual inside its keyed holder, translated by the runner.
-    let thumb_visual = View::new().style(
-        Style::new()
-            .width_percent(100.0)
-            .height_percent(100.0)
-            .background(thumb_color)
-            .corner_radius(Radius::Px(config.radius))
-            .pointer_events_none(),
-    );
+    let thumb_base = Style::new()
+        .width_percent(100.0)
+        .height_percent(100.0)
+        .corner_radius(Radius::Px(config.radius))
+        .pointer_events_none();
+    let thumb_visual = View::new().style(match &thumb_gloss {
+        Some(gloss) => gloss.apply(thumb_base),
+        None => thumb_base.background(thumb_color),
+    });
     let holder_key = part_key(key_prefix, "scrollbar-h-thumb");
     let thumb_holder = View::new()
         .key(holder_key.clone())

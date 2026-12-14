@@ -40,6 +40,7 @@ struct ProgressThemeColors {
     fill_color: Color,
     track_gloss: Option<Gloss>,
     fill_gloss: Option<Gloss>,
+    fill_overlay: Option<lumina::GradientDefinition>,
     track_border: (f32, Color),
     bar_height: f32,
     bar_radius: f32,
@@ -66,6 +67,7 @@ impl ProgressThemeColors {
             fill_color: p.fill_color.unwrap_or(colors.primary),
             track_gloss: p.track_gloss.as_ref().map(|g| g.scaled(density)),
             fill_gloss: p.fill_gloss.as_ref().map(|g| g.scaled(density)),
+            fill_overlay: p.fill_overlay.clone(),
             track_border: p.track_border,
             bar_height: p.bar_height,
             bar_radius: p.bar_radius,
@@ -149,6 +151,18 @@ impl ProgressBar {
         let mut fill = View::new()
             .style(fill_style(tc, value * 100.0, bar_radius))
             .animate_size();
+        if let Some(overlay) = &tc.fill_overlay {
+            let pattern = View::new()
+                .style(
+                    Style::new()
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                        .inline_gradient(overlay.clone())
+                        .pointer_events(false),
+                )
+                .a11y_hidden(true);
+            fill = fill.child(pattern);
+        }
         if let Some(key) = self.key {
             fill = fill.key(key);
         }
@@ -193,11 +207,14 @@ impl From<ProgressBar> for View {
 
 /// The filled portion's style at a given width percentage.
 fn fill_style(tc: &ProgressThemeColors, width_percent: f32, radius: f32) -> Style {
-    let style = Style::new()
+    let mut style = Style::new()
         .width_percent(width_percent)
         .height_percent(100.0)
         .corner_radius(Radius::Px(radius))
         .pointer_events(false);
+    if tc.fill_overlay.is_some() {
+        style = style.overflow(Overflow::Hidden);
+    }
     match &tc.fill_gloss {
         Some(gloss) => gloss.apply(style),
         None => style.background(tc.fill_color),

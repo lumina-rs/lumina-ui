@@ -36,7 +36,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{FocusIndicatorStyle, Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
+use crate::theme::{FocusIndicatorStyle, Gloss, Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
 
 use super::focus::focus_with_row;
 use super::generate_widget_key;
@@ -57,6 +57,10 @@ struct SliderThemeData {
     track_radius: f32,
     track_bg: Color,
     track_fill: Color,
+    track_gloss: Option<Gloss>,
+    fill_gloss: Option<Gloss>,
+    thumb_gloss: Option<Gloss>,
+    thumb_pressed_gloss: Option<Gloss>,
     idle_thumb: ThumbVisuals,
     pressed_thumb: Option<ThumbVisuals>,
     hover_thumb: Option<ThumbVisuals>,
@@ -79,6 +83,10 @@ impl SliderThemeData {
             track_radius: slider.track_radius,
             track_bg: slider.track_background.unwrap_or(colors.border),
             track_fill: slider.track_fill.unwrap_or(colors.primary),
+            track_gloss: slider.track_gloss.clone(),
+            fill_gloss: slider.fill_gloss.clone(),
+            thumb_gloss: slider.thumb_gloss.clone(),
+            thumb_pressed_gloss: slider.thumb_pressed_gloss.clone(),
             idle_thumb: slider.thumb.idle,
             pressed_thumb: slider.thumb.pressed,
             hover_thumb: slider.thumb.hover,
@@ -343,12 +351,15 @@ impl Slider {
             )
             .pointer_events(false);
 
-        let track_inner_bg = Style::new()
+        let mut track_inner_bg = Style::new()
             .width_percent(100.0)
             .height(td.track_height)
-            .background(td.track_bg)
             .corner_radius(Radius::Px(td.track_radius))
             .pointer_events(false);
+        track_inner_bg = match &td.track_gloss {
+            Some(gloss) => gloss.apply(track_inner_bg),
+            None => track_inner_bg.background(td.track_bg),
+        };
 
         let track_bg = View::new()
             .style(track_wrapper.clone())
@@ -361,11 +372,21 @@ impl Slider {
             td.track_fill
         };
 
-        let fill_inner = Style::new()
+        let mut fill_inner = Style::new()
             .width_percent(norm * 100.0)
             .height(td.track_height)
-            .background(fill_color)
             .corner_radius(Radius::Px(td.track_radius));
+        fill_inner = match &td.fill_gloss {
+            Some(gloss) => {
+                let g = if disabled {
+                    gloss.with_opacity(0.4)
+                } else {
+                    gloss.clone()
+                };
+                g.apply(fill_inner)
+            }
+            None => fill_inner.background(fill_color),
+        };
 
         let track_fill = View::new()
             .style(track_wrapper)
@@ -418,22 +439,30 @@ impl Slider {
         let mut thumb_style = Style::new()
             .size(effective_idle.size, effective_idle.size)
             .corner_radius(Radius::Px(effective_idle.size / 2.0))
-            .background(eff_bg)
-            .shadow(
-                effective_idle.shadow_softness,
-                effective_idle.shadow_color,
-                effective_idle.shadow_offset,
-            )
             .cursor(cursor)
             .flex_shrink(0.0)
             .margin_left(-effective_idle.size / 2.0);
 
-        if effective_idle.border_width > 0.0 {
-            thumb_style =
-                thumb_style.border(effective_idle.border_width, effective_idle.border_color);
-        }
-        if eff_blur > 0.0 {
-            thumb_style = thumb_style.backdrop(eff_blur);
+        if let Some(gloss) = &td.thumb_gloss {
+            let g = if disabled {
+                gloss.with_opacity(0.5)
+            } else {
+                gloss.clone()
+            };
+            thumb_style = g.apply(thumb_style);
+        } else {
+            thumb_style = thumb_style.background(eff_bg).shadow(
+                effective_idle.shadow_softness,
+                effective_idle.shadow_color,
+                effective_idle.shadow_offset,
+            );
+            if effective_idle.border_width > 0.0 {
+                thumb_style =
+                    thumb_style.border(effective_idle.border_width, effective_idle.border_color);
+            }
+            if eff_blur > 0.0 {
+                thumb_style = thumb_style.backdrop(eff_blur);
+            }
         }
 
         // The thumb takes no pointer events and no focus: the container owns
@@ -445,7 +474,11 @@ impl Slider {
             .style(thumb_style.pointer_events(false));
 
         if !disabled {
-            if let Some(pressed) = &td.pressed_thumb {
+            if let Some(gloss) = &td.thumb_pressed_gloss {
+                thumb_view = thumb_view
+                    .pressed_style(gloss.apply_override(StyleOverride::new()))
+                    .follow_group(InteractionState::Pressed);
+            } else if let Some(pressed) = &td.pressed_thumb {
                 thumb_view = thumb_view
                     .pressed_style(thumb_override(idle, pressed))
                     .follow_group(InteractionState::Pressed);
@@ -453,6 +486,10 @@ impl Slider {
             if let Some(hover) = &td.hover_thumb {
                 thumb_view = thumb_view
                     .hover_style(thumb_override(idle, hover))
+                    .follow_group(InteractionState::Hover);
+            } else if td.thumb_gloss.is_some() {
+                thumb_view = thumb_view
+                    .hover_style(StyleOverride::new().brightness(0.06))
                     .follow_group(InteractionState::Hover);
             }
             thumb_view = focus_with_row(

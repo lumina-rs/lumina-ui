@@ -1135,6 +1135,17 @@ fn color_approx_eq(a: Color, b: Color) -> bool {
         && (a.a - b.a).abs() < EPS
 }
 
+/// Retints every chromatic stop and shadow of a [`Gloss`] toward `target`
+/// while leaving neutral highlights and drop shadows untouched.
+fn retint_gloss(gloss: &mut super::Gloss, target: Color) {
+    for (c, _) in &mut gloss.fill {
+        *c = retint_hue(*c, target);
+    }
+    for s in &mut gloss.shadows {
+        s.color = retint_hue(s.color, target);
+    }
+}
+
 /// Applies optional [`ThemeSeed`] synthesis and cascades changed semantic
 /// tokens (`colors`, `radii`, `control_shape`) into un-overridden widget
 /// sub-themes while respecting every explicitly authored path in `explicit`.
@@ -1376,11 +1387,26 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "checkbox.checked_background") {
             cfg.checkbox.checked_background = Some(accent);
         }
-        if !is_explicit(explicit, "checkbox.check_color") {
+        if !is_explicit(explicit, "checkbox.checked_gloss")
+            && let Some(ref mut gloss) = cfg.checkbox.checked_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
+        if !is_explicit(explicit, "checkbox.check_color") && base.checkbox.checked_gloss.is_none() {
             cfg.checkbox.check_color = Some(on_accent);
         }
         if !is_explicit(explicit, "slider.track_fill") {
             cfg.slider.track_fill = Some(accent);
+        }
+        if !is_explicit(explicit, "slider.fill_gloss")
+            && let Some(ref mut gloss) = cfg.slider.fill_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
+        if !is_explicit(explicit, "slider.thumb_pressed_gloss")
+            && let Some(ref mut gloss) = cfg.slider.thumb_pressed_gloss
+        {
+            retint_gloss(gloss, accent);
         }
         let base_list_uses_solid_primary = base
             .list
@@ -1397,6 +1423,11 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
             && let Some(bg) = base.list.selected_background
         {
             cfg.list.selected_background = Some(retint_hue(bg, accent));
+        }
+        if !is_explicit(explicit, "list.selected_gloss")
+            && let Some(ref mut gloss) = cfg.list.selected_gloss
+        {
+            retint_gloss(gloss, accent);
         }
         if !is_explicit(explicit, "menu.hover_background")
             && base
@@ -1425,20 +1456,64 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "tabs.indicator_color") {
             cfg.tabs.indicator_color = Some(accent);
         }
-        if !is_explicit(explicit, "tabs.active_text") {
+        if !is_explicit(explicit, "tabs.active_gloss")
+            && let Some(ref mut gloss) = cfg.tabs.active_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
+        if !is_explicit(explicit, "tabs.active_text") && base.tabs.active_gloss.is_none() {
             cfg.tabs.active_text = Some(accent);
         }
         if !is_explicit(explicit, "toggle.on_color") {
             cfg.toggle.on_color = Some(accent);
         }
+        if !is_explicit(explicit, "toggle.on_gloss")
+            && let Some(ref mut gloss) = cfg.toggle.on_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
         if !is_explicit(explicit, "radio.checked_border") {
             cfg.radio.checked_border = Some(accent);
+        }
+        if !is_explicit(explicit, "radio.checked_gloss")
+            && let Some(ref mut gloss) = cfg.radio.checked_gloss
+        {
+            retint_gloss(gloss, accent);
         }
         if !is_explicit(explicit, "progress.fill_color") {
             cfg.progress.fill_color = Some(accent);
         }
-        if !is_explicit(explicit, "progress.spinner_color") {
+        if !is_explicit(explicit, "progress.fill_gloss")
+            && base
+                .progress
+                .fill_color
+                .is_none_or(|c| color_approx_eq(c, base.colors.primary))
+            && let Some(ref mut gloss) = cfg.progress.fill_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
+        if !is_explicit(explicit, "progress.spinner_color")
+            && base
+                .progress
+                .spinner_color
+                .is_none_or(|c| color_approx_eq(c, base.colors.primary))
+        {
             cfg.progress.spinner_color = Some(accent);
+        }
+        if !is_explicit(explicit, "scroll_view.thumb_gloss")
+            && let Some(ref mut gloss) = cfg.scroll_view.thumb_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
+        if !is_explicit(explicit, "scroll_view.thumb_hover_gloss")
+            && let Some(ref mut gloss) = cfg.scroll_view.thumb_hover_gloss
+        {
+            retint_gloss(gloss, accent_hover);
+        }
+        if !is_explicit(explicit, "select.chevron_cap_gloss")
+            && let Some(ref mut gloss) = cfg.select.chevron_cap_gloss
+        {
+            retint_gloss(gloss, accent);
         }
         if !is_explicit(explicit, "split_view.divider_hover_color") {
             cfg.split_view.divider_hover_color = Some(accent.with_alpha(0.3));
@@ -2659,6 +2734,31 @@ ghost_text_color = "$primary"
                 vista_base.list().selected_text.unwrap()
             ),
             "Vista list selection text must stay dark"
+        );
+
+        // Aqua's glossy checkboxes/tabs keep dark ink over their retinted gel.
+        let aqua_base = AquaTheme::new();
+        let aqua = CustomTheme::from_toml("base = \"aqua\"\n\n[colors]\nprimary = \"#C83E7C\"\n")
+            .expect("aqua custom parses");
+        assert!(
+            color_close(
+                aqua.checkbox().check_color.unwrap(),
+                aqua_base.checkbox().check_color.unwrap()
+            ),
+            "Aqua glossy checkbox checkmark must keep dark ink"
+        );
+        assert!(
+            color_close(
+                aqua.tabs().active_text.unwrap(),
+                aqua_base.tabs().active_text.unwrap()
+            ),
+            "Aqua glossy active tab must keep dark ink"
+        );
+        let base_mid = aqua_base.checkbox().checked_gloss.as_ref().unwrap().fill[3].0;
+        let retinted_mid = aqua.checkbox().checked_gloss.as_ref().unwrap().fill[3].0;
+        assert!(
+            retinted_mid.r > base_mid.r,
+            "Aqua checked gloss should retint toward the custom primary hue"
         );
     }
 }

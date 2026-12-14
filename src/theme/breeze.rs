@@ -418,6 +418,7 @@ impl BreezeTheme {
                     disabled: None,
                     focused: None,
                 },
+                ..Default::default()
             },
             label: LabelTheme {
                 color: Some(s.text),
@@ -862,9 +863,22 @@ mod tests {
             assert!(theme.text_input().field_gloss.is_none());
             assert!(theme.checkbox().unchecked_gloss.is_none());
             assert!(theme.checkbox().checked_gloss.is_none());
+            assert!(theme.radio().circle_gloss.is_none());
+            assert!(theme.radio().checked_gloss.is_none());
             assert!(theme.progress().track_gloss.is_none());
             assert!(theme.progress().fill_gloss.is_none());
+            assert!(theme.progress().fill_overlay.is_none());
+            assert!(theme.slider().track_gloss.is_none());
+            assert!(theme.slider().fill_gloss.is_none());
+            assert!(theme.slider().thumb_gloss.is_none());
+            assert!(theme.slider().thumb_pressed_gloss.is_none());
+            assert!(theme.toggle().off_gloss.is_none());
+            assert!(theme.toggle().on_gloss.is_none());
+            assert!(theme.toggle().knob_gloss.is_none());
             assert!(theme.tabs().active_gloss.is_none());
+            assert!(theme.tabs().inactive_gloss.is_none());
+            assert!(theme.select().trigger_gloss.is_none());
+            assert!(theme.select().chevron_cap_gloss.is_none());
             assert!(theme.list().selected_gloss.is_none());
         }
     }

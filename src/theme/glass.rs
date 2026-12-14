@@ -256,6 +256,7 @@ impl GlassTheme {
                     }),
                     focused: None,
                 },
+                ..Default::default()
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),

@@ -314,6 +314,7 @@ impl EmberTheme {
                     }),
                     focused: None,
                 },
+                ..Default::default()
             },
 
             label: LabelTheme {
@@ -416,6 +417,7 @@ impl EmberTheme {
             // ─── Select ─────────────────────────────────────────────
             select: SelectTheme {
                 trigger_min_width: 200.0,
+                ..Default::default()
             },
 
             // ─── Scroll View ────────────────────────────────────────
@@ -491,6 +493,7 @@ impl EmberTheme {
                 track_border_width: 1.5,
                 off_border_color: Some(Color::hex(0xF0E0D0).with_alpha(0.15)),
                 on_border_color: None,
+                ..Default::default()
             },
 
             // ─── Radio ──────────────────────────────────────────────

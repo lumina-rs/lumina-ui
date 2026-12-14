@@ -499,7 +499,8 @@ mod tests {
         ) -> (f32, f32) {
             let width = text.chars().count() as f32 * font_size * 0.55;
             match max_width {
-                Some(max) if width > max => (max, line_height * (width / max).ceil()),
+                Some(max) if max > 0.0 && width > max => (max, line_height * (width / max).ceil()),
+                Some(max) if max <= 0.0 => (font_size * 0.55, line_height),
                 _ => (width, line_height),
             }
         }

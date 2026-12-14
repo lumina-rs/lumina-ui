@@ -315,6 +315,7 @@ impl SolsticeTheme {
                     }),
                     focused: None,
                 },
+                ..Default::default()
             },
 
             label: LabelTheme {
@@ -417,6 +418,7 @@ impl SolsticeTheme {
             // ─── Select ─────────────────────────────────────────────
             select: SelectTheme {
                 trigger_min_width: 200.0,
+                ..Default::default()
             },
 
             // ─── Scroll View ────────────────────────────────────────
@@ -494,6 +496,7 @@ impl SolsticeTheme {
                 track_border_width: 0.0,
                 off_border_color: None,
                 on_border_color: None,
+                ..Default::default()
             },
 
             // ─── Radio ──────────────────────────────────────────────

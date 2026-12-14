@@ -796,13 +796,14 @@ fn theme_faces_are_live() {
 // Aqua
 // =============================================================================
 
-/// The accent reaches every flat widget beside the gel: the checked box, the
-/// switch's track, the slider's and progress bar's fills and the active
-/// tab; the field is white. The page is a pinstripe of 4 px window-grey and
-/// white bands, whole for the frame's full height.
+/// Every Aqua control carries its gel gloss over the 4px pinstripe wallpaper:
+/// push buttons, raised active + silver inactive tabs, recessed text field,
+/// rounded-square checkboxes, silver/blue radio orbs, glossy toggle and slider,
+/// rippled progress bar with chasing-dots spinner, and an always-visible
+/// vertical Aqua scrollbar.
 #[test]
 fn aqua_widgets() {
-    let mut harness = harness(480, 420);
+    let mut harness = harness(540, 560);
     let scene = harness
         .render("aqua_widgets", scenes::aqua_widgets())
         .expect("render");
@@ -834,37 +835,166 @@ fn aqua_widgets() {
         "Cancel",
     );
 
-    // The tab bar's rule falls on the pinstripe, not the page, so the tabs
-    // are read on the tree alone.
+    let assert_has_gloss =
+        |resolved: &lumina::Style, gloss: &lumina_ui::theme::Gloss, what: &str| {
+            let stops: Vec<(Color, f32)> = resolved
+                .inline_gradient
+                .as_deref()
+                .map(|g| g.stops.iter().map(|s| (s.color, s.position)).collect())
+                .unwrap_or_default();
+            assert_eq!(stops.len(), gloss.fill.len(), "{what} stop count");
+            for ((got_c, got_p), (exp_c, exp_p)) in stops.iter().zip(gloss.fill.iter()) {
+                assert_same_color(*got_c, *exp_c, &format!("{what} stop"));
+                assert!((got_p - exp_p).abs() < 1e-5, "{what} stop position");
+            }
+            assert_eq!(
+                resolved.box_shadows.len(),
+                gloss.shadows.len(),
+                "{what} shadow count"
+            );
+        };
+
+    // Raised Aqua tabs: active tab uses blue gel, inactive tabs use silver gel.
     let tabs = theme.tabs();
+    let active_gloss = tabs.active_gloss.as_ref().expect("active tab gloss");
+    let inactive_gloss = tabs.inactive_gloss.as_ref().expect("inactive tab gloss");
     assert_eq!(
         text_color(tree, "General"),
         tabs.active_text.expect("named")
     );
+    let general = ancestor_with_role(tree, text_view(tree, "General"), Role::Tab);
+    assert_has_gloss(style(tree, general), active_gloss, "General tab");
     for label in ["Appearance", "Advanced"] {
         assert_eq!(text_color(tree, label), tabs.inactive_text.expect("named"));
+        let tab = ancestor_with_role(tree, text_view(tree, label), Role::Tab);
+        assert_has_gloss(style(tree, tab), inactive_gloss, label);
     }
-    let general = ancestor_with_role(tree, text_view(tree, "General"), Role::Tab);
-    let indicator = *children(tree, general)
-        .last()
-        .expect("the active tab's indicator");
-    assert_eq!(style(tree, indicator).background, accent, "the indicator");
-    assert_eq!(style(tree, keyed(tree, "field")).background, Color::WHITE);
+
+    // Recessed text field wears field_gloss and crisp (non-pill) corners.
+    let field_style = style(tree, keyed(tree, "field"));
+    assert_has_gloss(
+        field_style,
+        theme
+            .text_input()
+            .field_gloss
+            .as_ref()
+            .expect("field gloss"),
+        "Aqua field",
+    );
+    assert_eq!(
+        field_style.corner_radius_steps(),
+        [lumina::Radius::Px(theme.text_input().corner_radius); 4],
+        "Aqua text field stays crisp, not pill-shaped"
+    );
+
+    // Checkboxes are rounded squares (not circles) with silver/blue gel gloss.
+    let cb = theme.checkbox();
+    let checked_box = control_of(tree, "Checked");
+    let unchecked_box = control_of(tree, "Unchecked");
+    assert_eq!(
+        style(tree, checked_box).corner_radius_steps(),
+        [lumina::Radius::Px(cb.corner_radius); 4],
+        "Aqua checkbox is a rounded square, not a circle"
+    );
     let state = harness.context_mut().interaction_state_mut();
-    assert_same_color(
-        effective_style(tree, state, control_of(tree, "Checked")).background,
-        accent,
+    assert_has_gloss(
+        &effective_style(tree, state, checked_box),
+        cb.checked_gloss.as_ref().expect("checked checkbox gloss"),
         "Aqua Checked checkbox",
     );
-    assert_same_color(
-        effective_style(tree, state, control_of(tree, "On")).background,
-        accent,
+    assert_has_gloss(
+        &effective_style(tree, state, unchecked_box),
+        cb.unchecked_gloss
+            .as_ref()
+            .expect("unchecked checkbox gloss"),
+        "Aqua Unchecked checkbox",
+    );
+
+    // Radios switch from silver orb to blue gel orb on selection.
+    let radio = theme.radio();
+    assert_has_gloss(
+        &effective_style(tree, state, control_of(tree, "Small")),
+        radio.circle_gloss.as_ref().expect("unselected radio gloss"),
+        "Aqua Small radio",
+    );
+    assert_has_gloss(
+        &effective_style(tree, state, control_of(tree, "Medium")),
+        radio.checked_gloss.as_ref().expect("selected radio gloss"),
+        "Aqua Medium radio",
+    );
+
+    // Toggle track uses Aqua on_gloss.
+    assert_has_gloss(
+        &effective_style(tree, state, control_of(tree, "On")),
+        theme.toggle().on_gloss.as_ref().expect("toggle on gloss"),
         "Aqua On toggle",
     );
-    let slider = children(tree, keyed(tree, "slider"));
-    assert_eq!(style(tree, children(tree, slider[1])[0]).background, accent);
-    let progress = with_role(tree, Role::ProgressBar);
-    assert_eq!(style(tree, children(tree, progress)[0]).background, accent);
+
+    // Slider groove, fill, and thumb wear Aqua glosses.
+    let slider_children = children(tree, keyed(tree, "slider"));
+    assert_has_gloss(
+        style(tree, children(tree, slider_children[0])[0]),
+        theme.slider().track_gloss.as_ref().expect("slider track"),
+        "Aqua slider track",
+    );
+    assert_has_gloss(
+        style(tree, children(tree, slider_children[1])[0]),
+        theme.slider().fill_gloss.as_ref().expect("slider fill"),
+        "Aqua slider fill",
+    );
+
+    // Progress bar wears sunken track gloss, cylindrical fill gloss, and wave overlay.
+    let progress_views = all_with_role(tree, Role::ProgressBar);
+    let progress_bar_id = progress_views[0];
+    let p_theme = theme.progress();
+    assert_has_gloss(
+        style(tree, progress_bar_id),
+        p_theme.track_gloss.as_ref().expect("progress track"),
+        "Aqua progress track",
+    );
+    let fill_id = children(tree, progress_bar_id)[0];
+    assert_has_gloss(
+        style(tree, fill_id),
+        p_theme.fill_gloss.as_ref().expect("progress fill"),
+        "Aqua progress fill",
+    );
+    assert!(
+        !children(tree, fill_id).is_empty(),
+        "Aqua progress fill carries its repeating wave overlay child"
+    );
+
+    // Always-visible vertical scrollbar uses horizontal cross-axis gloss.
+    let bar = with_role(tree, Role::ScrollBar);
+    let bar_children = children(tree, bar);
+    let track_grad = style(tree, bar_children[0])
+        .inline_gradient
+        .as_deref()
+        .expect("scrollbar track gloss");
+    assert_eq!(
+        track_grad.stops.len(),
+        theme
+            .scroll_view()
+            .track_gloss
+            .as_ref()
+            .expect("track gloss")
+            .fill
+            .len()
+    );
+    let thumb_visual = children(tree, bar_children[1])[0];
+    let thumb_grad = style(tree, thumb_visual)
+        .inline_gradient
+        .as_deref()
+        .expect("scrollbar thumb gloss");
+    assert_eq!(
+        thumb_grad.stops.len(),
+        theme
+            .scroll_view()
+            .thumb_gloss
+            .as_ref()
+            .expect("thumb gloss")
+            .fill
+            .len()
+    );
 
     let (_, height) = scene.size();
     for y in 0..height {
@@ -880,6 +1010,32 @@ fn aqua_widgets() {
             &format!("the pinstripe at row {y}"),
         );
     }
+}
+
+/// The Graphite appearance applies its desaturated gel family across every
+/// glossy Aqua control (checkboxes, radios, progress bar, scrollbar, tabs).
+#[test]
+fn aqua_graphite_widgets() {
+    let mut harness = harness(540, 560);
+    let scene = harness
+        .render("aqua_graphite_widgets", scenes::aqua_graphite_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    assert_eq!(theme.colors().primary, aqua::GRAPHITE);
+
+    let state = harness.context_mut().interaction_state_mut();
+    let checked_box = effective_style(tree, state, control_of(tree, "Checked"));
+    let mid = checked_box
+        .inline_gradient
+        .as_deref()
+        .expect("graphite checked gloss")
+        .stops[3]
+        .color;
+    assert!(
+        (mid.r - mid.b).abs() < 0.08,
+        "graphite checked checkbox should stay desaturated: {mid:?}"
+    );
 }
 
 // =============================================================================

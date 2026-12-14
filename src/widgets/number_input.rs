@@ -36,8 +36,8 @@ use lumina::Role;
 use lumina::text::{TextEditAction, match_text_edit_action};
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
-    ThemeContext,
+    ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextMetrics, TextTier,
+    Theme, ThemeContext,
 };
 use crate::widgets::ControlSize;
 use crate::widgets::generate_widget_key;
@@ -437,8 +437,10 @@ impl NumberInputState {
 struct NumberInputThemeData {
     height: f32,
     padding_h: f32,
+    corner_radius: f32,
     border_width: f32,
     background: Color,
+    field_gloss: Option<Gloss>,
     border_color: Color,
     focus_border_color: Color,
     text_color: Color,
@@ -482,8 +484,10 @@ impl NumberInputThemeData {
         Self {
             height: ti.height,
             padding_h: ti.padding_horizontal,
+            corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             background: ti.background.unwrap_or(colors.background),
+            field_gloss: ti.field_gloss.clone(),
             border_color: ti.border_color.unwrap_or(colors.disabled),
             focus_border_color: ti.focus_border_color.unwrap_or(colors.primary),
             text_color: ti.text_color.unwrap_or(colors.text),
@@ -774,9 +778,17 @@ impl NumberInput {
             td.text_color
         };
 
+        let field_gloss = td
+            .field_gloss
+            .as_ref()
+            .filter(|_| !matches!(td.text_field_variant, TextFieldVariant::Underlined))
+            .map(|g| {
+                let g = g.scaled(density);
+                if disabled { g.with_opacity(0.5) } else { g }
+            });
         let corner_radius = match td.control_shape {
             ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => height / 2.0,
+            ControlShape::Pill => (td.corner_radius * density).min(height / 2.0),
             ControlShape::Sharp => 0.0,
             ControlShape::Squircle { radius } => radius,
         };
@@ -802,9 +814,12 @@ impl NumberInput {
         match td.text_field_variant {
             TextFieldVariant::Outlined => {
                 container_style = container_style
-                    .background(bg)
                     .border(td.border_width, border_col)
                     .corner_radius(Radius::Px(corner_radius));
+                container_style = match &field_gloss {
+                    Some(gloss) => gloss.apply(container_style),
+                    None => container_style.background(bg),
+                };
             }
             TextFieldVariant::Underlined => {
                 container_style = container_style
@@ -813,9 +828,11 @@ impl NumberInput {
                     .corner_radius(Radius::Px(0.0));
             }
             TextFieldVariant::Filled => {
-                container_style = container_style
-                    .background(bg)
-                    .corner_radius(Radius::Px(corner_radius));
+                container_style = container_style.corner_radius(Radius::Px(corner_radius));
+                container_style = match &field_gloss {
+                    Some(gloss) => gloss.apply(container_style),
+                    None => container_style.background(bg),
+                };
             }
         }
 

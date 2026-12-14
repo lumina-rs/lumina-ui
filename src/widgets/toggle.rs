@@ -42,7 +42,7 @@ use lumina::Role;
 use std::rc::Rc;
 
 use crate::theme::{
-    FocusIndicatorStyle, InteractionFeedback, StyledText, TextMetrics, Theme, ThemeContext,
+    FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextMetrics, Theme, ThemeContext,
 };
 
 // =============================================================================
@@ -55,9 +55,12 @@ struct ToggleThemeColors {
     // Track colors
     on_color: Color,
     off_color: Color,
+    off_gloss: Option<Gloss>,
+    on_gloss: Option<Gloss>,
 
     // Knob
     knob_color: Color,
+    knob_gloss: Option<Gloss>,
     knob_shadow_softness: f32,
     knob_shadow_color: Color,
     knob_shadow_offset: [f32; 2],
@@ -110,7 +113,10 @@ impl ToggleThemeColors {
         Self {
             on_color,
             off_color,
+            off_gloss: tg.off_gloss.clone(),
+            on_gloss: tg.on_gloss.clone(),
             knob_color: tg.knob_color.unwrap_or(Color::WHITE),
+            knob_gloss: tg.knob_gloss.clone(),
             knob_shadow_softness: tg.knob_shadow_softness,
             knob_shadow_color: tg.knob_shadow_color,
             knob_shadow_offset: tg.knob_shadow_offset,
@@ -253,21 +259,46 @@ impl Toggle {
         let knob_cr = tc.knob_radius.unwrap_or(kh / 2.0);
         let knob_top = (th - kh) / 2.0 - bw;
         let knob_left = inset - bw;
+        let prep_gloss = |gloss: Option<&Gloss>| {
+            gloss.map(|g| {
+                let g = g.scaled(density);
+                if self.disabled {
+                    g.with_opacity(0.5)
+                } else {
+                    g
+                }
+            })
+        };
+        let off_gloss = prep_gloss(tc.off_gloss.as_ref());
+        let on_gloss = prep_gloss(tc.on_gloss.as_ref());
+        let knob_gloss = tc.knob_gloss.as_ref().map(|g| {
+            let g = g.scaled(density);
+            if self.disabled {
+                g.with_opacity(0.7)
+            } else {
+                g
+            }
+        });
+
         let mut knob_style = Style::new()
             .position(Position::Absolute)
             .size(kw, kh)
             .left(knob_left)
             .top(knob_top)
             .corner_radius(Radius::Px(knob_cr))
-            .background(knob_bg)
             .pointer_events(false);
 
-        if tc.knob_shadow_softness > 0.0 {
-            knob_style = knob_style.shadow(
-                tc.knob_shadow_softness,
-                tc.knob_shadow_color,
-                tc.knob_shadow_offset,
-            );
+        if let Some(gloss) = &knob_gloss {
+            knob_style = gloss.apply(knob_style);
+        } else {
+            knob_style = knob_style.background(knob_bg);
+            if tc.knob_shadow_softness > 0.0 {
+                knob_style = knob_style.shadow(
+                    tc.knob_shadow_softness,
+                    tc.knob_shadow_color,
+                    tc.knob_shadow_offset,
+                );
+            }
         }
 
         // Derive a stable, collision-free key for the animated knob.
@@ -297,9 +328,16 @@ impl Toggle {
         let mut track_style = Style::new()
             .size(tw, th)
             .flex_shrink(0.0)
-            .corner_radius(Radius::Px(track_cr))
-            .background(off_bg);
-        let mut track_selected = StyleOverride::new().background(on_bg);
+            .corner_radius(Radius::Px(track_cr));
+        track_style = match &off_gloss {
+            Some(gloss) => gloss.apply(track_style),
+            None => track_style.background(off_bg),
+        };
+        let mut track_selected = StyleOverride::new();
+        track_selected = match &on_gloss {
+            Some(gloss) => gloss.apply_override(track_selected),
+            None => track_selected.background(on_bg),
+        };
 
         if tc.track_border_width > 0.0 {
             let off_border = fade(tc.off_border_color.unwrap_or(Color::TRANSPARENT));
@@ -332,7 +370,9 @@ impl Toggle {
         // Hover uses a relative brightness shift rather than an absolute fill so
         // clicking while hovered still lets the off ↔ on color spring through.
         if !self.disabled {
-            let hover_delta = if tc.off_color.luminance() > 0.25 {
+            let hover_delta = if off_gloss.is_some() || on_gloss.is_some() {
+                0.06
+            } else if tc.off_color.luminance() > 0.25 {
                 -0.08
             } else {
                 0.08

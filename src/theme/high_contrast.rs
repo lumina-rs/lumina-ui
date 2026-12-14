@@ -383,6 +383,7 @@ impl HighContrastTheme {
                     }),
                     focused: None,
                 },
+                ..Default::default()
             },
             label: LabelTheme {
                 color: Some(p.text),

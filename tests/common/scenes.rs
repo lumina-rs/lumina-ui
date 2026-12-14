@@ -3259,19 +3259,60 @@ pub fn aqua_buttons() -> View {
     .with_style(|s| s.background(aqua_palette::BACKGROUND))
 }
 
-/// The widget sweep over pinstripes: gel buttons alongside the flat-field
-/// widgets (inputs, form controls, tabs, progress) that share the aqua accent.
-/// The pinstripe declares its 8px period in pixels, so it renders 4px bands
-/// at any canvas size.
+/// The widget sweep over pinstripes: gel buttons alongside every glossy Aqua
+/// control (tabs, recessed field, pop-up select, checkboxes, radios, toggle,
+/// slider, rippled progress bar, chasing-dots spinner, and always-visible
+/// Aqua scrollbar). The pinstripe declares its 8px period in pixels, so it
+/// renders 4px bands at any canvas size.
 pub fn aqua_widgets() -> View {
-    use lumina_ui::theme::{AquaTheme, aqua_palette};
-    use lumina_ui::widgets::{progress_bar, slider, toggle};
-    let aqua = AquaTheme::new();
-    ThemeContext::set_current(ThemeContext::new(aqua.clone(), AquaTheme::graphite()));
+    aqua_widgets_with(
+        lumina_ui::theme::AquaTheme::new(),
+        lumina_ui::theme::AquaTheme::graphite(),
+        0,
+    )
+}
+
+/// The same Aqua widget sweep in the Graphite appearance.
+pub fn aqua_graphite_widgets() -> View {
+    aqua_widgets_with(
+        lumina_ui::theme::AquaTheme::graphite(),
+        lumina_ui::theme::AquaTheme::new(),
+        1,
+    )
+}
+
+fn aqua_widgets_with(
+    aqua: lumina_ui::theme::AquaTheme,
+    alt: lumina_ui::theme::AquaTheme,
+    appearance_idx: usize,
+) -> View {
+    use lumina_ui::label;
+    use lumina_ui::theme::aqua_palette;
+    use lumina_ui::widgets::{
+        progress_bar, radio_group, scroll_view, select_static, slider, spinner, toggle,
+    };
+    ThemeContext::set_current(ThemeContext::new(aqua.clone(), alt));
 
     let text_state = TextFieldState::new("Aqua");
     let slider_val = Signal::new(60.0f32);
     let on = Signal::new(true);
+    let choice = Signal::new(1usize);
+
+    let scroll_items = vstack((1..=12).map(|i| label(format!("Document {i}")).build()))
+        .gap(Space::Xs)
+        .build()
+        .with_style(|s| s.padding(Space::Sm));
+    let scroller = scroll_view(scroll_items)
+        .viewport_height(100.0)
+        .content_height(280.0)
+        .theme(&aqua)
+        .build()
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .background(Color::WHITE)
+                .border(1.0, aqua_palette::BORDER)
+                .corner_radius(Radius::Px(3.0))
+        });
 
     center_in_frame(
         vstack([
@@ -3287,21 +3328,43 @@ pub fn aqua_widgets() -> View {
             tabs_static(&["General", "Appearance", "Advanced"], 0)
                 .theme(&aqua)
                 .build(),
-            text_input(&text_state)
-                .theme(&aqua)
-                .placeholder("Type here...")
-                .key("field")
-                .build(),
+            hstack([
+                text_input(&text_state)
+                    .theme(&aqua)
+                    .placeholder("Type here...")
+                    .key("field")
+                    .build()
+                    .with_style(|s| s.flex_grow(1.0)),
+                select_static(&["Blue", "Graphite"], Some(appearance_idx))
+                    .theme(&aqua)
+                    .build(),
+            ])
+            .gap(Space::Md)
+            .build(),
             hstack([
                 checkbox(true, "Checked").theme(&aqua).build(),
+                checkbox(false, "Unchecked").theme(&aqua).build(),
                 toggle(&on, "On").theme(&aqua).build(),
             ])
-            .gap(Space::Lg)
+            .gap(Space::Md)
             .build(),
+            radio_group(&["Small", "Medium", "Large"], &choice)
+                .horizontal()
+                .theme(&aqua)
+                .build(),
             slider(&slider_val).theme(&aqua).key("slider").build(),
-            progress_bar(0.65).theme(&aqua).build(),
+            hstack([
+                progress_bar(0.65)
+                    .theme(&aqua)
+                    .build()
+                    .with_style(|s| s.flex_grow(1.0)),
+                spinner().theme(&aqua).build(),
+            ])
+            .gap(Space::Md)
+            .build(),
+            scroller,
         ])
-        .gap(Space::Px(14.0))
+        .gap(Space::Px(12.0))
         .build(),
     )
     .with_style(move |s| {

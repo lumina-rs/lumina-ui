@@ -388,6 +388,7 @@ fn echo_typed(state: &TextFieldState, before: &str, duration: Duration, timer_ke
 pub(crate) struct TextInputThemeData {
     height: f32,
     padding_h: f32,
+    corner_radius: f32,
     border_width: f32,
     background: Color,
     field_gloss: Option<Gloss>,
@@ -427,6 +428,7 @@ impl TextInputThemeData {
         Self {
             height: ti.height,
             padding_h: ti.padding_horizontal,
+            corner_radius: ti.corner_radius,
             border_width: ti.border_width,
             background: ti.background.unwrap_or(colors.background),
             field_gloss: ti.field_gloss.clone(),
@@ -857,7 +859,7 @@ impl TextInput {
         };
         let corner_radius = match td.control_shape {
             ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => height / 2.0,
+            ControlShape::Pill => (td.corner_radius * density).min(height / 2.0),
             ControlShape::Sharp => 0.0,
             ControlShape::Squircle { radius } => radius,
         };

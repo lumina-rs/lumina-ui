@@ -43,6 +43,7 @@ struct RadioThemeColors {
     dot_color: Color,
     hover_bg: Color,
     circle_gloss: Option<Gloss>,
+    checked_gloss: Option<Gloss>,
 
     // Label
     text_primary: Color,
@@ -86,6 +87,7 @@ impl RadioThemeColors {
             dot_color: radio.dot_color.unwrap_or(colors.primary),
             hover_bg: radio.hover_color.unwrap_or(colors.hover_overlay),
             circle_gloss: radio.circle_gloss.clone(),
+            checked_gloss: radio.checked_gloss.clone(),
             text_primary: colors.text,
             text_disabled: colors.text_secondary,
             circle_size: radio.circle_size,
@@ -338,10 +340,14 @@ fn build_radio_view(
     };
 
     // The circle is outline-only unless the theme gives it a glossy face.
-    let circle_gloss = tc.circle_gloss.as_ref().map(|g| {
-        let g = g.scaled(density);
-        if disabled { g.with_opacity(0.5) } else { g }
-    });
+    let prep_gloss = |gloss: Option<&Gloss>| {
+        gloss.map(|g| {
+            let g = g.scaled(density);
+            if disabled { g.with_opacity(0.5) } else { g }
+        })
+    };
+    let circle_gloss = prep_gloss(tc.circle_gloss.as_ref());
+    let checked_gloss = prep_gloss(tc.checked_gloss.as_ref());
 
     let mut circle_style = Style::new()
         .size(circle_size, circle_size)
@@ -364,9 +370,15 @@ fn build_radio_view(
     let dot_key = format!("{circle_key}__dot");
 
     let mut circle_view = View::new().key(circle_key.clone()).style(circle_style);
+    let mut circle_selected = StyleOverride::new();
     if !disabled {
-        circle_view =
-            circle_view.selected_style(StyleOverride::new().border_color(tc.checked_border));
+        circle_selected = circle_selected.border_color(tc.checked_border);
+    }
+    if let Some(gloss) = &checked_gloss {
+        circle_selected = gloss.apply_override(circle_selected);
+    }
+    if !disabled || checked_gloss.is_some() {
+        circle_view = circle_view.selected_style(circle_selected);
     }
 
     // Inner dot stays mounted so it springs in and out via `selected_style`,
@@ -405,9 +417,10 @@ fn build_radio_view(
 
     // Hover/pressed interactive styles on the circle
     if !disabled {
-        let hover_override = match &circle_gloss {
-            Some(_) => StyleOverride::new().brightness(0.06),
-            None => StyleOverride::new().background(tc.hover_bg),
+        let hover_override = if circle_gloss.is_some() || checked_gloss.is_some() {
+            StyleOverride::new().brightness(0.06)
+        } else {
+            StyleOverride::new().background(tc.hover_bg)
         };
         let mut pressed_override = StyleOverride::new();
 

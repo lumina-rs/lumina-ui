@@ -638,6 +638,7 @@ impl VistaTheme {
                     disabled: None,
                     focused: None,
                 },
+                ..Default::default()
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
