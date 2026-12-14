@@ -2,9 +2,9 @@
 //!
 //! Showcases modern `lumina-ui` form controls, declarative validation,
 //! platform IME content types, reactive state (zero `on_tick` polling),
-//! responsive scrolling via [`page`], and live theme-idiom switching between
-//! Apple (Frosted / Obsidian — Lollipop handles + Round magnifier) and
-//! Material (Solstice / Ember — Teardrop handles + Bar magnifier).
+//! responsive scrolling via [`page`], and live theme-pair switching between
+//! Frosted / Obsidian (Lollipop handles + Round magnifier) and
+//! Solstice / Ember (Teardrop handles + Bar magnifier).
 
 use lumina::{
     ImeAction, ImeContentKind, ImeContentType, RichText, Signal, Space, SpanStyle, TextSpan, View,
@@ -20,36 +20,36 @@ use crate::widgets::{
     rich_label, segmented_control_controlled, text_area, text_input,
 };
 
-/// Theme family selectable in the demo header so touch-selection chrome
-/// (Lollipop + Round vs Teardrop + Bar) can be compared live.
+/// Theme pair selectable in the demo header so both touch-selection chrome
+/// styles (Lollipop + Round vs Teardrop + Bar) can be compared live.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ThemeIdiom {
-    /// Apple-style Frosted (light) / Obsidian (dark): Lollipop handles + Round loupe.
-    Apple,
-    /// Material-style Solstice (light) / Ember (dark): Teardrop handles + Bar loupe.
-    Material,
+pub enum ThemePair {
+    /// Frosted (light) / Obsidian (dark): Lollipop handles + Round loupe.
+    FrostedObsidian,
+    /// Solstice (light) / Ember (dark): Teardrop handles + Bar loupe.
+    SolsticeEmber,
 }
 
-impl ThemeIdiom {
+impl ThemePair {
     fn index(self) -> usize {
         match self {
-            Self::Apple => 0,
-            Self::Material => 1,
+            Self::FrostedObsidian => 0,
+            Self::SolsticeEmber => 1,
         }
     }
 
     fn from_index(idx: usize) -> Self {
         match idx {
-            1 => Self::Material,
-            _ => Self::Apple,
+            1 => Self::SolsticeEmber,
+            _ => Self::FrostedObsidian,
         }
     }
 
-    /// Installs this idiom's light/dark + high-contrast pair as the ambient theme context.
+    /// Installs this pair's light/dark + high-contrast themes as the ambient context.
     pub fn apply(self) {
         let ctx = match self {
-            Self::Apple => ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
-            Self::Material => ThemeContext::new(SolsticeTheme::new(), EmberTheme::new()),
+            Self::FrostedObsidian => ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
+            Self::SolsticeEmber => ThemeContext::new(SolsticeTheme::new(), EmberTheme::new()),
         }
         .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark());
         ThemeContext::set_current(ctx);
@@ -73,8 +73,8 @@ pub struct FormDemoState {
     pub notes: TextFieldState,
     /// Disabled read-only reference field.
     pub disabled: TextFieldState,
-    /// Selected theme idiom (Apple vs Material).
-    pub idiom: Signal<ThemeIdiom>,
+    /// Selected theme pair (Frosted/Obsidian vs Solstice/Ember).
+    pub theme_pair: Signal<ThemePair>,
     /// Status message set on form submission.
     pub submitted: Signal<String>,
 }
@@ -100,7 +100,7 @@ impl FormDemoState {
                 "Double-tap or long-press any word to drag touch selection handles and inspect the magnifier loupe.\n\nSwipe vertically anywhere on the page to scroll.",
             ),
             disabled: TextFieldState::new("This field is read-only"),
-            idiom: Signal::new(ThemeIdiom::Apple),
+            theme_pair: Signal::new(ThemePair::FrostedObsidian),
             submitted: Signal::new(String::new()),
         }
     }
@@ -149,7 +149,7 @@ pub fn scene(state: &FormDemoState) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let dark = crate::preferences().color_scheme.is_dark();
-    let idiom = state.idiom.get();
+    let theme_pair = state.theme_pair.get();
     let revealed = state.reveal_password.get();
 
     // =========================================================================
@@ -174,15 +174,20 @@ pub fn scene(state: &FormDemoState) -> View {
     .caption()
     .build();
 
-    let idiom_picker = segmented_control_controlled(&["Apple", "Material"], Some(idiom.index()), {
-        let idiom_sig = state.idiom.clone();
+    let pair_labels: &[&str] = if dark {
+        &["Obsidian", "Ember"]
+    } else {
+        &["Frosted", "Solstice"]
+    };
+    let theme_picker = segmented_control_controlled(pair_labels, Some(theme_pair.index()), {
+        let pair_sig = state.theme_pair.clone();
         move |idx| {
-            let next = ThemeIdiom::from_index(idx);
-            idiom_sig.set(next);
+            let next = ThemePair::from_index(idx);
+            pair_sig.set(next);
             next.apply();
         }
     })
-    .key("theme-idiom")
+    .key("theme-pair")
     .build();
 
     let mode_button = button(if dark { "Light Mode" } else { "Dark Mode" })
@@ -191,7 +196,7 @@ pub fn scene(state: &FormDemoState) -> View {
         .build()
         .on_click(crate::toggle_color_scheme);
 
-    let controls_row = hstack([idiom_picker, mode_button]).gap(Space::Sm).build();
+    let controls_row = hstack([theme_picker, mode_button]).gap(Space::Sm).build();
 
     // =========================================================================
     // Account & Contact Form Card
@@ -367,12 +372,12 @@ pub fn scene(state: &FormDemoState) -> View {
     // Rich Text & Touch Hints Card
     // =========================================================================
 
-    let touch_hint = match idiom {
-        ThemeIdiom::Apple => {
-            "Apple idiom: double-tap selects a word with Lollipop handles; long-press places the caret under a Round 1.5x loupe."
+    let touch_hint = match theme_pair {
+        ThemePair::FrostedObsidian => {
+            "Frosted / Obsidian: Lollipop handles + Round 1.5x loupe — double-tap selects a word; long-press places the caret under the loupe."
         }
-        ThemeIdiom::Material => {
-            "Material idiom: long-press or double-tap selects a word with Teardrop handles and drags under a Bar 1.25x loupe."
+        ThemePair::SolsticeEmber => {
+            "Solstice / Ember: Teardrop handles + Bar 1.25x loupe — long-press or double-tap selects a word and drags under the loupe."
         }
     };
 

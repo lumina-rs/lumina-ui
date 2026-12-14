@@ -5,8 +5,8 @@
 //! - Reactive `TextFieldState` and `NumberInputState` (zero `on_tick` polling)
 //! - Single-line `text_input` (text, email, revealable password, disabled),
 //!   `number_input`, and multi-line `text_area`
-//! - Live theme switching between Apple (Frosted/Obsidian) and Material
-//!   (Solstice/Ember) idioms plus Light/Dark mode
+//! - Live theme switching between Frosted/Obsidian and Solstice/Ember
+//!   pairs plus Light/Dark mode
 //! - Responsive scrolling `page()` container with safe-area padding
 //!
 //! # Running

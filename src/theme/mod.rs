@@ -2098,23 +2098,22 @@ impl Default for TextInputTheme {
     }
 }
 
-/// Visual geometry and interaction idiom for touch text-selection handles.
+/// Visual geometry and interaction style for touch text-selection handles.
 ///
 /// The handle style controls both how handles are drawn and the default
 /// long-press gesture inside editable text:
-/// - [`Lollipop`](Self::Lollipop) (Apple idiom): circular knob mounted on a
-///   thin vertical bar (top-left for start, bottom-right for end); long-press
-///   places the caret under a live magnifier loupe.
-/// - [`Teardrop`](Self::Teardrop) (Android / Material idiom): droplet hanging
-///   below the line (mirrored for start/end, symmetric for insertion);
-///   long-press selects the word under the finger and reveals handles and the
-///   edit menu.
+/// - [`Lollipop`](Self::Lollipop): circular knob mounted on a thin vertical
+///   stem (top-left for start, bottom-right for end); long-press places the
+///   caret under a live magnifier loupe.
+/// - [`Teardrop`](Self::Teardrop): droplet hanging below the line (mirrored
+///   for start/end, symmetric for insertion); long-press selects the word
+///   under the finger and reveals handles and the edit menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum HandleStyle {
-    /// Circular knob on a thin stem along the selection edge (Apple idiom).
+    /// Circular knob on a thin stem along the selection edge.
     Lollipop,
-    /// Droplet hanging beneath the selection edge (Android / Material idiom).
+    /// Droplet hanging beneath the selection edge.
     #[default]
     Teardrop,
 }
@@ -2157,7 +2156,7 @@ pub struct HandleTheme {
 }
 
 impl HandleTheme {
-    /// Apple-style lollipop handle preset (12px knob, 2px stem, 44px touch target).
+    /// Lollipop handle preset (12px knob, 2px stem, 44px touch target).
     pub fn lollipop() -> Self {
         Self {
             style: HandleStyle::Lollipop,
@@ -2170,7 +2169,7 @@ impl HandleTheme {
         }
     }
 
-    /// Material/Android-style teardrop handle preset (18px drop, 44px touch target).
+    /// Teardrop handle preset (18px drop, 44px touch target).
     pub fn teardrop() -> Self {
         Self {
             style: HandleStyle::Teardrop,
@@ -2194,9 +2193,9 @@ impl Default for HandleTheme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum MagnifierStyle {
-    /// Circular/oval loupe centered above the finger (Apple idiom).
+    /// Circular/oval loupe centered above the finger.
     Round,
-    /// Rounded horizontal bar loupe above the finger (Android / Material idiom).
+    /// Rounded horizontal bar loupe above the finger.
     #[default]
     Bar,
 }
@@ -2235,7 +2234,7 @@ pub struct MagnifierTheme {
 }
 
 impl MagnifierTheme {
-    /// Apple-style round loupe preset (92x92 ellipse, 1.5x zoom, 56px offset).
+    /// Round loupe preset (92x92 ellipse, 1.5x zoom, 66px offset).
     pub fn round() -> Self {
         Self {
             style: MagnifierStyle::Round,
@@ -2250,7 +2249,7 @@ impl MagnifierTheme {
         }
     }
 
-    /// Android/Material-style horizontal bar loupe preset (108x48, 1.25x zoom, 50px offset).
+    /// Horizontal bar loupe preset (108x48, 1.25x zoom, 50px offset).
     pub fn bar(corner_radius: f32) -> Self {
         Self {
             style: MagnifierStyle::Bar,

@@ -24,7 +24,7 @@ slow.
 ## What to exercise
 
 - Touch scrolling: swipe vertically anywhere on the page (and inside the multi-line Notes field)
-- Touch text selection & magnifier: switch between **Apple** (Lollipop handles + Round 1.5× loupe) and **Material** (Teardrop handles + Bar 1.25× loupe), double-tap or long-press words, drag handles, and test Cut/Copy/Paste/Select All
+- Touch text selection & magnifier: switch between **Frosted / Obsidian** (Lollipop handles + Round 1.5× loupe) and **Solstice / Ember** (Teardrop handles + Bar 1.25× loupe), double-tap or long-press words, drag handles, and test Cut/Copy/Paste/Select All
 - Password isolation: try selecting the Password field (Cut/Copy are omitted; toggle reveal to inspect)
 - Typing, IME composition (e.g. pinyin → hanzi), preedit rendering
 - Selection: Shift+arrows, word/line variants per platform conventions

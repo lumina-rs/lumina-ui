@@ -53,13 +53,13 @@ const CARET_TAP_PROXIMITY: f32 = 18.0;
 /// Active touch-drag interaction for a text field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TouchDragMode {
-    /// Apple-idiom long-press caret placement or insertion-handle drag.
+    /// Long-press caret placement or insertion-handle drag.
     Caret,
     /// Dragging the selection start handle.
     StartHandle,
     /// Dragging the selection end handle.
     EndHandle,
-    /// Google/Material-idiom long-press word drag (extends selection by words).
+    /// Long-press word drag (extends selection by words).
     WordDrag,
 }
 
@@ -75,7 +75,7 @@ pub(crate) struct TouchSelectionSnapshot {
     pub drag: Option<TouchDragMode>,
     /// Current pointer coordinates in logical window space during a drag.
     pub drag_point: Option<(f32, f32)>,
-    /// Initial word byte range anchored on a Google-idiom long-press.
+    /// Initial word byte range anchored on a teardrop long-press.
     pub word_anchor: Option<(usize, usize)>,
 }
 
@@ -439,10 +439,10 @@ pub(crate) fn handle_touch_down(
 
 /// Handles a touch `PointerEventKind::LongPress` on a text field.
 ///
-/// - [`HandleStyle::Lollipop`] (Apple idiom): places the caret under the finger,
+/// - [`HandleStyle::Lollipop`]: places the caret under the finger,
 ///   opens the live round magnifier loupe, and captures the pointer so dragging
 ///   slides the caret smoothly.
-/// - [`HandleStyle::Teardrop`] (Google / Material idiom): selects the word under
+/// - [`HandleStyle::Teardrop`]: selects the word under
 ///   the finger, activates selection handles, and captures so continuing to drag
 ///   extends selection by word under the bar magnifier loupe.
 pub(crate) fn handle_touch_long_press(
