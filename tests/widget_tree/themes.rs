@@ -793,12 +793,14 @@ fn vista_list_selection() {
 fn assert_list_selection(tree: &ViewTree, selected: ViewId) {
     let theme = theme();
     let list = theme.list();
+    let sv = lumina_ui::widgets::ScrollbarConfig::from_theme(&*theme);
+    let gutter = sv.width + sv.padding * 2.0;
     let (whole, row) = (bounds(tree, keyed(tree, "list")), bounds(tree, selected));
     assert_eq!(
         (row.x, row.width),
         (
             whole.x + list.highlight_inset,
-            whole.width - 2.0 * list.highlight_inset
+            whole.width - gutter - 2.0 * list.highlight_inset
         ),
         "the selected row's span"
     );

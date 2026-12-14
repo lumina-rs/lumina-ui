@@ -20,7 +20,7 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Radius, Space, Style, V
 use lumina::Role;
 
 use crate::theme::{
-    StyledText, TextMetrics, Theme, ThemeContext, best_ink, composite_over, contrast_ratio,
+    StyledText, TextMetrics, Theme, ThemeContext, best_ink, composite_over_srgb, contrast_ratio,
     nudge_lightness_for_contrast,
 };
 
@@ -104,15 +104,17 @@ impl BadgeThemeData {
         // Derive semantic badge ink from the theme's own semantic accents so
         // custom themes, high contrast, and color-vision simulations propagate
         // to light-mode badges while guaranteeing WCAG AA (>= 4.5:1) contrast
-        // over the tinted pill surface.
+        // over the gamma-sRGB composited pill on both page and card grounds.
         let badge_ink = |accent: Color, bg_tint: Color| -> Color {
-            let eff_bg = composite_over(bg_tint, colors.surface);
-            let opaque_accent = accent.with_alpha(1.0);
-            if contrast_ratio(opaque_accent, eff_bg) >= 4.5 {
-                opaque_accent
-            } else {
-                nudge_lightness_for_contrast(opaque_accent, eff_bg, 4.5)
+            let on_surface = composite_over_srgb(bg_tint, colors.surface);
+            let on_page = composite_over_srgb(bg_tint, colors.background);
+            let mut ink = accent.with_alpha(1.0);
+            for eff_bg in [on_surface, on_page] {
+                if contrast_ratio(ink, eff_bg) < 4.5 {
+                    ink = nudge_lightness_for_contrast(ink, eff_bg, 4.5);
+                }
             }
+            ink
         };
 
         let info_bg = colors.primary.with_alpha(badge_alpha);
@@ -502,19 +504,21 @@ mod tests {
         ];
         for theme in themes {
             let data = BadgeThemeData::from_theme(theme);
-            let surf = theme.colors().surface;
+            let grounds = [theme.colors().surface, theme.colors().background];
             for (name, bg, fg) in [
                 ("info", data.info_bg, data.info_text),
                 ("success", data.success_bg, data.success_text),
                 ("warning", data.warning_bg, data.warning_text),
                 ("error", data.error_bg, data.error_text),
             ] {
-                let eff_bg = composite_over(bg, surf);
-                let ratio = contrast_ratio(fg, eff_bg);
-                assert!(
-                    ratio + 0.05 >= 4.5,
-                    "{name} badge text contrast {ratio:.2}:1 below WCAG AA 4.5:1"
-                );
+                for ground in grounds {
+                    let eff_bg = composite_over_srgb(bg, ground);
+                    let ratio = contrast_ratio(fg, eff_bg);
+                    assert!(
+                        ratio + 0.05 >= 4.5,
+                        "{name} badge text contrast {ratio:.2}:1 below WCAG AA 4.5:1"
+                    );
+                }
             }
         }
     }

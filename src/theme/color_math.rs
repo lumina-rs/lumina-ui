@@ -557,6 +557,26 @@ pub fn composite_over(fg: Color, bg: Color) -> Color {
     Color::linear(r, g, b, out_a)
 }
 
+/// Composites `fg` over `bg` in gamma-encoded sRGB space — matching
+/// `lumina-ui`'s default `BlendSpace::Srgb` compositing pipeline.
+pub fn composite_over_srgb(fg: Color, bg: Color) -> Color {
+    let a_f = fg.a.clamp(0.0, 1.0);
+    let a_b = bg.a.clamp(0.0, 1.0);
+    let out_a = a_f + a_b * (1.0 - a_f);
+    if out_a <= 1e-6 {
+        return Color::TRANSPARENT;
+    }
+    let [fr, fg_c, fb, _] = fg.to_srgba();
+    let [br, bg_c, bb, _] = bg.to_srgba();
+    let inv = 1.0 / out_a;
+    Color::srgba(
+        (fr * a_f + br * a_b * (1.0 - a_f)) * inv,
+        (fg_c * a_f + bg_c * a_b * (1.0 - a_f)) * inv,
+        (fb * a_f + bb * a_b * (1.0 - a_f)) * inv,
+        out_a,
+    )
+}
+
 /// Computes the WCAG 2.1 contrast ratio (`1.0..=21.0`) of `fg` over `bg`.
 ///
 /// Translucent foreground colors (`fg.a < 1.0`) are composited over an opaque

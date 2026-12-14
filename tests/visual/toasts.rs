@@ -9,7 +9,7 @@
 use lumina::layout::{Rect, ViewTree};
 use lumina::math::spring_step;
 use lumina::testing::{Fuzz, capture, compare_renders};
-use lumina::{Color, Space, Transition, View, ViewId};
+use lumina::{Color, Space, View, ViewId};
 use lumina_ui::overlay::ToastLayerExt;
 use lumina_ui::theme::{Theme, ThemeContext};
 use lumina_ui::{ToastHost, ToastId, ToastVariant, toast};
@@ -391,10 +391,11 @@ fn toast_host_enter_and_focus_ring() {
             assert!(progress > entered, "frame {frame}: the cards fade back out");
             entered = progress;
             if frame == 0 {
-                let (first, _) = spring_step(0.0, 0.0, 1.0, Transition::SNAPPY, DT);
+                let spring = theme.motion_profile().transition();
+                let (first, _) = spring_step(0.0, 0.0, 1.0, spring, DT);
                 assert!(
                     (progress - first).abs() < 1e-4,
-                    "the first frame is {progress} of the way in; the snappy spring is {first}"
+                    "the first frame is {progress} of the way in; the theme's overlay spring is {first}"
                 );
             }
         }
@@ -512,7 +513,9 @@ fn toast_host_middle_dismiss() {
     let messages = SHOWN.map(|(message, _)| message);
 
     // Twin host with a blank middle action, recorded across the live frame and
-    // six dismiss frames.
+    // twelve dismiss frames (enough for the theme's overlay spring to fade the
+    // ghost out and settle the stack).
+    const DISMISS_FRAMES: usize = 12;
     let (twin_slots, twin_live, twin_frames) = {
         let mut twin = Host::on(&mut harness);
         let twin_ids = twin.show(&SHOWN, " ");
@@ -520,7 +523,7 @@ fn toast_host_middle_dismiss() {
         let twin_slots = twin.slots(&messages);
         let twin_live = twin.draw();
         twin.host.dismiss(twin_ids[1]);
-        let twin_frames: Vec<Vec<u8>> = (0..6)
+        let twin_frames: Vec<Vec<u8>> = (0..DISMISS_FRAMES)
             .map(|_| {
                 twin.frame();
                 twin.draw()
@@ -575,7 +578,7 @@ fn toast_host_middle_dismiss() {
             );
 
             let ink = differing_columns(&pixels, plain, slots[1]);
-            if frame < 2 {
+            if frame < 3 {
                 let (x0, x1) = ink.unwrap_or_else(|| panic!("frame {frame}: the ghost draws Undo"));
                 let shift = x0 - l0;
                 assert!(
@@ -592,9 +595,8 @@ fn toast_host_middle_dismiss() {
                 let strength = largest_difference(&pixels, plain, slots[1]);
                 assert!(strength < faded, "frame {frame}: the ghost fades back in");
                 faded = strength;
-            } else if frame >= 3 {
-                // Frame 2's ghost is at about 1% opacity: some of its ink rounds
-                // away, so its span says nothing, but from frame 3 on there is none.
+            } else if frame >= DISMISS_FRAMES - 2 {
+                // Once the overlay spring settles, the ghost is completely gone.
                 assert!(
                     pixels == *plain,
                     "frame {frame}: the ghost is gone, Undo inks columns {ink:?}"
@@ -607,13 +609,13 @@ fn toast_host_middle_dismiss() {
 
     compare_renders(
         "toast_host_middle_dismiss_04",
-        &frames[5],
-        &frames[4],
+        &frames[DISMISS_FRAMES - 1],
+        &frames[DISMISS_FRAMES - 2],
         HOST_WIDTH,
         HOST_HEIGHT,
         Fuzz::EXACT,
     )
-    .expect("the stack has settled by frame 4");
+    .expect("the stack has settled by the final frame");
 
     harness.reset_interaction_state();
 
@@ -624,7 +626,7 @@ fn toast_host_middle_dismiss() {
     compare_renders(
         "toast_host_middle_dismiss_05",
         &alone.draw(),
-        &frames[5],
+        &frames[DISMISS_FRAMES - 1],
         HOST_WIDTH,
         HOST_HEIGHT,
         Fuzz::EXACT,

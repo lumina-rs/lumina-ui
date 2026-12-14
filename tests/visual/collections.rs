@@ -82,7 +82,9 @@ fn list_row(tree: &ViewTree, text: &str) -> ViewId {
 #[track_caller]
 fn assert_list_rows(tree: &ViewTree, theme: &dyn Theme, label_color: impl Fn(usize) -> Color) {
     let list = theme.list();
-    let width = LIST_WIDTH as f32 - 2.0 * list.highlight_inset;
+    let sv = lumina_ui::widgets::ScrollbarConfig::from_theme(theme);
+    let gutter = sv.width + sv.padding * 2.0;
+    let width = LIST_WIDTH as f32 - gutter - 2.0 * list.highlight_inset;
     for i in 0..8 {
         let text = format!("Item {i}");
         let row = list_row(tree, &text);

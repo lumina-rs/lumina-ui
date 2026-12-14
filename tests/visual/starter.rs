@@ -14,7 +14,8 @@ use lumina_ui::TextFieldState;
 
 use crate::common::harness;
 use crate::common::inspect::{
-    assert_reads, bounds, children, labelled, parent, srgb, style, text_view, texts_under, theme,
+    assert_reads, bounds, children, effective_style, labelled, parent, srgb, style, text_view,
+    texts_under, theme,
 };
 
 #[allow(dead_code)]
@@ -56,10 +57,12 @@ fn starter_screen() {
     let form = parent(tree, text_view(tree, "Name"));
     let regions = parent(tree, form);
     let card = bounds(tree, parent(tree, regions));
+    let sv = lumina_ui::widgets::ScrollbarConfig::from_theme(&*theme);
+    let gutter = sv.width + sv.padding * 2.0;
     assert_eq!(
         [card.x, card.y, card.width],
-        [lg, lg, WIDTH as f32 - 2.0 * lg],
-        "the card spans the page inside its padding"
+        [lg, lg, WIDTH as f32 - gutter - 2.0 * lg],
+        "the card spans the page inside its padding and stable scrollbar gutter"
     );
     let parts: Vec<_> = children(tree, regions)
         .into_iter()
@@ -126,9 +129,11 @@ fn starter_screen() {
         1.0,
         "the knob, at the track's trailing end",
     );
+    let track_bg =
+        effective_style(tree, harness.context_mut().interaction_state_mut(), track).background;
     assert_reads(
         scene.pixel((t.x + inset + 2.0) as u32, y),
-        srgb(style(tree, track).background),
+        srgb(track_bg),
         1.0,
         "the track, where the knob rests when off",
     );

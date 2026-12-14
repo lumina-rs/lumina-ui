@@ -84,8 +84,10 @@ fn layout_page_container() {
         .expect("render");
     let theme = theme();
     let pad = theme.spacing().lg * theme.density().scale;
+    let sv = lumina_ui::widgets::ScrollbarConfig::from_theme(&*theme);
+    let gutter = sv.width + sv.padding * 2.0;
     let cap = 400.0;
-    let margin = (LAYOUT_WIDTH as f32 - cap) / 2.0;
+    let margin = (LAYOUT_WIDTH as f32 - gutter - cap) / 2.0;
     assert_rect(
         &scene.tree,
         keyed(&scene.tree, "block"),

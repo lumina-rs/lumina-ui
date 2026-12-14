@@ -72,8 +72,9 @@ pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
 pub use color_math::{
     ContrastGrade, Oklch, SurfaceRamp, ThemeColorRole, ThemePolarity, best_ink, composite_over,
-    contrast_ratio, derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
-    derive_surface_ramp, nudge_for_contrast, nudge_lightness_for_contrast, retint_hue,
+    composite_over_srgb, contrast_ratio, derive_focus_ring, derive_hover, derive_pressed,
+    derive_semantic_harmonics, derive_surface_ramp, nudge_for_contrast,
+    nudge_lightness_for_contrast, retint_hue,
 };
 #[cfg(feature = "serde")]
 pub use config::{

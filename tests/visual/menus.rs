@@ -238,11 +238,20 @@ fn menus_basic_full_and_submenus() {
             "the menu is at least its min width"
         );
         for (i, &row) in rows.iter().enumerate() {
-            assert_eq!(
-                bounds(tree, row).y,
-                (mb.y + m.border_width + m.padding + i as f32 * m.item_height).round(),
-                "row {i} follows the one above it"
+            let expected_y = mb.y + m.border_width + m.padding + i as f32 * m.item_height;
+            assert!(
+                (bounds(tree, row).y - expected_y).abs() <= 0.5,
+                "row {i} at {} follows the one above it (expected {expected_y} within 0.5px)",
+                bounds(tree, row).y
             );
+            if i > 0 {
+                assert_eq!(
+                    bounds(tree, row).y - bounds(tree, rows[i - 1]).y,
+                    m.item_height,
+                    "row {i} is one item_height below row {}",
+                    i - 1
+                );
+            }
             assert_eq!(
                 style(tree, row).background,
                 Color::TRANSPARENT,
@@ -601,12 +610,14 @@ fn assert_bar(scene: &Rendered, theme: &dyn Theme, titles: &[&str]) {
             .into_iter()
             .find(|r| r.view_id == id)
             .expect("a title draws its text");
-        // A run's width is the width it was shaped against, not its
-        // advance, so only its start is exact.
-        assert_eq!(
-            text.x,
-            t.x + mb.title_padding_horizontal,
-            "{title} starts after the theme's title padding"
+        // A run's width is the width it was shaped against, and the cell's
+        // width rounds to a whole pixel while `.center()` distributes the
+        // sub-pixel slack (<= 0.5px) across both sides of the title.
+        let expected_x = t.x + mb.title_padding_horizontal;
+        assert!(
+            (text.x - expected_x).abs() <= 0.5,
+            "{title} starts at {}, expected {expected_x} (after title padding) within 0.5px",
+            text.x
         );
         assert_eq!(
             text_color(tree, title),
