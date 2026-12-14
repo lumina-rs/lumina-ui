@@ -19,7 +19,10 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Radius, Space, Style, V
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
+use crate::theme::{
+    StyledText, TextMetrics, Theme, ThemeContext, best_ink, composite_over, contrast_ratio,
+    nudge_lightness_for_contrast,
+};
 
 // =============================================================================
 // Badge Variant
@@ -98,6 +101,24 @@ impl BadgeThemeData {
         };
 
         let badge_alpha = if is_dark { 0.25 } else { 0.15 };
+        // Derive semantic badge ink from the theme's own semantic accents so
+        // custom themes, high contrast, and color-vision simulations propagate
+        // to light-mode badges while guaranteeing WCAG AA (>= 4.5:1) contrast
+        // over the tinted pill surface.
+        let badge_ink = |accent: Color, bg_tint: Color| -> Color {
+            let eff_bg = composite_over(bg_tint, colors.surface);
+            let opaque_accent = accent.with_alpha(1.0);
+            if contrast_ratio(opaque_accent, eff_bg) >= 4.5 {
+                opaque_accent
+            } else {
+                nudge_lightness_for_contrast(opaque_accent, eff_bg, 4.5)
+            }
+        };
+
+        let info_bg = colors.primary.with_alpha(badge_alpha);
+        let success_bg = colors.success.with_alpha(badge_alpha);
+        let warning_bg = colors.warning.with_alpha(badge_alpha);
+        let error_bg = colors.error.with_alpha(badge_alpha);
 
         Self {
             height: bt.height,
@@ -108,30 +129,14 @@ impl BadgeThemeData {
 
             default_bg,
             default_text,
-            info_bg: colors.primary.with_alpha(badge_alpha),
-            info_text: if is_dark {
-                colors.primary
-            } else {
-                Color::hex(0x0000AA)
-            },
-            success_bg: colors.success.with_alpha(badge_alpha),
-            success_text: if is_dark {
-                colors.success
-            } else {
-                Color::hex(0x005500)
-            },
-            warning_bg: colors.warning.with_alpha(badge_alpha),
-            warning_text: if is_dark {
-                colors.warning
-            } else {
-                Color::hex(0x6B4C00)
-            },
-            error_bg: colors.error.with_alpha(badge_alpha),
-            error_text: if is_dark {
-                colors.error
-            } else {
-                Color::hex(0x880000)
-            },
+            info_bg,
+            info_text: badge_ink(colors.primary, info_bg),
+            success_bg,
+            success_text: badge_ink(colors.success, success_bg),
+            warning_bg,
+            warning_text: badge_ink(colors.warning, warning_bg),
+            error_bg,
+            error_text: badge_ink(colors.error, error_bg),
 
             chip_height: bt.chip_height,
             chip_padding_h: bt.chip_padding_horizontal,
@@ -142,7 +147,7 @@ impl BadgeThemeData {
             chip_text: colors.text,
             chip_border: colors.border,
             chip_selected_bg: colors.primary,
-            chip_selected_text: Color::WHITE,
+            chip_selected_text: best_ink(colors.primary),
             chip_hover_bg: colors.hover_overlay,
 
             density_scale: density.scale,
@@ -474,5 +479,68 @@ mod tests {
     #[test]
     fn badge_variant_default() {
         assert_eq!(BadgeVariant::default(), BadgeVariant::Default);
+    }
+
+    #[test]
+    fn badge_semantic_text_derives_from_theme_and_meets_wcag_aa() {
+        use crate::theme::{FrostedTheme, HighContrastTheme, ObsidianTheme};
+
+        let themes: [&dyn Theme; 3] = [
+            &FrostedTheme::new(),
+            &ObsidianTheme::new(),
+            &HighContrastTheme::new(),
+        ];
+        for theme in themes {
+            let data = BadgeThemeData::from_theme(theme);
+            let surf = theme.colors().surface;
+            for (name, bg, fg) in [
+                ("info", data.info_bg, data.info_text),
+                ("success", data.success_bg, data.success_text),
+                ("warning", data.warning_bg, data.warning_text),
+                ("error", data.error_bg, data.error_text),
+            ] {
+                let eff_bg = composite_over(bg, surf);
+                let ratio = contrast_ratio(fg, eff_bg);
+                assert!(
+                    ratio + 0.05 >= 4.5,
+                    "{name} badge text contrast {ratio:.2}:1 below WCAG AA 4.5:1"
+                );
+            }
+        }
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn light_mode_badge_text_tracks_custom_theme_colors_instead_of_hardcoded_hex() {
+        use crate::theme::{FrostedTheme, ThemeConfig};
+
+        let base = FrostedTheme::new();
+        let mut cfg_a = ThemeConfig::from_theme(&base);
+        cfg_a.colors.success = Color::hex(0x2E8B57);
+        cfg_a.colors.error = Color::hex(0xD63031);
+        let theme_a = cfg_a.into_theme();
+
+        let mut cfg_b = ThemeConfig::from_theme(&base);
+        cfg_b.colors.success = Color::hex(0x9A8B3C);
+        cfg_b.colors.error = Color::hex(0x8C7B28);
+        cfg_b.colors.primary = Color::hex(0xF1CF88);
+        let theme_b = cfg_b.into_theme();
+
+        let data_a = BadgeThemeData::from_theme(&theme_a);
+        let data_b = BadgeThemeData::from_theme(&theme_b);
+
+        assert_ne!(
+            data_a.success_text, data_b.success_text,
+            "light-mode success badge text must follow theme.colors().success"
+        );
+        assert_ne!(
+            data_a.error_text, data_b.error_text,
+            "light-mode error badge text must follow theme.colors().error"
+        );
+        assert!(
+            data_b.chip_selected_text.luminance() < 0.2,
+            "selected chip on light amber primary should use dark ink, got {:?}",
+            data_b.chip_selected_text
+        );
     }
 }
