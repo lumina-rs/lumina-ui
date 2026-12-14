@@ -1085,6 +1085,249 @@ fn aqua_graphite_widgets() {
 // Vista
 // =============================================================================
 
+/// Every Vista Aero control wears its gloss: command buttons, raised active
+/// and two-tone recessed inactive tabs, sunken text field, number input with
+/// Aero steppers, bordered glossy select, dished checkboxes and radio circles,
+/// sunken-track toggle, glossy slider, green progress bar, and framed Aero
+/// scrollbar.
+#[test]
+fn vista_widgets() {
+    let mut harness = harness(540, 560);
+    let scene = harness
+        .render("vista_widgets", scenes::vista_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    let (colors, button) = (theme.colors(), theme.button());
+    assert_eq!(colors.primary, vista::AERO);
+
+    let text = |token: Option<Color>| token.expect("Vista names it");
+    assert_surfaced(
+        tree,
+        &runs_reading(tree, "OK")[0],
+        button.primary_surface.as_ref().expect("primary Aero"),
+        Face::Rest,
+        text(button.primary_text),
+        "OK",
+    );
+    assert_surfaced(
+        tree,
+        &runs_reading(tree, "Cancel")[0],
+        button.secondary_surface.as_ref().expect("secondary Aero"),
+        Face::Rest,
+        text(button.secondary_text),
+        "Cancel",
+    );
+
+    let assert_has_gloss =
+        |resolved: &lumina::Style, gloss: &lumina_ui::theme::Gloss, what: &str| {
+            let stops: Vec<(Color, f32)> = resolved
+                .inline_gradient
+                .as_deref()
+                .map(|g| g.stops.iter().map(|s| (s.color, s.position)).collect())
+                .unwrap_or_default();
+            assert_eq!(stops.len(), gloss.fill.len(), "{what} stop count");
+            for ((got_c, got_p), (exp_c, exp_p)) in stops.iter().zip(gloss.fill.iter()) {
+                assert_same_color(*got_c, *exp_c, &format!("{what} stop"));
+                assert!((got_p - exp_p).abs() < 1e-5, "{what} stop position");
+            }
+            assert_eq!(
+                resolved.box_shadows.len(),
+                gloss.shadows.len(),
+                "{what} shadow count"
+            );
+        };
+
+    // Tabs: raised white active tab + two-tone recessed inactive tabs.
+    let tabs = theme.tabs();
+    let general = ancestor_with_role(tree, text_view(tree, "General"), Role::Tab);
+    assert_has_gloss(
+        style(tree, general),
+        tabs.active_gloss.as_ref().expect("active tab gloss"),
+        "General tab",
+    );
+    for label in ["Sharing", "Security"] {
+        let tab = ancestor_with_role(tree, text_view(tree, label), Role::Tab);
+        assert_has_gloss(
+            style(tree, tab),
+            tabs.inactive_gloss.as_ref().expect("inactive tab gloss"),
+            label,
+        );
+    }
+
+    // Text input, number input + steppers, and bordered glossy select trigger.
+    let field_gloss = theme
+        .text_input()
+        .field_gloss
+        .as_ref()
+        .expect("field gloss");
+    assert_has_gloss(
+        style(tree, keyed(tree, "field")),
+        field_gloss,
+        "Vista field",
+    );
+    let qty_id = keyed(tree, "qty");
+    assert_has_gloss(style(tree, qty_id), field_gloss, "Vista number input");
+    let stepper_btns = children(tree, children(tree, qty_id)[1]);
+    assert_eq!(stepper_btns.len(), 2, "up and down stepper halves");
+    let stepper_gloss = theme
+        .text_input()
+        .stepper_gloss
+        .as_ref()
+        .expect("stepper gloss");
+    let stepper_pressed = theme
+        .text_input()
+        .stepper_pressed_gloss
+        .as_ref()
+        .expect("stepper pressed gloss");
+    for (name, btn) in [("Increase", stepper_btns[0]), ("Decrease", stepper_btns[1])] {
+        assert_has_gloss(style(tree, btn), stepper_gloss, name);
+        let pressed = tree
+            .view_at(btn)
+            .expect("stepper view")
+            .interactive_styles()
+            .expect("stepper interactive styles")
+            .pressed
+            .as_ref()
+            .expect("stepper pressed style");
+        assert_eq!(
+            pressed
+                .inline_gradient
+                .as_deref()
+                .map(|g| g.stops.len())
+                .unwrap_or(0),
+            stepper_pressed.fill.len(),
+            "{name} pressed gloss stop count"
+        );
+    }
+    let trigger_gloss = theme
+        .select()
+        .trigger_gloss
+        .as_ref()
+        .expect("select trigger gloss");
+    let select_trigger = with_role(tree, Role::ComboBox);
+    assert_has_gloss(
+        style(tree, select_trigger),
+        trigger_gloss,
+        "Vista select trigger",
+    );
+
+    // Dished checkboxes and radio circles.
+    let state = harness.context_mut().interaction_state_mut();
+    let cb = theme.checkbox();
+    assert_has_gloss(
+        &effective_style(tree, state, control_of(tree, "Read-only")),
+        cb.checked_gloss.as_ref().expect("checked checkbox gloss"),
+        "Vista Read-only checkbox",
+    );
+    assert_has_gloss(
+        &effective_style(tree, state, control_of(tree, "Hidden")),
+        cb.unchecked_gloss
+            .as_ref()
+            .expect("unchecked checkbox gloss"),
+        "Vista Hidden checkbox",
+    );
+    for label in ["Small", "Medium", "Large"] {
+        assert_has_gloss(
+            &effective_style(tree, state, control_of(tree, label)),
+            theme.radio().circle_gloss.as_ref().expect("radio gloss"),
+            label,
+        );
+    }
+
+    // Sunken-track toggle + glossy slider + green progress bar + framed scrollbar.
+    assert_has_gloss(
+        &effective_style(tree, state, control_of(tree, "Sync")),
+        theme.toggle().on_gloss.as_ref().expect("toggle on gloss"),
+        "Vista Sync toggle",
+    );
+    let slider_children = children(tree, keyed(tree, "slider"));
+    assert_has_gloss(
+        style(tree, children(tree, slider_children[0])[0]),
+        theme.slider().track_gloss.as_ref().expect("slider track"),
+        "Vista slider track",
+    );
+    assert_has_gloss(
+        style(tree, children(tree, slider_children[1])[0]),
+        theme.slider().fill_gloss.as_ref().expect("slider fill"),
+        "Vista slider fill",
+    );
+    let progress_bar_id = with_role(tree, Role::ProgressBar);
+    assert_has_gloss(
+        style(tree, progress_bar_id),
+        theme
+            .progress()
+            .track_gloss
+            .as_ref()
+            .expect("progress track"),
+        "Vista progress track",
+    );
+    assert_has_gloss(
+        style(tree, children(tree, progress_bar_id)[0]),
+        theme.progress().fill_gloss.as_ref().expect("progress fill"),
+        "Vista progress fill",
+    );
+
+    let bar = with_role(tree, Role::ScrollBar);
+    let bar_children = children(tree, bar);
+    let track_grad = style(tree, bar_children[0])
+        .inline_gradient
+        .as_deref()
+        .expect("scrollbar track gloss");
+    assert_eq!(
+        track_grad.stops.len(),
+        theme
+            .scroll_view()
+            .track_gloss
+            .as_ref()
+            .expect("track gloss")
+            .fill
+            .len()
+    );
+    let thumb_visual = children(tree, bar_children[1])[0];
+    let thumb_grad = style(tree, thumb_visual)
+        .inline_gradient
+        .as_deref()
+        .expect("scrollbar thumb gloss");
+    assert_eq!(
+        thumb_grad.stops.len(),
+        theme
+            .scroll_view()
+            .thumb_gloss
+            .as_ref()
+            .expect("thumb gloss")
+            .fill
+            .len()
+    );
+}
+
+/// The Vista Graphite appearance keeps accent-tinted controls (slider fill,
+/// toggle trough, primary hover/pressed, scrollbar hover) slate-neutral
+/// instead of leaking Aero Blue fills.
+#[test]
+fn vista_graphite_widgets() {
+    let mut harness = harness(540, 560);
+    let scene = harness
+        .render("vista_graphite_widgets", scenes::vista_graphite_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    assert_eq!(theme.colors().primary, vista::GRAPHITE);
+
+    let state = harness.context_mut().interaction_state_mut();
+    let toggle_track = effective_style(tree, state, control_of(tree, "Sync"));
+    let mid = toggle_track
+        .inline_gradient
+        .as_deref()
+        .expect("graphite toggle gloss")
+        .stops[1]
+        .color;
+    assert!(
+        (mid.r - mid.b).abs() < 0.08,
+        "graphite toggle track should stay desaturated: {mid:?}"
+    );
+}
+
 /// The window chrome wears `glass_material` and Vista's opaque body sits in
 /// it, reaching the frame as itself. Past the pane's shadow the frame is the
 /// desktop drawn alone, and under the pane the icons' hard edges soften.

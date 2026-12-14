@@ -109,9 +109,117 @@ pub mod palette {
 // geometry, which is what lets `StyleOverride` blend them stop-wise instead of
 // cutting between them.
 
+/// Accent-varying colors for Aero Blue and Graphite so every hot, pressed,
+/// selected, and tinted face stays cohesive across both appearances.
+struct VistaAccentPalette {
+    accent: Color,
+    deep: Color,
+    mark_ink: Color,
+    glass_fill: Color,
+    hot_face: [Color; 4],
+    pressed_face: [Color; 4],
+    selection_face: [Color; 4],
+    selection_rim: Color,
+    tab_border: Color,
+    hover_bg: Color,
+    selection_bg: Color,
+    slider_fill: [Color; 4],
+    toggle_on_sunken: [Color; 4],
+}
+
+fn aero_blue_palette() -> VistaAccentPalette {
+    VistaAccentPalette {
+        accent: palette::AERO,
+        deep: palette::AERO_DEEP,
+        mark_ink: Color::hex(0x1E5B8C),
+        glass_fill: Color::linear(0.86, 0.91, 0.97, 0.56),
+        hot_face: [
+            Color::hex(0xEAF6FD),
+            Color::hex(0xD9F0FC),
+            Color::hex(0xBEE6FD),
+            Color::hex(0xA7D9F5),
+        ],
+        pressed_face: [
+            Color::hex(0xE5F4FC),
+            Color::hex(0xC4E5F6),
+            Color::hex(0x98D1EF),
+            Color::hex(0x68B3DB),
+        ],
+        selection_face: [
+            Color::hex(0xE7F3FD),
+            Color::hex(0xD4EAFB),
+            Color::hex(0xCBE4F9),
+            Color::hex(0xBDDCF6),
+        ],
+        selection_rim: palette::SELECT_RIM,
+        tab_border: Color::hex(0x9EB6CE),
+        hover_bg: Color::hex(0xEAF6FD),
+        selection_bg: Color::hex(0xCBE4F9),
+        slider_fill: [
+            Color::hex(0x6AB4E8),
+            Color::hex(0x4592CD),
+            Color::hex(0x327CB5),
+            Color::hex(0x529FD6),
+        ],
+        toggle_on_sunken: [
+            Color::hex(0x2B638F),
+            Color::hex(0x3574A6),
+            Color::hex(0x4689BD),
+            Color::hex(0x5EA1D4),
+        ],
+    }
+}
+
+fn graphite_palette() -> VistaAccentPalette {
+    VistaAccentPalette {
+        accent: palette::GRAPHITE,
+        deep: palette::GRAPHITE_DEEP,
+        mark_ink: Color::hex(0x3E4954),
+        glass_fill: Color::linear(0.88, 0.89, 0.91, 0.58),
+        hot_face: [
+            Color::hex(0xF1F4F7),
+            Color::hex(0xE3E8EE),
+            Color::hex(0xCED6DF),
+            Color::hex(0xBCC6D1),
+        ],
+        pressed_face: [
+            Color::hex(0xEAEFF4),
+            Color::hex(0xD1DAE3),
+            Color::hex(0xB3C0CD),
+            Color::hex(0x93A3B3),
+        ],
+        selection_face: [
+            Color::hex(0xEEF1F5),
+            Color::hex(0xDFE5EC),
+            Color::hex(0xD6DEE7),
+            Color::hex(0xC8D2DE),
+        ],
+        selection_rim: Color::hex(0x8E9BA8),
+        tab_border: Color::hex(0x9BA4AE),
+        hover_bg: Color::hex(0xEEF1F5),
+        selection_bg: Color::hex(0xD6DEE7),
+        slider_fill: [
+            Color::hex(0x9AA5B0),
+            Color::hex(0x7A8692),
+            Color::hex(0x636F7B),
+            Color::hex(0x828E9A),
+        ],
+        toggle_on_sunken: [
+            Color::hex(0x505B66),
+            Color::hex(0x616D78),
+            Color::hex(0x74818D),
+            Color::hex(0x8996A2),
+        ],
+    }
+}
+
 /// A four-stop Aero face from its two upper and two lower colors.
 fn face(top: Color, upper: Color, lower: Color, bottom: Color) -> Vec<(Color, f32)> {
     vec![(top, 0.0), (upper, 0.5), (lower, 0.5), (bottom, 1.0)]
+}
+
+fn face_from(stops: [Color; 4]) -> Vec<(Color, f32)> {
+    face(stops[0], stops[1], stops[2], stops[3])
 }
 
 /// The resting neutral command button.
@@ -121,26 +229,6 @@ fn face_rest() -> Vec<(Color, f32)> {
         Color::hex(0xEBEBEB),
         Color::hex(0xDDDDDD),
         Color::hex(0xCFCFCF),
-    )
-}
-
-/// The "hot" face — a control under the pointer.
-fn face_hot() -> Vec<(Color, f32)> {
-    face(
-        Color::hex(0xEAF6FD),
-        Color::hex(0xD9F0FC),
-        Color::hex(0xBEE6FD),
-        Color::hex(0xA7D9F5),
-    )
-}
-
-/// The pressed face — deeper and more saturated than hot.
-fn face_pressed() -> Vec<(Color, f32)> {
-    face(
-        Color::hex(0xE5F4FC),
-        Color::hex(0xC4E5F6),
-        Color::hex(0x98D1EF),
-        Color::hex(0x68B3DB),
     )
 }
 
@@ -223,10 +311,10 @@ fn focus_halo(color: Color) -> Shadow {
 /// color, so the primary and secondary variants differ only by this — their
 /// faces are identical. The stacks are kept the same length across states so
 /// every shadow animates element-wise instead of swapping at the midpoint.
-fn aero_button(accent: Color, deep: Color, resting_glow: Option<Color>) -> ButtonSurface {
+fn aero_button(p: &VistaAccentPalette, resting_glow: Option<Color>) -> ButtonSurface {
     let mut rest = vec![lift(0.10), rim(palette::RIM), hairline(0.85)];
-    let mut hot = vec![lift(0.12), rim(accent), hairline(0.80)];
-    let mut pressed = vec![lift(0.04), rim(deep), crease()];
+    let mut hot = vec![lift(0.12), rim(p.accent), hairline(0.80)];
+    let mut pressed = vec![lift(0.04), rim(p.deep), crease()];
 
     if let Some(color) = resting_glow {
         rest.insert(0, glow(color, 0.45));
@@ -241,9 +329,9 @@ fn aero_button(accent: Color, deep: Color, resting_glow: Option<Color>) -> Butto
         // Focus has to be a halo on both variants: with no `focus_shadow` the
         // button falls back to the theme's focus *ring*, and a hard rectangle
         // beside a glowing sibling reads as two design languages at once.
-        focus_shadow: Some(focus_halo(accent)),
-        hover_fill: Some(face_hot()),
-        pressed_fill: Some(face_pressed()),
+        focus_shadow: Some(focus_halo(p.accent)),
+        hover_fill: Some(face_from(p.hot_face)),
+        pressed_fill: Some(face_from(p.pressed_face)),
         hover_brightness: 0.0,
         pressed_brightness: 0.0,
         hover_shadows: Some(hot),
@@ -309,27 +397,42 @@ fn field_gloss(rim_color: Color) -> Gloss {
     ])
 }
 
-/// A small control's unchecked face — the command button's two-tone at the
-/// scale of a checkbox, where the midline reads as a single highlight.
-fn small_control_gloss() -> Gloss {
+/// Vista Aero's checkbox and radio interior: a crisp white-to-pale-gray dished
+/// well inside a `#8E8F8F` rim with a soft top-left bevel shadow. In
+/// `aero.msstyles`, checked checkboxes and selected radios keep this dished
+/// white well at rest and carry the state in their dark navy-teal mark.
+fn checkbox_dished_gloss() -> Gloss {
     Gloss::new(vec![
-        (Color::hex(0xFDFDFD), 0.0),
-        (Color::hex(0xF4F4F4), 0.5),
-        (Color::hex(0xE9E9E9), 0.5),
-        (Color::hex(0xDFDFDF), 1.0),
+        (Color::hex(0xE8E8E8), 0.0),
+        (Color::hex(0xFBFBFB), 0.28),
+        (Color::WHITE, 0.65),
+        (Color::hex(0xF2F2F2), 1.0),
     ])
-    .shadows(vec![rim(Color::hex(0x8E8F8F)), hairline(0.9)])
+    .shadows(vec![
+        rim(Color::hex(0x8E8F8F)),
+        Shadow {
+            offset: [0.0, 1.0],
+            blur: 2.0,
+            spread: 0.0,
+            color: Color::BLACK.with_alpha(0.16),
+            inset: true,
+        },
+    ])
 }
 
-/// A small control's checked face — the same shape flooded blue.
-fn small_control_checked_gloss(accent: Color) -> Gloss {
-    Gloss::new(vec![
-        (Color::hex(0xEAF6FD), 0.0),
-        (Color::hex(0xD3ECFB), 0.5),
-        (Color::hex(0xB4DFF8), 0.5),
-        (Color::hex(0x9BD2F2), 1.0),
-    ])
-    .shadows(vec![rim(accent), hairline(0.75)])
+/// Resting two-tone Aero control face used by combo-box triggers (`Select`),
+/// spin buttons (`NumberInput`), and raised knobs.
+fn aero_control_gloss(with_lift: bool) -> Gloss {
+    let mut shadows = vec![rim(palette::RIM), hairline(0.85)];
+    if with_lift {
+        shadows.insert(0, lift(0.14));
+    }
+    Gloss::new(face_rest()).shadows(shadows)
+}
+
+/// Pressed two-tone Aero control face for spin buttons and slider thumbs.
+fn aero_control_pressed_gloss(p: &VistaAccentPalette) -> Gloss {
+    Gloss::new(face_from(p.pressed_face)).shadows(vec![rim(p.deep), crease()])
 }
 
 /// The progress trough: sunken, pale, creased along its top edge.
@@ -348,6 +451,50 @@ fn progress_track_gloss() -> Gloss {
     }])
 }
 
+/// Recessed trackbar groove for sliders and off-state toggles.
+fn sunken_groove_gloss() -> Gloss {
+    Gloss::new(vec![
+        (Color::hex(0xD2D2D2), 0.0),
+        (Color::hex(0xE7E7E7), 0.45),
+        (Color::hex(0xF2F2F2), 1.0),
+    ])
+    .shadows(vec![
+        rim(Color::hex(0xA6A6A6)),
+        Shadow {
+            offset: [0.0, 1.0],
+            blur: 2.0,
+            spread: 0.0,
+            color: Color::BLACK.with_alpha(0.20),
+            inset: true,
+        },
+    ])
+}
+
+/// Glossy Aero fill inside the slider's sunken groove.
+fn slider_fill_gloss(p: &VistaAccentPalette) -> Gloss {
+    Gloss::new(face_from(p.slider_fill)).shadows(vec![rim(p.deep.with_alpha(0.7)), hairline(0.45)])
+}
+
+/// Sunken accent-tinted well for the on-state toggle track.
+fn toggle_on_sunken_gloss(p: &VistaAccentPalette) -> Gloss {
+    Gloss::new(vec![
+        (p.toggle_on_sunken[0], 0.0),
+        (p.toggle_on_sunken[1], 0.30),
+        (p.toggle_on_sunken[2], 0.68),
+        (p.toggle_on_sunken[3], 1.0),
+    ])
+    .shadows(vec![
+        rim(p.deep),
+        Shadow {
+            offset: [0.0, 1.0],
+            blur: 2.5,
+            spread: 0.0,
+            color: Color::BLACK.with_alpha(0.28),
+            inset: true,
+        },
+    ])
+}
+
 /// The green bar: a bright rim of light along the top, a saturated body, and a
 /// lighter sheen returning at the bottom.
 fn progress_fill_gloss() -> Gloss {
@@ -361,25 +508,30 @@ fn progress_fill_gloss() -> Gloss {
     .shadows(vec![hairline(0.55)])
 }
 
+/// The scrollbar track: subtle pale gradient inside a quiet gray rail edge so
+/// the track separates cleanly from white document views.
+fn scrollbar_track_gloss() -> Gloss {
+    Gloss::new(vec![
+        (Color::hex(0xE8E8E8), 0.0),
+        (Color::hex(0xF4F4F4), 0.5),
+        (Color::hex(0xEFEFEF), 1.0),
+    ])
+    .shadows(vec![rim(Color::hex(0xD4D4D4))])
+}
+
 /// The scrollbar thumb — the command button's face on a narrow box.
 fn scrollbar_thumb_gloss() -> Gloss {
     Gloss::new(face_rest()).shadows(vec![rim(Color::hex(0xA0A0A0)), hairline(0.8)])
 }
 
 /// The scrollbar thumb under the pointer.
-fn scrollbar_thumb_hot_gloss(accent: Color) -> Gloss {
-    Gloss::new(face_hot()).shadows(vec![rim(accent), hairline(0.8)])
+fn scrollbar_thumb_hot_gloss(p: &VistaAccentPalette) -> Gloss {
+    Gloss::new(face_from(p.hot_face)).shadows(vec![rim(p.accent), hairline(0.8)])
 }
 
-/// Explorer's row selection: pale blue inside a slate rim.
-fn selection_gloss() -> Gloss {
-    Gloss::new(vec![
-        (Color::hex(0xE7F3FD), 0.0),
-        (Color::hex(0xD4EAFB), 0.5),
-        (Color::hex(0xCBE4F9), 0.5),
-        (Color::hex(0xBDDCF6), 1.0),
-    ])
-    .shadows(vec![rim(palette::SELECT_RIM), hairline(0.85)])
+/// Explorer's row selection: pale accent gloss inside a tinted rim.
+fn selection_gloss(p: &VistaAccentPalette) -> Gloss {
+    Gloss::new(face_from(p.selection_face)).shadows(vec![rim(p.selection_rim), hairline(0.85)])
 }
 
 /// The active tab's raised body — white at the top, settling into the window
@@ -396,6 +548,18 @@ fn tab_gloss() -> Gloss {
         (Color::hex(0xF0F0F0), 1.0),
     ])
     .shadows(vec![hairline(0.9)])
+}
+
+/// An inactive property-sheet tab: Vista's recessed two-tone gray folder tab
+/// sitting behind the active white tab.
+fn inactive_tab_gloss() -> Gloss {
+    Gloss::new(vec![
+        (Color::hex(0xF4F4F4), 0.0),
+        (Color::hex(0xEAEAEA), 0.5),
+        (Color::hex(0xDDDDDD), 0.5),
+        (Color::hex(0xD5D5D5), 1.0),
+    ])
+    .shadows(vec![rim(Color::hex(0x8C8C8C)), hairline(0.8)])
 }
 
 /// The Aero glass pane.
@@ -474,11 +638,7 @@ impl Default for VistaTheme {
 impl VistaTheme {
     /// Creates the **Aero Blue** appearance (the default).
     pub fn new() -> Self {
-        Self::with_accent(
-            palette::AERO,
-            palette::AERO_DEEP,
-            Color::linear(0.86, 0.91, 0.97, 0.56),
-        )
+        Self::with_palette(aero_blue_palette())
     }
 
     /// Creates the **Graphite** appearance — Vista's slate color scheme. Like
@@ -486,17 +646,21 @@ impl VistaTheme {
     /// window body stays light. Use as the alternate slot in a
     /// [`ThemeContext`](super::ThemeContext) pair.
     pub fn graphite() -> Self {
-        Self::with_accent(
-            palette::GRAPHITE,
-            palette::GRAPHITE_DEEP,
-            Color::linear(0.88, 0.89, 0.91, 0.58),
-        )
+        Self::with_palette(graphite_palette())
     }
 
-    /// Builds a Vista theme around one accent family and glass tint. The
-    /// neutral control faces are shared: Aero recolored its *states* and its
-    /// chrome with the user's color, never the resting face of a button.
-    fn with_accent(accent: Color, deep: Color, glass_fill: Color) -> Self {
+    /// Builds a Vista theme around one accent palette and glass tint. The
+    /// neutral control faces are shared; hot/pressed/selected washes, rims,
+    /// and window glass follow the active palette.
+    fn with_palette(p: VistaAccentPalette) -> Self {
+        let accent = p.accent;
+        let deep = p.deep;
+        let glass_fill = p.glass_fill;
+        let dished = checkbox_dished_gloss();
+        let aero_flush = aero_control_gloss(false);
+        let aero_raised = aero_control_gloss(true);
+        let aero_pressed = aero_control_pressed_gloss(&p);
+
         Self {
             colors: ThemeColors {
                 primary: accent,
@@ -514,9 +678,9 @@ impl VistaTheme {
                 border: palette::FIELD_RIM,
                 divider: palette::DIVIDER,
                 focus_ring: accent,
-                selection: Color::hex(0xCBE4F9),
-                hover_overlay: palette::HOVER_OVERLAY,
-                press_overlay: palette::PRESS_OVERLAY,
+                selection: p.selection_bg,
+                hover_overlay: accent.with_alpha(0.10),
+                press_overlay: accent.with_alpha(0.20),
                 row_stripe: Color::hex(0xFAFAFA),
             },
             // Aero's layout spec, in the "relative pixels" column of the
@@ -560,11 +724,11 @@ impl VistaTheme {
                 primary_text: Some(palette::TEXT_PRIMARY),
                 secondary_text: Some(palette::TEXT_PRIMARY),
                 ghost_text_color: Some(palette::TEXT_PRIMARY),
-                ghost_hover_background: Some(palette::HOVER_OVERLAY),
+                ghost_hover_background: Some(accent.with_alpha(0.10)),
                 disabled_background: Some(palette::DISABLED_BG),
                 disabled_text: Some(palette::DISABLED_TEXT),
-                primary_surface: Some(aero_button(accent, deep, Some(accent))),
-                secondary_surface: Some(aero_button(accent, deep, None)),
+                primary_surface: Some(aero_button(&p, Some(accent))),
+                secondary_surface: Some(aero_button(&p, None)),
                 danger_surface: Some(danger_button()),
                 ..Default::default()
             },
@@ -579,10 +743,13 @@ impl VistaTheme {
                 focus_border_color: Some(Color::TRANSPARENT),
                 text_color: Some(palette::TEXT_PRIMARY),
                 placeholder_color: Some(palette::TEXT_TERTIARY),
-                selection_color: Some(Color::hex(0xCBE4F9)),
+                selection_color: Some(p.selection_bg),
                 cursor_color: Some(palette::TEXT_PRIMARY),
                 cursor_width: 1.0,
+                stepper_width: 24.0,
                 field_gloss: Some(field_gloss(palette::FIELD_RIM)),
+                stepper_gloss: Some(aero_flush.clone()),
+                stepper_pressed_gloss: Some(aero_pressed.clone()),
                 // The Windows edit control's and PasswordBox's mask.
                 password_mask: '\u{25CF}',
                 ..Default::default()
@@ -593,10 +760,10 @@ impl VistaTheme {
                 border_width: 0.0, // the gloss's rim draws the edge
                 unchecked_background: Some(Color::WHITE),
                 unchecked_border: Some(Color::TRANSPARENT),
-                checked_background: Some(Color::hex(0xB4DFF8)),
-                check_color: Some(Color::hex(0x1E5B8C)),
-                unchecked_gloss: Some(small_control_gloss()),
-                checked_gloss: Some(small_control_checked_gloss(accent)),
+                checked_background: Some(Color::WHITE),
+                check_color: Some(p.mark_ink),
+                unchecked_gloss: Some(dished.clone()),
+                checked_gloss: Some(dished.clone()),
                 ..Default::default()
             },
             slider: SliderTheme {
@@ -608,37 +775,22 @@ impl VistaTheme {
                     idle: ThumbVisuals {
                         size: 14.0,
                         color: Color::hex(0xE4E4E4),
-                        border_width: 1.0,
-                        border_color: palette::RIM,
+                        border_width: 0.0,
+                        border_color: Color::TRANSPARENT,
                         shadow_softness: 2.0,
                         shadow_color: Color::BLACK.with_alpha(0.18),
                         shadow_offset: [0.0, 1.0],
                         material: ThumbMaterial::Solid,
                     },
-                    hover: Some(ThumbVisuals {
-                        size: 14.0,
-                        color: Color::hex(0xBEE6FD),
-                        border_width: 1.0,
-                        border_color: accent,
-                        shadow_softness: 2.0,
-                        shadow_color: Color::BLACK.with_alpha(0.18),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    pressed: Some(ThumbVisuals {
-                        size: 14.0,
-                        color: Color::hex(0x98D1EF),
-                        border_width: 1.0,
-                        border_color: deep,
-                        shadow_softness: 1.0,
-                        shadow_color: Color::BLACK.with_alpha(0.22),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    }),
+                    hover: None,
+                    pressed: None,
                     disabled: None,
                     focused: None,
                 },
-                ..Default::default()
+                track_gloss: Some(sunken_groove_gloss()),
+                fill_gloss: Some(slider_fill_gloss(&p)),
+                thumb_gloss: Some(aero_raised.clone()),
+                thumb_pressed_gloss: Some(aero_pressed),
             },
             label: LabelTheme {
                 color: Some(palette::TEXT_PRIMARY),
@@ -657,17 +809,17 @@ impl VistaTheme {
             list: ListTheme {
                 item_radius: 3.0,
                 highlight_inset: 2.0,
-                hover_background: Some(Color::hex(0xEAF6FD)),
-                selected_background: Some(Color::hex(0xCBE4F9)),
-                selected_gloss: Some(selection_gloss()),
+                hover_background: Some(p.hover_bg),
+                selected_background: Some(p.selection_bg),
+                selected_gloss: Some(selection_gloss(&p)),
                 selected_text: Some(palette::TEXT_PRIMARY),
                 ..Default::default()
             },
             menu: MenuTheme {
                 background: Some(Color::hex(0xF7F7F7)),
                 border_color: Some(Color::hex(0xB4B4B4)),
-                hover_background: Some(Color::hex(0xCBE4F9)),
-                selected_background: Some(Color::hex(0xCBE4F9)),
+                hover_background: Some(p.selection_bg),
+                selected_background: Some(p.selection_bg),
                 selected_text: Some(palette::TEXT_PRIMARY),
                 shortcut_color: Some(palette::TEXT_SECONDARY),
                 chevron_color: Some(palette::TEXT_SECONDARY),
@@ -679,12 +831,13 @@ impl VistaTheme {
                 background: Some(Color::hex(0xF0F0F0)),
                 border_color: Some(palette::DIVIDER),
                 title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(Color::hex(0xCBE4F9)),
+                active_background: Some(p.selection_bg),
                 active_text: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(Color::hex(0xEAF6FD)),
+                hover_background: Some(p.hover_bg),
                 ..Default::default()
             },
             select: SelectTheme {
+                trigger_gloss: Some(aero_flush),
                 ..Default::default()
             },
             // Aero's scrollbars were always on the screen, never fading in on
@@ -695,13 +848,10 @@ impl VistaTheme {
                 min_thumb_height: 24.0,
                 track_color: Some(Color::hex(0xF1F1F1)),
                 thumb_color: Some(Color::hex(0xDDDDDD)),
-                thumb_hover_color: Some(Color::hex(0xBEE6FD)),
-                track_gloss: Some(Gloss::new(vec![
-                    (Color::hex(0xEDEDED), 0.0),
-                    (Color::hex(0xF6F6F6), 1.0),
-                ])),
+                thumb_hover_color: Some(p.hot_face[2]),
+                track_gloss: Some(scrollbar_track_gloss()),
                 thumb_gloss: Some(scrollbar_thumb_gloss()),
-                thumb_hover_gloss: Some(scrollbar_thumb_hot_gloss(accent)),
+                thumb_hover_gloss: Some(scrollbar_thumb_hot_gloss(&p)),
                 auto_hide: false,
                 ..Default::default()
             },
@@ -713,11 +863,12 @@ impl VistaTheme {
                 // would otherwise mark it is switched off.
                 indicator_height: 0.0,
                 active_text: Some(palette::TEXT_PRIMARY),
-                inactive_text: Some(palette::TEXT_SECONDARY),
-                hover_background: Some(Color::hex(0xEAF6FD)),
-                border_bottom: Some((1.0, Color::hex(0x9EB6CE))),
+                inactive_text: Some(palette::TEXT_PRIMARY),
+                hover_background: Some(p.hover_bg),
+                border_bottom: Some((1.0, p.tab_border)),
                 active_gloss: Some(tab_gloss()),
-                active_border: Some((1.0, Color::hex(0x9EB6CE))),
+                inactive_gloss: Some(inactive_tab_gloss()),
+                active_border: Some((1.0, p.tab_border)),
                 tab_corner_radii: [4.0, 4.0, 0.0, 0.0],
                 ..Default::default()
             },
@@ -728,20 +879,24 @@ impl VistaTheme {
                 shadow_color: Some(Color::BLACK.with_alpha(0.28)),
                 ..Default::default()
             },
-            // Vista had no switch. Rather than invent an Aero one, this is the
-            // plainest control the palette allows: the hot blue when on, the
-            // resting rim when off.
+            // Vista had no switch; dress the track as a recessed trough under
+            // a raised two-tone Aero thumb so it reads as part of the same
+            // control language.
             toggle: ToggleTheme {
-                track_width: 32.0,
-                track_height: 16.0,
-                knob_width: 12.0,
-                knob_height: 12.0,
+                track_width: 36.0,
+                track_height: 18.0,
+                knob_width: 14.0,
+                knob_height: 14.0,
+                knob_inset: 2.0,
                 on_color: Some(accent),
                 off_color: Some(Color::hex(0xDDDDDD)),
                 knob_color: Some(Color::WHITE),
-                track_border_width: 1.0,
+                track_border_width: 0.0,
                 off_border_color: Some(palette::RIM),
                 on_border_color: Some(deep),
+                off_gloss: Some(sunken_groove_gloss()),
+                on_gloss: Some(toggle_on_sunken_gloss(&p)),
+                knob_gloss: Some(aero_raised),
                 ..Default::default()
             },
             radio: RadioTheme {
@@ -750,8 +905,8 @@ impl VistaTheme {
                 border_width: 0.0, // the gloss's rim draws the edge
                 unchecked_border: Some(Color::TRANSPARENT),
                 checked_border: Some(Color::TRANSPARENT),
-                dot_color: Some(Color::hex(0x1E5B8C)),
-                circle_gloss: Some(small_control_gloss()),
+                dot_color: Some(p.mark_ink),
+                circle_gloss: Some(dished),
                 ..Default::default()
             },
             progress: ProgressTheme {
@@ -767,7 +922,7 @@ impl VistaTheme {
             },
             split_view: SplitViewTheme {
                 divider_color: Some(palette::DIVIDER),
-                divider_hover_color: Some(Color::hex(0xBEE6FD)),
+                divider_hover_color: Some(p.hot_face[2]),
                 divider_drag_color: Some(accent),
                 handle_color: Some(palette::TEXT_TERTIARY),
                 ..Default::default()
@@ -1015,11 +1170,51 @@ mod tests {
             theme.text_input.debug_validate();
             theme.checkbox.debug_validate();
             theme.radio.debug_validate();
+            theme.slider.debug_validate();
+            theme.toggle.debug_validate();
             theme.progress.debug_validate();
             theme.scroll_view.debug_validate();
             theme.tabs.debug_validate();
             theme.list.debug_validate();
+            #[cfg(feature = "overlays")]
+            theme.select.debug_validate();
         }
+    }
+
+    /// Graphite retints every hover/pressed/selected accent wash consistently
+    /// so slate rims are never paired with Aero Blue fills.
+    #[test]
+    fn graphite_desaturates_hot_and_selected_faces() {
+        let b = VistaTheme::new();
+        let g = VistaTheme::graphite();
+        let b_hot = b
+            .button
+            .primary_surface
+            .as_ref()
+            .unwrap()
+            .hover_fill
+            .as_ref()
+            .unwrap()[3]
+            .0;
+        let g_hot = g
+            .button
+            .primary_surface
+            .as_ref()
+            .unwrap()
+            .hover_fill
+            .as_ref()
+            .unwrap()[3]
+            .0;
+        assert!(
+            (g_hot.b - g_hot.r).abs() < 0.16 && (b_hot.b - b_hot.r) > 0.40,
+            "graphite hover face should be slate-neutral ({g_hot:?}) vs Aero Blue ({b_hot:?})"
+        );
+        let b_sel = b.list.selected_gloss.as_ref().unwrap().fill[3].0;
+        let g_sel = g.list.selected_gloss.as_ref().unwrap().fill[3].0;
+        assert!(
+            (g_sel.b - g_sel.r).abs() < 0.16 && (b_sel.b - b_sel.r) > 0.25,
+            "graphite selection gloss should be slate-neutral ({g_sel:?}) vs Aero Blue ({b_sel:?})"
+        );
     }
 
     /// Graphite retints the glass and the accents; the window body is Vista's

@@ -689,7 +689,7 @@ fn vista_buttons() {
 /// the trough. The command buttons take their rest surfaces.
 #[test]
 fn vista_widgets() {
-    let mut harness = tree_harness(460, 420);
+    let mut harness = tree_harness(540, 560);
     let tree = harness
         .view_to_tree(scenes::vista_widgets())
         .expect("layout");
@@ -748,9 +748,11 @@ fn vista_widgets() {
         "the active tab",
     );
     for label in ["Sharing", "Security"] {
-        assert!(
-            face_stops(&tree, tab(label)).is_empty(),
-            "{label} lies flat"
+        assert_gloss(
+            &tree,
+            tab(label),
+            theme.tabs().inactive_gloss.as_ref(),
+            label,
         );
     }
 
@@ -760,9 +762,10 @@ fn vista_widgets() {
     assert_gloss(&tree, track, progress.track_gloss.as_ref(), "the trough");
     assert_gloss(&tree, fill, progress.fill_gloss.as_ref(), "the fill");
     let (t, f) = (bounds(&tree, track), bounds(&tree, fill));
+    let inner_width = t.width - 2.0 * progress.track_border.0;
     assert!(
-        (f.width - 0.65 * t.width).abs() <= 1.0,
-        "the fill {f:?} covers 65% of the trough {t:?}"
+        (f.width - 0.65 * inner_width).abs() <= 1.0,
+        "the fill {f:?} covers 65% of the trough's inner width {inner_width} ({t:?})"
     );
 }
 
