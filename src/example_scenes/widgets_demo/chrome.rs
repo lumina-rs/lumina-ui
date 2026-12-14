@@ -154,6 +154,7 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
     .align(AlignItems::Center)
     .gap(Space::Md)
     .build()
+    .key("gallery-nav-bar-row")
     .with_style(move |s| {
         s.width_percent(100.0)
             .background(colors.surface)
@@ -165,9 +166,11 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
             )
     });
 
-    vstack([bar, divider().build()])
+    vstack([bar, divider().build().key("gallery-nav-bar-divider")])
+        .gap(Space::Px(0.0))
         .build()
-        .with_style(|s| s.width_percent(100.0))
+        .key("gallery-nav-bar")
+        .with_style(|s| s.width_percent(100.0).flex_shrink(0.0))
 }
 
 /// The theme picker — a `select` over [`THEME_NAMES`], bound to the same

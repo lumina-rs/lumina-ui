@@ -506,10 +506,44 @@ mod tests {
         }
     }
 
-    fn lay_out(view: View) {
+    fn lay_out(view: View) -> ViewTree {
         let mut tree = ViewTree::new(view).expect("the scene builds a tree");
         tree.compute_layout_with_text(1024.0, 720.0, &mut Measurer)
             .expect("the scene lays out");
+        tree
+    }
+
+    #[test]
+    fn nav_bar_hairline_sits_flush_against_bar_and_body() {
+        let state = WidgetsDemoState::new();
+        for theme_index in 0..THEME_COUNT {
+            let tree = lay_out(scene(&state, theme_index));
+            let row_id = tree
+                .find_view_by_key("gallery-nav-bar-row")
+                .expect("nav bar row");
+            let div_id = tree
+                .find_view_by_key("gallery-nav-bar-divider")
+                .expect("nav bar divider");
+            let nav_id = tree.find_view_by_key("gallery-nav-bar").expect("nav bar");
+            let row_b = tree.get_bounds(row_id).expect("nav bar row bounds");
+            let div_b = tree.get_bounds(div_id).expect("nav bar divider bounds");
+            let nav_b = tree.get_bounds(nav_id).expect("nav bar bounds");
+
+            assert!(
+                div_b.height >= 1.0,
+                "theme {theme_index}: nav bar divider collapsed (h={})",
+                div_b.height
+            );
+            assert!(
+                (div_b.y - row_b.bottom()).abs() < 0.5,
+                "theme {theme_index}: nav bar divider must sit flush against bar (gap={})",
+                div_b.y - row_b.bottom()
+            );
+            assert!(
+                (nav_b.bottom() - div_b.bottom()).abs() < 0.5,
+                "theme {theme_index}: nav bar wrapper must end at its divider"
+            );
+        }
     }
 
     #[test]
