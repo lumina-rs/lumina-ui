@@ -364,16 +364,19 @@ impl Chip {
             .corner_radius(Radius::Px(tc.chip_corner_radius))
             .cursor(CursorStyle::Pointer);
 
+        let chip_key = super::generate_widget_key("chip");
         let font = self
             .font_size_override
             .map_or(tc.chip_font, |size| tc.chip_font.with_size(size));
         let mut label_view = View::new()
+            .key(format!("{chip_key}-label"))
             .text(&self.label)
             .truncate()
             .typography(font)
             .font_family(&tc.font_family)
             .text_color(text_color)
-            .style(Style::new().pointer_events(false));
+            .style(Style::new().pointer_events(false))
+            .animate_style_changes();
         if let Some(weight) = self.font_weight_override {
             label_view = label_view.text_weight(weight);
         }
@@ -392,9 +395,16 @@ impl Chip {
             );
         }
 
-        let mut view = View::new().style(base_style).children(children);
+        let mut view = View::new()
+            .key(chip_key)
+            .style(base_style)
+            .animate_style_changes()
+            .pressed_style(lumina::StyleOverride::new().scale(0.97).brightness(-0.08))
+            .children(children);
 
-        if !self.selected {
+        if self.selected {
+            view = view.hover_style(lumina::StyleOverride::new().brightness(0.08));
+        } else {
             view = view.hover_style(lumina::StyleOverride::new().background(tc.chip_hover_bg));
         }
 
@@ -542,5 +552,48 @@ mod tests {
             "selected chip on light amber primary should use dark ink, got {:?}",
             data_b.chip_selected_text
         );
+    }
+
+    #[test]
+    fn chip_selection_animates_base_style_and_text_color() {
+        use lumina::{InteractionContext, ViewTree};
+
+        struct NoText;
+        impl lumina::TextMeasurer for NoText {
+            fn measure_text(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (40.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let theme = crate::theme::FrostedTheme::new();
+        let build = |selected: bool| {
+            crate::widgets::reset_widget_keys();
+            chip("Rust").selected(selected).theme(&theme).build()
+        };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build(false)).expect("tree");
+        ctx.layout_frame(&mut tree, 200.0, 60.0, DT, &mut NoText)
+            .expect("layout 0");
+        assert!(!ctx.is_animating(), "initial mount must start at rest");
+
+        tree.set_root(build(true)).expect("select");
+        ctx.layout_frame(&mut tree, 200.0, 60.0, DT, &mut NoText)
+            .expect("layout 1");
+        assert!(
+            ctx.is_animating(),
+            "selecting chip should start cross-rebuild base-style transition"
+        );
+        ctx.settle_animations();
+        assert!(!ctx.is_animating());
     }
 }

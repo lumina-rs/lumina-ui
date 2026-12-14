@@ -7,8 +7,7 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignContent, AlignItems, ChildAnimation, Edge, FlexDirection, GridTrack, Signal, Style,
-    Transition, View,
+    AlignContent, AlignItems, ChildAnimation, Edge, FlexDirection, GridTrack, Signal, Style, View,
 };
 
 #[cfg(feature = "overlays")]
@@ -701,10 +700,13 @@ impl ListDetail {
         // `animate_children` reconciles the single keyed child across the swap:
         // the outgoing pane slides out and the incoming one slides in, the
         // drill-down feel without a navigation stack.
+        let motion = crate::theme::ThemeContext::current_theme()
+            .motion_profile()
+            .transition();
         View::new()
             .key("ld-compact")
             .style(Style::new().width_percent(100.0).height_percent(100.0))
-            .animate_children(ChildAnimation::slide(Edge::Right, 48.0).spring(Transition::SNAPPY))
+            .animate_children(ChildAnimation::slide(Edge::Right, 48.0).spring(motion))
             .child(child)
     }
 }

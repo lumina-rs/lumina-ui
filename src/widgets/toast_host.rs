@@ -541,7 +541,7 @@ pub(crate) fn handle_focus_shortcut(
 /// intercept input.
 #[cfg(feature = "overlays")]
 pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
-    use lumina::{AlignItems, ChildAnimation, Edge, JustifyContent, Style, Transition, View};
+    use lumina::{AlignItems, ChildAnimation, Edge, JustifyContent, Style, View};
 
     use lumina::Role;
 
@@ -586,13 +586,16 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
         .justify(justify)
         .pointer_events(false);
 
+    let motion = crate::theme::ThemeContext::current_theme()
+        .motion_profile()
+        .transition();
     #[allow(unused_mut)] // mutated only under the a11y feature
     let mut stack = View::new()
         .key("toast-stack")
         .style(style)
         .animate_children(
             ChildAnimation::slide(edge, 24.0)
-                .spring(Transition::SNAPPY)
+                .spring(motion)
                 .layout(true),
         );
 

@@ -850,19 +850,25 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             tc.text
         };
 
-        // Chevron/expand toggle (SVG disclosure arrows when available, glyph fallback)
+        // Chevron/expand toggle — rotates a single right-pointing arrow 90°
+        // when expanded via cross-rebuild base-style transition.
         let chevron = if has_children {
             let source = match widget_icons {
-                Some(icons) if is_expanded => icons.disclosure_down,
                 Some(icons) => icons.disclosure_right,
-                None if is_expanded => IconSource::glyph('\u{25BE}'), // ▾ fallback
-                None => IconSource::glyph('\u{25B8}'),                // ▸ fallback
+                None => IconSource::glyph('\u{25B8}'), // ▸ fallback
             };
             icon(source)
                 .size(tc.font.size)
                 .color(tc.chevron_color)
                 .build()
-                .with_style(|s| s.width(16.0).flex_shrink(0.0).pointer_events(false))
+                .key(format!("tree-chevron-{}", node.id))
+                .with_style(|s| {
+                    s.width(16.0)
+                        .flex_shrink(0.0)
+                        .pointer_events(false)
+                        .rotate_degrees(if is_expanded { 90.0 } else { 0.0 })
+                })
+                .animate_style_changes()
         } else {
             View::new().style(
                 Style::new()
@@ -962,7 +968,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             None => View::new(),
         };
         let mut row = base_row
+            .key(format!("tree-row-{}", node.id))
             .style(row_style)
+            .animate_style_changes()
             .children(row_children)
             .focusable(true)
             .tab_index(-1);
@@ -1807,5 +1815,57 @@ mod tests {
             "two-axis scroll view must measure horizontal overflow > 194px, got {}",
             content_w
         );
+    }
+
+    #[test]
+    fn tree_chevron_and_row_selection_animate_across_rebuilds() {
+        use lumina::{InteractionContext, ViewTree};
+
+        struct NoText;
+        impl lumina::TextMeasurer for NoText {
+            fn measure_text(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (40.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let nodes = vec![TreeNode::new(1, "Folder").children(vec![TreeNode::leaf(2, "Child")])];
+        let theme = crate::theme::FrostedTheme::new();
+        let build = |expanded: bool, selected: Option<u64>| {
+            let mut exp = HashSet::new();
+            if expanded {
+                exp.insert(1);
+            }
+            let mut tv = tree_view(&nodes, |name, _, _| crate::label(*name).build())
+                .expanded(exp)
+                .theme(&theme);
+            if let Some(id) = selected {
+                tv = tv.selected(id);
+            }
+            tv.build()
+        };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build(false, None)).expect("tree");
+        ctx.layout_frame(&mut tree, 260.0, 140.0, DT, &mut NoText)
+            .expect("layout 0");
+        assert!(!ctx.is_animating());
+
+        // Expanding rotates chevron 0° -> 90° and selecting animates row fill.
+        tree.set_root(build(true, Some(1))).expect("expand");
+        ctx.layout_frame(&mut tree, 260.0, 140.0, DT, &mut NoText)
+            .expect("layout 1");
+        assert!(ctx.is_animating());
+
+        ctx.settle_animations();
+        assert!(!ctx.is_animating());
     }
 }

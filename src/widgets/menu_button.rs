@@ -244,7 +244,11 @@ impl MenuButton {
             style = style.cursor(CursorStyle::Pointer);
         }
 
-        let mut trigger = View::new().style(style).child(icon_view);
+        let mut trigger = View::new()
+            .key(format!("{menu_id}-trigger"))
+            .style(style)
+            .animate_style_changes()
+            .child(icon_view);
         trigger = trigger
             .role(Role::Button)
             .label(&self.label)

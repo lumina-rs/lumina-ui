@@ -64,16 +64,32 @@ struct TooltipState {
 /// move onto the tooltip itself).
 const INTERACTIVE_GRACE_MS: u64 = 300;
 
+/// Derives a critically-damped overlay spring from the ambient theme's
+/// [`MotionProfile`](crate::theme::MotionProfile), scaled by `factor` so
+/// larger surfaces travel slightly longer than compact popovers while every
+/// theme keeps its own tempo.
+fn overlay_spring(factor: f32) -> Transition {
+    let base = crate::theme::ThemeContext::current_theme()
+        .motion_profile()
+        .transition()
+        .duration();
+    Transition::spring(base.mul_f32(factor), 0.0)
+}
+
 /// The spring sheets, drawers and fullscreen presentations slide in on.
-const SURFACE_SPRING: Transition = Transition::spring(Duration::from_millis(360), 0.0);
+fn surface_spring() -> Transition {
+    overlay_spring(1.4)
+}
 
-/// The spring modals and popover panels scale in on:
-/// [`OverlayLayer::as_modal`]'s.
-const PANEL_SPRING: Transition = Transition::spring(Duration::from_millis(240), 0.0);
+/// The spring modals, popovers and dropdowns enter on.
+fn panel_spring() -> Transition {
+    overlay_spring(1.0)
+}
 
-/// The spring an interactive tooltip fades in on:
-/// [`OverlayLayer::as_tooltip`]'s.
-const TOOLTIP_SPRING: Transition = Transition::spring(Duration::from_millis(310), 0.0);
+/// The spring tooltips fade in on.
+fn tooltip_spring() -> Transition {
+    overlay_spring(1.2)
+}
 
 /// Z-band for the toast stack: above presentations (which sit at the default
 /// `0` — a toast must be visible over a modal), below devtools panels (1000).
@@ -349,7 +365,7 @@ impl StandardResolver {
                     ox,
                     oy,
                     ViewTransition::modal(0.97, 0.4),
-                    PANEL_SPRING,
+                    panel_spring(),
                     (avail_w, avail_h),
                 )
             }
@@ -385,7 +401,7 @@ impl StandardResolver {
                     0.0,
                     vh - sheet_h,
                     ViewTransition::offset(0.0, sheet_h),
-                    SURFACE_SPRING,
+                    surface_spring(),
                     (vw, sheet_h),
                 )
             }
@@ -404,7 +420,7 @@ impl StandardResolver {
                 };
                 let mut tree = self.overlay_tree(content)?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
-                (tree, ox, oy, entry, SURFACE_SPRING, (w, h))
+                (tree, ox, oy, entry, surface_spring(), (w, h))
             }
 
             Presentation::Fullscreen => {
@@ -415,7 +431,7 @@ impl StandardResolver {
                     0.0,
                     0.0,
                     ViewTransition::fade(),
-                    SURFACE_SPRING,
+                    surface_spring(),
                     (vw, vh),
                 )
             }
@@ -757,9 +773,11 @@ impl StandardResolver {
                 .blocks_pointer(true)
                 .focus(OverlayFocus::Unreachable)
                 .entry(ViewTransition::fade().with_offset(0.0, 4.0))
-                .spring(TOOLTIP_SPRING)
+                .spring(tooltip_spring())
         } else {
-            OverlayLayer::new(key, overlay_tree).as_tooltip()
+            OverlayLayer::new(key, overlay_tree)
+                .as_tooltip()
+                .spring(tooltip_spring())
         };
 
         Some(layer)
@@ -804,7 +822,11 @@ impl StandardResolver {
         );
         overlay_tree.set_transform(RenderTransform::with_offset(x, y));
 
-        Some(OverlayLayer::new(key, overlay_tree).as_dropdown())
+        Some(
+            OverlayLayer::new(key, overlay_tree)
+                .as_dropdown()
+                .spring(panel_spring()),
+        )
     }
 
     /// Resolves a floating registration into an overlay layer.
@@ -910,7 +932,9 @@ impl StandardResolver {
         );
         overlay_tree.set_transform(RenderTransform::with_offset(x, y));
 
-        let mut layer = OverlayLayer::new(key, overlay_tree).as_dropdown();
+        let mut layer = OverlayLayer::new(key, overlay_tree)
+            .as_dropdown()
+            .spring(panel_spring());
         if !reg.blocks_pointer {
             layer = layer.blocks_pointer(false).focus(OverlayFocus::Unreachable);
         }
@@ -966,7 +990,7 @@ impl StandardResolver {
                 .blocks_pointer(true)
                 .focus(container_focus(reg.trap_focus))
                 .entry(ViewTransition::modal(0.96, 0.0))
-                .spring(PANEL_SPRING)
+                .spring(panel_spring())
                 .initial_velocity(3.0),
         )
     }

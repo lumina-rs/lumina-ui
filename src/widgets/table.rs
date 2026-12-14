@@ -532,11 +532,13 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         let mut scroll = sig_key.get();
                         let current_offset = scroll.offset();
                         if row_top < current_offset {
-                            scroll.set_offset(row_top);
+                            scroll.scroll_to(row_top, true);
                             sig_key.set(scroll);
                         } else if row_bottom > current_offset + viewport_height {
-                            scroll
-                                .set_offset((row_bottom - viewport_height).clamp(0.0, max_scroll));
+                            scroll.scroll_to(
+                                (row_bottom - viewport_height).clamp(0.0, max_scroll),
+                                true,
+                            );
                             sig_key.set(scroll);
                         }
 
@@ -669,24 +671,28 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     .with_style(|s| s.pointer_events(false)),
             ];
 
-            // Sort indicator (SVG icon when available, glyph fallback)
-            if col.sortable {
-                let icon_source = match (current_dir, widget_icons) {
-                    (Some(SortDirection::Ascending), Some(icons)) => Some(icons.sort_asc),
-                    (Some(SortDirection::Descending), Some(icons)) => Some(icons.sort_desc),
-                    (Some(SortDirection::Ascending), None) => Some(IconSource::glyph('\u{25B2}')),
-                    (Some(SortDirection::Descending), None) => Some(IconSource::glyph('\u{25BC}')),
-                    (None, _) => None,
+            // Sort indicator — rotates a single ascending arrow 180° for
+            // descending order so toggling sort direction animates smoothly.
+            if col.sortable
+                && let Some(dir) = current_dir
+            {
+                let source = match widget_icons {
+                    Some(icons) => icons.sort_asc,
+                    None => IconSource::glyph('\u{25B2}'),
                 };
-                if let Some(source) = icon_source {
-                    label_children.push(
-                        icon(source)
-                            .size(tc.header_font.size)
-                            .color(tc.sort_indicator_color)
-                            .build()
-                            .with_style(|s| s.pointer_events(false)),
-                    );
-                }
+                let degrees = match dir {
+                    SortDirection::Ascending => 0.0,
+                    SortDirection::Descending => 180.0,
+                };
+                label_children.push(
+                    icon(source)
+                        .size(tc.header_font.size)
+                        .color(tc.sort_indicator_color)
+                        .build()
+                        .key(format!("table-sort-{col_idx}"))
+                        .with_style(|s| s.pointer_events(false).rotate_degrees(degrees))
+                        .animate_style_changes(),
+                );
             }
 
             let mut cell_style = Style::new()
@@ -911,6 +917,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         let mut row = base_row
             .key(format!("row-{}", row_id))
             .style(row_style)
+            .animate_style_changes()
             .children(cells);
 
         // Hover style (not for selected rows)
@@ -1227,5 +1234,57 @@ mod tests {
             .viewport_height(400.0)
             .build();
         let _ = view.id();
+    }
+
+    #[test]
+    fn table_sort_arrow_and_row_selection_animate_across_rebuilds() {
+        use lumina::{InteractionContext, ViewTree};
+
+        struct NoText;
+        impl lumina::TextMeasurer for NoText {
+            fn measure_text(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (40.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let cols = vec![TableColumn::new("Name", 160.0).sortable(true)];
+        let rows = vec![vec!["Alice".to_string()], vec!["Bob".to_string()]];
+        let theme = crate::theme::FrostedTheme::new();
+        let build = |dir: SortDirection, selected_row: Option<u64>| {
+            let mut sel = SelectionState::new();
+            if let Some(id) = selected_row {
+                sel.select_single(id);
+            }
+            let sel_sig = Signal::new(sel);
+            table(&cols, &rows, render_cell)
+                .sort(0, dir)
+                .selection(&sel_sig)
+                .theme(&theme)
+                .build()
+        };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build(SortDirection::Ascending, None)).expect("tree");
+        ctx.layout_frame(&mut tree, 260.0, 160.0, DT, &mut NoText)
+            .expect("layout 0");
+        assert!(!ctx.is_animating());
+
+        tree.set_root(build(SortDirection::Descending, Some(0)))
+            .expect("sort + select");
+        ctx.layout_frame(&mut tree, 260.0, 160.0, DT, &mut NoText)
+            .expect("layout 1");
+        assert!(ctx.is_animating());
+
+        ctx.settle_animations();
+        assert!(!ctx.is_animating());
     }
 }

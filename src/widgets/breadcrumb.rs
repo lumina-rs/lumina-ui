@@ -30,6 +30,9 @@ struct BreadcrumbThemeData {
     hover_color: Color,
     separator: String,
     gap: f32,
+    focus_width: f32,
+    focus_offset: f32,
+    focus_color: Color,
 }
 
 impl BreadcrumbThemeData {
@@ -37,6 +40,7 @@ impl BreadcrumbThemeData {
         theme.breadcrumb().debug_validate();
         let colors = theme.colors();
         let bt = theme.breadcrumb();
+        let focus = theme.focus_ring();
 
         Self {
             font: theme.text_style(bt.text),
@@ -47,6 +51,9 @@ impl BreadcrumbThemeData {
             hover_color: colors.hover_overlay,
             separator: bt.separator.clone(),
             gap: bt.gap,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
         }
     }
 }
@@ -168,7 +175,14 @@ impl Breadcrumb {
 
             if !is_last && !is_ellipsis {
                 segment_view = segment_view
-                    .hover_style(lumina::StyleOverride::new().background(tc.hover_color));
+                    .focusable(true)
+                    .hover_style(lumina::StyleOverride::new().background(tc.hover_color))
+                    .pressed_style(lumina::StyleOverride::new().brightness(-0.08))
+                    .focused_style(
+                        lumina::StyleOverride::new()
+                            .outline(tc.focus_width, tc.focus_color)
+                            .outline_offset(tc.focus_offset),
+                    );
 
                 if let Some(ref nav) = on_navigate {
                     let nav = nav.clone();

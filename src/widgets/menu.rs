@@ -1495,6 +1495,7 @@ fn build_menu_item(
     let mut view = View::new()
         .key(format!("{menu_id}/{index}"))
         .style(item_style)
+        .animate_style_changes()
         .children(children);
 
     // Every hover responsibility of this row — the highlight, opening and

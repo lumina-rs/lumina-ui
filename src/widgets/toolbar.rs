@@ -708,11 +708,17 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 btn_style.cursor(CursorStyle::Pointer)
             };
 
-            let mut btn = View::new().style(btn_style).child(icon_view);
+            let btn_key = super::generate_widget_key("toolbar-btn");
+            let mut btn = View::new()
+                .key(btn_key)
+                .style(btn_style)
+                .animate_style_changes()
+                .child(icon_view);
 
             if !disabled {
                 btn = btn
                     .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
+                    .pressed_style(lumina::StyleOverride::new().scale(0.96).brightness(-0.08))
                     .on_click(move || on_click());
             }
 
@@ -756,17 +762,21 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 btn_style.cursor(CursorStyle::Pointer)
             };
 
+            let btn_key = super::generate_widget_key("toolbar-btn");
             let mut btn = View::new()
+                .key(btn_key)
                 .style(btn_style)
                 .text(&label)
                 .truncate()
                 .typography(tc.font)
                 .font_family(&tc.font_family)
-                .text_color(text_color);
+                .text_color(text_color)
+                .animate_style_changes();
 
             if !disabled {
                 btn = btn
                     .hover_style(lumina::StyleOverride::new().background(tc.hover_bg))
+                    .pressed_style(lumina::StyleOverride::new().scale(0.96).brightness(-0.08))
                     .on_click(move || on_click());
             }
 

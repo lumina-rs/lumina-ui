@@ -92,16 +92,22 @@ fn assert_tree_rows(tree: &ViewTree, selected: Option<&str>) {
         };
         assert_eq!(text_color(tree, text), ink, "{text}'s colour");
 
-        let (disclosure, kind): (Option<IconSource>, IconSource) = match folder {
-            Some(true) => (Some(icons.disclosure_down), icons.folder_open),
-            Some(false) => (Some(icons.disclosure_right), icons.folder),
-            None => (None, icons.document),
+        let (disclosure, expected_deg, kind): (Option<IconSource>, f32, IconSource) = match folder {
+            Some(true) => (Some(icons.disclosure_right), 90.0, icons.folder_open),
+            Some(false) => (Some(icons.disclosure_right), 0.0, icons.folder),
+            None => (None, 0.0, icons.document),
         };
         match disclosure {
-            Some(source) => assert!(
-                svg_of(tree, chevron) == icon_svg(source),
-                "{text}'s disclosure"
-            ),
+            Some(source) => {
+                assert!(
+                    svg_of(tree, chevron) == icon_svg(source),
+                    "{text}'s disclosure"
+                );
+                assert!(
+                    (style(tree, chevron).rotation.to_degrees() - expected_deg).abs() < 0.1,
+                    "{text}'s disclosure rotation"
+                );
+            }
             None => assert!(
                 children(tree, chevron).is_empty() && !has_svg(tree, chevron),
                 "{text} has none"
