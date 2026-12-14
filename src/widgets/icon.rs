@@ -232,11 +232,14 @@ pub struct IconButton {
     label: String,
     tooltip: Option<String>,
     suppress_tooltip: bool,
+    active: bool,
+    has_explicit_color: bool,
     theme_colors: Option<IconButtonThemeColors>,
 }
 
 #[derive(Debug, Clone)]
 struct IconButtonThemeColors {
+    primary: Color,
     hover_overlay: Color,
     press_overlay: Color,
     focus_ring: Color,
@@ -249,6 +252,7 @@ impl IconButtonThemeColors {
         let colors = theme.colors();
         let focus = theme.focus_ring();
         Self {
+            primary: colors.primary,
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
             focus_ring: colors.focus_ring,
@@ -278,6 +282,8 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
         label: label.into(),
         tooltip: None,
         suppress_tooltip: false,
+        active: false,
+        has_explicit_color: false,
         theme_colors: None,
     }
 }
@@ -307,6 +313,15 @@ impl IconButton {
     /// Sets the icon color.
     pub fn color(mut self, color: Color) -> Self {
         self.icon = self.icon.color(color);
+        self.has_explicit_color = true;
+        self
+    }
+
+    /// Marks this icon button as active/selected (e.g. the current navigation
+    /// destination or an enabled toolbar toggle). Applies an accent pill
+    /// background, accent icon tint, and `aria-checked` state.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
         self
     }
 
@@ -318,13 +333,16 @@ impl IconButton {
     }
 
     /// Builds the icon button into a [`View`].
-    pub fn build(self) -> View {
+    pub fn build(mut self) -> View {
         let theme_colors = self
             .theme_colors
             .unwrap_or_else(|| IconButtonThemeColors::from_theme(&*ThemeContext::current_theme()));
         let padding = (self.icon.size * 0.25).max(4.0);
         let total_size = self.icon.size + padding * 2.0;
 
+        if self.active && !self.has_explicit_color {
+            self.icon = self.icon.color(theme_colors.primary);
+        }
         let icon_view = self.icon.build().with_style(|s| s.pointer_events(false));
         let slug = self.label.to_lowercase().replace(' ', "-");
         let base = if slug.is_empty() {
@@ -333,20 +351,33 @@ impl IconButton {
             format!("icon-btn-{slug}")
         };
         let key = super::claim_scoped_key(&base, None);
+        let active_bg = theme_colors.primary.with_alpha(0.16);
+        let hover_bg = if self.active {
+            theme_colors.primary.with_alpha(0.22)
+        } else {
+            theme_colors.hover_overlay
+        };
+        let is_active = self.active;
 
         let mut view = View::new()
             .key(key)
             .child(icon_view)
-            .with_style(|s| {
-                s.width(total_size)
+            .with_style(move |s| {
+                let s = s
+                    .width(total_size)
                     .height(total_size)
                     .flex_shrink(0.0)
                     .corner_radius(Radius::Px(total_size * 0.25))
                     .justify(lumina::JustifyContent::Center)
                     .align(lumina::AlignItems::Center)
-                    .cursor(lumina::CursorStyle::Pointer)
+                    .cursor(lumina::CursorStyle::Pointer);
+                if is_active {
+                    s.background(active_bg)
+                } else {
+                    s
+                }
             })
-            .hover_style(lumina::StyleOverride::new().background(theme_colors.hover_overlay))
+            .hover_style(lumina::StyleOverride::new().background(hover_bg))
             .pressed_style(lumina::StyleOverride::new().background(theme_colors.press_overlay))
             .focusable(true)
             .focused_style(
@@ -357,6 +388,9 @@ impl IconButton {
             .transition(lumina::Transition::SNAPPY);
 
         view = view.role(lumina::Role::Button).label(&self.label);
+        if is_active {
+            view = view.a11y_checked(true);
+        }
 
         #[cfg(feature = "overlays")]
         if !self.suppress_tooltip {
@@ -612,5 +646,31 @@ mod tests {
             "hovering center of icon button must hover the button, not be swallowed by its child icon"
         );
         assert!(!ctx.is_hovered(&buttons[1].1));
+    }
+
+    #[test]
+    fn icon_button_active_applies_accent_background_and_checked_state() {
+        let theme = crate::theme::FrostedTheme::new();
+        let close = crate::WidgetIcons::builtin().close;
+
+        let inactive = icon_button(close, "Home")
+            .no_tooltip()
+            .theme(&theme)
+            .build();
+        assert_eq!(inactive.a11y().checked, None);
+
+        let active = icon_button(close, "Home")
+            .no_tooltip()
+            .theme(&theme)
+            .active(true)
+            .build();
+        assert_eq!(active.a11y().checked, Some(true));
+        let active_id = active.id();
+        let tree = lumina::ViewTree::new(active).expect("tree");
+        let bg = tree
+            .get_style(active_id)
+            .map(|s| s.background)
+            .expect("active icon button style");
+        assert!(bg.a > 0.05 && bg.a < 0.3);
     }
 }
