@@ -345,6 +345,13 @@ This is not optional for visual work. If you're building a widget or example, us
 - **Never screenshot in a loop.** If iterating on visual tweaks, use `list_elements` between screenshots to check structure, and only screenshot at milestones.
 - **Describe what you see immediately** after viewing a screenshot, then move on. Don't take another screenshot to "double-check" unless something was ambiguous.
 
+### Performance Smoke Check
+
+When adding or modifying an overlay, scroll/virtualized widget, or `src/app.rs` frame-loop step, include a quick release+profiler smoke pass during MCP verification:
+
+1. Launch the relevant example or consumer app with `--release --features devtools,profiler` (debug builds distort frame timings).
+2. Run a `batch` with `capture_frames: true` over the touched hot path (idle, scroll/interact, resize) and inspect the CPU phase and damage summary for `layout:*` sub-phases > ~1 ms p50 at idle/scroll, > 16.67 ms spikes, or unexpected full-frame damage. Run a paired alternating A/B comparison if a regression shows up.
+
 ## Web / wasm32 Target
 
 The app runner (`src/app.rs`) supports both desktop and wasm32. Building for web requires awareness of these platform differences:
