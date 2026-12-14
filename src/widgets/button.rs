@@ -37,7 +37,7 @@
 
 use lumina::{
     AlignItems, Color, CursorStyle, Filter, FontWeight, JustifyContent, Material, Overflow,
-    Position, Radius, Shadow, Space, Style, StyleOverride, TextOverflow, View,
+    Position, Radius, Shadow, Shortcut, Space, Style, StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -313,6 +313,7 @@ pub struct Button {
     allow_shrink: bool,
     key: Option<String>,
     icon: Option<IconSource>,
+    shortcut: Option<String>,
     font_size_override: Option<f32>,
     font_weight_override: Option<FontWeight>,
 }
@@ -333,6 +334,7 @@ impl Button {
             allow_shrink: false,
             key: None,
             icon: None,
+            shortcut: None,
             font_size_override: None,
             font_weight_override: None,
         }
@@ -470,6 +472,26 @@ impl Button {
         self
     }
 
+    /// Displays a platform-aware keyboard shortcut hint alongside the button label
+    /// (e.g. `"⌘S"` on macOS, `"Ctrl+S"` on Windows/Linux).
+    pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.shortcut = Some(shortcut.display());
+        self
+    }
+
+    /// Optionally displays a platform-aware keyboard shortcut hint.
+    pub fn shortcut_opt(mut self, shortcut: Option<Shortcut>) -> Self {
+        self.shortcut = shortcut.map(|s| s.display());
+        self
+    }
+
+    /// Displays a pre-formatted keyboard shortcut hint alongside the button label.
+    pub fn shortcut_hint(mut self, hint: impl Into<String>) -> Self {
+        let hint = hint.into();
+        self.shortcut = (!hint.is_empty()).then_some(hint);
+        self
+    }
+
     /// Returns the label text.
     pub fn label(&self) -> &str {
         &self.label
@@ -556,6 +578,8 @@ impl Button {
         let (bg, text_color, border_color, border_width) = self.compute_colors(&colors);
         let (hover_bg, pressed_bg) = self.compute_interactive_colors(&colors);
         let has_icon = self.icon.is_some();
+        let shortcut_text = self.shortcut.take().filter(|s| !s.is_empty());
+        let has_shortcut = shortcut_text.is_some();
 
         // Theme-driven dimensions with density scaling
         let density = colors.density_scale;
@@ -662,8 +686,8 @@ impl Button {
             }
         }
 
-        // When icon is present, use row layout with gap
-        if has_icon {
+        // When an icon or shortcut hint is present, use row layout with gap
+        if has_icon || has_shortcut {
             style = style
                 .row()
                 .align(AlignItems::Center)
@@ -688,14 +712,19 @@ impl Button {
                 .outline_offset(colors.focus_offset);
         }
 
-        // Build the base view — when icon present, text goes in a child
+        // Build the base view — when icon or shortcut hint is present, use child views
         let font_weight = self.font_weight_override;
-        let mut view = if let Some(icon_source) = self.icon.take() {
-            let icon_view = icon(icon_source)
-                .size(font_size)
-                .color(text_color)
-                .build()
-                .with_style(|s| s.pointer_events(false));
+        let mut view = if has_icon || has_shortcut {
+            let mut children = Vec::with_capacity(3);
+            if let Some(icon_source) = self.icon.take() {
+                children.push(
+                    icon(icon_source)
+                        .size(font_size)
+                        .color(text_color)
+                        .build()
+                        .with_style(|s| s.pointer_events(false)),
+                );
+            }
 
             let mut label_view = View::new()
                 .text(&self.label)
@@ -710,10 +739,29 @@ impl Button {
             if let Some(ink) = surface.as_ref().and_then(|s| s.label) {
                 label_view = apply_label_ink(label_view, ink);
             }
+            children.push(label_view);
 
-            View::new()
-                .style(style)
-                .children(vec![icon_view, label_view])
+            if let Some(sc_text) = shortcut_text {
+                let badge_radius = (corner_radius * 0.5).clamp(3.0, 6.0);
+                let sc_font = colors.small_font.with_size((font_size * 0.85).max(10.0));
+                children.push(
+                    View::new()
+                        .text(sc_text)
+                        .typography(sc_font)
+                        .font_family(&colors.font_family)
+                        .text_color(text_color.with_alpha(0.82))
+                        .style(
+                            Style::new()
+                                .padding_vh(Space::Px(1.0 * density), Space::Px(5.0 * density))
+                                .background(text_color.with_alpha(0.12))
+                                .corner_radius(Radius::Px(badge_radius))
+                                .flex_shrink(0.0)
+                                .pointer_events(false),
+                        ),
+                );
+            }
+
+            View::new().style(style).children(children)
         } else {
             let mut v = View::new()
                 .style(style)
@@ -1757,6 +1805,53 @@ mod tests {
         assert!(
             sml_w < reg_w,
             "small button width ({sml_w}) must be tighter than regular ({reg_w})"
+        );
+    }
+
+    #[test]
+    fn button_shortcut_renders_platform_hint_and_expands_width() {
+        use lumina::{Key, Modifier, Shortcut, ViewTree};
+
+        let theme = crate::theme::FrostedTheme::new();
+        let sc = Shortcut::new(Modifier::Primary, Key::S);
+        let expected_hint = sc.display();
+
+        let plain_w = width_in_row(button("Save").theme(&theme).build(), 300.0);
+        let with_sc_view = button("Save").theme(&theme).shortcut(sc).build();
+        let tree = ViewTree::new(with_sc_view).expect("tree");
+
+        let mut texts = Vec::new();
+        tree.for_each_view(|v| {
+            if let Some(t) = v.text_content() {
+                texts.push(t.text.clone());
+            }
+        });
+        assert!(
+            texts.iter().any(|t| t == "Save"),
+            "label present: {texts:?}"
+        );
+        assert!(
+            texts.iter().any(|t| t == &expected_hint),
+            "shortcut hint {expected_hint:?} present: {texts:?}"
+        );
+
+        let sc_w = width_in_row(
+            button("Save")
+                .theme(&theme)
+                .shortcut(Shortcut::new(Modifier::Primary, Key::S))
+                .build(),
+            300.0,
+        );
+        assert!(
+            sc_w > plain_w,
+            "button with shortcut hint ({sc_w}) should be wider than plain ({plain_w})"
+        );
+
+        // Empty hint string should fall back to plain single-view button.
+        let empty_hint = button("Save").theme(&theme).shortcut_hint("").build();
+        assert_eq!(
+            empty_hint.text_content().map(|t| t.text.as_str()),
+            Some("Save")
         );
     }
 }
