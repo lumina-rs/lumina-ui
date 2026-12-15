@@ -69,7 +69,7 @@ const ROWS: [Row; 4] = [
 const SUBMIT: usize = 1;
 
 /// How far the tree indents each level.
-const INDENT: f32 = 20.0;
+const INDENT: f32 = 14.0;
 
 /// The one run outside the element tree that reads `text`: what the
 /// properties side shows.
