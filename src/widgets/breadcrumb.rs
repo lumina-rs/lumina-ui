@@ -23,7 +23,6 @@ use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
 #[derive(Debug, Clone)]
 struct BreadcrumbThemeData {
     font: TextMetrics,
-    font_family: String,
     text_color: Color,
     active_color: Color,
     separator_color: Color,
@@ -44,7 +43,6 @@ impl BreadcrumbThemeData {
 
         Self {
             font: theme.text_style(bt.text),
-            font_family: theme.font_family().to_string(),
             text_color: colors.primary,
             active_color: colors.text,
             separator_color: colors.text_secondary,
@@ -108,14 +106,6 @@ impl Breadcrumb {
         self
     }
 
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(BreadcrumbThemeData::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
-        self
-    }
-
     /// Builds the breadcrumb view.
     pub fn build(self) -> View {
         let segments = self.apply_truncation();
@@ -134,7 +124,6 @@ impl Breadcrumb {
                     View::new()
                         .text(&tc.separator)
                         .typography(tc.font)
-                        .font_family(&tc.font_family)
                         .text_color(tc.separator_color)
                         .style(Style::new().pointer_events(false))
                         // Punctuation between the levels: a reader wants the
@@ -170,7 +159,6 @@ impl Breadcrumb {
                 .text(label)
                 .truncate()
                 .typography(tc.font)
-                .font_family(&tc.font_family)
                 .text_color(text_color);
 
             if !is_last && !is_ellipsis {

@@ -400,7 +400,6 @@ struct ToolbarThemeData {
     hover_bg: Color,
     icon_size: f32,
     font: TextMetrics,
-    font_family: String,
     item_padding: f32,
     item_radius: f32,
     active_bg: Color,
@@ -430,7 +429,6 @@ impl ToolbarThemeData {
             hover_bg: colors.hover_overlay,
             icon_size: tb.icon_size,
             font: theme.text_style(tb.text),
-            font_family: theme.font_family().to_string(),
             item_padding: tb.item_padding,
             item_radius: tb.item_radius,
             active_bg: tb.active_background.unwrap_or(colors.selection),
@@ -769,7 +767,6 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 .text(&label)
                 .truncate()
                 .typography(tc.font)
-                .font_family(&tc.font_family)
                 .text_color(text_color)
                 .animate_style_changes();
 
@@ -867,7 +864,6 @@ fn bar_label(text: &str, tc: &ToolbarThemeData) -> View {
         .text(text)
         .truncate()
         .typography(tc.font)
-        .font_family(&tc.font_family)
         .text_color(tc.label_color)
         .key(format!("tb-label-{text}"))
 }
@@ -921,12 +917,6 @@ impl Toolbar {
     /// Uses a specific theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ToolbarThemeData::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ToolbarThemeData::from_theme(&*ThemeContext::current_dark()));
         self
     }
 

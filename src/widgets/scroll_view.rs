@@ -414,18 +414,6 @@ impl ScrollViewBuilder {
         self
     }
 
-    /// Uses dark theme.
-    pub fn dark(mut self) -> Self {
-        self.scrollbar_config = Some(ScrollbarConfig::dark());
-        self
-    }
-
-    /// Uses light theme.
-    pub fn light(mut self) -> Self {
-        self.scrollbar_config = Some(ScrollbarConfig::light());
-        self
-    }
-
     /// Builds the scroll view.
     ///
     /// # Scroll offset application
@@ -1245,7 +1233,7 @@ mod tests {
     #[test]
     fn scroll_view_dark_theme() {
         let content = View::new().text("Dark content");
-        let view = scroll_view(content).dark().build();
+        let view = crate::theme::with_dark_theme(|| scroll_view(content).build());
         let _ = view.id();
     }
 
@@ -1607,7 +1595,10 @@ mod tests {
         bar.opacity = 0.25;
         controller.scrollbar_signal().set(bar);
         let content = View::new().style(Style::new().width(300.0).height(10_000.0));
-        let view = scroll_view(content).controller(&controller).light().build();
+        let view = scroll_view(content)
+            .controller(&controller)
+            .scrollbar_config(ScrollbarConfig::light())
+            .build();
         let tree = lumina::ViewTree::new(
             View::new()
                 .style(Style::new().width(300.0).height(300.0))

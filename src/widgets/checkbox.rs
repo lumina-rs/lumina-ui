@@ -56,7 +56,6 @@ struct CheckboxThemeColors {
     border_width: f32,
     label_gap: f32,
     sizes: ControlSizeSet,
-    font_family: String,
 
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
@@ -94,7 +93,6 @@ impl CheckboxThemeColors {
             border_width: cb.border_width,
             label_gap: cb.label_gap,
             sizes: ControlSizeSet::from_theme(theme, cb.text),
-            font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
@@ -147,14 +145,6 @@ impl Checkbox {
     /// Sets the theme for this checkbox.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(CheckboxThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(CheckboxThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 
@@ -346,7 +336,6 @@ impl Checkbox {
         let label_view = View::new()
             .text(&self.label)
             .typography(resolved.font)
-            .font_family(&tc.font_family)
             .text_color(label_color);
 
         // Container row
@@ -598,8 +587,8 @@ mod tests {
     }
 
     #[test]
-    fn checkbox_dark_convenience() {
-        let view = checkbox(false, "Dark").dark().build();
+    fn checkbox_with_dark_theme_scope() {
+        let view = crate::theme::with_dark_theme(|| checkbox(false, "Dark").build());
         let _ = view.id();
     }
 
@@ -735,7 +724,7 @@ mod tests {
         ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
         ctx.settle_animations();
         assert_eq!(
-            ctx.get_animation(&box_key).unwrap().selected.position(),
+            ctx.get_animation(&box_key).unwrap().selected().position(),
             0.0
         );
 
@@ -744,7 +733,7 @@ mod tests {
             .expect("rebuild");
         crate::run_post_build(&mut ctx);
         ctx.update_animations(1.0 / 60.0);
-        let mid = ctx.get_animation(&box_key).unwrap().selected.position();
+        let mid = ctx.get_animation(&box_key).unwrap().selected().position();
         assert!(
             mid > 0.0 && mid < 1.0,
             "box selected spring must animate mid-flight, got {mid}"

@@ -57,7 +57,6 @@ struct RadioThemeColors {
     label_gap: f32,
     group_gap: f32,
     sizes: ControlSizeSet,
-    font_family: String,
     corner_radius: Option<f32>,
     dot_corner_radius: Option<f32>,
 
@@ -97,7 +96,6 @@ impl RadioThemeColors {
             label_gap: radio.label_gap,
             group_gap: radio.group_gap,
             sizes: ControlSizeSet::from_theme(theme, radio.text),
-            font_family: theme.font_family().to_string(),
             corner_radius: radio.corner_radius,
             dot_corner_radius: radio.dot_corner_radius,
 
@@ -151,12 +149,6 @@ impl RadioButton {
     /// Sets the theme for this radio button.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(RadioThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(RadioThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -237,12 +229,6 @@ impl RadioGroup {
     /// Sets the theme for this radio group.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(RadioThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(RadioThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -489,7 +475,6 @@ fn build_radio_view(
     let label_view = View::new()
         .text(label)
         .typography(resolved.font)
-        .font_family(&tc.font_family)
         .text_color(label_color);
 
     // Container row
@@ -801,8 +786,8 @@ mod tests {
     }
 
     #[test]
-    fn radio_button_dark_convenience() {
-        let view = radio_button("Dark", false).dark().build();
+    fn radio_button_with_dark_theme_scope() {
+        let view = crate::theme::with_dark_theme(|| radio_button("Dark", false).build());
         let _ = view.id();
     }
 
@@ -872,11 +857,14 @@ mod tests {
         ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
         ctx.settle_animations();
         assert_eq!(
-            ctx.get_animation(&circle_key).unwrap().selected.position(),
+            ctx.get_animation(&circle_key)
+                .unwrap()
+                .selected()
+                .position(),
             0.0
         );
         assert_eq!(
-            ctx.get_animation(&dot_key).unwrap().selected.position(),
+            ctx.get_animation(&dot_key).unwrap().selected().position(),
             0.0
         );
 
@@ -885,8 +873,12 @@ mod tests {
             .expect("rebuild");
         crate::run_post_build(&mut ctx);
         ctx.update_animations(1.0 / 60.0);
-        let circle_mid = ctx.get_animation(&circle_key).unwrap().selected.position();
-        let dot_mid = ctx.get_animation(&dot_key).unwrap().selected.position();
+        let circle_mid = ctx
+            .get_animation(&circle_key)
+            .unwrap()
+            .selected()
+            .position();
+        let dot_mid = ctx.get_animation(&dot_key).unwrap().selected().position();
         assert!(
             circle_mid > 0.0 && circle_mid < 1.0,
             "radio ring border must spring mid-flight, got {circle_mid}"

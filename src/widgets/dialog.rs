@@ -77,7 +77,6 @@ struct DialogThemeColors {
     button_order: ButtonOrder,
     control_shape: ControlShape,
     density_scale: f32,
-    font_family: String,
 }
 
 impl DialogThemeColors {
@@ -107,7 +106,6 @@ impl DialogThemeColors {
             button_order: theme.button_order(),
             control_shape: theme.control_shape(),
             density_scale: density.scale,
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -245,7 +243,6 @@ impl Dialog {
             .text(&self.title)
             .truncate()
             .typography(tc.title_font)
-            .font_family(&tc.font_family)
             .text_color(tc.title_color)
             .with_style(|s| s.pointer_events(false));
 
@@ -313,7 +310,6 @@ impl Dialog {
         let message_view = View::new()
             .text(&self.message)
             .typography(tc.body_font)
-            .font_family(&tc.font_family)
             .text_color(tc.body_color)
             .wrap()
             .with_style(|s| s.pointer_events(false));
@@ -585,11 +581,6 @@ impl DialogShell {
         self
     }
 
-    /// Uses the dark theme for this dialog shell.
-    pub fn dark(self) -> Self {
-        self.theme(&*ThemeContext::current_dark())
-    }
-
     /// Builds the structured dialog shell `View`.
     pub fn build(self) -> View {
         let colors = self.theme.as_ref().map_or_else(
@@ -613,7 +604,6 @@ impl DialogShell {
             .text(&self.title)
             .truncate()
             .typography(tc.title_font)
-            .font_family(&tc.font_family)
             .text_color(tc.title_color)
             .with_style(|s| s.pointer_events(false));
 
@@ -622,7 +612,6 @@ impl DialogShell {
                 .text(sub)
                 .truncate()
                 .typography(tc.body_font)
-                .font_family(&tc.font_family)
                 .text_color(tc.body_color)
                 .with_style(|s| s.pointer_events(false));
             View::new()

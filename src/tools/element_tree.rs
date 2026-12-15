@@ -93,7 +93,7 @@ fn convert_node(snap: &WidgetSnapshot) -> TreeNode<ElementInfo> {
 /// 2. Role name for non-generic roles (e.g. "Tab navigation")
 /// 3. Dimensions for anonymous views (e.g. "720×36")
 fn build_element_info(snap: &WidgetSnapshot) -> ElementInfo {
-    let type_badge = abbreviate_type(&snap.type_name);
+    let type_badge = WidgetSnapshot::abbreviate_type(&snap.type_name).to_owned();
 
     let display_label = if let Some(lbl) = &snap.label {
         // A11y label is the best source
@@ -192,19 +192,6 @@ pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: Ro
         .gap(Space::Px(6.0))
         .align(lumina::AlignItems::Center)
         .build()
-}
-
-/// Shortens type names for compact badge display.
-fn abbreviate_type(type_name: &str) -> String {
-    match type_name {
-        "Container" => "Box".into(),
-        "TextField" => "Input".into(),
-        "Navigation" => "Nav".into(),
-        "ProgressBar" => "Progress".into(),
-        "RadioButton" => "Radio".into(),
-        "StaticText" => "Text".into(),
-        other => other.into(),
-    }
 }
 
 // =============================================================================

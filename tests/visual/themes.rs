@@ -929,7 +929,7 @@ fn aqua_widgets() {
             .expect("stepper view")
             .interactive_styles()
             .expect("stepper interactive styles");
-        let pressed = interactive.pressed.as_ref().expect("stepper pressed style");
+        let pressed = interactive.pressed().expect("stepper pressed style");
         assert_eq!(
             pressed
                 .inline_gradient
@@ -1198,8 +1198,7 @@ fn vista_widgets() {
             .expect("stepper view")
             .interactive_styles()
             .expect("stepper interactive styles")
-            .pressed
-            .as_ref()
+            .pressed()
             .expect("stepper pressed style");
         assert_eq!(
             pressed

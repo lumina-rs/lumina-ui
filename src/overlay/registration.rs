@@ -126,6 +126,10 @@ pub struct PresentationRegistration {
 
     /// Optional callback when the presentation is dismissed by user interaction.
     pub on_dismiss: Option<Rc<dyn Fn(UserDismissReason)>>,
+
+    /// Active [`with_theme`](crate::theme::with_theme) scope captured when the
+    /// presentation was registered, restored when building its content.
+    pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
 /// Content for a tooltip - either simple text or custom View.
@@ -174,6 +178,10 @@ pub struct TooltipRegistration {
     /// the show delay is skipped (like menu bar "armed" behavior).
     /// `None` means no group — each tooltip has its own independent delay.
     pub delay_group: Option<String>,
+
+    /// Active [`with_theme`](crate::theme::with_theme) scope captured when the
+    /// tooltip was registered, restored when resolving the tooltip.
+    pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
 impl Default for TooltipRegistration {
@@ -187,6 +195,7 @@ impl Default for TooltipRegistration {
             flip: true,
             interactive: false,
             delay_group: None,
+            theme_scope: None,
         }
     }
 }
@@ -222,6 +231,10 @@ pub struct DropdownRegistration {
     /// Default: `true`. Set to `false` for menu bars where hover on the main
     /// tree titles should work while a dropdown is open.
     pub blocks_pointer: bool,
+
+    /// Active [`with_theme`](crate::theme::with_theme) scope captured when the
+    /// dropdown was registered, restored when building its content.
+    pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
 /// Registration data for a popover panel.
@@ -266,6 +279,10 @@ pub struct PopoverRegistration {
     /// Ambient [`ControlSize`](crate::theme::ControlSize) active where the
     /// popover was registered, restored when the popover content builds.
     pub control_size: crate::theme::ControlSize,
+
+    /// Active [`with_theme`](crate::theme::with_theme) scope captured when the
+    /// popover was registered, restored when building its content.
+    pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
 impl Default for PopoverRegistration {
@@ -281,6 +298,7 @@ impl Default for PopoverRegistration {
             trap_focus: false,
             surface: PopoverSurface::Themed,
             control_size: crate::theme::ControlSize::Regular,
+            theme_scope: None,
         }
     }
 }
@@ -312,6 +330,10 @@ pub struct ContextMenuRegistration {
 
     /// Dismiss when clicking outside the context menu.
     pub dismiss_on_outside: bool,
+
+    /// Active [`with_theme`](crate::theme::with_theme) scope captured when the
+    /// context menu was registered, restored when building its content.
+    pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
 /// Registration for a lightweight floating overlay.
@@ -340,6 +362,10 @@ pub struct FloatingRegistration {
     /// pointer-tracking overlays (selection handles, magnifier loupes) follow
     /// the pointer with zero lag.
     pub instant: bool,
+
+    /// Active [`with_theme`](crate::theme::with_theme) scope captured when the
+    /// floating overlay was registered, restored when building its content.
+    pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
 impl Default for FloatingRegistration {
@@ -350,6 +376,7 @@ impl Default for FloatingRegistration {
             hit_test_content: true,
             z_index: 0,
             instant: false,
+            theme_scope: None,
         }
     }
 }
@@ -378,6 +405,7 @@ impl Default for DropdownRegistration {
             dismiss_on_outside: true,
             dismiss_on_select: true,
             blocks_pointer: true,
+            theme_scope: None,
         }
     }
 }

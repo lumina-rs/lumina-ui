@@ -158,8 +158,9 @@ pub fn system_font_features() -> lumina::FontFeatures {
 /// [`set_preference_overrides`](crate::set_preference_overrides) reaches the
 /// renderer too, so glass and motion follow the same answer.
 ///
-/// Widget `.dark()` / `.light()` methods resolve against the pair, so custom
-/// themes are respected everywhere.
+/// Use [`with_dark_theme`] / [`with_light_theme`] (or [`with_theme`]) to build
+/// a subtree against a specific theme from the pair without touching the global
+/// context.
 ///
 /// # Snapshot Semantics
 ///
@@ -351,8 +352,8 @@ impl ThemeContext {
     /// Shows `theme` whatever the user's preferences, notifying all reactive
     /// observers: a theme picked by name is the theme.
     ///
-    /// The light and dark themes stay as they were for widget `.light()` /
-    /// `.dark()`.
+    /// The light and dark themes stay as they were for [`with_light_theme`] /
+    /// [`with_dark_theme`].
     pub fn set(&self, theme: impl Theme + 'static) {
         self.set_rc(Rc::new(theme));
     }
@@ -414,35 +415,116 @@ impl ThemeContext {
 
     /// Returns the ambient theme in effect.
     ///
-    /// If [`set_current()`](Self::set_current) has been called, that
-    /// context's; otherwise a [`system`](Self::system) context's.
+    /// Inside [`with_theme`], [`with_dark_theme`], or [`with_light_theme`],
+    /// returns the active scoped theme. Otherwise returns the theme from
+    /// [`set_current()`](Self::set_current) or a [`system`](Self::system)
+    /// context.
     ///
     /// Widget constructors call this internally — you rarely need to call
     /// it directly.
     pub fn current_theme() -> Rc<dyn Theme> {
+        if let Some(scoped) = current_scoped_theme() {
+            return scoped;
+        }
         Self::with_current(Self::get_untracked)
     }
 
     /// Returns the ambient context's [dark theme](Self::dark_theme).
     ///
-    /// Widget `.dark()` methods call this internally.
+    /// [`with_dark_theme`] reads this internally.
     pub fn current_dark() -> Rc<dyn Theme> {
         Self::with_current(Self::dark_theme)
     }
 
     /// Returns the ambient context's [light theme](Self::light_theme).
     ///
-    /// Widget `.light()` methods call this internally.
+    /// [`with_light_theme`] reads this internally.
     pub fn current_light() -> Rc<dyn Theme> {
         Self::with_current(Self::light_theme)
     }
 }
 
 use std::cell::{OnceCell, RefCell};
+use std::sync::Arc;
 
 thread_local! {
     static AMBIENT_THEME: RefCell<Option<ThemeContext>> = const { RefCell::new(None) };
     static DEFAULT_THEME: OnceCell<ThemeContext> = const { OnceCell::new() };
+    static THEME_SCOPE_STACK: RefCell<Vec<Rc<dyn Theme>>> = const { RefCell::new(Vec::new()) };
+}
+
+/// RAII guard that pops a pushed scoped [`Theme`] on drop (including on panic).
+pub(crate) struct ThemeScopeGuard {
+    _priv: (),
+}
+
+impl Drop for ThemeScopeGuard {
+    fn drop(&mut self) {
+        THEME_SCOPE_STACK.with(|stack| {
+            stack.borrow_mut().pop();
+        });
+    }
+}
+
+/// Pushes `theme` onto the ambient theme scope stack until the returned guard drops.
+pub(crate) fn enter_theme_scope(theme: Rc<dyn Theme>) -> ThemeScopeGuard {
+    THEME_SCOPE_STACK.with(|stack| stack.borrow_mut().push(theme));
+    ThemeScopeGuard { _priv: () }
+}
+
+/// Returns the active [`with_theme`] override, or `None` when no theme scope
+/// is pushed (so callers can preserve ambient reactivity when un-scoped).
+pub(crate) fn current_scoped_theme() -> Option<Rc<dyn Theme>> {
+    THEME_SCOPE_STACK.with(|stack| stack.borrow().last().cloned())
+}
+
+/// Returns the active scoped theme's `font_family` when a [`with_theme`] scope
+/// is active and its font family differs from the outer ambient theme.
+pub(crate) fn scoped_font_family_override() -> Option<Arc<str>> {
+    let scoped = current_scoped_theme()?;
+    let scoped_family = scoped.font_family();
+    let ambient = ThemeContext::with_current(ThemeContext::get_untracked);
+    if scoped_family != ambient.font_family() {
+        Some(Arc::from(scoped_family))
+    } else {
+        None
+    }
+}
+
+/// Seeds `style.font_family` with the active [`with_theme`] override if one is
+/// active and differs from the outer ambient theme, leaving explicit values
+/// untouched.
+pub(crate) fn apply_scoped_font_family(mut style: lumina::Style) -> lumina::Style {
+    if style.font_family.is_none()
+        && let Some(family) = scoped_font_family_override()
+    {
+        style.font_family = Some(family);
+    }
+    style
+}
+
+/// Builds a subtree with `theme` as the ambient [`Theme`].
+///
+/// Every widget built inside `f` — including nested
+/// [`component`](crate::component) subtrees (across both initial and partial
+/// rebuilds) and overlays opened from inside the subtree — inherits `theme`
+/// unless it sets an explicit `.theme(...)` override.
+///
+/// The previous theme scope is restored automatically when `f` returns or
+/// unwinds.
+pub fn with_theme<R>(theme: Rc<dyn Theme>, f: impl FnOnce() -> R) -> R {
+    let _guard = enter_theme_scope(theme);
+    f()
+}
+
+/// Builds a subtree using the ambient context's [dark theme](ThemeContext::current_dark).
+pub fn with_dark_theme<R>(f: impl FnOnce() -> R) -> R {
+    with_theme(ThemeContext::current_dark(), f)
+}
+
+/// Builds a subtree using the ambient context's [light theme](ThemeContext::current_light).
+pub fn with_light_theme<R>(f: impl FnOnce() -> R) -> R {
+    with_theme(ThemeContext::current_light(), f)
 }
 
 impl std::fmt::Debug for ThemeContext {
@@ -892,19 +974,23 @@ pub(crate) fn mix_srgb(base: Color, toward: Color, t: f32) -> Color {
     Color::srgba(mix(r0, r1), mix(g0, g1), mix(b0, b1), a)
 }
 
-/// Gives `root` the text colour `color` unless it sets its own.
+/// Gives `root` the theme's default text colour and font family unless `root`
+/// sets its own.
 ///
-/// Text takes its colour from the nearest ancestor that sets one, and in a
-/// tree where none does the engine falls back to black. Every tree lumina-ui
-/// builds (the app root, each overlay, a devtools panel) is seeded here with
-/// its theme's text colour, so text that sets none, a plain
-/// [`label`](crate::label) among it, takes the colour of what it sits in: the
-/// theme's text on a page, the selection's text on a selected row.
+/// Text takes its colour and font family from the nearest ancestor that sets
+/// one. Every tree lumina-ui builds (the app root, each overlay, a devtools
+/// panel) is seeded here so plain text and widgets inherit the theme without
+/// stamping `font_family` on every leaf.
 #[cfg(any(feature = "app-runner", feature = "overlays"))]
-pub(crate) fn seed_text_color(root: View, color: Color) -> View {
+pub(crate) fn seed_theme_defaults(root: View, theme: &dyn Theme) -> View {
+    let color = theme.colors().text;
+    let font_family = theme.font_family();
     root.with_style(|mut s| {
         if s.text_color.is_none() {
             s.text_color = Some(color);
+        }
+        if s.font_family.is_none() {
+            s.font_family = Some(Arc::from(font_family));
         }
         s
     })
@@ -7407,5 +7493,187 @@ mod tests {
         assert!((pressed.a - 1.0).abs() < 1e-5);
         assert!(hovered.luminance() > base.luminance());
         assert!(pressed.luminance() > hovered.luminance());
+    }
+
+    // =========================================================================
+    // Scoped with_theme tests
+    // =========================================================================
+
+    #[test]
+    fn with_theme_nests_and_unwinds_on_panic() {
+        let base_bg = ThemeContext::current_theme().colors().background;
+        let obsidian: Rc<dyn Theme> = Rc::new(ObsidianTheme::new());
+        let ember: Rc<dyn Theme> = Rc::new(EmberTheme::new());
+        let obsidian_bg = obsidian.colors().background;
+        let ember_bg = ember.colors().background;
+
+        assert!(current_scoped_theme().is_none());
+        with_theme(Rc::clone(&obsidian), || {
+            assert_eq!(
+                ThemeContext::current_theme().colors().background,
+                obsidian_bg
+            );
+            with_theme(Rc::clone(&ember), || {
+                assert_eq!(ThemeContext::current_theme().colors().background, ember_bg);
+            });
+            assert_eq!(
+                ThemeContext::current_theme().colors().background,
+                obsidian_bg
+            );
+        });
+        assert!(current_scoped_theme().is_none());
+        assert_eq!(ThemeContext::current_theme().colors().background, base_bg);
+
+        let panicked = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            with_theme(obsidian, || {
+                assert_eq!(
+                    ThemeContext::current_theme().colors().background,
+                    obsidian_bg
+                );
+                panic!("unwind test");
+            });
+        }));
+        assert!(panicked.is_err());
+        assert!(current_scoped_theme().is_none());
+        assert_eq!(ThemeContext::current_theme().colors().background, base_bg);
+    }
+
+    #[test]
+    fn with_dark_and_light_theme_resolve_ambient_pair() {
+        let dark_bg = ThemeContext::current_dark().colors().background;
+        let light_bg = ThemeContext::current_light().colors().background;
+        assert_ne!(dark_bg, light_bg);
+
+        with_dark_theme(|| {
+            assert_eq!(ThemeContext::current_theme().colors().background, dark_bg);
+            with_light_theme(|| {
+                assert_eq!(ThemeContext::current_theme().colors().background, light_bg);
+            });
+            assert_eq!(ThemeContext::current_theme().colors().background, dark_bg);
+        });
+    }
+
+    #[test]
+    fn component_preserves_scoped_theme_on_partial_rebuild() {
+        let ember: Rc<dyn Theme> = Rc::new(EmberTheme::new());
+        let ember_primary = ember.colors().primary;
+        let tick = Signal::new(0usize);
+
+        let initial = with_theme(Rc::clone(&ember), || {
+            let tick = tick.clone();
+            crate::component("with-theme-partial-rebuild-test", move || {
+                let n = tick.get();
+                crate::widgets::button(format!("v{n}")).build()
+            })
+        });
+        let initial_tree = lumina::layout::ViewTree::new(initial).expect("tree");
+        let initial_id = initial_tree
+            .id_for_key("with-theme-partial-rebuild-test")
+            .expect("key");
+        let initial_bg = initial_tree
+            .get_style(initial_id)
+            .expect("style")
+            .background;
+        assert_eq!(initial_bg, ember_primary);
+
+        // Trigger partial rebuild OUTSIDE the with_theme block.
+        assert!(current_scoped_theme().is_none());
+        tick.set(1);
+        let patched = crate::component::take_pending_view("with-theme-partial-rebuild-test")
+            .expect("component should emit dirty update");
+        let patched_tree = lumina::layout::ViewTree::new(patched).expect("tree");
+        let patched_id = patched_tree
+            .id_for_key("with-theme-partial-rebuild-test")
+            .expect("key");
+        let patched_bg = patched_tree
+            .get_style(patched_id)
+            .expect("style")
+            .background;
+        assert_eq!(
+            patched_bg, ember_primary,
+            "partial component rebuild must keep captured with_theme scope"
+        );
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn overlays_inherit_scoped_theme_when_resolved() {
+        use crate::overlay::{Popover, StandardResolver, Tooltip};
+        use lumina::layout::{OverlayResolver, TextMeasurer, ViewTree};
+
+        struct FixedMeasurer;
+        impl TextMeasurer for FixedMeasurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.len() as f32 * font_size * 0.6, line_height)
+            }
+        }
+
+        let ember: Rc<dyn Theme> = Rc::new(EmberTheme::new());
+        let ember_primary = ember.colors().primary;
+        let open = Signal::new(true);
+
+        let popover_view = with_theme(Rc::clone(&ember), || {
+            Popover::new(&open)
+                .trigger(crate::widgets::button("Open").build())
+                .content(|| {
+                    crate::widgets::button("Inside")
+                        .key("scoped-pop-btn")
+                        .build()
+                })
+                .build()
+        });
+
+        let tooltip_view = with_theme(Rc::clone(&ember), || {
+            Tooltip::new("Hint")
+                .trigger(crate::widgets::button("Hover").build())
+                .build()
+        });
+
+        // Popover resolves outside `with_theme`, yet its content sees Ember.
+        assert!(current_scoped_theme().is_none());
+        let mut tree = ViewTree::new(popover_view).expect("popover tree");
+        let resolver = StandardResolver::new();
+        let mut measurer = FixedMeasurer;
+        tree.compute_layout_with_text(800.0, 600.0, &mut measurer)
+            .expect("layout");
+        let layers = resolver.resolve(&tree, &mut measurer, (800.0, 600.0));
+        assert_eq!(layers.len(), 1);
+        let btn_id = layers[0]
+            .tree
+            .id_for_key("scoped-pop-btn")
+            .expect("popover button key");
+        let btn_bg = layers[0]
+            .tree
+            .get_style(btn_id)
+            .expect("popover button style")
+            .background;
+        assert_eq!(
+            btn_bg, ember_primary,
+            "popover content must inherit the with_theme scope active at registration"
+        );
+
+        // Tooltip registration also captures the scoped theme.
+        let tt_tree = ViewTree::new(tooltip_view).expect("tooltip tree");
+        let (_, _, reg, _) = tt_tree
+            .query_user_data::<crate::overlay::OverlayRegistration>()
+            .next()
+            .expect("tooltip registration");
+        match reg {
+            crate::overlay::OverlayRegistration::Tooltip(t) => {
+                assert_eq!(
+                    t.theme_scope.as_ref().map(|th| th.colors().primary),
+                    Some(ember_primary)
+                );
+            }
+            _ => panic!("expected TooltipRegistration"),
+        }
     }
 }

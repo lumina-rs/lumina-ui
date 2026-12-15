@@ -770,57 +770,62 @@ impl InspectorPanel {
             crate::widgets::enter_component_scope(std::borrow::Cow::Borrowed("inspector_panel"));
 
         let snapshot = self.snapshot.as_ref()?;
-        let colors = self.resolve_colors();
-        let prop_colors = self.resolve_property_colors();
-
-        let right_docked = self.dock_side == DockSide::Right;
-
-        let tree_pane = self.build_tree(snapshot, &colors);
-        let props_pane = self.build_properties(&prop_colors);
-
-        let mut sv = split_view(tree_pane, props_pane)
-            .vertical()
-            .ratio(&self.split_ratio)
-            .min_size(60.0);
-        if self.dark_mode {
-            sv = sv.dark();
-        }
-
-        let mut panel_children: Vec<View> =
-            vec![self.build_header(&colors), self.build_search(), sv.build()];
-
-        panel_children.push(self.build_resize_handle(&colors));
-
-        // Panel shadow offset depends on dock side
-        let shadow_offset = if right_docked {
-            [-6.0, 0.0]
+        let panel_theme = if self.dark_mode {
+            ThemeContext::current_dark()
         } else {
-            [6.0, 0.0]
+            ThemeContext::current_light()
         };
 
-        // Accent border on inner edge
-        let mut panel_style = Style::new()
-            .width(self.width.get())
-            .height_percent(100.0)
-            .column()
-            .gap(Space::Px(0.0))
-            .background(colors.panel_bg)
-            .text_color(colors.text)
-            .overflow(Overflow::Hidden)
-            .shadow(16.0, colors.shadow_color, shadow_offset);
+        let view = crate::theme::with_theme(panel_theme, || {
+            let colors = self.resolve_colors();
+            let prop_colors = self.resolve_property_colors();
 
-        panel_style = if right_docked {
-            panel_style.border_left(1.0, colors.accent_border)
-        } else {
-            panel_style.border_right(1.0, colors.accent_border)
-        };
+            let right_docked = self.dock_side == DockSide::Right;
 
-        Some(
+            let tree_pane = self.build_tree(snapshot, &colors);
+            let props_pane = self.build_properties(&prop_colors);
+
+            let sv = split_view(tree_pane, props_pane)
+                .vertical()
+                .ratio(&self.split_ratio)
+                .min_size(60.0);
+
+            let mut panel_children: Vec<View> =
+                vec![self.build_header(&colors), self.build_search(), sv.build()];
+
+            panel_children.push(self.build_resize_handle(&colors));
+
+            // Panel shadow offset depends on dock side
+            let shadow_offset = if right_docked {
+                [-6.0, 0.0]
+            } else {
+                [6.0, 0.0]
+            };
+
+            // Accent border on inner edge
+            let mut panel_style = Style::new()
+                .width(self.width.get())
+                .height_percent(100.0)
+                .column()
+                .gap(Space::Px(0.0))
+                .background(colors.panel_bg)
+                .text_color(colors.text)
+                .overflow(Overflow::Hidden)
+                .shadow(16.0, colors.shadow_color, shadow_offset);
+
+            panel_style = if right_docked {
+                panel_style.border_left(1.0, colors.accent_border)
+            } else {
+                panel_style.border_right(1.0, colors.accent_border)
+            };
+
             View::new()
                 .key("__inspector_panel")
                 .style(panel_style)
-                .children(panel_children),
-        )
+                .children(panel_children)
+        });
+
+        Some(view)
     }
 
     fn build_header(&self, colors: &InspectorColors) -> View {
@@ -913,10 +918,7 @@ impl InspectorPanel {
     }
 
     fn build_search(&self) -> View {
-        let mut search = text_input(&self.search_query).placeholder("Search elements...");
-        if self.dark_mode {
-            search = search.dark();
-        }
+        let search = text_input(&self.search_query).placeholder("Search elements...");
 
         View::new()
             .style(Style::new().padding_edges(
@@ -986,19 +988,11 @@ impl InspectorPanel {
             builder = builder.highlighted(hovered_id);
         }
 
-        if self.dark_mode {
-            builder = builder.dark();
-        }
-
-        let mut sv = scroll_view(builder.build())
+        scroll_view(builder.build())
             .axis(ScrollAxis::Both)
             .controller(&self.tree_scroll)
-            .fill();
-        if self.dark_mode {
-            sv = sv.dark();
-        }
-
-        sv.build()
+            .fill()
+            .build()
     }
 
     fn build_properties(&self, colors: &PropertyColors) -> View {
@@ -1016,7 +1010,6 @@ impl InspectorPanel {
                     &self.expanded_sections,
                     &self.property_scroll,
                     colors,
-                    self.dark_mode,
                 )]),
             None => View::new()
                 .style(

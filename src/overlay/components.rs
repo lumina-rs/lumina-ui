@@ -205,6 +205,7 @@ impl Modal {
             drag_release: Signal::new(None),
             trap_focus: self.trap_focus,
             on_dismiss: self.on_dismiss,
+            theme_scope: crate::theme::current_scoped_theme(),
         };
 
         match self.trigger {
@@ -419,6 +420,7 @@ impl Tooltip {
             flip: self.flip,
             interactive: self.interactive,
             delay_group: self.delay_group,
+            theme_scope: crate::theme::current_scoped_theme(),
         });
 
         // Triggers that already carry an overlay registration (e.g. Select's
@@ -591,6 +593,7 @@ impl Dropdown {
             dismiss_on_outside: self.dismiss_on_outside,
             dismiss_on_select: self.dismiss_on_select,
             blocks_pointer: self.blocks_pointer,
+            theme_scope: crate::theme::current_scoped_theme(),
         });
 
         let visible = self.visible;
@@ -778,6 +781,7 @@ impl Popover {
             trap_focus: self.trap_focus,
             surface: self.surface,
             control_size: crate::theme::current_control_size(),
+            theme_scope: crate::theme::current_scoped_theme(),
         });
 
         let visible = self.visible;
@@ -866,6 +870,7 @@ fn registration_with_defaults(
         trap_focus: true,
         presentation,
         on_dismiss: None,
+        theme_scope: crate::theme::current_scoped_theme(),
     }
 }
 
@@ -1116,6 +1121,7 @@ impl Presented {
             trap_focus: self.trap_focus,
             presentation,
             on_dismiss: self.on_dismiss,
+            theme_scope: crate::theme::current_scoped_theme(),
         };
 
         presentation_carrier(stable_key, registration)
@@ -1318,6 +1324,7 @@ impl Floating {
                 hit_test_content: self.hit_test_content,
                 z_index: self.z_index,
                 instant: self.instant,
+                theme_scope: crate::theme::current_scoped_theme(),
             }))
     }
 }

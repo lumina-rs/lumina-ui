@@ -99,14 +99,12 @@ impl IconSource {
 #[derive(Debug, Clone)]
 struct IconThemeColors {
     text: Color,
-    font_family: String,
 }
 
 impl IconThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         Self {
             text: theme.colors().text,
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -184,7 +182,6 @@ impl Icon {
                 .text(ch.to_string())
                 .font_size(self.size)
                 .text_color(color)
-                .font_family(theme_colors.font_family)
                 .text_centered()
                 .with_style(|s| s.height(self.size)),
             IconSource::Texture(texture_id) => View::new()

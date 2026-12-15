@@ -114,12 +114,14 @@ impl VStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let style = Style::new()
-            .flex_direction(FlexDirection::Column)
-            .gap(self.gap.unwrap_or(Space::Md))
-            .padding_edges(top, right, bottom, left)
-            .align(self.align)
-            .justify(self.justify);
+        let style = crate::theme::apply_scoped_font_family(
+            Style::new()
+                .flex_direction(FlexDirection::Column)
+                .gap(self.gap.unwrap_or(Space::Md))
+                .padding_edges(top, right, bottom, left)
+                .align(self.align)
+                .justify(self.justify),
+        );
 
         View::new().style(style).children(self.children)
     }
@@ -203,12 +205,14 @@ impl HStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let style = Style::new()
-            .flex_direction(FlexDirection::Row)
-            .gap(self.gap.unwrap_or(Space::Md))
-            .padding_edges(top, right, bottom, left)
-            .align(self.align)
-            .justify(self.justify);
+        let style = crate::theme::apply_scoped_font_family(
+            Style::new()
+                .flex_direction(FlexDirection::Row)
+                .gap(self.gap.unwrap_or(Space::Md))
+                .padding_edges(top, right, bottom, left)
+                .align(self.align)
+                .justify(self.justify),
+        );
 
         View::new().style(style).children(self.children)
     }
@@ -265,7 +269,9 @@ impl ZStack {
         // Step 16.0 clears internal widget z-offsets (e.g. scrollbars at z=10,
         // table headers at z=5, gel shines at z=2).
         const LAYER_Z_STEP: f32 = 16.0;
-        let style = Style::new().align(self.align).justify(self.justify);
+        let style = crate::theme::apply_scoped_font_family(
+            Style::new().align(self.align).justify(self.justify),
+        );
 
         let children: Vec<View> = self
             .children
@@ -755,6 +761,13 @@ impl Label {
 
         if let Some(family) = &self.font_family {
             view = view.font_family(family);
+        } else if let Some(family) = crate::theme::scoped_font_family_override() {
+            view = view.with_style(|mut s| {
+                if s.font_family.is_none() {
+                    s.font_family = Some(family);
+                }
+                s
+            });
         }
 
         if let Some(color) = self.color {

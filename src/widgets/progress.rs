@@ -16,10 +16,11 @@
 //! let loading = spinner().build();
 //!
 //! // With custom label and dark theme
-//! let bar = progress_bar(0.42)
-//!     .label("Uploading...")
-//!     .dark()
-//!     .build();
+//! let bar = with_dark_theme(|| {
+//!     progress_bar(0.42)
+//!         .label("Uploading...")
+//!         .build()
+//! });
 //! ```
 
 use lumina::{Color, ContinuousAnimation, Overflow, Position, Radius, Shape, Style, View};
@@ -108,14 +109,6 @@ impl ProgressBar {
     /// Sets the theme for this progress bar.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ProgressThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ProgressThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 
@@ -248,14 +241,6 @@ impl Spinner {
     /// Sets the theme for this spinner.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ProgressThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ProgressThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 

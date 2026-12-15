@@ -3,7 +3,7 @@
 use lumina::{Dimension, EventResult, Overflow, Signal, Style, View};
 
 use crate::ScrollState;
-use crate::theme::{ThemeContext, seed_text_color};
+use crate::theme::{ThemeContext, seed_theme_defaults};
 
 /// The view the app runner lays out for an app whose build returns `view`.
 ///
@@ -15,19 +15,21 @@ use crate::theme::{ThemeContext, seed_text_color};
 /// Rendering a view anywhere but the runner — a test harness, a host that
 /// owns its own loop — goes through this to draw what an app draws.
 pub fn app_root(view: View, scroll: Option<&Signal<ScrollState>>) -> View {
-    let text_color = ThemeContext::current_theme().colors().text;
+    let theme = ThemeContext::current_theme();
+    let text_color = theme.colors().text;
+    let font_family = theme.font_family();
     // Which axes need help differs by mode: the scrollable wrapper stretches
     // width and must leave height content-driven, while an unwrapped root
     // fills both axes directly.
     //
-    // Text colour must sit on a non-component ancestor: when `view` itself is
-    // a `component(...)` (such as a root `NavigationStack`), the first
-    // `patch_subtree` replaces `view` with its closure's output and would wipe
-    // anything attached to `view` directly.
+    // Text colour and font family must sit on a non-component ancestor: when
+    // `view` itself is a `component(...)` (such as a root `NavigationStack`),
+    // the first `patch_subtree` replaces `view` with its closure's output and
+    // would wipe anything attached to `view` directly.
     match scroll {
-        Some(scroll) => seed_text_color(
+        Some(scroll) => seed_theme_defaults(
             wrap_in_scroll_container(fill_auto_scroll_root(view), scroll),
-            text_color,
+            &*theme,
         ),
         None if crate::component::is_registered(&view) => View::new()
             .key("app-root-container")
@@ -36,10 +38,11 @@ pub fn app_root(view: View, scroll: Option<&Signal<ScrollState>>) -> View {
                     .column()
                     .width_percent(100.0)
                     .height_percent(100.0)
-                    .text_color(text_color),
+                    .text_color(text_color)
+                    .font_family(font_family),
             )
             .child(fill_auto_root_axes(view)),
-        None => fill_auto_root_axes(seed_text_color(view, text_color)),
+        None => fill_auto_root_axes(seed_theme_defaults(view, &*theme)),
     }
 }
 
@@ -694,5 +697,162 @@ mod root_fill_tests {
 
         assert!(list.get().offset() > 690.0, "the list took the drag");
         assert_eq!(page.get().offset(), 0.0, "the page never moves mid-gesture");
+    }
+
+    /// A theme with a custom `font_family()` propagates to `Label` both at
+    /// `app_root` and inside a nested `with_theme(...)` scope (bare or inside
+    /// a container), while an explicit `Label::font_family(...)` still wins.
+    #[test]
+    fn label_inherits_theme_font_family_at_app_root_and_in_with_theme() {
+        use std::rc::Rc;
+
+        use crate::theme::{DefaultTheme, Theme, with_theme};
+
+        #[derive(Clone)]
+        struct CustomFontTheme {
+            inner: DefaultTheme,
+            family: &'static str,
+        }
+
+        impl Theme for CustomFontTheme {
+            fn colors(&self) -> &crate::theme::ThemeColors {
+                self.inner.colors()
+            }
+            fn spacing(&self) -> &crate::theme::SpacingScale {
+                self.inner.spacing()
+            }
+            fn radii(&self) -> &crate::theme::RadiusScale {
+                self.inner.radii()
+            }
+            fn timing(&self) -> &crate::theme::ThemeTiming {
+                self.inner.timing()
+            }
+            fn focus_ring(&self) -> &crate::theme::FocusRingTheme {
+                self.inner.focus_ring()
+            }
+            fn button(&self) -> &crate::theme::ButtonTheme {
+                self.inner.button()
+            }
+            fn text_input(&self) -> &crate::theme::TextInputTheme {
+                self.inner.text_input()
+            }
+            fn checkbox(&self) -> &crate::theme::CheckboxTheme {
+                self.inner.checkbox()
+            }
+            fn slider(&self) -> &crate::theme::SliderTheme {
+                self.inner.slider()
+            }
+            fn label(&self) -> &crate::theme::LabelTheme {
+                self.inner.label()
+            }
+            fn panel(&self) -> &crate::theme::PanelTheme {
+                self.inner.panel()
+            }
+            fn list(&self) -> &crate::theme::ListTheme {
+                self.inner.list()
+            }
+            fn select(&self) -> &crate::theme::SelectTheme {
+                self.inner.select()
+            }
+            fn scroll_view(&self) -> &crate::theme::ScrollViewTheme {
+                self.inner.scroll_view()
+            }
+            fn tabs(&self) -> &crate::theme::TabsTheme {
+                self.inner.tabs()
+            }
+            fn menu(&self) -> &crate::theme::MenuTheme {
+                self.inner.menu()
+            }
+            fn menu_bar(&self) -> &crate::theme::MenuBarTheme {
+                self.inner.menu_bar()
+            }
+            fn toast(&self) -> &crate::theme::ToastTheme {
+                self.inner.toast()
+            }
+            fn toggle(&self) -> &crate::theme::ToggleTheme {
+                self.inner.toggle()
+            }
+            fn radio(&self) -> &crate::theme::RadioTheme {
+                self.inner.radio()
+            }
+            fn progress(&self) -> &crate::theme::ProgressTheme {
+                self.inner.progress()
+            }
+            fn split_view(&self) -> &crate::theme::SplitViewTheme {
+                self.inner.split_view()
+            }
+            fn table(&self) -> &crate::theme::TableTheme {
+                self.inner.table()
+            }
+            fn icon_button(&self) -> &crate::theme::IconButtonMetrics {
+                self.inner.icon_button()
+            }
+            fn font_family(&self) -> &str {
+                self.family
+            }
+        }
+
+        let georgia = CustomFontTheme {
+            inner: DefaultTheme::new(),
+            family: "Georgia",
+        };
+        let courier = CustomFontTheme {
+            inner: DefaultTheme::new(),
+            family: "Courier New",
+        };
+
+        ThemeContext::set_current(ThemeContext::new(georgia.clone(), georgia));
+
+        let root_lbl = crate::label("At root").build();
+        let root_lbl_id = root_lbl.id();
+
+        let courier_rc: Rc<dyn Theme> = Rc::new(courier);
+        let (scoped_lbl_id, scoped_btn_id, bare_lbl_id, explicit_lbl_id, scoped_subtree) =
+            with_theme(Rc::clone(&courier_rc), || {
+                let scoped_lbl = crate::label("Scoped in stack").build();
+                let scoped_lbl_id = scoped_lbl.id();
+                let scoped_btn = crate::widgets::button("Scoped btn").build();
+                let scoped_btn_id = scoped_btn.id();
+                let explicit_lbl = crate::label("Explicit")
+                    .font_family("JetBrains Mono")
+                    .build();
+                let explicit_lbl_id = explicit_lbl.id();
+                let stack = crate::vstack([scoped_lbl, scoped_btn, explicit_lbl]).build();
+                let bare_lbl = crate::label("Bare scoped").build();
+                let bare_lbl_id = bare_lbl.id();
+                let wrapper = View::new().child(stack).child(bare_lbl);
+                (
+                    scoped_lbl_id,
+                    scoped_btn_id,
+                    bare_lbl_id,
+                    explicit_lbl_id,
+                    wrapper,
+                )
+            });
+
+        let root = app_root(View::new().child(root_lbl).child(scoped_subtree), None);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+        let texts = tree.generate_positioned_text(None);
+
+        let family_of = |id| {
+            texts
+                .iter()
+                .find(|t| t.view_id == id)
+                .expect("text positioned")
+                .font_family
+                .clone()
+        };
+
+        assert_eq!(family_of(root_lbl_id).as_deref(), Some("Georgia"));
+        assert_eq!(family_of(scoped_lbl_id).as_deref(), Some("Courier New"));
+        assert_eq!(family_of(scoped_btn_id).as_deref(), Some("Courier New"));
+        assert_eq!(family_of(bare_lbl_id).as_deref(), Some("Courier New"));
+        assert_eq!(
+            family_of(explicit_lbl_id).as_deref(),
+            Some("JetBrains Mono")
+        );
+
+        ThemeContext::set_current(ThemeContext::system());
     }
 }

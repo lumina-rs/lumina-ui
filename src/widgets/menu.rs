@@ -825,7 +825,6 @@ pub(crate) struct MenuThemeColors {
 
     // Typography
     font: TextMetrics,
-    font_family: String,
 }
 
 impl MenuThemeColors {
@@ -937,7 +936,6 @@ impl MenuThemeColors {
             submenu_close_delay: theme.timing().slow,
 
             font: theme.text_style(menu.item_text),
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -1021,12 +1019,6 @@ impl Menu {
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(MenuThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(MenuThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -1439,7 +1431,6 @@ fn build_menu_item(
         .text(&item.label)
         .truncate()
         .typography(tc.font)
-        .font_family(&tc.font_family)
         .style(Style::new().flex_grow(1.0).pointer_events(false));
     if let Some(color) = item_text {
         label_view = label_view.text_color(color);
@@ -1463,7 +1454,6 @@ fn build_menu_item(
                 .text(shortcut.display())
                 .truncate()
                 .typography(tc.font.with_size(tc.font.size - 1.0))
-                .font_family(&tc.font_family)
                 .text_color(shortcut_color)
                 .style(Style::new().margin_left(24.0).pointer_events(false)),
         );
@@ -1732,7 +1722,6 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
         .text(label)
         .truncate()
         .typography(tc.section_font)
-        .font_family(&tc.font_family)
         .text_color(tc.section_color)
         .style(style);
 
@@ -1887,7 +1876,6 @@ struct MenuBarThemeColors {
     _active_text: Color,
     hover_background: Color,
     gap: f32,
-    font_family: String,
     icon_size: f32,
     sidebar_width: f32,
     sidebar_icon_size: f32,
@@ -1914,7 +1902,6 @@ impl MenuBarThemeColors {
             _active_text: bar.active_text.unwrap_or(Color::WHITE),
             hover_background: bar.hover_background.unwrap_or(colors.hover_overlay),
             gap: bar.gap,
-            font_family: theme.font_family().to_string(),
             icon_size: bar.icon_size,
             sidebar_width: bar.sidebar_width,
             sidebar_icon_size: bar.sidebar_icon_size,
@@ -1995,14 +1982,6 @@ impl MenuBar {
     /// Sets the theme for this menu bar and its dropdown menus.
     pub fn theme(mut self, theme: &dyn crate::theme::Theme) -> Self {
         self.colors = Some(MenuBarThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(MenuBarThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 
@@ -2133,7 +2112,6 @@ impl MenuBar {
                     .text(&bar_entry.label)
                     .truncate()
                     .typography(tc.title_font)
-                    .font_family(&tc.font_family)
                     .text_color(tc.title_color)
                     .style(title_style)
             };
@@ -2289,6 +2267,7 @@ impl MenuBar {
                 dismiss_on_outside: true,
                 dismiss_on_select: true,
                 blocks_pointer: false,
+                theme_scope: crate::theme::current_scoped_theme(),
             });
 
             let key = generate_overlay_key("menu_bar");
@@ -2490,11 +2469,6 @@ impl ContextMenu {
         self
     }
 
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(self) -> Self {
-        self.theme(&*ThemeContext::current_dark())
-    }
-
     /// Sets the preferred placement relative to the click position (default: BottomStart).
     ///
     /// `BottomStart` opens the menu down and to the right of the cursor.
@@ -2620,6 +2594,7 @@ impl ContextMenu {
             offset: self.offset,
             flip: self.flip,
             dismiss_on_outside: self.dismiss_on_outside,
+            theme_scope: crate::theme::current_scoped_theme(),
         });
 
         let on_open: Option<Rc<dyn Fn()>> = self.on_open.map(Rc::from);
@@ -2822,8 +2797,8 @@ mod tests {
     }
 
     #[test]
-    fn menu_dark_convenience() {
-        let view = menu(vec![menu_item("A").into()]).dark().build();
+    fn menu_with_dark_theme_scope() {
+        let view = crate::theme::with_dark_theme(|| menu(vec![menu_item("A").into()]).build());
         let _ = view.id();
     }
 
@@ -3006,9 +2981,9 @@ mod tests {
     #[cfg(feature = "overlays")]
     #[test]
     fn menu_bar_dark_theme() {
-        let view = menu_bar(vec![menu_bar_item("File", vec![menu_item("New").into()])])
-            .dark()
-            .build();
+        let view = crate::theme::with_dark_theme(|| {
+            menu_bar(vec![menu_bar_item("File", vec![menu_item("New").into()])]).build()
+        });
         let _ = view.id();
     }
 

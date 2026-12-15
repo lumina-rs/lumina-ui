@@ -86,7 +86,6 @@ struct ToggleThemeColors {
     knob_inset: f32,
     label_gap: f32,
     sizes: ControlSizeSet,
-    font_family: String,
 
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
@@ -137,7 +136,6 @@ impl ToggleThemeColors {
             knob_inset: tg.knob_inset,
             label_gap: tg.label_gap,
             sizes: ControlSizeSet::from_theme(theme, tg.text),
-            font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
             density_scale: density.scale,
@@ -191,12 +189,6 @@ impl Toggle {
     /// Sets the theme for this toggle.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ToggleThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ToggleThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -434,7 +426,6 @@ impl Toggle {
         let label_view = View::new()
             .text(&self.label)
             .typography(resolved.font)
-            .font_family(&tc.font_family)
             .text_color(label_color);
 
         // Container row
@@ -691,9 +682,9 @@ mod tests {
     }
 
     #[test]
-    fn toggle_dark_convenience() {
+    fn toggle_with_dark_theme_scope() {
         let sig = Signal::new(false);
-        let view = toggle(&sig, "Dark").dark().build();
+        let view = crate::theme::with_dark_theme(|| toggle(&sig, "Dark").build());
         let _ = view.id();
     }
 
@@ -867,8 +858,7 @@ mod tests {
         let hover = view.child_views()[0]
             .interactive_styles()
             .expect("interactive track")
-            .hover
-            .as_ref()
+            .hover()
             .expect("hover style");
         assert!(
             hover.background.is_none() && hover.brightness.is_some(),
@@ -880,7 +870,7 @@ mod tests {
         ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
         ctx.settle_animations();
         assert_eq!(
-            ctx.get_animation(&track_key).unwrap().selected.position(),
+            ctx.get_animation(&track_key).unwrap().selected().position(),
             0.0
         );
 
@@ -890,7 +880,7 @@ mod tests {
             .expect("rebuild");
         crate::run_post_build(&mut ctx);
         ctx.update_animations(1.0 / 60.0);
-        let mid = ctx.get_animation(&track_key).unwrap().selected.position();
+        let mid = ctx.get_animation(&track_key).unwrap().selected().position();
         assert!(
             mid > 0.0 && mid < 1.0,
             "track selected spring must animate mid-flight, got {mid}"
@@ -906,8 +896,7 @@ mod tests {
         let sel = knob
             .interactive_styles()
             .expect("knob interactive styles")
-            .selected
-            .as_ref()
+            .selected()
             .expect("knob selected style");
         assert_eq!(
             sel.background,

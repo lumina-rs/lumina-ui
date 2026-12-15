@@ -50,7 +50,6 @@ pub(crate) fn validation_message_drawer(
     error_color: Color,
     warning_color: Color,
     font: TextMetrics,
-    font_family: &str,
 ) -> View {
     let open = validation.message().is_some();
     let (display_text, is_error) = if let Some(msg) = validation.message() {
@@ -76,7 +75,6 @@ pub(crate) fn validation_message_drawer(
         .text(&display_text)
         .typography(font)
         .text_color(msg_color)
-        .font_family(font_family)
         .style(
             Style::new()
                 .padding_top(Space::Px(4.0))
@@ -1033,7 +1031,6 @@ mod tests {
                 Color::RED,
                 Color::rgb(230, 180, 0),
                 font,
-                "Inter",
             );
             View::new()
                 .style(

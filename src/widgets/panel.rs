@@ -290,13 +290,15 @@ impl Panel {
                     }
                 }
             });
-            let style = Style::new()
-                .column()
-                .background(bg)
-                .corner_radius(radius)
-                .padding(pad)
-                .gap(gap)
-                .with_material(material);
+            let style = crate::theme::apply_scoped_font_family(
+                Style::new()
+                    .column()
+                    .background(bg)
+                    .corner_radius(radius)
+                    .padding(pad)
+                    .gap(gap)
+                    .with_material(material),
+            );
 
             return View::new().style(style).children(children);
         }
@@ -316,13 +318,15 @@ impl Panel {
                 let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
                 material = material.shadow(shadow_s, shadow_c, offset);
             }
-            let style = Style::new()
-                .column()
-                .background(Color::TRANSPARENT)
-                .corner_radius(radius)
-                .padding(pad)
-                .gap(gap)
-                .with_material(material);
+            let style = crate::theme::apply_scoped_font_family(
+                Style::new()
+                    .column()
+                    .background(Color::TRANSPARENT)
+                    .corner_radius(radius)
+                    .padding(pad)
+                    .gap(gap)
+                    .with_material(material),
+            );
 
             return View::new().style(style).children(children);
         }
@@ -351,12 +355,14 @@ impl Panel {
             _ => tc.surface,
         });
 
-        let mut style = Style::new()
-            .column()
-            .background(bg)
-            .corner_radius(radius)
-            .padding(pad)
-            .gap(gap);
+        let mut style = crate::theme::apply_scoped_font_family(
+            Style::new()
+                .column()
+                .background(bg)
+                .corner_radius(radius)
+                .padding(pad)
+                .gap(gap),
+        );
 
         if border_w > 0.0 {
             style = style.border(border_w, border_c);

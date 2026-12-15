@@ -50,7 +50,6 @@ struct SegmentedThemeColors {
     padding_h: f32,
     border_width: f32,
     sizes: ControlSizeSet,
-    font_family: String,
 
     control_shape: ControlShape,
     interaction_feedback: InteractionFeedback,
@@ -84,7 +83,6 @@ impl SegmentedThemeColors {
             padding_h: button.padding_horizontal,
             border_width: button.border_width,
             sizes: ControlSizeSet::from_theme(theme, button.text),
-            font_family: theme.font_family().to_string(),
 
             control_shape: theme.control_shape(),
             interaction_feedback: theme.interaction_feedback(),
@@ -168,14 +166,6 @@ impl SegmentedControl {
     /// Sets the theme for this control.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(SegmentedThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(SegmentedThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 
@@ -316,7 +306,6 @@ impl SegmentedControl {
                 .text(opt_label)
                 .truncate()
                 .typography(font)
-                .font_family(&tc.font_family)
                 .text_color(fg)
                 .style(Style::new().pointer_events(false));
             if !self.disabled && use_sliding_pill {

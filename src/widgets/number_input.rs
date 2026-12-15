@@ -455,7 +455,6 @@ struct NumberInputThemeData {
     error_color: Color,
     warning_color: Color,
     error_font: TextMetrics,
-    font_family: String,
 
     // Cursor
     cursor_color: Color,
@@ -504,7 +503,6 @@ impl NumberInputThemeData {
             error_color: colors.error,
             warning_color: colors.warning,
             error_font: theme.text_style(TextTier::Caption),
-            font_family: theme.font_family().to_string(),
 
             cursor_color: ti.cursor_color.unwrap_or(colors.primary),
             cursor_width: ti.cursor_width,
@@ -710,11 +708,6 @@ impl NumberInput {
         self.theme_data = Some(NumberInputThemeData::from_theme(theme));
         self.widget_icons = theme.widget_icons();
         self
-    }
-
-    /// Applies the dark (Obsidian) theme.
-    pub fn dark(self) -> Self {
-        self.theme(&*ThemeContext::current_dark())
     }
 
     /// Builds the number input into a [`View`].
@@ -1004,7 +997,6 @@ impl NumberInput {
                 .text(&edit_text)
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
-                .font_family(&td.font_family)
                 .text_edit_info(edit_info)
                 .style(value_area_style.text_color(text_col))
         } else if display_text.is_empty() || display_text == "NaN" {
@@ -1017,7 +1009,6 @@ impl NumberInput {
                 })
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
-                .font_family(&td.font_family)
                 .style(value_area_style.text_color(td.placeholder_color))
         } else {
             // --- Static display ---
@@ -1025,7 +1016,6 @@ impl NumberInput {
                 .text(&display_text)
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
-                .font_family(&td.font_family)
                 .style(value_area_style.text_color(text_col))
         };
 
@@ -1590,7 +1580,6 @@ impl NumberInput {
                 td.error_color,
                 td.warning_color,
                 td.error_font,
-                &td.font_family,
             );
             View::new()
                 .style(Style::new().column().gap(Space::Px(0.0)))
@@ -2166,7 +2155,7 @@ mod tests {
     #[test]
     fn dark_theme() {
         let state = NumberInputState::new(5.0);
-        let _view = number_input(&state).key("test").dark().build();
+        let _view = crate::theme::with_dark_theme(|| number_input(&state).key("test").build());
     }
 
     #[test]

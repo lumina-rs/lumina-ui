@@ -32,7 +32,6 @@ use crate::theme::{Space, StyledText, TextMetrics, Theme, ThemeContext};
 struct ShortcutThemeData {
     text_color: Color,
     font: TextMetrics,
-    font_family: String,
 }
 
 impl ShortcutThemeData {
@@ -44,7 +43,6 @@ impl ShortcutThemeData {
         Self {
             text_color: st.text_color.unwrap_or(colors.text_secondary),
             font: theme.text_style(st.text),
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -73,12 +71,6 @@ impl ShortcutLabel {
         self
     }
 
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ShortcutThemeData::from_theme(&*ThemeContext::current_dark()));
-        self
-    }
-
     /// Builds the shortcut label view.
     pub fn build(self) -> View {
         let colors = self
@@ -90,7 +82,6 @@ impl ShortcutLabel {
             .text(&self.display_text)
             .truncate()
             .typography(tc.font)
-            .font_family(&tc.font_family)
             .text_color(tc.text_color)
             .style(Style::new().pointer_events(false))
     }
@@ -119,7 +110,6 @@ struct ShortcutOverlayThemeData {
     border_color: Color,
     font: TextMetrics,
     heading: TextMetrics,
-    font_family: String,
     width: f32,
     padding: f32,
     row_height: f32,
@@ -141,7 +131,6 @@ impl ShortcutOverlayThemeData {
             border_color: colors.border,
             font: theme.text_style(st.text),
             heading: theme.text_style(st.overlay_title),
-            font_family: theme.font_family().to_string(),
             width: st.overlay_width,
             padding: st.overlay_padding,
             row_height: st.overlay_row_height,
@@ -177,14 +166,6 @@ impl ShortcutOverlay {
         self
     }
 
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ShortcutOverlayThemeData::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
-        self
-    }
-
     /// Builds the shortcut overlay panel view.
     pub fn build(self) -> View {
         let colors = self.colors.unwrap_or_else(|| {
@@ -197,7 +178,6 @@ impl ShortcutOverlay {
             .text(&self.title)
             .truncate()
             .typography(tc.heading)
-            .font_family(&tc.font_family)
             .text_color(tc.heading_color);
 
         // Shortcut rows
@@ -209,7 +189,6 @@ impl ShortcutOverlay {
                     .text(action)
                     .truncate()
                     .typography(tc.font)
-                    .font_family(&tc.font_family)
                     .text_color(tc.text_color)
                     .style(Style::new().flex_grow(1.0));
 
@@ -217,7 +196,6 @@ impl ShortcutOverlay {
                     .text(shortcut_text)
                     .truncate()
                     .typography(tc.font)
-                    .font_family(&tc.font_family)
                     .text_color(tc.shortcut_color);
 
                 hstack([action_label, shortcut_view])

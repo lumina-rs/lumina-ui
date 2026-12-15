@@ -525,63 +525,68 @@ impl ProfilerPanel {
             crate::widgets::enter_component_scope(std::borrow::Cow::Borrowed("profiler_panel"));
 
         let snapshot = self.snapshot.as_ref()?;
-        let colors = self.resolve_colors();
-        let left_docked = self.dock_side == DockSide::Left;
-
-        let mut panel_children: Vec<View> = vec![
-            self.build_header(&snapshot.summary, &colors),
-            build_divider(&colors),
-            profiler_sections::build_summary(&snapshot.summary, self.target_fps, &colors),
-            build_divider(&colors),
-            profiler_sections::build_timeline(
-                &snapshot.timeline,
-                &self.selected_frame,
-                &self.paused,
-                self.target_fps,
-                &colors,
-            ),
-            build_divider(&colors),
-        ];
-
-        // Scrollable detail content
-        let detail_content = self.build_detail_content(snapshot, &colors);
-        let mut sv = crate::widgets::scroll_view(detail_content)
-            .fill()
-            .controller(&self.content_scroll);
-        if self.dark_mode {
-            sv = sv.dark();
-        }
-        panel_children.push(sv.build());
-
-        // Resize handle
-        panel_children.push(self.build_resize_handle(&colors));
-
-        // Panel shadow offset depends on dock side
-        let shadow_offset = if left_docked { [6.0, 0.0] } else { [-6.0, 0.0] };
-
-        // Accent border on inner edge
-        let mut panel_style = Style::new()
-            .width(self.width.get())
-            .height_percent(100.0)
-            .column()
-            .gap(Space::Px(0.0))
-            .background(colors.panel_bg)
-            .text_color(colors.text_primary)
-            .overflow(Overflow::Hidden)
-            .shadow(16.0, colors.shadow_color, shadow_offset);
-
-        panel_style = if left_docked {
-            panel_style.border_right(1.0, colors.accent_border)
+        let panel_theme = if self.dark_mode {
+            ThemeContext::current_dark()
         } else {
-            panel_style.border_left(1.0, colors.accent_border)
+            ThemeContext::current_light()
         };
 
-        Some(
+        let view = crate::theme::with_theme(panel_theme, || {
+            let colors = self.resolve_colors();
+            let left_docked = self.dock_side == DockSide::Left;
+
+            let mut panel_children: Vec<View> = vec![
+                self.build_header(&snapshot.summary, &colors),
+                build_divider(&colors),
+                profiler_sections::build_summary(&snapshot.summary, self.target_fps, &colors),
+                build_divider(&colors),
+                profiler_sections::build_timeline(
+                    &snapshot.timeline,
+                    &self.selected_frame,
+                    &self.paused,
+                    self.target_fps,
+                    &colors,
+                ),
+                build_divider(&colors),
+            ];
+
+            // Scrollable detail content
+            let detail_content = self.build_detail_content(snapshot, &colors);
+            let sv = crate::widgets::scroll_view(detail_content)
+                .fill()
+                .controller(&self.content_scroll);
+            panel_children.push(sv.build());
+
+            // Resize handle
+            panel_children.push(self.build_resize_handle(&colors));
+
+            // Panel shadow offset depends on dock side
+            let shadow_offset = if left_docked { [6.0, 0.0] } else { [-6.0, 0.0] };
+
+            // Accent border on inner edge
+            let mut panel_style = Style::new()
+                .width(self.width.get())
+                .height_percent(100.0)
+                .column()
+                .gap(Space::Px(0.0))
+                .background(colors.panel_bg)
+                .text_color(colors.text_primary)
+                .overflow(Overflow::Hidden)
+                .shadow(16.0, colors.shadow_color, shadow_offset);
+
+            panel_style = if left_docked {
+                panel_style.border_right(1.0, colors.accent_border)
+            } else {
+                panel_style.border_left(1.0, colors.accent_border)
+            };
+
             View::new()
                 .key("__profiler_panel")
                 .style(panel_style)
-                .children(panel_children),
-        )
+                .children(panel_children)
+        });
+
+        Some(view)
     }
 
     fn build_header(&self, summary: &ProfileSummary, colors: &ProfilerColors) -> View {

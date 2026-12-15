@@ -259,12 +259,6 @@ impl Slider {
         self
     }
 
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.theme_data = Some(SliderThemeData::from_theme(&*ThemeContext::current_dark()));
-        self
-    }
-
     /// Sets the value range (default: 0.0 to 100.0). Given backwards, the
     /// ends are swapped; with the ends equal the thumb rests at the start. A
     /// NaN end is ignored, and that end keeps the value it had.
@@ -755,7 +749,7 @@ mod tests {
         let (mut tree, mut state) = slider_in(&FrostedTheme::new());
         let pressed = |state: &lumina::InteractionContext| {
             let springs = state.get_animation("s__thumb").expect("thumb springs");
-            springs.pressed.position()
+            springs.pressed().position()
         };
 
         pointer_on_the_track(&mut tree, &mut state, Down);
@@ -779,7 +773,7 @@ mod tests {
 
         pointer_on_the_track(&mut tree, &mut state, lumina::PointerEventKind::Move);
         let springs = state.get_animation("s__thumb").expect("thumb springs");
-        assert_eq!(springs.hover.position(), 1.0);
+        assert_eq!(springs.hover().position(), 1.0);
 
         tree.handle_pointer_event(
             &mut state,
@@ -788,7 +782,11 @@ mod tests {
         );
         state.settle_animations();
         let springs = state.get_animation("s__thumb").expect("thumb springs");
-        assert_eq!(springs.hover.position(), 0.0, "the pointer left the slider");
+        assert_eq!(
+            springs.hover().position(),
+            0.0,
+            "the pointer left the slider"
+        );
     }
 
     /// The slider takes Tab, and its thumb, the part the keys move, shows it:

@@ -381,14 +381,6 @@ impl SplitView {
         self
     }
 
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(SplitViewThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
-        self
-    }
-
     /// Builds the split view `View`.
     pub fn build(mut self) -> View {
         let colors = self
@@ -1073,10 +1065,10 @@ mod tests {
     }
 
     #[test]
-    fn split_view_dark_convenience() {
+    fn split_view_with_dark_theme_scope() {
         let left = View::new().text("Left");
         let right = View::new().text("Right");
-        let view = split_view(left, right).dark().build();
+        let view = crate::theme::with_dark_theme(|| split_view(left, right).build());
         let _ = view.id();
     }
 
@@ -1122,13 +1114,14 @@ mod tests {
         let ratio = Signal::new(0.4);
         let left = View::new().text("Left");
         let right = View::new().text("Right");
-        let view = split_view(left, right)
-            .direction(SplitDirection::Horizontal)
-            .ratio(&ratio)
-            .min_size(50.0)
-            .collapsible(true)
-            .dark()
-            .build();
+        let view = crate::theme::with_dark_theme(|| {
+            split_view(left, right)
+                .direction(SplitDirection::Horizontal)
+                .ratio(&ratio)
+                .min_size(50.0)
+                .collapsible(true)
+                .build()
+        });
         let _ = view.id();
     }
 

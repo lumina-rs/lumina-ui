@@ -147,6 +147,7 @@ mod tests {
             drag_release: Signal::new(None),
             trap_focus: true,
             on_dismiss: None,
+            theme_scope: None,
         })
     }
 

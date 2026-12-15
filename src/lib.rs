@@ -96,7 +96,8 @@ pub use theme::{
     derive_hover, derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette,
     frosted_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
     nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
-    system_font_family, tonal_surface, vista_palette, win11_palette,
+    system_font_family, tonal_surface, vista_palette, win11_palette, with_dark_theme,
+    with_light_theme, with_theme,
 };
 #[cfg(feature = "serde")]
 pub use theme::{
@@ -1018,6 +1019,9 @@ pub mod prelude {
         vstack,
         width_class,
         with_control_size,
+        with_dark_theme,
+        with_light_theme,
+        with_theme,
         zstack,
     };
 

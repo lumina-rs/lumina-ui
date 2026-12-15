@@ -104,12 +104,12 @@ pub fn effective_style(tree: &ViewTree, state: &InteractionContext, id: ViewId) 
         && let Some(anim) = state.get_animation(key)
     {
         for (over, t) in [
-            (&interactive.value, anim.value.position()),
-            (&interactive.selected, anim.selected.position()),
-            (&interactive.hover, anim.hover.position()),
-            (&interactive.focused, anim.focused.position()),
-            (&interactive.pressed, anim.pressed.position()),
-            (&interactive.disabled, anim.disabled.position()),
+            (interactive.value.as_ref(), anim.value.position()),
+            (interactive.selected(), anim.selected().position()),
+            (interactive.hover(), anim.hover().position()),
+            (interactive.focused(), anim.focused().position()),
+            (interactive.pressed(), anim.pressed().position()),
+            (interactive.disabled(), anim.disabled().position()),
         ] {
             if let Some(over) = over
                 && t > 0.0

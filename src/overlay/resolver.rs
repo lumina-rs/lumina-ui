@@ -46,7 +46,7 @@ use super::registration::{
 };
 use super::types::{Alignment, Detent, ModalBackdrop, PopoverSurface, Presentation};
 use crate::nav::NavTransitionRegistration;
-use crate::theme::{StyledText, Theme, ThemeContext, seed_text_color};
+use crate::theme::{StyledText, Theme, ThemeContext, seed_theme_defaults};
 
 /// State tracked per tooltip for hover delay handling.
 #[derive(Debug, Clone, Default)]
@@ -238,9 +238,10 @@ impl StandardResolver {
     /// A tree for overlay content whose text resolves against the tokens of
     /// the tree the overlay sits over, so the resolver sizes and places the
     /// overlay from the same metrics it will render with. Its root is seeded
-    /// with the theme's text colour, as the app's is.
+    /// with the theme's text colour and font family, as the app's is.
     fn overlay_tree(&self, content: View) -> Option<ViewTree> {
-        let content = seed_text_color(content, ThemeContext::current_theme().colors().text);
+        let theme = ThemeContext::current_theme();
+        let content = seed_theme_defaults(content, &*theme);
         let mut tree = ViewTree::new(content).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
         Some(tree)
@@ -271,7 +272,8 @@ impl StandardResolver {
                     .width_percent(100.0)
                     .height_percent(100.0)
                     .background(colors.background)
-                    .text_color(colors.text),
+                    .text_color(colors.text)
+                    .font_family(theme.font_family()),
             )
             .child(filled);
         let mut tree = ViewTree::new(page).ok()?;
@@ -339,6 +341,10 @@ impl StandardResolver {
         };
 
         let (vw, vh) = viewport;
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = imply_role(
             build_in_scope(key, || {
                 crate::theme::with_control_size(crate::theme::ControlSize::Regular, || {
@@ -681,6 +687,10 @@ impl StandardResolver {
         }
 
         // Check if this is a text tooltip with an arrow — needs two-pass positioning
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let theme = ThemeContext::current_theme();
         let arrow_size = theme.tooltip_theme().arrow_size;
         let is_text = matches!(reg.content, TooltipContent::Text(_));
@@ -804,6 +814,10 @@ impl StandardResolver {
 
         let (click_x, click_y) = reg.position.get();
 
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
@@ -851,6 +865,10 @@ impl StandardResolver {
             return None;
         }
 
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
@@ -937,6 +955,10 @@ impl StandardResolver {
         }
         let anchor_bounds = anchor_bounds();
 
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || (reg.content)());
         let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
@@ -985,6 +1007,10 @@ impl StandardResolver {
         }
         let anchor_bounds = anchor_bounds();
 
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || {
             crate::theme::with_control_size(reg.control_size, || (reg.content)())
         });
@@ -1719,19 +1745,16 @@ pub(crate) fn create_tooltip_text_view_with_theme(
     };
 
     let typography = theme.text_style(tt.text);
-    let font_family = theme.font_family();
 
     if let Some(sc) = shortcut.filter(|s| !s.is_empty()) {
         let text_view = View::new()
             .text(text)
             .typography(typography)
-            .font_family(font_family)
             .text_color(text_color)
             .style(Style::new().pointer_events(false));
         let shortcut_view = View::new()
             .text(sc)
             .typography(typography)
-            .font_family(font_family)
             .text_color(text_color.with_alpha(text_color.a * 0.65))
             .style(Style::new().pointer_events(false));
         let a11y_label = if text.is_empty() {
@@ -1749,7 +1772,6 @@ pub(crate) fn create_tooltip_text_view_with_theme(
             .style(style)
             .text(text)
             .typography(typography)
-            .font_family(font_family)
             .text_color(text_color)
             .role(Role::Tooltip)
             .label(text)
@@ -1920,6 +1942,7 @@ mod tests {
             drag_release: lumina::Signal::new(None),
             presentation,
             on_dismiss: None,
+            theme_scope: None,
         }
     }
 
@@ -2164,6 +2187,7 @@ mod tests {
             trap_focus: true,
             presentation,
             on_dismiss: None,
+            theme_scope: None,
         };
         let view = View::new()
             .key("p")
@@ -3100,6 +3124,7 @@ mod tests {
                 drag_release: Signal::new(None),
                 trap_focus: true,
                 on_dismiss,
+                theme_scope: None,
             })
         }
 
@@ -3488,6 +3513,7 @@ mod tests {
                 trap_focus: true,
                 presentation: Presentation::modal(),
                 on_dismiss: None,
+                theme_scope: None,
             };
 
             let root = View::new()
@@ -4586,6 +4612,7 @@ mod tests {
                 dismiss_on_outside: true,
                 dismiss_on_select: true,
                 blocks_pointer: true,
+                theme_scope: None,
             })
         }
 

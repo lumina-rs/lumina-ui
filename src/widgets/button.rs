@@ -129,9 +129,6 @@ pub(crate) struct ButtonThemeColors {
     // Whether this is a dark theme (affects some calculations)
     is_dark: bool,
 
-    // Font family
-    font_family: String,
-
     // Dimensions from ButtonTheme
     height: f32,
     padding_h: f32,
@@ -219,7 +216,6 @@ impl ButtonThemeColors {
             disabled_bg: button.disabled_background.unwrap_or(colors.disabled),
             disabled_text: button.disabled_text.unwrap_or(colors.text_secondary),
             is_dark,
-            font_family: theme.font_family().to_string(),
 
             // Dimensions
             height: button.height,
@@ -344,24 +340,6 @@ impl Button {
     /// theme it was given.
     pub(crate) fn theme_colors(mut self, colors: ButtonThemeColors) -> Self {
         self.colors = Some(colors);
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme for this button.
-    ///
-    /// Convenience method equivalent to `.theme(&*ThemeContext::current_dark())`.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ButtonThemeColors::from_theme(&*ThemeContext::current_dark()));
-        self
-    }
-
-    /// Uses the light (Frosted) theme for this button.
-    ///
-    /// This is the default, but can be used explicitly for clarity.
-    pub fn light(mut self) -> Self {
-        self.colors = Some(ButtonThemeColors::from_theme(
-            &*ThemeContext::current_light(),
-        ));
         self
     }
 
@@ -707,7 +685,6 @@ impl Button {
             let mut label_view = View::new()
                 .text(&self.label)
                 .typography(font)
-                .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_overflow(self.overflow)
                 .with_style(|s| s.pointer_events(false));
@@ -730,7 +707,6 @@ impl Button {
                     View::new()
                         .text(sc_text)
                         .typography(sc_font)
-                        .font_family(&colors.font_family)
                         .text_color(text_color.with_alpha(0.82))
                         .style(
                             Style::new()
@@ -749,7 +725,6 @@ impl Button {
                 .style(style)
                 .text(&self.label)
                 .typography(font)
-                .font_family(&colors.font_family)
                 .text_color(text_color)
                 .text_centered()
                 .text_overflow(self.overflow);
@@ -1190,8 +1165,8 @@ mod tests {
 
         let expected = theme.motion_profile().transition();
         let anim = ctx.get_animation("save").expect("animation");
-        assert_eq!(anim.hover.transition, expected);
-        assert_eq!(anim.pressed.transition, expected);
+        assert_eq!(anim.hover().transition, expected);
+        assert_eq!(anim.pressed().transition, expected);
     }
 
     #[test]
@@ -1301,14 +1276,10 @@ mod tests {
     }
 
     #[test]
-    fn button_dark_convenience() {
-        let view = button("Dark").dark().build();
+    fn button_with_dark_and_light_theme_scopes() {
+        let view = crate::theme::with_dark_theme(|| button("Dark").build());
         let _ = view.id();
-    }
-
-    #[test]
-    fn button_light_convenience() {
-        let view = button("Light").light().build();
+        let view = crate::theme::with_light_theme(|| button("Light").build());
         let _ = view.id();
     }
 
@@ -1316,10 +1287,11 @@ mod tests {
     fn button_theme_affects_colors() {
         // Test that ghost buttons use text_primary color which differs by theme
         let light_ghost = button("Ghost").variant(ButtonVariant::Ghost);
-        let dark_ghost = button("Ghost").variant(ButtonVariant::Ghost).dark();
+        let dark_ghost_info = crate::theme::with_dark_theme(|| {
+            button("Ghost").variant(ButtonVariant::Ghost).text_info()
+        });
 
         let light_ghost_info = light_ghost.text_info();
-        let dark_ghost_info = dark_ghost.text_info();
 
         // Light theme text should be dark (low luminance)
         let light_lum = 0.2126 * light_ghost_info.color.r

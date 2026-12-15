@@ -158,13 +158,6 @@ impl Draggable {
         self
     }
 
-    /// Applies dark theme styling.
-    pub fn dark(mut self) -> Self {
-        let dark = ThemeContext::current_dark();
-        self.colors = Some(DragThemeColors::from_theme(dark.as_ref()));
-        self
-    }
-
     /// Builds the final [`View`] with drag source behavior.
     ///
     /// The content view's existing style is preserved. The builder adds
@@ -306,13 +299,6 @@ impl DropZone {
         self
     }
 
-    /// Applies dark theme styling.
-    pub fn dark(mut self) -> Self {
-        let dark = ThemeContext::current_dark();
-        self.colors = Some(DragThemeColors::from_theme(dark.as_ref()));
-        self
-    }
-
     /// Builds the final [`View`] with drop target behavior.
     pub fn build(self) -> View {
         let tc = self
@@ -430,13 +416,6 @@ impl DragPreview {
     /// Applies theme styling from the given theme.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(DragThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Applies dark theme styling.
-    pub fn dark(mut self) -> Self {
-        let dark = ThemeContext::current_dark();
-        self.colors = Some(DragThemeColors::from_theme(dark.as_ref()));
         self
     }
 

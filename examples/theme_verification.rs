@@ -13,17 +13,18 @@
 //! Press ⌘D to cycle themes (Default → Frosted → Obsidian).
 //! Press Q/Escape to quit.
 
+use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::{AlignItems, FlexDirection, Key, Modifier, Shortcut, Signal, Style, Transition, View};
 
 use lumina_ui::layout::{divider, hstack, label, section, vstack};
-use lumina_ui::theme::{DefaultTheme, Space, TextTier};
+use lumina_ui::theme::{DefaultTheme, Space, TextTier, Theme};
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
     FrostedTheme, InteractionFeedback, ObsidianTheme, Radius, ScrollOverscroll, ScrollState,
     SeparatorStyle, TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel,
-    scroll_view, text_input,
+    scroll_view, text_input, with_theme,
 };
 
 /// Persistent state for widgets that need it across rebuilds.
@@ -100,10 +101,10 @@ fn main() {
 /// DefaultTheme is light-only by design — it has no dark variant (for dark UIs
 /// use Obsidian). The ⌘D cycle changes the ambient backdrop; these widgets
 /// always demonstrate DefaultTheme's own platform-abstraction fields against it.
-fn themed(f: impl FnOnce(&mut DefaultTheme)) -> DefaultTheme {
+fn themed(f: impl FnOnce(&mut DefaultTheme)) -> Rc<dyn Theme> {
     let mut t = DefaultTheme::new();
     f(&mut t);
-    t
+    Rc::new(t)
 }
 
 /// Wraps a widget with a small caption label above it.
@@ -181,11 +182,11 @@ fn interaction_feedback_section() -> View {
             .caption()
             .build(),
         hstack([
-            labeled_widget("Tint (default)", button("Tint").theme(&tint).build()),
-            labeled_widget("Scale (0.95)", button("Scale").theme(&scale).build()),
-            labeled_widget("Ripple", button("Ripple").theme(&ripple).build()),
-            labeled_widget("Reveal", button("Reveal").theme(&reveal).build()),
-            labeled_widget("None", button("None").theme(&none).build()),
+            labeled_widget("Tint (default)", with_theme(tint, || button("Tint").build())),
+            labeled_widget("Scale (0.95)", with_theme(scale, || button("Scale").build())),
+            labeled_widget("Ripple", with_theme(ripple, || button("Ripple").build())),
+            labeled_widget("Reveal", with_theme(reveal, || button("Reveal").build())),
+            labeled_widget("None", with_theme(none, || button("None").build())),
         ])
         .gap(Space::Lg)
         .build(),
@@ -206,10 +207,16 @@ fn control_shape_section() -> View {
     vstack([
         section("ControlShape").build(),
         hstack([
-            labeled_widget("Rounded (8px)", button("Rounded").theme(&rounded).build()),
-            labeled_widget("Pill", button("Pill").theme(&pill).build()),
-            labeled_widget("Sharp", button("Sharp").theme(&sharp).build()),
-            labeled_widget("Squircle", button("Squircle").theme(&squircle).build()),
+            labeled_widget(
+                "Rounded (8px)",
+                with_theme(rounded, || button("Rounded").build()),
+            ),
+            labeled_widget("Pill", with_theme(pill, || button("Pill").build())),
+            labeled_widget("Sharp", with_theme(sharp, || button("Sharp").build())),
+            labeled_widget(
+                "Squircle",
+                with_theme(squircle, || button("Squircle").build()),
+            ),
         ])
         .gap(Space::Lg)
         .build(),
@@ -242,14 +249,20 @@ fn elevation_style_section() -> View {
         hstack([
             labeled_widget(
                 "Shadow",
-                panel().theme(&shadow).build(panel_content("Shadow")),
+                with_theme(shadow, || panel().build(panel_content("Shadow"))),
             ),
             labeled_widget(
                 "Tonal (M3)",
-                panel().theme(&tonal).build(panel_content("Tonal")),
+                with_theme(tonal, || panel().build(panel_content("Tonal"))),
             ),
-            labeled_widget("Blur", panel().theme(&blur).build(panel_content("Blur"))),
-            labeled_widget("Flat", panel().theme(&flat).build(panel_content("Flat"))),
+            labeled_widget(
+                "Blur",
+                with_theme(blur, || panel().build(panel_content("Blur"))),
+            ),
+            labeled_widget(
+                "Flat",
+                with_theme(flat, || panel().build(panel_content("Flat"))),
+            ),
         ])
         .gap(Space::Lg)
         .build(),
@@ -271,24 +284,23 @@ fn text_field_variant_section(state: &DemoState) -> View {
         hstack([
             labeled_widget(
                 "Outlined",
-                text_input(&state.tf_outlined)
-                    .key("tf-outlined")
-                    .theme(&outlined)
-                    .build(),
+                with_theme(outlined, || {
+                    text_input(&state.tf_outlined).key("tf-outlined").build()
+                }),
             ),
             labeled_widget(
                 "Underlined",
-                text_input(&state.tf_underlined)
-                    .key("tf-underlined")
-                    .theme(&underlined)
-                    .build(),
+                with_theme(underlined, || {
+                    text_input(&state.tf_underlined)
+                        .key("tf-underlined")
+                        .build()
+                }),
             ),
             labeled_widget(
                 "Filled",
-                text_input(&state.tf_filled)
-                    .key("tf-filled")
-                    .theme(&filled)
-                    .build(),
+                with_theme(filled, || {
+                    text_input(&state.tf_filled).key("tf-filled").build()
+                }),
             ),
         ])
         .gap(Space::Lg)
@@ -302,11 +314,8 @@ fn text_field_variant_section(state: &DemoState) -> View {
 // =============================================================================
 
 fn focus_indicator_section() -> View {
-    let mut ring = themed(|_| {});
-    ring.focus_ring.style = FocusIndicatorStyle::Ring;
-
-    let mut underline = themed(|_| {});
-    underline.focus_ring.style = FocusIndicatorStyle::Underline;
+    let ring = themed(|t| t.focus_ring.style = FocusIndicatorStyle::Ring);
+    let underline = themed(|t| t.focus_ring.style = FocusIndicatorStyle::Underline);
 
     vstack([
         section("FocusIndicatorStyle").build(),
@@ -316,14 +325,13 @@ fn focus_indicator_section() -> View {
         hstack([
             labeled_widget(
                 "Ring",
-                button("Ring Focus").theme(&ring).focused(true).build(),
+                with_theme(ring, || button("Ring Focus").focused(true).build()),
             ),
             labeled_widget(
                 "Underline (Breeze)",
-                button("Underline Focus")
-                    .theme(&underline)
-                    .focused(true)
-                    .build(),
+                with_theme(underline, || {
+                    button("Underline Focus").focused(true).build()
+                }),
             ),
         ])
         .gap(Space::Lg)
@@ -343,24 +351,29 @@ fn gradient_strength_section() -> View {
     vstack([
         section("ButtonTheme::gradient_strength").build(),
         hstack([
-            labeled_widget("Flat (0.0)", button("Flat Button").theme(&flat).build()),
+            labeled_widget(
+                "Flat (0.0)",
+                with_theme(Rc::clone(&flat), || button("Flat Button").build()),
+            ),
             labeled_widget(
                 "Gradient (0.08)",
-                button("Gradient Button").theme(&gradient).build(),
+                with_theme(Rc::clone(&gradient), || button("Gradient Button").build()),
             ),
             labeled_widget(
                 "Secondary Flat",
-                button("Secondary")
-                    .variant(ButtonVariant::Secondary)
-                    .theme(&flat)
-                    .build(),
+                with_theme(flat, || {
+                    button("Secondary")
+                        .variant(ButtonVariant::Secondary)
+                        .build()
+                }),
             ),
             labeled_widget(
                 "Secondary Gradient",
-                button("Secondary")
-                    .variant(ButtonVariant::Secondary)
-                    .theme(&gradient)
-                    .build(),
+                with_theme(gradient, || {
+                    button("Secondary")
+                        .variant(ButtonVariant::Secondary)
+                        .build()
+                }),
             ),
         ])
         .gap(Space::Lg)
@@ -394,11 +407,17 @@ fn density_section() -> View {
             .caption()
             .build(),
         hstack([
-            labeled_widget("Compact (0.8x)", button("Compact").theme(&compact).build()),
-            labeled_widget("Normal (1.0x)", button("Normal").theme(&normal).build()),
+            labeled_widget(
+                "Compact (0.8x)",
+                with_theme(compact, || button("Compact").build()),
+            ),
+            labeled_widget(
+                "Normal (1.0x)",
+                with_theme(normal, || button("Normal").build()),
+            ),
             labeled_widget(
                 "Spacious (1.2x)",
-                button("Spacious").theme(&spacious).build(),
+                with_theme(spacious, || button("Spacious").build()),
             ),
         ])
         .gap(Space::Lg)
@@ -424,27 +443,30 @@ fn button_order_section() -> View {
         hstack([
             labeled_widget(
                 "ConfirmTrailing (macOS)",
-                confirm_dialog("Delete?", "This cannot be undone.")
-                    .theme(&trailing)
-                    .confirm_label("Delete")
-                    .danger(true)
-                    .build(),
+                with_theme(trailing, || {
+                    confirm_dialog("Delete?", "This cannot be undone.")
+                        .confirm_label("Delete")
+                        .danger(true)
+                        .build()
+                }),
             ),
             labeled_widget(
                 "ConfirmLeading (Windows)",
-                confirm_dialog("Delete?", "This cannot be undone.")
-                    .theme(&leading)
-                    .confirm_label("Delete")
-                    .danger(true)
-                    .build(),
+                with_theme(leading, || {
+                    confirm_dialog("Delete?", "This cannot be undone.")
+                        .confirm_label("Delete")
+                        .danger(true)
+                        .build()
+                }),
             ),
             labeled_widget(
                 "Stacked (iOS)",
-                confirm_dialog("Delete?", "This cannot be undone.")
-                    .theme(&stacked)
-                    .confirm_label("Delete")
-                    .danger(true)
-                    .build(),
+                with_theme(stacked, || {
+                    confirm_dialog("Delete?", "This cannot be undone.")
+                        .confirm_label("Delete")
+                        .danger(true)
+                        .build()
+                }),
             ),
         ])
         .gap(Space::Lg)

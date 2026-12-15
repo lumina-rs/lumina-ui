@@ -49,7 +49,6 @@ struct DisclosureThemeColors {
     chevron: Color,
     hover_bg: Color,
     font: TextMetrics,
-    font_family: String,
     /// Gap between chevron and title.
     gap: f32,
     /// Gap between header and body.
@@ -80,7 +79,6 @@ impl DisclosureThemeColors {
             chevron: colors.text_secondary,
             hover_bg: colors.hover_overlay,
             font: theme.text_style(TextTier::Subheading),
-            font_family: theme.font_family().to_string(),
             gap: spacing.xs,
             body_gap: spacing.sm,
             header_padding_v: spacing.xs,
@@ -149,14 +147,6 @@ impl DisclosureGroup {
     /// Sets the theme for this group.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(DisclosureThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(DisclosureThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 
@@ -241,7 +231,6 @@ impl DisclosureGroup {
         let title = View::new()
             .text(&self.title)
             .typography(tc.font)
-            .font_family(&tc.font_family)
             .text_color(title_color)
             .with_style(|s| s.pointer_events(false));
 
@@ -523,7 +512,7 @@ mod tests {
         let chevron_progress = |ctx: &InteractionContext| -> f32 {
             ctx.get_animation("sec::chevron")
                 .expect("chevron animation")
-                .selected
+                .selected()
                 .position()
         };
         assert!(chevron_progress(&ctx).abs() < 0.01);

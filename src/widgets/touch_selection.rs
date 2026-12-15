@@ -785,8 +785,6 @@ pub(crate) struct TouchChromeTheme {
     #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     font: TextMetrics,
     #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
-    font_family: String,
-    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     background: Color,
 }
 
@@ -826,7 +824,6 @@ impl TouchChromeTheme {
             magnifier,
             min_target,
             font: theme.text_style(TextTier::Control),
-            font_family: theme.font_family().to_string(),
             background: colors.background,
         }
     }
@@ -1240,7 +1237,6 @@ fn build_edit_menu_view(
         let label_view = View::new()
             .text(action.label())
             .typography(chrome.font)
-            .font_family(&chrome.font_family)
             .style(Style::new().text_color(chrome.text).pointer_events(false))
             .a11y_hidden(true);
 

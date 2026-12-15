@@ -54,7 +54,6 @@ struct TabsThemeColors {
     active_border: Option<(f32, Color)>,
     tab_corner_radii: [f32; 4],
     sizes: ControlSizeSet,
-    font_family: String,
 
     // Platform abstractions
     interaction_feedback: InteractionFeedback,
@@ -97,7 +96,6 @@ impl TabsThemeColors {
             active_border: t.active_border,
             tab_corner_radii: t.tab_corner_radii,
             sizes: ControlSizeSet::from_theme(theme, t.text),
-            font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
             separator_style: theme.separator_style(),
@@ -155,12 +153,6 @@ impl Tabs {
     /// Sets the theme for this tab bar.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(TabsThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(TabsThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -304,7 +296,6 @@ impl Tabs {
                 .text(label_text)
                 .truncate()
                 .typography(tab_font)
-                .font_family(&tc.font_family)
                 .text_color(text_color)
                 .style(Style::new().pointer_events(false));
 
@@ -667,9 +658,9 @@ mod tests {
     }
 
     #[test]
-    fn tabs_dark_convenience() {
+    fn tabs_with_dark_theme_scope() {
         let sig = Signal::new(0usize);
-        let view = tabs(&["A", "B"], &sig).dark().build();
+        let view = crate::theme::with_dark_theme(|| tabs(&["A", "B"], &sig).build());
         let _ = view.id();
     }
 

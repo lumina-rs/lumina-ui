@@ -283,12 +283,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         self
     }
 
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(TreeThemeColors::from_theme(&*ThemeContext::current_dark()));
-        self
-    }
-
     /// Sets which nodes are expanded (static snapshot — not interactive).
     pub fn expanded(mut self, ids: HashSet<u64>) -> Self {
         self.expanded = ids;
@@ -1397,7 +1391,7 @@ mod tests {
     #[test]
     fn tree_dark_theme() {
         let nodes = sample_tree();
-        let view = tree_view(&nodes, render_label).dark().build();
+        let view = crate::theme::with_dark_theme(|| tree_view(&nodes, render_label).build());
         let _ = view.id();
     }
 
@@ -1630,11 +1624,12 @@ mod tests {
     fn tree_virtualized_dark() {
         let nodes = sample_tree();
         let scroll = Signal::new(ScrollState::new());
-        let view = tree_view(&nodes, render_label)
-            .viewport_height(300.0)
-            .scroll(&scroll)
-            .dark()
-            .build();
+        let view = crate::theme::with_dark_theme(|| {
+            tree_view(&nodes, render_label)
+                .viewport_height(300.0)
+                .scroll(&scroll)
+                .build()
+        });
         let _ = view.id();
     }
 

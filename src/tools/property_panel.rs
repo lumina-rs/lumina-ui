@@ -86,7 +86,6 @@ pub(crate) fn property_tabs(
     expanded_sections: &Signal<HashSet<&'static str>>,
     scroll: &ScrollController,
     colors: &PropertyColors,
-    dark_mode: bool,
 ) -> View {
     let tab_index = active_tab.get();
 
@@ -97,11 +96,7 @@ pub(crate) fn property_tabs(
         _ => layout_tab(data, expanded_sections, colors),
     };
 
-    let mut tab_builder = tabs(&["Layout", "Style", "State"], active_tab);
-    if dark_mode {
-        tab_builder = tab_builder.dark();
-    }
-    let tab_bar = tab_builder.build();
+    let tab_bar = tabs(&["Layout", "Style", "State"], active_tab).build();
 
     let content = vstack([tab_content])
         .gap(Space::Xs)
@@ -109,10 +104,7 @@ pub(crate) fn property_tabs(
         .build()
         .with_style(|s| s.width_percent(100.0));
 
-    let mut sv = scroll_view(content).fill().controller(scroll);
-    if dark_mode {
-        sv = sv.dark();
-    }
+    let sv = scroll_view(content).fill().controller(scroll);
 
     View::new()
         .style(

@@ -832,17 +832,26 @@ pub fn toast_with_action() -> View {
 /// card at the type scale, centered against the full text block.
 pub fn toast_dismissible(dark: bool) -> View {
     let long = "Connection lost — changes are not being saved";
-    let mut error = toast(long).variant(ToastVariant::Error).dismissible(true);
-    let mut undo = toast("Item deleted").action("Undo").dismissible(true);
-    if dark {
-        error = error.dark();
-        undo = undo.dark();
-    }
-    let cards = vstack([error.build(), undo.build()])
+    let build_cards = || {
+        vstack([
+            toast(long)
+                .variant(ToastVariant::Error)
+                .dismissible(true)
+                .build(),
+            toast("Item deleted")
+                .action("Undo")
+                .dismissible(true)
+                .build(),
+        ])
         .gap(Space::Px(12.0))
         .padding(Space::Lg)
-        .build();
-    if dark { on_dark_page(cards) } else { cards }
+        .build()
+    };
+    if dark {
+        on_dark_page(lumina_ui::with_dark_theme(build_cards))
+    } else {
+        build_cards()
+    }
 }
 
 // =============================================================================
@@ -1025,7 +1034,7 @@ pub fn menu_with_submenus() -> View {
 
 /// A dark menu with Save selected, on the dark page.
 pub fn menu_dark() -> View {
-    on_dark_page(center_in_frame(
+    on_dark_page(center_in_frame(lumina_ui::with_dark_theme(|| {
         menu(vec![
             menu_item("New File").shortcut(Shortcut::new_file()).into(),
             menu_item("Open...").shortcut(Shortcut::open()).into(),
@@ -1040,9 +1049,8 @@ pub fn menu_dark() -> View {
         ])
         // Save: the index counts the separator.
         .selected(Some(3))
-        .dark()
-        .build(),
-    ))
+        .build()
+    })))
 }
 
 /// The signature Aqua surface: a striped menu over the pinstripe wallpaper.
@@ -1111,7 +1119,7 @@ pub fn menu_bar_basic() -> View {
 
 /// A dark menu bar on the dark page.
 pub fn menu_bar_dark() -> View {
-    on_dark_page(
+    on_dark_page(lumina_ui::with_dark_theme(|| {
         vstack([menu_bar(vec![
             menu_bar_item(
                 "File",
@@ -1126,10 +1134,9 @@ pub fn menu_bar_dark() -> View {
             ),
             menu_bar_item("Help", vec![menu_item("About").into()]),
         ])
-        .dark()
         .build()])
-        .build(),
-    )
+        .build()
+    }))
 }
 
 /// The pane a sidebar sits beside: the rest of the row, its label centred.
@@ -1202,7 +1209,7 @@ pub fn menu_bar_vertical_icons_dark() -> View {
     let theme = ThemeContext::current_theme();
     let icons = theme.widget_icons().expect("Widget icons must be loaded");
 
-    on_dark_page(
+    on_dark_page(lumina_ui::with_dark_theme(|| {
         hstack([
             menu_bar(vec![
                 menu_bar_item(
@@ -1215,14 +1222,13 @@ pub fn menu_bar_vertical_icons_dark() -> View {
                     .icon(icons.settings),
             ])
             .direction(MenuBarDirection::Vertical)
-            .dark()
             .build(),
             content_pane(ThemeContext::current_dark().colors().text_secondary),
         ])
         // Zero gap: an activity bar is flush against the pane it sits beside.
         .gap(Space::Px(0.0))
-        .build(),
-    )
+        .build()
+    }))
 }
 
 // =============================================================================
@@ -1313,7 +1319,7 @@ pub fn split_dark() -> View {
                 .padding(Space::Px(20.0)),
         );
 
-    split_view(left, right).dark().initial_ratio(0.3).build()
+    lumina_ui::with_dark_theme(|| split_view(left, right).initial_ratio(0.3).build())
 }
 
 // =============================================================================
@@ -1387,11 +1393,12 @@ pub fn table_sorted() -> View {
 /// taking the colour its rows give them.
 pub fn table_dark() -> View {
     let (columns, rows) = sample_table_data();
-    let tbl = table(&columns, &rows, table_render_cell)
-        .dark()
-        .striped(true)
-        .viewport_height(220.0)
-        .build();
+    let tbl = lumina_ui::with_dark_theme(|| {
+        table(&columns, &rows, table_render_cell)
+            .striped(true)
+            .viewport_height(220.0)
+            .build()
+    });
 
     View::new()
         .style(
@@ -2195,23 +2202,26 @@ pub fn drag_dark() -> View {
                 .corner_radius(Radius::Px(8.0))
                 .shadow(4.0, Color::BLACK.with_alpha(0.4), [0.0, 2.0]),
         );
-    let source = draggable(card, DragData::new("item")).dark().build();
+    let (source, target) = lumina_ui::with_dark_theme(|| {
+        let source = draggable(card, DragData::new("item")).build();
 
-    let slot = View::new()
-        .key("zone")
-        .text("Drop here")
-        .font_size(13.0)
-        .text_color(Color::hex(0x94A3B8))
-        .text_centered()
-        .style(
-            Style::new()
-                .width(120.0)
-                .height(60.0)
-                .background(Color::hex(0x1E293B))
-                .corner_radius(Radius::Px(8.0))
-                .border(1.0, Color::hex(0x334155)),
-        );
-    let target = drop_zone(slot).accepts::<&str>().dark().build();
+        let slot = View::new()
+            .key("zone")
+            .text("Drop here")
+            .font_size(13.0)
+            .text_color(Color::hex(0x94A3B8))
+            .text_centered()
+            .style(
+                Style::new()
+                    .width(120.0)
+                    .height(60.0)
+                    .background(Color::hex(0x1E293B))
+                    .corner_radius(Radius::Px(8.0))
+                    .border(1.0, Color::hex(0x334155)),
+            );
+        let target = drop_zone(slot).accepts::<&str>().build();
+        (source, target)
+    });
 
     View::new()
         .style(

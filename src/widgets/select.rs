@@ -164,7 +164,6 @@ struct SelectTriggerColors {
     font: TextMetrics,
     sizes: ControlSizeSet,
     density_scale: f32,
-    font_family: String,
 
     // Platform abstractions
     focus_style: FocusIndicatorStyle,
@@ -206,7 +205,6 @@ impl SelectTriggerColors {
             font: theme.text_style(ti.text),
             sizes: ControlSizeSet::from_theme(theme, ti.text),
             density_scale: theme.density().scale,
-            font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -253,7 +251,6 @@ impl SelectTriggerColors {
             font: theme.text_style(tb.text),
             sizes: ControlSizeSet::from_theme(theme, tb.text),
             density_scale: theme.density().scale,
-            font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -296,7 +293,6 @@ impl SelectTriggerColors {
             font: theme.text_style(sb.text),
             sizes: ControlSizeSet::from_theme(theme, sb.text),
             density_scale: theme.density().scale,
-            font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
             focus_width: focus.width,
@@ -478,14 +474,6 @@ impl Select {
         self
     }
 
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        let dark = ThemeContext::current_dark();
-        self.trigger_colors = Some(TriggerDresses::from_theme(&*dark));
-        self.menu_colors = Some(MenuThemeColors::from_theme(&*dark));
-        self
-    }
-
     /// Sets the placeholder text shown when no option is selected.
     pub fn placeholder(mut self, text: impl Into<String>) -> Self {
         self.placeholder = text.into();
@@ -642,7 +630,6 @@ impl Select {
             .text(&display_text)
             .truncate()
             .typography(tc.font)
-            .font_family(&tc.font_family)
             .text_color(text_color)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
@@ -845,7 +832,6 @@ impl Select {
                     tc.error_color,
                     tc.warning_color,
                     tc.error_font,
-                    &tc.font_family,
                 );
                 View::new()
                     .style(Style::new().column().gap(Space::Px(0.0)))
@@ -1124,10 +1110,10 @@ mod tests {
     }
 
     #[test]
-    fn select_dark_convenience() {
+    fn select_with_dark_theme_scope() {
         let sig = Signal::new(Some(0usize));
         let open = Signal::new(false);
-        let view = select(&["A", "B"], &sig, &open).dark().build();
+        let view = crate::theme::with_dark_theme(|| select(&["A", "B"], &sig, &open).build());
         let _ = view.id();
     }
 
@@ -1398,7 +1384,7 @@ mod tests {
         let pos = |ctx: &InteractionContext| -> f32 {
             ctx.get_animation(&chevron_key)
                 .expect("chevron animation")
-                .selected
+                .selected()
                 .position()
         };
         assert!(pos(&ctx).abs() < 0.01, "closed chevron starts at 0°");
@@ -1448,7 +1434,7 @@ mod tests {
             let id = trigger.id();
             let hover = trigger
                 .interactive_styles()
-                .and_then(|i| i.hover.clone())
+                .and_then(|i| i.hover().cloned())
                 .expect("field select hover override");
             let tree = ViewTree::new(trigger).expect("tree");
             let base = tree.get_style(id).expect("style").clone();
@@ -1511,7 +1497,7 @@ mod tests {
             .build();
         let hover_bg = trigger
             .interactive_styles()
-            .and_then(|i| i.hover.as_ref())
+            .and_then(|i| i.hover())
             .and_then(|h| h.background)
             .expect("toolbar hover background");
         assert_eq!(hover_bg, dark.colors().hover_overlay);

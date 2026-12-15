@@ -79,7 +79,6 @@ struct ToastThemeColors {
     padding_vertical: f32,
     corner_radius: f32,
     font: TextMetrics,
-    font_family: String,
     max_width: f32,
 
     // Icon button metrics (for dismiss button)
@@ -121,7 +120,6 @@ impl ToastThemeColors {
             padding_vertical: t.padding_vertical,
             corner_radius: t.corner_radius,
             font: theme.text_style(t.text),
-            font_family: theme.font_family().to_string(),
             max_width: t.max_width,
 
             icon_button: theme.icon_button().clone(),
@@ -202,12 +200,6 @@ impl Toast {
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ToastThemeColors::from_theme(theme));
         self.widget_icons = theme.widget_icons();
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ToastThemeColors::from_theme(&*ThemeContext::current_dark()));
         self
     }
 
@@ -395,7 +387,6 @@ impl Toast {
         let message_view = View::new()
             .text(&spec.message)
             .typography(tc.font)
-            .font_family(&tc.font_family)
             .text_color(tc.text)
             .style(Style::new().flex_grow(1.0).pointer_events(false));
 
@@ -430,7 +421,6 @@ impl Toast {
                 .text(action_label)
                 .truncate()
                 .typography(tc.font)
-                .font_family(&tc.font_family)
                 .text_color(accent)
                 .style(action_style)
                 .hover_style(StyleOverride::new().background(hover_bg))
@@ -646,8 +636,8 @@ mod tests {
     }
 
     #[test]
-    fn toast_dark_convenience() {
-        let view = toast("Dark toast").dark().build();
+    fn toast_with_dark_theme_scope() {
+        let view = crate::theme::with_dark_theme(|| toast("Dark toast").build());
         let _ = view.id();
     }
 

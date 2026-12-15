@@ -145,7 +145,6 @@ struct TableThemeColors {
     // General
     text_color: Color,
     cell_font: TextMetrics,
-    font_family: String,
 }
 
 impl TableThemeColors {
@@ -179,7 +178,6 @@ impl TableThemeColors {
 
             text_color: colors.text,
             cell_font: theme.text_style(t.cell_text),
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -243,14 +241,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         self.colors = Some(TableThemeColors::from_theme(theme));
         self.scrollbar_config = ScrollbarConfig::from_theme(theme);
         self.widget_icons = theme.widget_icons();
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        let dark = ThemeContext::current_dark();
-        self.colors = Some(TableThemeColors::from_theme(&*dark));
-        self.scrollbar_config = ScrollbarConfig::from_theme(&*dark);
         self
     }
 
@@ -666,7 +656,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                     .text(&col.header)
                     .truncate()
                     .typography(tc.header_font)
-                    .font_family(&tc.font_family)
                     .text_color(tc.header_text)
                     .with_style(|s| s.pointer_events(false)),
             ];
@@ -1136,7 +1125,7 @@ mod tests {
     fn table_dark_theme() {
         let cols = sample_columns();
         let rows = sample_rows();
-        let view = table(&cols, &rows, render_cell).dark().build();
+        let view = crate::theme::with_dark_theme(|| table(&cols, &rows, render_cell).build());
         let _ = view.id();
     }
 

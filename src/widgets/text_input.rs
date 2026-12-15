@@ -542,7 +542,6 @@ pub(crate) struct TextInputThemeData {
     sizes: ControlSizeSet,
     focus_ring_width: f32,
     focus_ring_color: Color,
-    font_family: String,
     error_color: Color,
     warning_color: Color,
     error_font: TextMetrics,
@@ -582,7 +581,6 @@ impl TextInputThemeData {
             sizes: ControlSizeSet::from_theme(theme, ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
-            font_family: theme.font_family().to_string(),
             error_color: colors.error,
             warning_color: colors.warning,
             error_font: theme.text_style(TextTier::Caption),
@@ -800,11 +798,6 @@ impl TextInput {
     pub(crate) fn theme_data(mut self, data: TextInputThemeData) -> Self {
         self.theme_data = Some(data);
         self
-    }
-
-    /// Applies the dark (Obsidian) theme.
-    pub fn dark(self) -> Self {
-        self.theme(&*ThemeContext::current_dark())
     }
 
     /// Adds a validation rule. Rules are checked in order; the first error wins.
@@ -1068,7 +1061,6 @@ impl TextInput {
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
                     .typography(font)
-                    .font_family(&td.font_family)
                     .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
             ]
@@ -1100,14 +1092,12 @@ impl TextInput {
                     .key(format!("{}-text", key))
                     .text("")
                     .typography(font)
-                    .font_family(&td.font_family)
                     .text_edit_info(edit_info)
                     .style(text_style.clone()),
                 View::new()
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
                     .typography(font)
-                    .font_family(&td.font_family)
                     .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
             ]
@@ -1145,7 +1135,6 @@ impl TextInput {
                 .text(shown)
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
-                .font_family(&td.font_family)
                 .text_edit_info(Some(edit_info))
                 .style(text_style.clone());
             if !display_spans.is_empty() {
@@ -1557,7 +1546,6 @@ impl TextInput {
                 td.error_color,
                 td.warning_color,
                 td.error_font,
-                &td.font_family,
             );
             View::new()
                 .style(
@@ -2741,8 +2729,7 @@ mod tests {
         let focused_ov = view
             .interactive_styles()
             .expect("interactive styles")
-            .focused
-            .as_ref()
+            .focused()
             .expect("focused style");
         assert!(
             focused_ov.outline_width.is_some() && focused_ov.border_color.is_some(),
@@ -2755,14 +2742,21 @@ mod tests {
         ctx.init_animations_from_tree(&tree, Transition::SMOOTH);
         ctx.settle_animations();
         assert_eq!(
-            ctx.get_animation("name-field").unwrap().focused.position(),
+            ctx.get_animation("name-field")
+                .unwrap()
+                .focused()
+                .position(),
             0.0
         );
 
         tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
         assert_eq!(ctx.focused(), Some("name-field"));
         ctx.update_animations(1.0 / 60.0);
-        let mid = ctx.get_animation("name-field").unwrap().focused.position();
+        let mid = ctx
+            .get_animation("name-field")
+            .unwrap()
+            .focused()
+            .position();
         assert!(
             mid > 0.0 && mid < 1.0,
             "focus ring must spring mid-flight on Tab focus, got {mid}"

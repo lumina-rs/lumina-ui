@@ -54,7 +54,6 @@ struct BadgeThemeData {
     padding_h: f32,
     corner_radius: f32,
     font: TextMetrics,
-    font_family: String,
 
     default_bg: Color,
     default_text: Color,
@@ -122,7 +121,6 @@ impl BadgeThemeData {
             padding_h: bt.padding_horizontal,
             corner_radius: bt.corner_radius.unwrap_or(bt.height / 2.0),
             font: theme.text_style(bt.text),
-            font_family: theme.font_family().to_string(),
 
             default_bg,
             default_text,
@@ -188,12 +186,6 @@ impl Badge {
         self
     }
 
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(BadgeThemeData::from_theme(&*ThemeContext::current_dark()));
-        self
-    }
-
     /// Overrides the theme font size.
     pub fn font_size(mut self, size: f32) -> Self {
         self.font_size_override = Some(size);
@@ -240,7 +232,6 @@ impl Badge {
             .text(&self.text)
             .truncate()
             .typography(font)
-            .font_family(&tc.font_family)
             .text_color(text_color);
 
         if let Some(weight) = self.font_weight_override {
@@ -318,12 +309,6 @@ impl Chip {
         self
     }
 
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(BadgeThemeData::from_theme(&*ThemeContext::current_dark()));
-        self
-    }
-
     /// Overrides the theme font size.
     pub fn font_size(mut self, size: f32) -> Self {
         self.font_size_override = Some(size);
@@ -391,7 +376,6 @@ impl Chip {
             .text(&self.label)
             .truncate()
             .typography(font)
-            .font_family(&tc.font_family)
             .text_color(text_color)
             .style(Style::new().pointer_events(false))
             .animate_style_changes();
@@ -628,7 +612,7 @@ mod tests {
         let id = view.id();
         let hover = view
             .interactive_styles()
-            .and_then(|i| i.hover.clone())
+            .and_then(|i| i.hover().cloned())
             .expect("chip hover override");
         let tree = ViewTree::new(view).expect("tree");
         let base = tree.get_style(id).expect("style").clone();

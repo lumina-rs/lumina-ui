@@ -71,7 +71,6 @@ struct TextAreaThemeData {
     error_color: Color,
     warning_color: Color,
     error_font: TextMetrics,
-    font_family: String,
 
     // Platform abstractions
     text_field_variant: TextFieldVariant,
@@ -112,7 +111,6 @@ impl TextAreaThemeData {
             error_color: colors.error,
             warning_color: colors.warning,
             error_font: theme.text_style(TextTier::Caption),
-            font_family: theme.font_family().to_string(),
 
             text_field_variant: theme.text_field_variant(),
             control_shape: theme.control_shape(),
@@ -422,11 +420,6 @@ impl TextArea {
         self
     }
 
-    /// Applies the dark (Obsidian) theme.
-    pub fn dark(self) -> Self {
-        self.theme(&*ThemeContext::current_dark())
-    }
-
     /// Applies styled byte-range spans over the area's committed text.
     ///
     /// Ranges are byte offsets into the committed string returned by
@@ -627,7 +620,6 @@ impl TextArea {
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
                     .font_size(td.font_size)
-                    .font_family(&td.font_family)
                     .a11y_hidden(true)
                     .style(
                         Style::new()
@@ -680,7 +672,6 @@ impl TextArea {
                             .key(format!("{}-text", key))
                             .text("")
                             .font_size(td.font_size)
-                            .font_family(&td.font_family)
                             .line_height(td.line_height)
                             .text_edit_info(edit_info)
                             .style(Style::new().text_color(text_col).pointer_events(false)),
@@ -690,7 +681,6 @@ impl TextArea {
                             .text(&placeholder)
                             .text_overflow(TextOverflow::Clip)
                             .font_size(td.font_size)
-                            .font_family(&td.font_family)
                             .a11y_hidden(true)
                             .style(
                                 Style::new()
@@ -727,7 +717,6 @@ impl TextArea {
                 .key(text_key.clone())
                 .text(&display_text)
                 .font_size(td.font_size)
-                .font_family(&td.font_family)
                 .line_height(td.line_height)
                 .text_edit_info(Some(edit_info))
                 .style(
@@ -1081,7 +1070,6 @@ impl TextArea {
                 td.error_color,
                 td.warning_color,
                 td.error_font,
-                &td.font_family,
             );
             View::new()
                 .style(
@@ -1603,7 +1591,7 @@ mod tests {
     #[test]
     fn dark_theme() {
         let state = TextFieldState::new("test");
-        let _view = text_area(&state).key("test").dark().build();
+        let _view = crate::theme::with_dark_theme(|| text_area(&state).key("test").build());
     }
 
     #[test]

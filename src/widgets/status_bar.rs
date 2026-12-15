@@ -38,7 +38,6 @@ struct StatusBarThemeData {
     height: f32,
     padding_horizontal: f32,
     font: TextMetrics,
-    font_family: String,
     item_gap: f32,
 }
 
@@ -56,7 +55,6 @@ impl StatusBarThemeData {
             height: sb.height,
             padding_horizontal: sb.padding_horizontal,
             font: theme.text_style(sb.text),
-            font_family: theme.font_family().to_string(),
             item_gap: sb.item_gap,
         }
     }
@@ -108,14 +106,6 @@ impl StatusBar {
         self
     }
 
-    /// Uses the dark theme from the ambient context.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(StatusBarThemeData::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
-        self
-    }
-
     /// Builds the status bar view.
     pub fn build(self) -> View {
         let colors = self
@@ -127,11 +117,7 @@ impl StatusBar {
         let style_children = |views: Vec<View>| -> Vec<View> {
             views
                 .into_iter()
-                .map(|v| {
-                    v.typography(tc.font)
-                        .font_family(&tc.font_family)
-                        .text_color(tc.text_color)
-                })
+                .map(|v| v.typography(tc.font).text_color(tc.text_color))
                 .collect()
         };
 

@@ -380,7 +380,6 @@ struct ColorPickerThemeColors {
     border: Color,
 
     font: TextMetrics,
-    font_family: String,
     corner_radius: f32,
     spacing: f32,
 }
@@ -395,7 +394,6 @@ impl ColorPickerThemeColors {
             border: colors.border,
 
             font: theme.text_style(TextTier::Caption),
-            font_family: theme.font_family().to_string(),
             corner_radius: theme.radii().md,
             spacing: theme.spacing().md,
         }
@@ -446,14 +444,6 @@ impl ColorPicker {
     /// Sets the theme for this color picker.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(ColorPickerThemeColors::from_theme(theme));
-        self
-    }
-
-    /// Uses the dark (Obsidian) theme.
-    pub fn dark(mut self) -> Self {
-        self.colors = Some(ColorPickerThemeColors::from_theme(
-            &*ThemeContext::current_dark(),
-        ));
         self
     }
 
@@ -571,7 +561,6 @@ impl ColorPicker {
                 .text(&hex_text)
                 .truncate()
                 .typography(tc.font)
-                .font_family(&tc.font_family)
                 .text_color(tc.text);
             bottom_children.push(hex_view);
         }
@@ -582,7 +571,6 @@ impl ColorPicker {
                 .text(&pct)
                 .truncate()
                 .typography(tc.font)
-                .font_family(&tc.font_family)
                 .text_color(tc.text_secondary);
             bottom_children.push(opacity_view);
         }
@@ -1252,7 +1240,8 @@ mod tests {
 
     #[test]
     fn color_picker_dark_theme() {
-        let view = color_picker_static(Color::hex(0x0066FF)).dark().build();
+        let view =
+            crate::theme::with_dark_theme(|| color_picker_static(Color::hex(0x0066FF)).build());
         let _ = view.id();
     }
 
@@ -1286,10 +1275,11 @@ mod tests {
 
     #[test]
     fn color_picker_with_alpha_dark() {
-        let view = color_picker_static(Color::hex(0x0066FF).with_alpha(0.75))
-            .show_alpha(true)
-            .dark()
-            .build();
+        let view = crate::theme::with_dark_theme(|| {
+            color_picker_static(Color::hex(0x0066FF).with_alpha(0.75))
+                .show_alpha(true)
+                .build()
+        });
         let _ = view.id();
     }
 

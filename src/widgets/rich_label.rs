@@ -31,7 +31,6 @@ use crate::theme::{TextMetrics, TextTier, Theme, ThemeContext};
 struct RichLabelThemeData {
     font: TextMetrics,
     text_color: Color,
-    font_family: String,
 }
 
 impl RichLabelThemeData {
@@ -41,7 +40,6 @@ impl RichLabelThemeData {
         Self {
             font: theme.text_style(TextTier::Body),
             text_color: label.color.unwrap_or(colors.text),
-            font_family: theme.font_family().to_string(),
         }
     }
 }
@@ -173,11 +171,6 @@ impl RichLabel {
         self
     }
 
-    /// Applies the dark (Obsidian) theme.
-    pub fn dark(self) -> Self {
-        self.theme(&*ThemeContext::current_dark())
-    }
-
     /// Builds the rich label into a single [`View`] carrying styled spans.
     pub fn build(self) -> View {
         let has_visible = self.content.spans.iter().any(|span| !span.text.is_empty());
@@ -199,7 +192,6 @@ impl RichLabel {
             .rich_text(self.content)
             .font_size(base_size)
             .text_color(base_color)
-            .font_family(&td.font_family)
             .line_height(line_height)
             .text_overflow(self.overflow)
             .style(Style::new().pointer_events(self.selectable))
@@ -298,7 +290,8 @@ mod tests {
 
     #[test]
     fn dark_theme() {
-        let view = rich_label(RichText::new().text("Dark")).dark().build();
+        let view =
+            crate::theme::with_dark_theme(|| rich_label(RichText::new().text("Dark")).build());
         let _ = view.id();
     }
 
