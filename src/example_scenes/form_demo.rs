@@ -2,59 +2,22 @@
 //!
 //! Showcases modern `lumina-ui` form controls, declarative validation,
 //! platform IME content types, reactive state (zero `on_tick` polling),
-//! responsive scrolling via [`page`], and live theme-pair switching between
-//! Frosted / Obsidian (Lollipop handles + Round magnifier) and
-//! Solstice / Ember (Teardrop handles + Bar magnifier).
+//! responsive scrolling via [`page`], and the shared theme catalog
+//! ([`THEME_NAMES`](super::themes::THEME_NAMES)).
 
 use lumina::{
-    ImeAction, ImeContentKind, ImeContentType, RichText, Signal, Space, SpanStyle, TextSpan, View,
+    AlignItems, ImeAction, ImeContentKind, ImeContentType, JustifyContent, RichText, Signal, Space,
+    SpanStyle, Style, TextSpan, View,
 };
 
+use super::themes::{self, THEME_NAMES};
 use crate::layout::{field, hstack, label, page, vstack};
-use crate::theme::{
-    EmberTheme, FrostedTheme, HighContrastTheme, ObsidianTheme, SolsticeTheme, ThemeContext,
-};
+use crate::theme::{HandleStyle, MagnifierStyle, ThemeContext};
 use crate::widgets::validation::{Email, MaxLength, MinLength, Required, validate_all};
 use crate::widgets::{
     ButtonVariant, NumberInputState, TextFieldState, button, number_input, panel, rich_label,
-    segmented_control_controlled, text_area, text_input,
+    select, text_area, text_input,
 };
-
-/// Theme pair selectable in the demo header so both touch-selection chrome
-/// styles (Lollipop + Round vs Teardrop + Bar) can be compared live.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ThemePair {
-    /// Frosted (light) / Obsidian (dark): Lollipop handles + Round loupe.
-    FrostedObsidian,
-    /// Solstice (light) / Ember (dark): Teardrop handles + Bar loupe.
-    SolsticeEmber,
-}
-
-impl ThemePair {
-    fn index(self) -> usize {
-        match self {
-            Self::FrostedObsidian => 0,
-            Self::SolsticeEmber => 1,
-        }
-    }
-
-    fn from_index(idx: usize) -> Self {
-        match idx {
-            1 => Self::SolsticeEmber,
-            _ => Self::FrostedObsidian,
-        }
-    }
-
-    /// Installs this pair's light/dark + high-contrast themes as the ambient context.
-    pub fn apply(self) {
-        let ctx = match self {
-            Self::FrostedObsidian => ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
-            Self::SolsticeEmber => ThemeContext::new(SolsticeTheme::new(), EmberTheme::new()),
-        }
-        .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark());
-        ThemeContext::set_current(ctx);
-    }
-}
 
 /// Persistent reactive state for the form demo.
 #[derive(Clone)]
@@ -73,8 +36,10 @@ pub struct FormDemoState {
     pub notes: TextFieldState,
     /// Disabled read-only reference field.
     pub disabled: TextFieldState,
-    /// Selected theme pair (Frosted/Obsidian vs Solstice/Ember).
-    pub theme_pair: Signal<ThemePair>,
+    /// Selected theme index into [`THEME_NAMES`].
+    pub theme_choice: Signal<Option<usize>>,
+    /// Dropdown open state for the theme [`select`] control.
+    pub theme_open: Signal<bool>,
     /// Status message set on form submission.
     pub submitted: Signal<String>,
 }
@@ -100,9 +65,23 @@ impl FormDemoState {
                 "Double-tap or long-press any word to drag touch selection handles and inspect the magnifier loupe.\n\nSwipe vertically anywhere on the page to scroll.",
             ),
             disabled: TextFieldState::new("This field is read-only"),
-            theme_pair: Signal::new(ThemePair::FrostedObsidian),
+            theme_choice: Signal::new(Some(themes::system_theme_index())),
+            theme_open: Signal::new(false),
             submitted: Signal::new(String::new()),
         }
+    }
+
+    /// Returns the currently selected theme index into [`THEME_NAMES`].
+    pub fn theme_index(&self) -> usize {
+        self.theme_choice
+            .get_untracked()
+            .unwrap_or_else(themes::system_theme_index)
+    }
+
+    /// Cycles to the next theme in [`THEME_NAMES`].
+    pub fn cycle_theme(&self) {
+        let next = themes::next_theme_index(self.theme_index());
+        self.theme_choice.set(Some(next));
     }
 
     /// Resets all editable fields to empty/default values.
@@ -143,17 +122,23 @@ impl FormDemoState {
 /// Builds the responsive, scrollable form demo view.
 ///
 /// Reads all field values reactively through their signals (no `on_tick`
-/// polling required) and reads the ambient [`ThemeContext`] + display
-/// preferences automatically.
+/// polling required) and installs the theme chosen via [`FormDemoState::theme_choice`].
 pub fn scene(state: &FormDemoState) -> View {
+    let theme_idx = state
+        .theme_choice
+        .get()
+        .unwrap_or_else(themes::system_theme_index);
+    themes::install_theme(theme_idx);
+
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let dark = crate::preferences().color_scheme.is_dark();
-    let theme_pair = state.theme_pair.get();
+    let handles = theme.selection_handles();
+    let magnifier = theme.selection_magnifier();
+    let theme_name = THEME_NAMES.get(theme_idx).copied().unwrap_or("Frosted");
     let revealed = state.reveal_password.get();
 
     // =========================================================================
-    // Header & Theme Controls
+    // Header & Theme Picker
     // =========================================================================
 
     let title = rich_label(
@@ -165,6 +150,21 @@ pub fn scene(state: &FormDemoState) -> View {
     .color(colors.text)
     .build();
 
+    let theme_picker = select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
+        .build()
+        .with_style(|s| s.width(160.0));
+
+    let header_row = View::new()
+        .style(
+            Style::new()
+                .row()
+                .align(AlignItems::Center)
+                .justify(JustifyContent::SpaceBetween)
+                .gap(Space::Sm)
+                .width_percent(100.0),
+        )
+        .children(vec![title, theme_picker]);
+
     let subtitle = rich_label(
         RichText::new()
             .text("Responsive form controls, ")
@@ -173,30 +173,6 @@ pub fn scene(state: &FormDemoState) -> View {
     )
     .caption()
     .build();
-
-    let pair_labels: &[&str] = if dark {
-        &["Obsidian", "Ember"]
-    } else {
-        &["Frosted", "Solstice"]
-    };
-    let theme_picker = segmented_control_controlled(pair_labels, Some(theme_pair.index()), {
-        let pair_sig = state.theme_pair.clone();
-        move |idx| {
-            let next = ThemePair::from_index(idx);
-            pair_sig.set(next);
-            next.apply();
-        }
-    })
-    .key("theme-pair")
-    .build();
-
-    let mode_button = button(if dark { "Light Mode" } else { "Dark Mode" })
-        .key("toggle-mode")
-        .variant(ButtonVariant::Secondary)
-        .build()
-        .on_click(crate::toggle_color_scheme);
-
-    let controls_row = hstack([theme_picker, mode_button]).gap(Space::Sm).build();
 
     // =========================================================================
     // Account & Contact Form Card
@@ -370,17 +346,26 @@ pub fn scene(state: &FormDemoState) -> View {
         .with_style(|s| s.width_percent(100.0));
 
     // =========================================================================
-    // Rich Text & Touch Hints Card
+    // Touch & Keyboard Tips Card
     // =========================================================================
 
-    let touch_hint = match theme_pair {
-        ThemePair::FrostedObsidian => {
-            "Frosted / Obsidian: Lollipop handles + Round 1.5x loupe — double-tap selects a word; long-press places the caret under the loupe."
+    let handle_desc = match handles.style {
+        HandleStyle::Lollipop => "Lollipop handles",
+        HandleStyle::Teardrop => "Teardrop handles",
+    };
+    let loupe_desc = match magnifier.style {
+        MagnifierStyle::Round => format!("Round {:.2}x loupe", magnifier.zoom),
+        MagnifierStyle::Bar => format!("Bar {:.2}x loupe", magnifier.zoom),
+    };
+    let gesture_desc = match handles.style {
+        HandleStyle::Lollipop => {
+            "double-tap selects a word; long-press slides the caret under the loupe"
         }
-        ThemePair::SolsticeEmber => {
-            "Solstice / Ember: Teardrop handles + Bar 1.25x loupe — long-press or double-tap selects a word and drags under the loupe."
+        HandleStyle::Teardrop => {
+            "long-press or double-tap selects a word and drags under the loupe"
         }
     };
+    let touch_hint = format!("{theme_name}: {handle_desc} + {loupe_desc} — {gesture_desc}.");
 
     let hints_card = panel()
         .gap(Space::Sm)
@@ -392,7 +377,7 @@ pub fn scene(state: &FormDemoState) -> View {
                     .push(TextSpan::new("Tab").style(SpanStyle::new().bold()))
                     .text(": Next field  ·  ")
                     .push(TextSpan::new("⌘D / Ctrl+D").style(SpanStyle::new().bold()))
-                    .text(": Dark mode  ·  ")
+                    .text(": Cycle theme  ·  ")
                     .push(TextSpan::new("Esc").style(SpanStyle::new().bold()))
                     .text(": Quit"),
             )
@@ -405,17 +390,10 @@ pub fn scene(state: &FormDemoState) -> View {
     // Responsive Scrollable Page
     // =========================================================================
 
-    let body = vstack([
-        title,
-        subtitle,
-        controls_row,
-        form_card,
-        preview_card,
-        hints_card,
-    ])
-    .gap(Space::Md)
-    .build()
-    .with_style(|s| s.width_percent(100.0));
+    let body = vstack([header_row, subtitle, form_card, preview_card, hints_card])
+        .gap(Space::Md)
+        .build()
+        .with_style(|s| s.width_percent(100.0));
 
     let bg = colors.background;
     page(body)

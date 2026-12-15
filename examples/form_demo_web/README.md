@@ -24,7 +24,7 @@ slow.
 ## What to exercise
 
 - Touch scrolling: swipe vertically anywhere on the page (and inside the multi-line Notes field)
-- Touch text selection & magnifier: switch between **Frosted / Obsidian** (Lollipop handles + Round 1.5× loupe) and **Solstice / Ember** (Teardrop handles + Bar 1.25× loupe), double-tap or long-press words, drag handles, and test Cut/Copy/Paste/Select All
+- Touch text selection & magnifier: switch across all built-in themes from the header theme picker (Lollipop + Round 1.5× loupe on Frosted/Obsidian/Aqua/Glass; Teardrop + Bar 1.25× loupe on Ember/Solstice/Vista/Windows 11/Breeze), double-tap or long-press words, drag handles, and test Cut/Copy/Paste/Select All
 - Password isolation: try selecting the Password field (Cut/Copy are omitted; toggle reveal to inspect)
 - Typing, IME composition (e.g. pinyin → hanzi), preedit rendering
 - Selection: Shift+arrows, word/line variants per platform conventions

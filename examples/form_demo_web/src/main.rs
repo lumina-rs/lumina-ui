@@ -18,6 +18,7 @@ use lumina_ui::example_scenes::form_demo::{self, FormDemoState};
 
 fn main() {
     let state = FormDemoState::new();
+    let cycle_state = state.clone();
 
     let app = lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
@@ -44,8 +45,8 @@ fn main() {
         })
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
-            "Toggle Dark Mode",
-            lumina_ui::toggle_color_scheme,
+            "Cycle Theme",
+            move || cycle_state.cycle_theme(),
         )
         .build(move |_cx| form_demo::scene(&state));
 
