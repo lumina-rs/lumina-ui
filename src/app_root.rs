@@ -8,9 +8,9 @@ use crate::theme::{ThemeContext, seed_text_color};
 /// The view the app runner lays out for an app whose build returns `view`.
 ///
 /// Seeds the theme's text colour on the root and fills the window on any axis
-/// the root left `Auto`. With `scroll` (the runner's default), the root goes
-/// inside the window's scroll viewport, driven by that state; without it, as
-/// in an app built with `.scroll(false)`, the root fills the window directly.
+/// the root left `Auto`. Without `scroll` (the runner's default), the root
+/// fills the window directly; with `scroll` (an app built with `.scroll(true)`),
+/// the root goes inside the window's scroll viewport, driven by that state.
 ///
 /// Rendering a view anywhere but the runner — a test harness, a host that
 /// owns its own loop — goes through this to draw what an app draws.

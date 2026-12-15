@@ -1027,7 +1027,7 @@ impl AppBuilder {
             after_layout_fns: Vec::new(),
             frame_fns: Vec::new(),
             intervals: Vec::new(),
-            scrollable: true,
+            scrollable: false,
             continuous_redraw: false,
             profiler_target_fps: None,
             devtools_port: None,
@@ -1628,12 +1628,15 @@ impl AppBuilder {
         self
     }
 
-    /// Sets whether the app's root content is automatically scrollable.
+    /// Sets whether the app's root content is wrapped in a vertical scroll
+    /// container (default: `false`).
     ///
-    /// When enabled (the default), the app wraps your content in a scroll
-    /// container so that content taller than the window can be scrolled.
-    /// Disable this for apps that manage their own scrolling, or that use
-    /// fixed layouts (games, canvas tools, split panes).
+    /// Leave disabled (the default) for apps using [`page`](crate::page),
+    /// [`NavigationStack`](crate::NavigationStack), [`sidebar_layout`](crate::sidebar_layout),
+    /// [`list_detail`](crate::list_detail), custom [`scroll_view`](crate::scroll_view)s,
+    /// or full-window layouts. Enable `.scroll(true)` for simple bare stacks
+    /// whose content can grow taller than the window without a `page()` or
+    /// `scroll_view()` wrapper.
     pub fn scroll(mut self, enabled: bool) -> Self {
         self.scrollable = enabled;
         self

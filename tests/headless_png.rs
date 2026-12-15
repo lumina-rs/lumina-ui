@@ -88,7 +88,6 @@ fn render_to_png_virtual_clock_drives_setup_ticks_intervals_and_convergence() {
 
     lumina_ui::app("Virtual Clock")
         .size(400, 300)
-        .scroll(false)
         .on_setup({
             let setup_seen = setup_seen.clone();
             let setup_size = setup_size.clone();
@@ -233,7 +232,6 @@ fn scripted_click_shortcut_resize_tree_trace_and_video() {
 
     lumina_ui::app("Tier 2 Script")
         .size(320, 200)
-        .scroll(false)
         .shortcut(Shortcut::key_only(Key::R), "Reset", {
             let shortcut_fired = shortcut_fired.clone();
             move || shortcut_fired.set(true)
@@ -379,7 +377,6 @@ fn script_file_json_types_into_focused_text_input() {
 
     lumina_ui::app("Type Script")
         .size(360, 140)
-        .scroll(false)
         .on_tick({
             let field = field.clone();
             let revision = revision.clone();
@@ -467,7 +464,6 @@ fn gpu_canvas_widget_renders_and_resizes_in_headless_app() {
 
     lumina_ui::app("Canvas Headless Test")
         .size(200, 120)
-        .scroll(false)
         .on_setup({
             let setup_saw_device = setup_saw_device.clone();
             move |cx| {

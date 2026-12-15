@@ -1020,6 +1020,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         let row_style = Style::new()
             .row()
             .height(tc.item_height)
+            .flex_shrink(0.0)
             .align(AlignItems::Center)
             .corner_radius(Radius::Px(tc.item_radius))
             .margin_left(inset)

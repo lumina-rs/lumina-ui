@@ -184,7 +184,7 @@ fn assert_scene(scene: &Rendered, degrees: f32) {
 /// minified inspector hides the ring.
 #[test]
 fn glass_workshop_default_and_selected() {
-    let mut harness = harness(W, H).scroll(false);
+    let mut harness = harness(W, H);
 
     let default = harness
         .render("glass_workshop_default", scenes::glass_workshop_default())
@@ -307,7 +307,7 @@ fn reach(material: &Material) -> f32 {
 /// the glass lens draw over a backdrop nowhere else.
 #[test]
 fn glass_workshop_presets() {
-    let mut harness = harness(W, H).scroll(false);
+    let mut harness = harness(W, H);
     let default_tree = harness
         .view_to_tree(scenes::glass_workshop_default())
         .expect("layout");

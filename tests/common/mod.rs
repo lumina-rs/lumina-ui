@@ -104,8 +104,8 @@ pub struct WidgetTestHarness {
     context: HeadlessContext,
     width: u32,
     height: u32,
-    /// The root scroll viewport's state; `None` renders as an app built with
-    /// `.scroll(false)`.
+    /// The root scroll viewport's state; `None` (the default) renders as an
+    /// app without `.scroll(true)`.
     scroll: Option<Signal<ScrollState>>,
 }
 
@@ -164,7 +164,7 @@ impl WidgetTestHarness {
             context,
             width,
             height,
-            scroll: Some(Signal::new(ScrollState::new())),
+            scroll: None,
         })
     }
 
@@ -177,8 +177,8 @@ impl WidgetTestHarness {
         lumina_ui::follow_preferences(self.context.preferences());
     }
 
-    /// Renders as an app built with `.scroll(enabled)` does. On by default,
-    /// as in the runner.
+    /// Renders as an app built with `.scroll(enabled)` does. Off by default,
+    /// matching the runner.
     pub fn scroll(mut self, enabled: bool) -> Self {
         self.scroll = enabled.then(|| Signal::new(ScrollState::new()));
         self
@@ -418,7 +418,7 @@ impl TreeTestHarness {
             text_measurer,
             width,
             height,
-            scroll: Some(Signal::new(ScrollState::new())),
+            scroll: None,
             interaction_state: lumina::InteractionContext::new(),
             preferences,
         }

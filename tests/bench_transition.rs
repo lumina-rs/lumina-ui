@@ -114,9 +114,7 @@ fn time_renders(harness: &mut WidgetTestHarness, tree: &ViewTree) -> f64 {
 }
 
 fn case(theme: usize, name: &str) -> (f64, f64) {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(W, H))
-        .expect("harness")
-        .scroll(false);
+    let mut harness = pollster::block_on(WidgetTestHarness::new(W, H)).expect("harness");
     let (mut tree, state) = settled_tree(&mut harness, theme);
 
     let settled = time_renders(&mut harness, &tree);
@@ -145,9 +143,7 @@ fn transition_cost_glass() {
 /// work at all. If this is small, the cost is GPU renders, not tree traversal.
 #[test]
 fn transition_cpu_scene_walk() {
-    let mut harness = pollster::block_on(WidgetTestHarness::new(W, H))
-        .expect("harness")
-        .scroll(false);
+    let mut harness = pollster::block_on(WidgetTestHarness::new(W, H)).expect("harness");
     let (mut tree, state) = settled_tree(&mut harness, GLASS);
     drive_to_midflight(&mut harness, &mut tree, &state, GLASS);
 

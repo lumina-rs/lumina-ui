@@ -93,8 +93,8 @@ There isn't one anymore — that's the point. A root with `Auto` width/height us
 
 The two runner modes fill differently, and the difference is load-bearing:
 
-- **Non-scrollable** (`.scroll(false)`): both `Auto` axes become `100%`.
-- **Scrollable** (the default): the scroll wrapper stretches an `Auto` width, and an `Auto` height gains `min_height: 100%` instead of a definite height — the root reaches the bottom edge when content is short, but grows past the window when content is tall, which is what produces a scrollable extent. Giving the root a definite `height_percent(100.0)` here caps nothing (it resolves against the grown wrapper), but it's noise; leave the height alone.
+- **Non-scrollable** (the default): both `Auto` axes become `100%`.
+- **Scrollable** (`.scroll(true)`): the scroll wrapper stretches an `Auto` width, and an `Auto` height gains `min_height: 100%` instead of a definite height — the root reaches the bottom edge when content is short, but grows past the window when content is tall, which is what produces a scrollable extent. Giving the root a definite `height_percent(100.0)` here caps nothing (it resolves against the grown wrapper), but it's noise; leave the height alone.
 
 ### The signal you've hit it
 

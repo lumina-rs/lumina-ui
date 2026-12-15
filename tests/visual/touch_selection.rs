@@ -61,7 +61,7 @@ fn prime_field(
 
 #[test]
 fn teardrop_handles_and_edit_menu_on_ember() {
-    let mut h = harness(W, H).scroll(false);
+    let mut h = harness(W, H);
     ThemeContext::set_current(ThemeContext::new(EmberTheme::new(), EmberTheme::new()));
 
     let state = TextFieldState::new("Hello touch world");
@@ -96,7 +96,7 @@ fn teardrop_handles_and_edit_menu_on_ember() {
 
 #[test]
 fn lollipop_handles_and_edit_menu_on_frosted() {
-    let mut h = harness(W, H).scroll(false);
+    let mut h = harness(W, H);
     ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
 
     let state = TextFieldState::new("Hello touch world");
@@ -130,7 +130,7 @@ fn lollipop_handles_and_edit_menu_on_frosted() {
 
 #[test]
 fn round_magnifier_and_lollipop_on_frosted() {
-    let mut h = harness(W, H).scroll(false);
+    let mut h = harness(W, H);
     ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
 
     let state = TextFieldState::new("Hello touch world");
@@ -168,7 +168,7 @@ fn round_magnifier_and_lollipop_on_frosted() {
 
 #[test]
 fn bar_magnifier_and_teardrops_during_long_press_on_ember() {
-    let mut h = harness(W, H).scroll(false);
+    let mut h = harness(W, H);
     ThemeContext::set_current(ThemeContext::new(EmberTheme::new(), EmberTheme::new()));
 
     let state = TextFieldState::new("Hello touch world");

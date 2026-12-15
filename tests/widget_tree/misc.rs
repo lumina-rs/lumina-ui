@@ -53,7 +53,7 @@ mod glass_workshop {
     /// other element keeps its rect, z-order, angle, and Clear Light material.
     #[test]
     fn glass_workshop_rotated() {
-        let mut harness = tree_harness(W, H).scroll(false);
+        let mut harness = tree_harness(W, H);
         let tree = harness
             .view_to_tree(scenes::glass_workshop_rotated())
             .expect("layout");
@@ -107,7 +107,7 @@ mod glass_workshop {
     /// image request covering the 400×300 scene frame with `ImageFit::Cover`.
     #[test]
     fn glass_workshop_backdrop_image() {
-        let mut harness = tree_harness(W, H).scroll(false);
+        let mut harness = tree_harness(W, H);
         let tree = harness
             .view_to_tree(scenes::glass_workshop_backdrop_image())
             .expect("layout");
@@ -163,7 +163,7 @@ mod inspector {
     const EMPTY_HEIGHT: u32 = 400;
     const TAB_HEIGHT: u32 = 500;
     const SUBMIT: usize = 1;
-    const INDENT: f32 = 20.0;
+    const INDENT: f32 = 14.0;
 
     struct Row {
         name: &'static str,
