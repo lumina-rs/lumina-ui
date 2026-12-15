@@ -197,6 +197,7 @@ pub struct SplitView {
     max_first: f32,
     max_second: f32,
     collapsible: bool,
+    resizable: bool,
     first_collapsed: Option<bool>,
     second_collapsed: Option<bool>,
     colors: Option<SplitViewThemeColors>,
@@ -214,6 +215,7 @@ impl SplitView {
             max_first: 0.0,
             max_second: 0.0,
             collapsible: false,
+            resizable: true,
             first_collapsed: None,
             second_collapsed: None,
             colors: None,
@@ -363,6 +365,16 @@ impl SplitView {
         self
     }
 
+    /// Whether the divider can be dragged to resize panes (default `true`).
+    ///
+    /// Pass `false` for static or preview layouts where the split proportions
+    /// and divider visuals should match an interactive split without capturing
+    /// pointer events, hover state, or resize cursors.
+    pub fn resizable(mut self, resizable: bool) -> Self {
+        self.resizable = resizable;
+        self
+    }
+
     /// Sets the theme for this split view.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(SplitViewThemeColors::from_theme(theme));
@@ -447,7 +459,6 @@ impl SplitView {
                 .height_percent(100.0)
                 .flex_shrink(0.0)
                 .background(tc.divider_color)
-                .cursor(cursor)
                 .align(AlignItems::Center)
                 .justify(JustifyContent::Center)
         } else {
@@ -456,14 +467,18 @@ impl SplitView {
                 .height(divider_extent)
                 .flex_shrink(0.0)
                 .background(tc.divider_color)
-                .cursor(cursor)
                 .align(AlignItems::Center)
                 .justify(JustifyContent::Center)
         };
+        if self.resizable {
+            divider_style = divider_style.cursor(cursor);
+        } else {
+            divider_style = divider_style.set_inert(true);
+        }
         if has_programmatic_collapse {
             divider_style = divider_style
                 .overflow(lumina::Overflow::Hidden)
-                .set_inert(any_collapsed);
+                .set_inert(any_collapsed || !self.resizable);
         }
 
         // Stable signal-derived keys for the divider AND both panes so nested
@@ -504,8 +519,9 @@ impl SplitView {
             .transition()
             .duration();
         let pane_transition = lumina::Transition::spring(spring_duration, 0.0);
+        let resizable = self.resizable;
         let with_axis_transition = |v: View, animate: bool| -> View {
-            if !animate {
+            if !animate || !resizable {
                 v
             } else if is_horizontal {
                 v.width_transition(pane_transition)
@@ -514,95 +530,95 @@ impl SplitView {
             }
         };
 
-        let drag_sizing = match &self.sizing {
-            SplitSizing::Ratio(r) => SplitSizing::Ratio(r.clone()),
-            SplitSizing::FirstSize(s) => SplitSizing::FirstSize(s.clone()),
-            SplitSizing::SecondSize(s) => SplitSizing::SecondSize(s.clone()),
-        };
-
-        let mut divider = View::new()
-            .key(divider_key.clone())
-            .style(divider_style)
-            .hover_style(StyleOverride::new().background(tc.divider_hover_color))
-            .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
-            .transition(lumina::Transition::SNAPPY)
-            // pointer_down: just capture — don't change position on click
-            .on_pointer_down(|_: &lumina::PointerEvent| EventResult::ConsumeAndCapture)
-            // pointer_move: apply the pixel delta to the bound size or ratio.
-            // Only a move with the button held is a drag, so a double-click
-            // that never moves still collapses on a spring.
-            .on_pointer_move({
-                let horizontal = is_horizontal;
-                let divider = divider_key.clone();
-                move |e: &lumina::PointerEvent| {
-                    // A release outside the window never reaches pointer_up.
-                    set_dragged(&divider, e.buttons_down & 1 != 0);
-                    if e.buttons_down & 1 != 0 {
-                        let (offset_from_center, parent_size) = if horizontal {
-                            (e.local_x - e.view_width / 2.0, e.parent_width)
-                        } else {
-                            (e.local_y - e.view_height / 2.0, e.parent_height)
-                        };
-                        if parent_size > 0.0 {
-                            match &drag_sizing {
-                                SplitSizing::FirstSize(size) => {
-                                    size.update(|s| {
-                                        *s = clamp_size(
-                                            *s + offset_from_center,
-                                            parent_size,
-                                            min_first,
-                                            min_second,
-                                            max_first,
-                                            max_second,
-                                        );
-                                    });
-                                }
-                                SplitSizing::SecondSize(size) => {
-                                    size.update(|s| {
-                                        *s = clamp_size(
-                                            *s - offset_from_center,
-                                            parent_size,
-                                            min_second,
-                                            min_first,
-                                            max_second,
-                                            max_first,
-                                        );
-                                    });
-                                }
-                                SplitSizing::Ratio(ratio) => {
-                                    let delta_ratio = offset_from_center / parent_size;
-                                    ratio.update(|r| {
-                                        let new = (*r + delta_ratio).clamp(0.0, 1.0);
-                                        *r = clamp_ratio(
-                                            new,
-                                            parent_size,
-                                            min_first,
-                                            min_second,
-                                            max_first,
-                                            max_second,
-                                        );
-                                    });
+        let mut divider = View::new().key(divider_key.clone()).style(divider_style);
+        if self.resizable {
+            let drag_sizing = match &self.sizing {
+                SplitSizing::Ratio(r) => SplitSizing::Ratio(r.clone()),
+                SplitSizing::FirstSize(s) => SplitSizing::FirstSize(s.clone()),
+                SplitSizing::SecondSize(s) => SplitSizing::SecondSize(s.clone()),
+            };
+            divider = divider
+                .hover_style(StyleOverride::new().background(tc.divider_hover_color))
+                .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
+                .transition(lumina::Transition::SNAPPY)
+                // pointer_down: just capture — don't change position on click
+                .on_pointer_down(|_: &lumina::PointerEvent| EventResult::ConsumeAndCapture)
+                // pointer_move: apply the pixel delta to the bound size or ratio.
+                // Only a move with the button held is a drag, so a double-click
+                // that never moves still collapses on a spring.
+                .on_pointer_move({
+                    let horizontal = is_horizontal;
+                    let divider = divider_key.clone();
+                    move |e: &lumina::PointerEvent| {
+                        // A release outside the window never reaches pointer_up.
+                        set_dragged(&divider, e.buttons_down & 1 != 0);
+                        if e.buttons_down & 1 != 0 {
+                            let (offset_from_center, parent_size) = if horizontal {
+                                (e.local_x - e.view_width / 2.0, e.parent_width)
+                            } else {
+                                (e.local_y - e.view_height / 2.0, e.parent_height)
+                            };
+                            if parent_size > 0.0 {
+                                match &drag_sizing {
+                                    SplitSizing::FirstSize(size) => {
+                                        size.update(|s| {
+                                            *s = clamp_size(
+                                                *s + offset_from_center,
+                                                parent_size,
+                                                min_first,
+                                                min_second,
+                                                max_first,
+                                                max_second,
+                                            );
+                                        });
+                                    }
+                                    SplitSizing::SecondSize(size) => {
+                                        size.update(|s| {
+                                            *s = clamp_size(
+                                                *s - offset_from_center,
+                                                parent_size,
+                                                min_second,
+                                                min_first,
+                                                max_second,
+                                                max_first,
+                                            );
+                                        });
+                                    }
+                                    SplitSizing::Ratio(ratio) => {
+                                        let delta_ratio = offset_from_center / parent_size;
+                                        ratio.update(|r| {
+                                            let new = (*r + delta_ratio).clamp(0.0, 1.0);
+                                            *r = clamp_ratio(
+                                                new,
+                                                parent_size,
+                                                min_first,
+                                                min_second,
+                                                max_first,
+                                                max_second,
+                                            );
+                                        });
+                                    }
                                 }
                             }
                         }
+                        EventResult::Propagate
                     }
-                    EventResult::Propagate
-                }
-            })
-            .on_pointer_up({
-                let divider = divider_key.clone();
-                move |_: &lumina::PointerEvent| {
-                    set_dragged(&divider, false);
-                    EventResult::Release
-                }
-            });
+                })
+                .on_pointer_up({
+                    let divider = divider_key.clone();
+                    move |_: &lumina::PointerEvent| {
+                        set_dragged(&divider, false);
+                        EventResult::Release
+                    }
+                });
+        }
 
         if let Some(h) = handle {
             divider = divider.child(h);
         }
 
         // Double-click divider to collapse/restore.
-        if self.collapsible {
+        if self.resizable && self.collapsible {
             match &self.sizing {
                 SplitSizing::FirstSize(s) => {
                     let size = s.clone();
@@ -655,11 +671,15 @@ impl SplitView {
             }
         }
 
-        divider = divider
-            .role(Role::Slider)
-            .label("Split view divider")
-            .a11y_number(a11y_ratio as f64, 0.0..=1.0);
-        if any_collapsed {
+        if self.resizable {
+            divider = divider
+                .role(Role::Slider)
+                .label("Split view divider")
+                .a11y_number(a11y_ratio as f64, 0.0..=1.0);
+            if any_collapsed {
+                divider = divider.a11y_hidden(true);
+            }
+        } else {
             divider = divider.a11y_hidden(true);
         }
         divider = with_axis_transition(divider, !dragged && has_programmatic_collapse);
@@ -1619,5 +1639,86 @@ mod tests {
             after_center >= open_center - 1.0,
             "inner center must never shrink to outer's 230px width (was {open_center}, got {after_center})"
         );
+    }
+
+    #[test]
+    fn non_resizable_split_preserves_ratio_and_makes_divider_inert() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let outer_hits = Rc::new(Cell::new(0usize));
+        let outer_hits_cb = outer_hits.clone();
+        let pane_hits = Rc::new(Cell::new(0usize));
+        let pane_hits_cb = pane_hits.clone();
+
+        let sv = split_view(
+            View::new()
+                .key("p1")
+                .style(Style::new().width_percent(100.0).height_percent(100.0))
+                .on_pointer_down(move |_| {
+                    pane_hits_cb.set(pane_hits_cb.get() + 1);
+                    EventResult::Consume
+                }),
+            View::new()
+                .key("p2")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+        )
+        .initial_ratio(0.3)
+        .resizable(false)
+        .build()
+        .with_style(|mut s| {
+            s.pointer_events = false;
+            s
+        });
+
+        let root = View::new()
+            .key("outer")
+            .style(Style::new().width(1000.0).height(400.0))
+            .on_pointer_down(move |_| {
+                outer_hits_cb.set(outer_hits_cb.get() + 1);
+                EventResult::Consume
+            })
+            .child(sv);
+
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(1000.0, 400.0).expect("layout");
+
+        let p1 = tree
+            .get_bounds(tree.find_view_by_key("p1").expect("p1"))
+            .expect("p1 bounds");
+        let p2 = tree
+            .get_bounds(tree.find_view_by_key("p2").expect("p2"))
+            .expect("p2 bounds");
+        let divider_x = p1.x + p1.width + (p2.x - (p1.x + p1.width)) * 0.5;
+        assert!(
+            (p1.width / (p1.width + p2.width) - 0.3).abs() < 0.02,
+            "first pane ratio should match 0.3: p1={p1:?}, p2={p2:?}"
+        );
+        assert!(
+            p2.x > p1.x + p1.width,
+            "divider must still occupy space between panes"
+        );
+
+        let mut ctx = lumina::InteractionContext::new();
+        // Clicking the divider passes through to the outer wrapper (inert divider).
+        tree.handle_pointer_event(
+            &mut ctx,
+            lumina::PointerEvent::new(divider_x, 200.0),
+            lumina::PointerEventKind::Down,
+        );
+        assert_eq!(
+            outer_hits.get(),
+            1,
+            "divider click should reach outer wrapper"
+        );
+        assert_eq!(pane_hits.get(), 0);
+
+        // Clicking inside pane 1 still hits pane 1.
+        tree.handle_pointer_event(
+            &mut ctx,
+            lumina::PointerEvent::new(p1.x + 20.0, 200.0),
+            lumina::PointerEventKind::Down,
+        );
+        assert_eq!(pane_hits.get(), 1, "pane 1 must remain interactive");
     }
 }
