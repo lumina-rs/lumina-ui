@@ -412,7 +412,7 @@ pub fn text_caret_rect(key: &str, byte_offset: usize) -> Option<lumina::Rect> {
         let (y_top, height) = hit
             .row_bounds
             .get(row)
-            .map(|&(top, bottom)| (top, (bottom - top).max(1.0)))
+            .map(|&(top, height)| (top, height.max(1.0)))
             .unwrap_or_else(|| (row as f32 * hit.line_height, hit.line_height.max(1.0)));
         Some(lumina::Rect::new(
             hit.text_origin[0] + x,

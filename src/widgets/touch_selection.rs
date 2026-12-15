@@ -75,6 +75,10 @@ pub(crate) struct TouchSelectionSnapshot {
     pub drag: Option<TouchDragMode>,
     /// Current pointer coordinates in logical window space during a drag.
     pub drag_point: Option<(f32, f32)>,
+    /// Vertical offset (`line_center_y - grab_y`) captured when grabbing a
+    /// selection handle so dragging moves 1:1 across wrapped/multi-line rows
+    /// without jumping on press.
+    pub drag_y_offset: f32,
     /// Initial word byte range anchored on a teardrop long-press.
     pub word_anchor: Option<(usize, usize)>,
 }
@@ -372,13 +376,14 @@ pub(crate) fn update_handle_selection(
 
 /// Handles a touch `PointerEventKind::Down` on a text field.
 ///
-/// Returns `EventResult::Consume` (never `ConsumeAndCapture`) so an enclosing
-/// `ScrollView` can still claim vertical drag-scroll gestures if the finger
-/// moves past touch slop.
+/// Single taps (`click_count == 1`) defer caret placement until [`handle_touch_click`]
+/// fires on lift so touching selected text to swipe-scroll the page never
+/// collapses the selection prematurely. Returns `EventResult::Consume` (never
+/// `ConsumeAndCapture`) so enclosing scroll containers can still claim drags.
 pub(crate) fn handle_touch_down(
     cfg: &TouchSelectionConfig,
     e: &PointerEvent,
-    handle_style: HandleStyle,
+    _handle_style: HandleStyle,
     was_focused: bool,
 ) -> EventResult {
     debug_assert_eq!(e.pointer_type, PointerType::Touch);
@@ -386,6 +391,7 @@ pub(crate) fn handle_touch_down(
     let byte_idx = hit_text_offset(&cfg.state, &cfg.text_key, e.x, e.y, cfg.mask).unwrap_or(len);
 
     if e.click_count >= 2 {
+        cfg.state.clear_pending_touch_tap();
         let (start, end) = cfg
             .state
             .with_field_ref(|f| select_word_range(f.text(), byte_idx, cfg.password));
@@ -396,6 +402,7 @@ pub(crate) fn handle_touch_down(
                 show_menu: true,
                 drag: None,
                 drag_point: None,
+                drag_y_offset: 0.0,
                 word_anchor: None,
             });
         } else {
@@ -405,6 +412,7 @@ pub(crate) fn handle_touch_down(
                 show_menu: true,
                 drag: None,
                 drag_point: None,
+                drag_y_offset: 0.0,
                 word_anchor: None,
             });
         }
@@ -414,14 +422,30 @@ pub(crate) fn handle_touch_down(
         return EventResult::Consume;
     }
 
-    // Single tap: check if user tapped right on the already-focused caret to
-    // toggle the Paste / Select All edit toolbar.
+    // Defer single-tap caret placement until `on_click` confirms this touch
+    // was a tap rather than a scroll swipe or long-press.
+    cfg.state
+        .set_pending_touch_tap(Some((e.x, e.y, was_focused)));
+    EventResult::Consume
+}
+
+/// Commits a deferred single touch tap on click (only fires when the touch
+/// lifted without being stolen by a scroll container or a long-press).
+pub(crate) fn handle_touch_click(cfg: &TouchSelectionConfig, handle_style: HandleStyle) {
+    let Some((x, y, was_focused)) = cfg.state.take_pending_touch_tap() else {
+        return;
+    };
+    let len = cfg.state.with_field_ref(|f| f.text().len());
+    let byte_idx = hit_text_offset(&cfg.state, &cfg.text_key, x, y, cfg.mask).unwrap_or(len);
+
+    // Check if the user tapped right on the already-focused caret to toggle
+    // the Paste / Select All edit toolbar.
     let tapped_existing_caret = was_focused
         && !cfg.state.has_selection()
         && caret_rect_for_offset(&cfg.state, &cfg.text_key, cfg.state.cursor(), cfg.mask)
             .is_some_and(|r| {
-                let dx = (e.x - r.x).abs();
-                let dy = (e.y - (r.y + r.height * 0.5)).abs();
+                let dx = (x - r.x).abs();
+                let dy = (y - (r.y + r.height * 0.5)).abs();
                 dx <= CARET_TAP_PROXIMITY && dy <= (r.height * 0.5 + CARET_TAP_PROXIMITY)
             });
 
@@ -441,10 +465,9 @@ pub(crate) fn handle_touch_down(
         show_menu,
         drag: None,
         drag_point: None,
+        drag_y_offset: 0.0,
         word_anchor: None,
     });
-
-    EventResult::Consume
 }
 
 /// Handles a touch `PointerEventKind::LongPress` on a text field.
@@ -460,6 +483,7 @@ pub(crate) fn handle_touch_long_press(
     e: &PointerEvent,
     handle_style: HandleStyle,
 ) -> EventResult {
+    cfg.state.clear_pending_touch_tap();
     let len = cfg.state.with_field_ref(|f| f.text().len());
     let byte_idx = hit_text_offset(&cfg.state, &cfg.text_key, e.x, e.y, cfg.mask).unwrap_or(len);
 
@@ -474,6 +498,7 @@ pub(crate) fn handle_touch_long_press(
                 show_menu: false,
                 drag: Some(TouchDragMode::Caret),
                 drag_point: Some((e.x, e.y)),
+                drag_y_offset: 0.0,
                 word_anchor: None,
             });
             EventResult::ConsumeAndCapture
@@ -492,6 +517,7 @@ pub(crate) fn handle_touch_long_press(
                     show_menu: false,
                     drag: Some(TouchDragMode::WordDrag),
                     drag_point: Some((e.x, e.y)),
+                    drag_y_offset: 0.0,
                     word_anchor: Some((ws, we)),
                 });
                 EventResult::ConsumeAndCapture
@@ -506,6 +532,7 @@ pub(crate) fn handle_touch_long_press(
                     show_menu: true,
                     drag: None,
                     drag_point: None,
+                    drag_y_offset: 0.0,
                     word_anchor: None,
                 });
                 EventResult::Consume
@@ -567,6 +594,7 @@ pub(crate) fn handle_touch_up(cfg: &TouchSelectionConfig) -> EventResult {
             show_menu: true,
             drag: None,
             drag_point: None,
+            drag_y_offset: 0.0,
             word_anchor: None,
         });
     }
@@ -1047,13 +1075,10 @@ fn build_handle_view(
         }
     }
 
-    // Vertical drag offset so the finger maps to the text line center rather
-    // than the lower handle body.
+    // Capture the exact vertical offset between the text line center and the
+    // initial finger grab point so dragging moves 1:1 across wrapped/multi-line
+    // rows without jumping on press or drifting when the handle rebuilds.
     let line_center_y = edge_rect.y + edge_rect.height * 0.5;
-    let y_bias = match (chrome.handles.style, kind) {
-        (HandleStyle::Lollipop, HandleKind::Start) => knob * 0.5 + edge_rect.height * 0.5,
-        _ => -(knob * 0.6 + edge_rect.height * 0.5),
-    };
 
     View::new()
         .key(key.to_string())
@@ -1071,11 +1096,13 @@ fn build_handle_view(
         .on_pointer_down({
             let state = cfg.state.clone();
             move |e: &PointerEvent| {
+                state.clear_pending_touch_tap();
                 state.set_touch_selection(TouchSelectionSnapshot {
                     active: true,
                     show_menu: false,
                     drag: Some(drag_mode),
-                    drag_point: Some((e.x, line_center_y)),
+                    drag_point: Some((edge_rect.x, line_center_y)),
+                    drag_y_offset: line_center_y - e.y,
                     word_anchor: None,
                 });
                 EventResult::ConsumeAndCapture
@@ -1088,7 +1115,7 @@ fn build_handle_view(
                 let Some(active_drag) = snap.drag else {
                     return EventResult::Consume;
                 };
-                let sample_y = e.y + y_bias;
+                let sample_y = e.y + snap.drag_y_offset;
                 let len = cfg.state.with_field_ref(|f| f.text().len());
                 let byte_idx = hit_text_offset(&cfg.state, &cfg.text_key, e.x, sample_y, cfg.mask)
                     .unwrap_or(len);
@@ -1120,6 +1147,7 @@ fn build_handle_view(
                     show_menu: false,
                     drag: Some(next_drag),
                     drag_point: Some(sample_pt),
+                    drag_y_offset: snap.drag_y_offset,
                     word_anchor: None,
                 });
                 EventResult::Consume
@@ -1133,6 +1161,7 @@ fn build_handle_view(
                     show_menu: true,
                     drag: None,
                     drag_point: None,
+                    drag_y_offset: 0.0,
                     word_anchor: None,
                 });
                 EventResult::Release

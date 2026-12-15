@@ -39,8 +39,8 @@ use crate::theme::{
 use crate::widgets::generate_widget_key;
 use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info, map_spans_for_ime};
 use crate::widgets::touch_selection::{
-    TouchChromeTheme, TouchSelectionConfig, build_touch_selection_overlays, handle_touch_down,
-    handle_touch_long_press, handle_touch_move, handle_touch_up,
+    TouchChromeTheme, TouchSelectionConfig, build_touch_selection_overlays, handle_touch_click,
+    handle_touch_down, handle_touch_long_press, handle_touch_move, handle_touch_up,
 };
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
@@ -966,6 +966,7 @@ impl TextArea {
                     if e.pointer_type == PointerType::Touch {
                         return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
                     }
+                    state.clear_pending_touch_tap();
                     state.dismiss_touch_selection();
                     let len = state.with_field_ref(|f| f.text().len());
                     let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
@@ -1020,6 +1021,13 @@ impl TextArea {
                 }
             });
 
+            // Deferred single touch tap: commits caret placement only when the
+            // touch lifted as a tap rather than a swipe-scroll or long-press.
+            area_view = area_view.on_click({
+                let touch_cfg = touch_cfg.clone();
+                move || handle_touch_click(&touch_cfg, handle_style)
+            });
+
             // Touch selection handles, magnifier loupe, and edit toolbar overlays
             for overlay_carrier in build_touch_selection_overlays(&key, touch_cfg, &td.touch_chrome)
             {
@@ -1042,6 +1050,7 @@ impl TextArea {
                 let focused = state.focused_signal();
                 move || {
                     focused.set(false);
+                    state.clear_pending_touch_tap();
                     state.dismiss_touch_selection();
                     if let Some(ref cb) = on_blur {
                         cb();

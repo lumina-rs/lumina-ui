@@ -66,7 +66,8 @@ fn two_line_hit_cache(
     TextHitCache {
         text_origin: [origin_x, origin_y],
         rows: vec![r1, r2],
-        row_bounds: vec![(0.0, line_height), (line_height, line_height * 2.0)],
+        // `row_bounds` stores `(top, height)` per visual row (matching compositor).
+        row_bounds: vec![(0.0, line_height), (line_height, line_height)],
         line_height,
     }
 }
@@ -558,4 +559,117 @@ fn text_area_and_number_input_support_touch_long_press() {
     relayout(&mut num_tree, &mut measurer);
     assert!(overlay_by_key(&num_tree, "qty::touch-selection").is_some());
     assert!(overlay_by_key(&num_tree, "qty::touch-magnifier").is_some());
+}
+
+#[test]
+fn touch_scroll_over_selected_text_preserves_selection() {
+    ThemeContext::set_current(ThemeContext::new(EmberTheme::new(), EmberTheme::new()));
+    let mut measurer = lumina::text::TextRenderer::new_bundled();
+    let notes = TextFieldState::new("first line\nsecond word");
+    let scroll = lumina::Signal::new(lumina_ui::ScrollState::new());
+    let tall_body = lumina_ui::vstack([
+        text_area(&notes).key("scroll-notes").rows(3).build(),
+        View::new().style(Style::new().height(900.0)),
+    ])
+    .build();
+    let scroller = lumina_ui::scroll_view(tall_body)
+        .scroll(&scroll)
+        .key_prefix("test-page")
+        .build();
+
+    viewport().set(Viewport {
+        width: 400.0,
+        height: 400.0,
+    });
+    let mut tree = ViewTree::new(
+        View::new()
+            .style(Style::new().width(400.0).height(400.0))
+            .child(scroller),
+    )
+    .expect("tree");
+    tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+    tree.compute_layout_with_text(400.0, 400.0, &mut measurer)
+        .expect("layout");
+
+    let (_, area_bounds) = tree.view_by_key("scroll-notes").expect("area bounds");
+    let ax = area_bounds.x + 10.0;
+    let ay = area_bounds.y + 10.0;
+    set_text_hit_cache(HashMap::from([(
+        "scroll-notes-text".to_string(),
+        two_line_hit_cache("first line", "second word", ax, ay, 20.0),
+    )]));
+
+    let mut ctx = InteractionContext::new();
+    // Double-tap "first" to select it
+    tree.handle_touch(&mut ctx, 1, TouchPhase::Started, ax + 15.0, ay + 8.0);
+    tree.handle_touch(&mut ctx, 1, TouchPhase::Ended, ax + 15.0, ay + 8.0);
+    tree.handle_touch(&mut ctx, 2, TouchPhase::Started, ax + 15.0, ay + 8.0);
+    tree.handle_touch(&mut ctx, 2, TouchPhase::Ended, ax + 15.0, ay + 8.0);
+    assert_eq!(notes.selection(), (0, 5));
+
+    // Touch down inside the text_area and drag vertically past touch slop to scroll
+    tree.handle_touch(&mut ctx, 3, TouchPhase::Started, ax + 60.0, ay + 30.0);
+    tree.handle_touch(&mut ctx, 3, TouchPhase::Moved, ax + 60.0, ay - 20.0);
+    tree.handle_touch(&mut ctx, 3, TouchPhase::Ended, ax + 60.0, ay - 20.0);
+
+    assert_eq!(
+        notes.selection(),
+        (0, 5),
+        "swiping to scroll over a textarea must not unselect the existing selection"
+    );
+}
+
+#[test]
+fn multiline_handle_drag_moves_across_rows_with_real_row_bounds() {
+    ThemeContext::set_current(ThemeContext::new(EmberTheme::new(), EmberTheme::new()));
+    let mut measurer = lumina::text::TextRenderer::new_bundled();
+    let notes = TextFieldState::new("selection handles\nmagnifier loupe");
+    let mut tree = setup_tree(
+        text_area(&notes).key("multi").rows(3).build(),
+        &mut measurer,
+    );
+    let (_, area_bounds) = tree.view_by_key("multi").expect("area bounds");
+    let ax = area_bounds.x + 10.0;
+    let ay = area_bounds.y + 10.0;
+    let line_h = 20.0;
+    set_text_hit_cache(HashMap::from([(
+        "multi-text".to_string(),
+        two_line_hit_cache("selection handles", "magnifier loupe", ax, ay, line_h),
+    )]));
+
+    // Verify `text_caret_rect` returns full `line_height` on row 1 (not 1px!).
+    let row0_rect = lumina_ui::text_caret_rect("multi-text", 0).expect("row 0 rect");
+    let row1_rect = lumina_ui::text_caret_rect("multi-text", 18).expect("row 1 rect");
+    assert_eq!(row0_rect.height, line_h);
+    assert_eq!(row1_rect.height, line_h);
+    assert!((row1_rect.y - (ay + line_h)).abs() < 0.01);
+
+    let mut ctx = InteractionContext::new();
+    // Double-tap "selection" on row 0 (bytes 0..9)
+    tree.handle_touch(&mut ctx, 1, TouchPhase::Started, ax + 25.0, ay + 10.0);
+    tree.handle_touch(&mut ctx, 1, TouchPhase::Ended, ax + 25.0, ay + 10.0);
+    tree.handle_touch(&mut ctx, 2, TouchPhase::Started, ax + 25.0, ay + 10.0);
+    tree.handle_touch(&mut ctx, 2, TouchPhase::Ended, ax + 25.0, ay + 10.0);
+    assert_eq!(notes.selection(), (0, 9));
+
+    relayout(&mut tree, &mut measurer);
+    let sel_layer = overlay_by_key(&tree, "multi::touch-selection").expect("handles");
+    let (_, end_bounds) = sel_layer
+        .tree
+        .view_by_key("multi::handle-end")
+        .expect("end handle");
+
+    // Grab the end handle and drag down by 1 full line height into "magnifier" on row 1
+    let hx = end_bounds.x + end_bounds.width * 0.5;
+    let hy = end_bounds.y + end_bounds.height * 0.5;
+    tree.handle_touch(&mut ctx, 3, TouchPhase::Started, hx, hy);
+    tree.handle_touch(&mut ctx, 3, TouchPhase::Moved, ax + 90.0, hy + line_h);
+
+    let (anchor, active) = notes.selection();
+    assert_eq!(anchor, 0);
+    assert!(
+        active >= 18,
+        "dragging end handle down one line must enter row 1 ('magnifier'), got active={active}"
+    );
+    tree.handle_touch(&mut ctx, 3, TouchPhase::Ended, ax + 90.0, hy + line_h);
 }

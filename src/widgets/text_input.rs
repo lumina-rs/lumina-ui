@@ -49,7 +49,8 @@ use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::masked_text::MaskedText;
 use crate::widgets::touch_selection::{
     TouchChromeTheme, TouchSelectionConfig, TouchSelectionSnapshot, build_touch_selection_overlays,
-    handle_touch_down, handle_touch_long_press, handle_touch_move, handle_touch_up,
+    handle_touch_click, handle_touch_down, handle_touch_long_press, handle_touch_move,
+    handle_touch_up,
 };
 use crate::widgets::validation::{ValidationResult, ValidationRule};
 
@@ -111,6 +112,9 @@ struct TextFieldInner {
     /// Set by `on_focus`, consumed by the immediately following `on_pointer_down`
     /// so the focusing tap is not mistaken for a tap on an already-focused caret.
     just_focused: Cell<bool>,
+    /// Single touch tap coordinates deferred from `on_pointer_down` to `on_click`
+    /// so swipe-scrolling over selected text never collapses the selection.
+    pending_touch_tap: Cell<Option<(f32, f32, bool)>>,
 }
 
 /// A just-typed grapheme a password field draws in clear: shown while the
@@ -146,6 +150,7 @@ impl TextFieldState {
                 touch_handles_visible: Signal::new(false),
                 touch_magnifier_visible: Signal::new(false),
                 just_focused: Cell::new(false),
+                pending_touch_tap: Cell::new(None),
             })),
         }
     }
@@ -475,6 +480,21 @@ impl TextFieldState {
     /// Returns `true` once if `mark_focused` fired since the last pointer press.
     pub(crate) fn take_just_focused(&self) -> bool {
         self.inner.borrow().just_focused.replace(false)
+    }
+
+    /// Stores a deferred single touch tap until `on_click` confirms no scroll stole it.
+    pub(crate) fn set_pending_touch_tap(&self, tap: Option<(f32, f32, bool)>) {
+        self.inner.borrow().pending_touch_tap.set(tap);
+    }
+
+    /// Takes any deferred single touch tap for execution in `on_click`.
+    pub(crate) fn take_pending_touch_tap(&self) -> Option<(f32, f32, bool)> {
+        self.inner.borrow().pending_touch_tap.take()
+    }
+
+    /// Clears any pending deferred single touch tap.
+    pub(crate) fn clear_pending_touch_tap(&self) {
+        self.inner.borrow().pending_touch_tap.set(None);
     }
 }
 
@@ -1415,6 +1435,7 @@ impl TextInput {
                     if e.pointer_type == PointerType::Touch {
                         return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
                     }
+                    state.clear_pending_touch_tap();
                     state.dismiss_touch_selection();
                     let len = state.with_field_ref(|f| f.text().len());
                     let byte_idx =
@@ -1472,6 +1493,13 @@ impl TextInput {
                 }
             });
 
+            // Deferred single touch tap: commits caret placement only when the
+            // touch lifted as a tap rather than a swipe-scroll or long-press.
+            input_view = input_view.on_click({
+                let touch_cfg = touch_cfg.clone();
+                move || handle_touch_click(&touch_cfg, handle_style)
+            });
+
             // Focus/blur tracking
             input_view = input_view.on_focus({
                 let state = state.clone();
@@ -1489,6 +1517,7 @@ impl TextInput {
                     self.on_blur.take().map(|f| Rc::from(f) as Rc<dyn Fn()>);
                 move || {
                     focused.set(false);
+                    state.clear_pending_touch_tap();
                     state.dismiss_touch_selection();
                     if let Some(ref cb) = user_blur {
                         cb();

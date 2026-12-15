@@ -16,8 +16,8 @@ use crate::theme::{
 };
 use crate::widgets::validation::{Email, MaxLength, MinLength, Required, validate_all};
 use crate::widgets::{
-    ButtonVariant, IconSource, NumberInputState, TextFieldState, button, number_input, panel,
-    rich_label, segmented_control_controlled, text_area, text_input,
+    ButtonVariant, NumberInputState, TextFieldState, button, number_input, panel, rich_label,
+    segmented_control_controlled, text_area, text_input,
 };
 
 /// Theme pair selectable in the demo header so both touch-selection chrome
@@ -224,21 +224,22 @@ pub fn scene(state: &FormDemoState) -> View {
 
     let password_input = {
         let reveal_sig = state.reveal_password.clone();
-        text_input(&state.password)
+        let input = text_input(&state.password)
             .key("password")
             .placeholder("Optional password (never copied)")
             .content_type(ImeContentType::new(ImeContentKind::Password))
             .reveal(revealed)
-            .trailing_icon(IconSource::glyph(if revealed { '◉' } else { '◎' }))
-            .on_trailing_icon(
-                if revealed {
-                    "Hide password"
-                } else {
-                    "Show password"
-                },
-                move || reveal_sig.update(|r| *r = !*r),
-            )
             .build()
+            .with_style(|s| s.flex_grow(1.0).flex_basis(0.0).min_width(0.0));
+        let toggle_btn = button(if revealed { "Hide" } else { "Show" })
+            .key("password-reveal")
+            .variant(ButtonVariant::Secondary)
+            .build()
+            .on_click(move || reveal_sig.update(|r| *r = !*r));
+        hstack([input, toggle_btn])
+            .gap(Space::Sm)
+            .build()
+            .with_style(|s| s.width_percent(100.0))
     };
 
     let seats_input = number_input(&state.seats)
