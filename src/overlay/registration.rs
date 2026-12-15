@@ -336,6 +336,37 @@ pub struct ContextMenuRegistration {
     pub(crate) theme_scope: Option<Rc<dyn crate::theme::Theme>>,
 }
 
+impl ContextMenuRegistration {
+    /// Creates a context menu registration with standard defaults, capturing
+    /// any active [`with_theme`](crate::theme::with_theme) scope.
+    pub fn new(
+        visible: Signal<bool>,
+        position: Signal<(f32, f32)>,
+        content: Rc<dyn Fn() -> View>,
+    ) -> Self {
+        Self {
+            visible,
+            position,
+            content,
+            placement: Alignment::BottomStart,
+            offset: 0.0,
+            flip: true,
+            dismiss_on_outside: true,
+            theme_scope: crate::theme::current_scoped_theme(),
+        }
+    }
+}
+
+impl Default for ContextMenuRegistration {
+    fn default() -> Self {
+        Self::new(
+            Signal::new(false),
+            Signal::new((0.0, 0.0)),
+            Rc::new(View::new),
+        )
+    }
+}
+
 /// Registration for a lightweight floating overlay.
 ///
 /// Content renders at viewport dimensions (caller handles positioning via
@@ -441,5 +472,15 @@ mod tests {
         assert!(reg.dismiss_on_escape);
         assert!(!reg.trap_focus);
         assert_eq!(reg.surface, PopoverSurface::Themed);
+    }
+
+    #[test]
+    fn context_menu_registration_defaults() {
+        let reg = ContextMenuRegistration::default();
+        assert_eq!(reg.placement, Alignment::BottomStart);
+        assert_eq!(reg.offset, 0.0);
+        assert!(reg.flip);
+        assert!(reg.dismiss_on_outside);
+        assert!(reg.theme_scope.is_none());
     }
 }
