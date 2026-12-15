@@ -601,32 +601,8 @@ fn aero_glass_material(fill: Color) -> Material {
 /// Aero control.
 #[derive(Debug, Clone)]
 pub struct VistaTheme {
-    colors: ThemeColors,
-    spacing: SpacingScale,
-    radii: RadiusScale,
-    timing: ThemeTiming,
-    focus_ring: FocusRingTheme,
-    button: ButtonTheme,
-    text_input: TextInputTheme,
-    checkbox: CheckboxTheme,
-    slider: SliderTheme,
-    label: LabelTheme,
-    panel: PanelTheme,
-    list: ListTheme,
-    menu: MenuTheme,
-    menu_bar: MenuBarTheme,
-    select: SelectTheme,
-    scroll_view: ScrollViewTheme,
-    tabs: TabsTheme,
-    toast: ToastTheme,
-    toggle: ToggleTheme,
-    radio: RadioTheme,
-    progress: ProgressTheme,
-    split_view: SplitViewTheme,
-    table: TableTheme,
-    icon_button: IconButtonMetrics,
+    fields: super::ThemeFields,
     glass_fill: Color,
-    widget_icons: Option<crate::icons::WidgetIcons>,
 }
 
 impl Default for VistaTheme {
@@ -662,282 +638,284 @@ impl VistaTheme {
         let aero_pressed = aero_control_pressed_gloss(&p);
 
         Self {
-            colors: ThemeColors {
-                primary: accent,
-                secondary: palette::TEXT_SECONDARY,
-                background: palette::BACKGROUND,
-                surface: palette::SURFACE,
-                surface_elevated: palette::SURFACE_ELEVATED,
-                text: palette::TEXT_PRIMARY,
-                text_secondary: palette::TEXT_SECONDARY,
-                text_tertiary: palette::TEXT_TERTIARY,
-                disabled: palette::DISABLED_BG,
-                error: palette::ERROR,
-                success: palette::SUCCESS,
-                warning: palette::WARNING,
-                border: palette::FIELD_RIM,
-                divider: palette::DIVIDER,
-                focus_ring: accent,
-                selection: p.selection_bg,
-                hover_overlay: accent.with_alpha(0.10),
-                press_overlay: accent.with_alpha(0.20),
-                row_stripe: Color::hex(0xFAFAFA),
-            },
-            // Aero's layout spec, in the "relative pixels" column of the
-            // Windows UX Guide's spacing table. Every step is a relationship
-            // that table names, which is why the odd numbers: they are dialog
-            // units resolved for 9pt Segoe UI at 96 dpi.
-            spacing: SpacingScale {
-                xs: 3.0,   // smallest space beside a non-interactive control
-                sm: 5.0,   // a label and the control it labels
-                md: 7.0,   // between related controls, and between buttons
-                lg: 11.0,  // dialog margins, and between unrelated controls
-                xl: 16.0,  // the first control down from a group box's top
-                xxl: 22.0, // twice the dialog margin
-            },
-            // Aero rounded by three pixels and no more — enough to soften a
-            // corner, never enough to read as a pill.
-            radii: RadiusScale {
-                none: 0.0,
-                sm: 2.0,
-                md: 3.0,
-                lg: 4.0,
-                xl: 6.0,
-                full: 9999.0,
-            },
-            timing: ThemeTiming::default(),
-            // Widgets without a surface fall back to a ring in the hot blue —
-            // the same color their rim would take under the pointer.
-            focus_ring: FocusRingTheme {
-                color: accent,
-                danger_color: palette::ERROR,
-                width: 1.0,
-                offset: 1.0,
-                ..Default::default()
-            },
-            button: ButtonTheme {
-                height: 26.0,
-                padding_horizontal: 16.0,
-                padding_vertical: 3.0,
-                corner_radius: 3.0,
-                border_width: 0.0, // the surface's rim shadow draws the edge
-                primary_text: Some(palette::TEXT_PRIMARY),
-                secondary_text: Some(palette::TEXT_PRIMARY),
-                ghost_text_color: Some(palette::TEXT_PRIMARY),
-                ghost_hover_background: Some(accent.with_alpha(0.10)),
-                disabled_background: Some(palette::DISABLED_BG),
-                disabled_text: Some(palette::DISABLED_TEXT),
-                primary_surface: Some(aero_button(&p, Some(accent))),
-                secondary_surface: Some(aero_button(&p, None)),
-                danger_surface: Some(danger_button()),
-                ..Default::default()
-            },
-            text_input: TextInputTheme {
-                height: 24.0,
-                padding_horizontal: 6.0,
-                padding_vertical: 3.0,
-                corner_radius: 3.0,
-                border_width: 0.0, // the field gloss's rim draws the edge
-                background: Some(Color::WHITE),
-                border_color: Some(Color::TRANSPARENT),
-                focus_border_color: Some(Color::TRANSPARENT),
-                text_color: Some(palette::TEXT_PRIMARY),
-                placeholder_color: Some(palette::TEXT_TERTIARY),
-                selection_color: Some(p.selection_bg),
-                cursor_color: Some(palette::TEXT_PRIMARY),
-                cursor_width: 1.0,
-                stepper_width: 24.0,
-                field_gloss: Some(field_gloss(palette::FIELD_RIM)),
-                stepper_gloss: Some(aero_flush.clone()),
-                stepper_pressed_gloss: Some(aero_pressed.clone()),
-                // The Windows edit control's and PasswordBox's mask.
-                password_mask: '\u{25CF}',
-                ..Default::default()
-            },
-            checkbox: CheckboxTheme {
-                size: 14.0,
-                corner_radius: 2.0,
-                border_width: 0.0, // the gloss's rim draws the edge
-                unchecked_background: Some(Color::WHITE),
-                unchecked_border: Some(Color::TRANSPARENT),
-                checked_background: Some(Color::WHITE),
-                check_color: Some(p.mark_ink),
-                unchecked_gloss: Some(dished.clone()),
-                checked_gloss: Some(dished.clone()),
-                ..Default::default()
-            },
-            slider: SliderTheme {
-                track_height: 4.0,
-                track_radius: 2.0,
-                track_background: Some(Color::hex(0xD6D6D6)),
-                track_fill: Some(accent),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 14.0,
-                        color: Color::hex(0xE4E4E4),
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                        shadow_softness: 2.0,
-                        shadow_color: Color::BLACK.with_alpha(0.18),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    },
-                    hover: None,
-                    pressed: None,
-                    disabled: None,
-                    focused: None,
+            fields: super::ThemeFields {
+                colors: ThemeColors {
+                    primary: accent,
+                    secondary: palette::TEXT_SECONDARY,
+                    background: palette::BACKGROUND,
+                    surface: palette::SURFACE,
+                    surface_elevated: palette::SURFACE_ELEVATED,
+                    text: palette::TEXT_PRIMARY,
+                    text_secondary: palette::TEXT_SECONDARY,
+                    text_tertiary: palette::TEXT_TERTIARY,
+                    disabled: palette::DISABLED_BG,
+                    error: palette::ERROR,
+                    success: palette::SUCCESS,
+                    warning: palette::WARNING,
+                    border: palette::FIELD_RIM,
+                    divider: palette::DIVIDER,
+                    focus_ring: accent,
+                    selection: p.selection_bg,
+                    hover_overlay: accent.with_alpha(0.10),
+                    press_overlay: accent.with_alpha(0.20),
+                    row_stripe: Color::hex(0xFAFAFA),
                 },
-                track_gloss: Some(sunken_groove_gloss()),
-                fill_gloss: Some(slider_fill_gloss(&p)),
-                thumb_gloss: Some(aero_raised.clone()),
-                thumb_pressed_gloss: Some(aero_pressed),
+                // Aero's layout spec, in the "relative pixels" column of the
+                // Windows UX Guide's spacing table. Every step is a relationship
+                // that table names, which is why the odd numbers: they are dialog
+                // units resolved for 9pt Segoe UI at 96 dpi.
+                spacing: SpacingScale {
+                    xs: 3.0,   // smallest space beside a non-interactive control
+                    sm: 5.0,   // a label and the control it labels
+                    md: 7.0,   // between related controls, and between buttons
+                    lg: 11.0,  // dialog margins, and between unrelated controls
+                    xl: 16.0,  // the first control down from a group box's top
+                    xxl: 22.0, // twice the dialog margin
+                },
+                // Aero rounded by three pixels and no more — enough to soften a
+                // corner, never enough to read as a pill.
+                radii: RadiusScale {
+                    none: 0.0,
+                    sm: 2.0,
+                    md: 3.0,
+                    lg: 4.0,
+                    xl: 6.0,
+                    full: 9999.0,
+                },
+                timing: ThemeTiming::default(),
+                // Widgets without a surface fall back to a ring in the hot blue —
+                // the same color their rim would take under the pointer.
+                focus_ring: FocusRingTheme {
+                    color: accent,
+                    danger_color: palette::ERROR,
+                    width: 1.0,
+                    offset: 1.0,
+                    ..Default::default()
+                },
+                button: ButtonTheme {
+                    height: 26.0,
+                    padding_horizontal: 16.0,
+                    padding_vertical: 3.0,
+                    corner_radius: 3.0,
+                    border_width: 0.0, // the surface's rim shadow draws the edge
+                    primary_text: Some(palette::TEXT_PRIMARY),
+                    secondary_text: Some(palette::TEXT_PRIMARY),
+                    ghost_text_color: Some(palette::TEXT_PRIMARY),
+                    ghost_hover_background: Some(accent.with_alpha(0.10)),
+                    disabled_background: Some(palette::DISABLED_BG),
+                    disabled_text: Some(palette::DISABLED_TEXT),
+                    primary_surface: Some(aero_button(&p, Some(accent))),
+                    secondary_surface: Some(aero_button(&p, None)),
+                    danger_surface: Some(danger_button()),
+                    ..Default::default()
+                },
+                text_input: TextInputTheme {
+                    height: 24.0,
+                    padding_horizontal: 6.0,
+                    padding_vertical: 3.0,
+                    corner_radius: 3.0,
+                    border_width: 0.0, // the field gloss's rim draws the edge
+                    background: Some(Color::WHITE),
+                    border_color: Some(Color::TRANSPARENT),
+                    focus_border_color: Some(Color::TRANSPARENT),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    placeholder_color: Some(palette::TEXT_TERTIARY),
+                    selection_color: Some(p.selection_bg),
+                    cursor_color: Some(palette::TEXT_PRIMARY),
+                    cursor_width: 1.0,
+                    stepper_width: 24.0,
+                    field_gloss: Some(field_gloss(palette::FIELD_RIM)),
+                    stepper_gloss: Some(aero_flush.clone()),
+                    stepper_pressed_gloss: Some(aero_pressed.clone()),
+                    // The Windows edit control's and PasswordBox's mask.
+                    password_mask: '\u{25CF}',
+                    ..Default::default()
+                },
+                checkbox: CheckboxTheme {
+                    size: 14.0,
+                    corner_radius: 2.0,
+                    border_width: 0.0, // the gloss's rim draws the edge
+                    unchecked_background: Some(Color::WHITE),
+                    unchecked_border: Some(Color::TRANSPARENT),
+                    checked_background: Some(Color::WHITE),
+                    check_color: Some(p.mark_ink),
+                    unchecked_gloss: Some(dished.clone()),
+                    checked_gloss: Some(dished.clone()),
+                    ..Default::default()
+                },
+                slider: SliderTheme {
+                    track_height: 4.0,
+                    track_radius: 2.0,
+                    track_background: Some(Color::hex(0xD6D6D6)),
+                    track_fill: Some(accent),
+                    thumb: InteractionStates {
+                        idle: ThumbVisuals {
+                            size: 14.0,
+                            color: Color::hex(0xE4E4E4),
+                            border_width: 0.0,
+                            border_color: Color::TRANSPARENT,
+                            shadow_softness: 2.0,
+                            shadow_color: Color::BLACK.with_alpha(0.18),
+                            shadow_offset: [0.0, 1.0],
+                            material: ThumbMaterial::Solid,
+                        },
+                        hover: None,
+                        pressed: None,
+                        disabled: None,
+                        focused: None,
+                    },
+                    track_gloss: Some(sunken_groove_gloss()),
+                    fill_gloss: Some(slider_fill_gloss(&p)),
+                    thumb_gloss: Some(aero_raised.clone()),
+                    thumb_pressed_gloss: Some(aero_pressed),
+                },
+                label: LabelTheme {
+                    color: Some(palette::TEXT_PRIMARY),
+                    secondary_color: Some(palette::TEXT_SECONDARY),
+                },
+                // Opaque, per [`VistaTheme::glass_material`]: Aero's group boxes
+                // and cards were plain, and only the frame around them was glass.
+                panel: PanelTheme {
+                    corner_radius: 4.0,
+                    background: Some(Color::WHITE),
+                    border_width: 1.0,
+                    border_color: Some(palette::DIVIDER),
+                    shadow: 0.0,
+                    ..Default::default()
+                },
+                list: ListTheme {
+                    item_radius: 3.0,
+                    highlight_inset: 2.0,
+                    hover_background: Some(p.hover_bg),
+                    selected_background: Some(p.selection_bg),
+                    selected_gloss: Some(selection_gloss(&p)),
+                    selected_text: Some(palette::TEXT_PRIMARY),
+                    ..Default::default()
+                },
+                menu: MenuTheme {
+                    background: Some(Color::hex(0xF7F7F7)),
+                    border_color: Some(Color::hex(0xB4B4B4)),
+                    hover_background: Some(p.selection_bg),
+                    selected_background: Some(p.selection_bg),
+                    selected_text: Some(palette::TEXT_PRIMARY),
+                    shortcut_color: Some(palette::TEXT_SECONDARY),
+                    chevron_color: Some(palette::TEXT_SECONDARY),
+                    separator_color: Some(palette::DIVIDER),
+                    section_color: Some(palette::TEXT_SECONDARY),
+                    ..Default::default()
+                },
+                menu_bar: MenuBarTheme {
+                    background: Some(Color::hex(0xF0F0F0)),
+                    border_color: Some(palette::DIVIDER),
+                    title_color: Some(palette::TEXT_PRIMARY),
+                    active_background: Some(p.selection_bg),
+                    active_text: Some(palette::TEXT_PRIMARY),
+                    hover_background: Some(p.hover_bg),
+                    ..Default::default()
+                },
+                select: SelectTheme {
+                    trigger_gloss: Some(aero_flush),
+                    ..Default::default()
+                },
+                // Aero's scrollbars were always on the screen, never fading in on
+                // scroll — auto-hide would read as a different decade.
+                scroll_view: ScrollViewTheme {
+                    scrollbar_width: 15.0,
+                    scrollbar_radius: 2.0,
+                    min_thumb_height: 24.0,
+                    track_color: Some(Color::hex(0xF1F1F1)),
+                    thumb_color: Some(Color::hex(0xDDDDDD)),
+                    thumb_hover_color: Some(p.hot_face[2]),
+                    track_gloss: Some(scrollbar_track_gloss()),
+                    thumb_gloss: Some(scrollbar_thumb_gloss()),
+                    thumb_hover_gloss: Some(scrollbar_thumb_hot_gloss(&p)),
+                    auto_hide: false,
+                    ..Default::default()
+                },
+                tabs: TabsTheme {
+                    height: 28.0,
+                    padding_horizontal: 14.0,
+                    gap: 2.0,
+                    // The raised body carries the active state, so the strip that
+                    // would otherwise mark it is switched off.
+                    indicator_height: 0.0,
+                    active_text: Some(palette::TEXT_PRIMARY),
+                    inactive_text: Some(palette::TEXT_PRIMARY),
+                    hover_background: Some(p.hover_bg),
+                    border_bottom: Some((1.0, p.tab_border)),
+                    active_gloss: Some(tab_gloss()),
+                    inactive_gloss: Some(inactive_tab_gloss()),
+                    active_border: Some((1.0, p.tab_border)),
+                    tab_corner_radii: [4.0, 4.0, 0.0, 0.0],
+                    ..Default::default()
+                },
+                toast: ToastTheme {
+                    corner_radius: 4.0,
+                    background: Some(Color::hex(0xF7F7F7)),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    shadow_color: Some(Color::BLACK.with_alpha(0.28)),
+                    ..Default::default()
+                },
+                // Vista had no switch; dress the track as a recessed trough under
+                // a raised two-tone Aero thumb so it reads as part of the same
+                // control language.
+                toggle: ToggleTheme {
+                    track_width: 36.0,
+                    track_height: 18.0,
+                    knob_width: 14.0,
+                    knob_height: 14.0,
+                    knob_inset: 2.0,
+                    on_color: Some(accent),
+                    off_color: Some(Color::hex(0xDDDDDD)),
+                    knob_color: Some(Color::WHITE),
+                    track_border_width: 0.0,
+                    off_border_color: Some(palette::RIM),
+                    on_border_color: Some(deep),
+                    off_gloss: Some(sunken_groove_gloss()),
+                    on_gloss: Some(toggle_on_sunken_gloss(&p)),
+                    knob_gloss: Some(aero_raised),
+                    ..Default::default()
+                },
+                radio: RadioTheme {
+                    circle_size: 14.0,
+                    dot_size: 6.0,
+                    border_width: 0.0, // the gloss's rim draws the edge
+                    unchecked_border: Some(Color::TRANSPARENT),
+                    checked_border: Some(Color::TRANSPARENT),
+                    dot_color: Some(p.mark_ink),
+                    circle_gloss: Some(dished),
+                    ..Default::default()
+                },
+                progress: ProgressTheme {
+                    bar_height: 15.0,
+                    bar_radius: 3.0,
+                    track_color: Some(Color::hex(0xE9E9E9)),
+                    fill_color: Some(palette::SUCCESS),
+                    track_gloss: Some(progress_track_gloss()),
+                    fill_gloss: Some(progress_fill_gloss()),
+                    track_border: (1.0, Color::hex(0xBCBCBC)),
+                    spinner_color: Some(accent),
+                    ..Default::default()
+                },
+                split_view: SplitViewTheme {
+                    divider_color: Some(palette::DIVIDER),
+                    divider_hover_color: Some(p.hot_face[2]),
+                    divider_drag_color: Some(accent),
+                    handle_color: Some(palette::TEXT_TERTIARY),
+                    ..Default::default()
+                },
+                table: TableTheme {
+                    header_background: Some(Color::hex(0xF3F3F3)),
+                    header_text_color: Some(palette::TEXT_SECONDARY),
+                    border_color: Some(palette::DIVIDER),
+                    resize_handle_color: Some(accent.with_alpha(0.4)),
+                    sort_indicator_color: Some(palette::TEXT_SECONDARY),
+                    ..Default::default()
+                },
+                icon_button: IconButtonMetrics::default(),
+                widget_icons: None,
             },
-            label: LabelTheme {
-                color: Some(palette::TEXT_PRIMARY),
-                secondary_color: Some(palette::TEXT_SECONDARY),
-            },
-            // Opaque, per [`VistaTheme::glass_material`]: Aero's group boxes
-            // and cards were plain, and only the frame around them was glass.
-            panel: PanelTheme {
-                corner_radius: 4.0,
-                background: Some(Color::WHITE),
-                border_width: 1.0,
-                border_color: Some(palette::DIVIDER),
-                shadow: 0.0,
-                ..Default::default()
-            },
-            list: ListTheme {
-                item_radius: 3.0,
-                highlight_inset: 2.0,
-                hover_background: Some(p.hover_bg),
-                selected_background: Some(p.selection_bg),
-                selected_gloss: Some(selection_gloss(&p)),
-                selected_text: Some(palette::TEXT_PRIMARY),
-                ..Default::default()
-            },
-            menu: MenuTheme {
-                background: Some(Color::hex(0xF7F7F7)),
-                border_color: Some(Color::hex(0xB4B4B4)),
-                hover_background: Some(p.selection_bg),
-                selected_background: Some(p.selection_bg),
-                selected_text: Some(palette::TEXT_PRIMARY),
-                shortcut_color: Some(palette::TEXT_SECONDARY),
-                chevron_color: Some(palette::TEXT_SECONDARY),
-                separator_color: Some(palette::DIVIDER),
-                section_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
-            },
-            menu_bar: MenuBarTheme {
-                background: Some(Color::hex(0xF0F0F0)),
-                border_color: Some(palette::DIVIDER),
-                title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(p.selection_bg),
-                active_text: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(p.hover_bg),
-                ..Default::default()
-            },
-            select: SelectTheme {
-                trigger_gloss: Some(aero_flush),
-                ..Default::default()
-            },
-            // Aero's scrollbars were always on the screen, never fading in on
-            // scroll — auto-hide would read as a different decade.
-            scroll_view: ScrollViewTheme {
-                scrollbar_width: 15.0,
-                scrollbar_radius: 2.0,
-                min_thumb_height: 24.0,
-                track_color: Some(Color::hex(0xF1F1F1)),
-                thumb_color: Some(Color::hex(0xDDDDDD)),
-                thumb_hover_color: Some(p.hot_face[2]),
-                track_gloss: Some(scrollbar_track_gloss()),
-                thumb_gloss: Some(scrollbar_thumb_gloss()),
-                thumb_hover_gloss: Some(scrollbar_thumb_hot_gloss(&p)),
-                auto_hide: false,
-                ..Default::default()
-            },
-            tabs: TabsTheme {
-                height: 28.0,
-                padding_horizontal: 14.0,
-                gap: 2.0,
-                // The raised body carries the active state, so the strip that
-                // would otherwise mark it is switched off.
-                indicator_height: 0.0,
-                active_text: Some(palette::TEXT_PRIMARY),
-                inactive_text: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(p.hover_bg),
-                border_bottom: Some((1.0, p.tab_border)),
-                active_gloss: Some(tab_gloss()),
-                inactive_gloss: Some(inactive_tab_gloss()),
-                active_border: Some((1.0, p.tab_border)),
-                tab_corner_radii: [4.0, 4.0, 0.0, 0.0],
-                ..Default::default()
-            },
-            toast: ToastTheme {
-                corner_radius: 4.0,
-                background: Some(Color::hex(0xF7F7F7)),
-                text_color: Some(palette::TEXT_PRIMARY),
-                shadow_color: Some(Color::BLACK.with_alpha(0.28)),
-                ..Default::default()
-            },
-            // Vista had no switch; dress the track as a recessed trough under
-            // a raised two-tone Aero thumb so it reads as part of the same
-            // control language.
-            toggle: ToggleTheme {
-                track_width: 36.0,
-                track_height: 18.0,
-                knob_width: 14.0,
-                knob_height: 14.0,
-                knob_inset: 2.0,
-                on_color: Some(accent),
-                off_color: Some(Color::hex(0xDDDDDD)),
-                knob_color: Some(Color::WHITE),
-                track_border_width: 0.0,
-                off_border_color: Some(palette::RIM),
-                on_border_color: Some(deep),
-                off_gloss: Some(sunken_groove_gloss()),
-                on_gloss: Some(toggle_on_sunken_gloss(&p)),
-                knob_gloss: Some(aero_raised),
-                ..Default::default()
-            },
-            radio: RadioTheme {
-                circle_size: 14.0,
-                dot_size: 6.0,
-                border_width: 0.0, // the gloss's rim draws the edge
-                unchecked_border: Some(Color::TRANSPARENT),
-                checked_border: Some(Color::TRANSPARENT),
-                dot_color: Some(p.mark_ink),
-                circle_gloss: Some(dished),
-                ..Default::default()
-            },
-            progress: ProgressTheme {
-                bar_height: 15.0,
-                bar_radius: 3.0,
-                track_color: Some(Color::hex(0xE9E9E9)),
-                fill_color: Some(palette::SUCCESS),
-                track_gloss: Some(progress_track_gloss()),
-                fill_gloss: Some(progress_fill_gloss()),
-                track_border: (1.0, Color::hex(0xBCBCBC)),
-                spinner_color: Some(accent),
-                ..Default::default()
-            },
-            split_view: SplitViewTheme {
-                divider_color: Some(palette::DIVIDER),
-                divider_hover_color: Some(p.hot_face[2]),
-                divider_drag_color: Some(accent),
-                handle_color: Some(palette::TEXT_TERTIARY),
-                ..Default::default()
-            },
-            table: TableTheme {
-                header_background: Some(Color::hex(0xF3F3F3)),
-                header_text_color: Some(palette::TEXT_SECONDARY),
-                border_color: Some(palette::DIVIDER),
-                resize_handle_color: Some(accent.with_alpha(0.4)),
-                sort_indicator_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
-            },
-            icon_button: IconButtonMetrics::default(),
             glass_fill,
-            widget_icons: None,
         }
     }
 
@@ -957,39 +935,13 @@ impl VistaTheme {
 
     /// Sets pre-loaded widget icon textures on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
-        self.widget_icons = Some(icons);
+        self.fields.widget_icons = Some(icons);
         self
     }
 }
 
 impl Theme for VistaTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
+    super::delegate_theme_fields!(self.fields);
 
     fn selection_handles(&self) -> super::HandleTheme {
         super::HandleTheme::teardrop()
@@ -997,74 +949,6 @@ impl Theme for VistaTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::bar(4.0)
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
     }
 
     /// Aero rounded by three pixels — never a capsule.
@@ -1090,15 +974,6 @@ impl Theme for VistaTheme {
             ..TypeScale::default()
         }
     }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
-    }
 }
 
 #[cfg(test)]
@@ -1112,9 +987,9 @@ mod tests {
     fn button_state_faces_share_a_stop_count() {
         let theme = VistaTheme::new();
         for surface in [
-            theme.button.primary_surface.as_ref(),
-            theme.button.secondary_surface.as_ref(),
-            theme.button.danger_surface.as_ref(),
+            theme.button().primary_surface.as_ref(),
+            theme.button().secondary_surface.as_ref(),
+            theme.button().danger_surface.as_ref(),
         ]
         .into_iter()
         .flatten()
@@ -1131,9 +1006,9 @@ mod tests {
     fn button_state_shadow_stacks_share_a_length() {
         let theme = VistaTheme::new();
         for surface in [
-            theme.button.primary_surface.as_ref(),
-            theme.button.secondary_surface.as_ref(),
-            theme.button.danger_surface.as_ref(),
+            theme.button().primary_surface.as_ref(),
+            theme.button().secondary_surface.as_ref(),
+            theme.button().danger_surface.as_ref(),
         ]
         .into_iter()
         .flatten()
@@ -1159,8 +1034,8 @@ mod tests {
     #[test]
     fn only_the_default_button_glows_at_rest() {
         let theme = VistaTheme::new();
-        let primary = theme.button.primary_surface.as_ref().unwrap();
-        let secondary = theme.button.secondary_surface.as_ref().unwrap();
+        let primary = theme.button().primary_surface.as_ref().unwrap();
+        let secondary = theme.button().secondary_surface.as_ref().unwrap();
         assert_eq!(primary.shadows.len(), secondary.shadows.len() + 1);
         assert_eq!(primary.fill, secondary.fill);
         // Both express focus as a halo — falling back to the theme's hard
@@ -1174,18 +1049,18 @@ mod tests {
     #[test]
     fn both_appearances_validate() {
         for theme in [VistaTheme::new(), VistaTheme::graphite()] {
-            theme.button.debug_validate();
-            theme.text_input.debug_validate();
-            theme.checkbox.debug_validate();
-            theme.radio.debug_validate();
-            theme.slider.debug_validate();
-            theme.toggle.debug_validate();
-            theme.progress.debug_validate();
-            theme.scroll_view.debug_validate();
-            theme.tabs.debug_validate();
-            theme.list.debug_validate();
+            theme.button().debug_validate();
+            theme.text_input().debug_validate();
+            theme.checkbox().debug_validate();
+            theme.radio().debug_validate();
+            theme.slider().debug_validate();
+            theme.toggle().debug_validate();
+            theme.progress().debug_validate();
+            theme.scroll_view().debug_validate();
+            theme.tabs().debug_validate();
+            theme.list().debug_validate();
             #[cfg(feature = "overlays")]
-            theme.select.debug_validate();
+            theme.select().debug_validate();
         }
     }
 
@@ -1196,7 +1071,7 @@ mod tests {
         let b = VistaTheme::new();
         let g = VistaTheme::graphite();
         let b_hot = b
-            .button
+            .button()
             .primary_surface
             .as_ref()
             .unwrap()
@@ -1205,7 +1080,7 @@ mod tests {
             .unwrap()[3]
             .0;
         let g_hot = g
-            .button
+            .button()
             .primary_surface
             .as_ref()
             .unwrap()
@@ -1217,8 +1092,8 @@ mod tests {
             (g_hot.b - g_hot.r).abs() < 0.16 && (b_hot.b - b_hot.r) > 0.40,
             "graphite hover face should be slate-neutral ({g_hot:?}) vs Aero Blue ({b_hot:?})"
         );
-        let b_sel = b.list.selected_gloss.as_ref().unwrap().fill[3].0;
-        let g_sel = g.list.selected_gloss.as_ref().unwrap().fill[3].0;
+        let b_sel = b.list().selected_gloss.as_ref().unwrap().fill[3].0;
+        let g_sel = g.list().selected_gloss.as_ref().unwrap().fill[3].0;
         assert!(
             (g_sel.b - g_sel.r).abs() < 0.16 && (b_sel.b - b_sel.r) > 0.25,
             "graphite selection gloss should be slate-neutral ({g_sel:?}) vs Aero Blue ({b_sel:?})"
@@ -1231,14 +1106,14 @@ mod tests {
     fn graphite_keeps_the_light_window_body() {
         let blue = VistaTheme::new();
         let graphite = VistaTheme::graphite();
-        assert_eq!(blue.colors.background, graphite.colors.background);
-        assert_eq!(blue.colors.text, graphite.colors.text);
-        assert_ne!(blue.colors.primary, graphite.colors.primary);
+        assert_eq!(blue.colors().background, graphite.colors().background);
+        assert_eq!(blue.colors().text, graphite.colors().text);
+        assert_ne!(blue.colors().primary, graphite.colors().primary);
     }
 
     /// Scrollbars that fade out are a later decade's idea.
     #[test]
     fn scrollbars_stay_visible() {
-        assert!(!VistaTheme::new().scroll_view.auto_hide);
+        assert!(!VistaTheme::new().scroll_view().auto_hide);
     }
 }

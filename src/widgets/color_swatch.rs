@@ -260,21 +260,20 @@ impl ColorSwatch {
         }
 
         let open_for_key = self.state.open.clone();
-        well = well
-            .focusable(true)
-            .tab_index(0)
-            .focused_style(
-                lumina::StyleOverride::new()
-                    .outline(focus.width, focus.color)
-                    .outline_offset(focus.offset),
-            )
-            .on_key_down(move |e: &KeyEvent| match e.key() {
-                Some(Key::Enter) | Some(Key::Space) | Some(Key::Down) => {
-                    open_for_key.set(!open_for_key.get());
-                    EventResult::Consume
-                }
-                _ => EventResult::Propagate,
-            });
+        well = super::focus::focus_on_itself(
+            well.focusable(true).tab_index(0),
+            focus.style,
+            focus.width,
+            focus.color,
+            focus.offset,
+        )
+        .on_key_down(move |e: &KeyEvent| match e.key() {
+            Some(Key::Enter) | Some(Key::Space) | Some(Key::Down) => {
+                open_for_key.set(!open_for_key.get());
+                EventResult::Consume
+            }
+            _ => EventResult::Propagate,
+        });
 
         let hsv_signal = self.state.hsv.clone();
         let on_change = self.on_change;

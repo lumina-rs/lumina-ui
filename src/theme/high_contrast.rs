@@ -208,31 +208,7 @@ const DARK: Palette = Palette {
 /// ```
 #[derive(Debug, Clone)]
 pub struct HighContrastTheme {
-    colors: ThemeColors,
-    spacing: SpacingScale,
-    radii: RadiusScale,
-    timing: ThemeTiming,
-    focus_ring: FocusRingTheme,
-    button: ButtonTheme,
-    text_input: TextInputTheme,
-    checkbox: CheckboxTheme,
-    slider: SliderTheme,
-    label: LabelTheme,
-    panel: PanelTheme,
-    list: ListTheme,
-    menu: MenuTheme,
-    menu_bar: MenuBarTheme,
-    select: SelectTheme,
-    scroll_view: ScrollViewTheme,
-    tabs: TabsTheme,
-    toast: ToastTheme,
-    toggle: ToggleTheme,
-    radio: RadioTheme,
-    progress: ProgressTheme,
-    split_view: SplitViewTheme,
-    table: TableTheme,
-    icon_button: IconButtonMetrics,
-    widget_icons: Option<crate::icons::WidgetIcons>,
+    fields: super::ThemeFields,
 }
 
 impl Default for HighContrastTheme {
@@ -255,305 +231,281 @@ impl HighContrastTheme {
 
     fn from_palette(p: &Palette) -> Self {
         Self {
-            colors: ThemeColors {
-                primary: p.accent,
-                secondary: p.text_secondary,
-                background: p.background,
-                surface: p.background,
-                surface_elevated: p.background,
-                text: p.text,
-                text_secondary: p.text_secondary,
-                text_tertiary: p.text_tertiary,
-                disabled: p.disabled_bg,
-                error: p.error,
-                success: p.success,
-                warning: p.warning,
-                border: p.border,
-                divider: p.border,
-                focus_ring: p.accent,
-                selection: p.selection,
-                hover_overlay: p.hover,
-                press_overlay: p.press,
-                row_stripe: p.row_stripe,
-            },
-            // Half again the neutral scale. This theme already thickens every
-            // line it draws — borders, focus ring, slider track — because low
-            // vision needs edges it cannot miss. Separation carries grouping
-            // the same way contrast carries legibility, so widening the space
-            // is the other half of the same idea.
-            spacing: SpacingScale {
-                xs: 3.0,
-                sm: 6.0,
-                md: 12.0,
-                lg: 24.0,
-                xl: 36.0,
-                xxl: 48.0,
-            },
-            radii: RadiusScale::default(),
-            timing: ThemeTiming::default(),
-            focus_ring: FocusRingTheme {
-                style: FocusIndicatorStyle::Ring,
-                width: 3.0,  // Bold focus ring
-                offset: 2.0, // Wider offset for visibility
-                color: p.accent,
-                danger_color: p.error,
-                keyboard_only: false, // Always show focus — critical for accessibility
-            },
-            button: ButtonTheme {
-                border_width: 2.0, // Thicker borders
-                primary_background: Some(p.accent),
-                primary_hover: Some(p.accent_hover),
-                primary_pressed: Some(p.accent_pressed),
-                primary_text: Some(p.on_fill),
-                danger_text: Some(p.on_fill),
-                secondary_background: Some(Color::TRANSPARENT),
-                secondary_text: Some(p.accent),
-                ghost_hover_background: Some(p.hover),
-                disabled_background: Some(p.disabled_bg),
-                disabled_text: Some(p.disabled_text),
-                gradient_strength: 0.0,
-                ..Default::default()
-            },
-            text_input: TextInputTheme {
-                border_width: 2.0,
-                background: Some(p.background),
-                border_color: Some(p.border),
-                focus_border_color: Some(p.accent),
-                text_color: Some(p.text),
-                placeholder_color: Some(p.disabled_text),
-                selection_color: Some(p.selection),
-                cursor_color: Some(p.text),
-                cursor_width: 2.0,
-                ..Default::default()
-            },
-            checkbox: CheckboxTheme {
-                border_width: 2.0,
-                unchecked_background: Some(p.background),
-                unchecked_border: Some(p.border),
-                checked_background: Some(p.accent),
-                check_color: Some(p.on_fill),
-                hover_background: Some(p.hover),
-                ..Default::default()
-            },
-            slider: SliderTheme {
-                track_height: 6.0, // Thicker track for visibility
-                track_radius: 3.0,
-                track_background: Some(p.disabled_bg),
-                track_fill: Some(p.accent),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 22.0,
-                        color: p.background,
-                        border_width: 2.0,
-                        border_color: p.border,
-                        shadow_softness: 0.0, // No shadows
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: ThumbMaterial::Solid,
-                    },
-                    hover: Some(ThumbVisuals {
-                        size: 24.0,
-                        color: p.background,
-                        border_width: 2.0,
-                        border_color: p.accent,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    pressed: Some(ThumbVisuals {
-                        size: 26.0,
-                        color: p.hover,
-                        border_width: 3.0,
-                        border_color: p.accent,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: ThumbMaterial::Solid, // No glass
-                    }),
-                    disabled: Some(ThumbVisuals {
-                        size: 22.0,
-                        color: p.disabled_bg,
-                        border_width: 2.0,
-                        border_color: p.disabled_text,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    focused: None,
+            fields: super::ThemeFields {
+                colors: ThemeColors {
+                    primary: p.accent,
+                    secondary: p.text_secondary,
+                    background: p.background,
+                    surface: p.background,
+                    surface_elevated: p.background,
+                    text: p.text,
+                    text_secondary: p.text_secondary,
+                    text_tertiary: p.text_tertiary,
+                    disabled: p.disabled_bg,
+                    error: p.error,
+                    success: p.success,
+                    warning: p.warning,
+                    border: p.border,
+                    divider: p.border,
+                    focus_ring: p.accent,
+                    selection: p.selection,
+                    hover_overlay: p.hover,
+                    press_overlay: p.press,
+                    row_stripe: p.row_stripe,
                 },
-                ..Default::default()
+                // Half again the neutral scale. This theme already thickens every
+                // line it draws — borders, focus ring, slider track — because low
+                // vision needs edges it cannot miss. Separation carries grouping
+                // the same way contrast carries legibility, so widening the space
+                // is the other half of the same idea.
+                spacing: SpacingScale {
+                    xs: 3.0,
+                    sm: 6.0,
+                    md: 12.0,
+                    lg: 24.0,
+                    xl: 36.0,
+                    xxl: 48.0,
+                },
+                radii: RadiusScale::default(),
+                timing: ThemeTiming::default(),
+                focus_ring: FocusRingTheme {
+                    style: FocusIndicatorStyle::Ring,
+                    width: 3.0,  // Bold focus ring
+                    offset: 2.0, // Wider offset for visibility
+                    color: p.accent,
+                    danger_color: p.error,
+                    keyboard_only: false, // Always show focus — critical for accessibility
+                },
+                button: ButtonTheme {
+                    border_width: 2.0, // Thicker borders
+                    primary_background: Some(p.accent),
+                    primary_hover: Some(p.accent_hover),
+                    primary_pressed: Some(p.accent_pressed),
+                    primary_text: Some(p.on_fill),
+                    danger_text: Some(p.on_fill),
+                    secondary_background: Some(Color::TRANSPARENT),
+                    secondary_text: Some(p.accent),
+                    ghost_hover_background: Some(p.hover),
+                    disabled_background: Some(p.disabled_bg),
+                    disabled_text: Some(p.disabled_text),
+                    gradient_strength: 0.0,
+                    ..Default::default()
+                },
+                text_input: TextInputTheme {
+                    border_width: 2.0,
+                    background: Some(p.background),
+                    border_color: Some(p.border),
+                    focus_border_color: Some(p.accent),
+                    text_color: Some(p.text),
+                    placeholder_color: Some(p.disabled_text),
+                    selection_color: Some(p.selection),
+                    cursor_color: Some(p.text),
+                    cursor_width: 2.0,
+                    ..Default::default()
+                },
+                checkbox: CheckboxTheme {
+                    border_width: 2.0,
+                    unchecked_background: Some(p.background),
+                    unchecked_border: Some(p.border),
+                    checked_background: Some(p.accent),
+                    check_color: Some(p.on_fill),
+                    hover_background: Some(p.hover),
+                    ..Default::default()
+                },
+                slider: SliderTheme {
+                    track_height: 6.0, // Thicker track for visibility
+                    track_radius: 3.0,
+                    track_background: Some(p.disabled_bg),
+                    track_fill: Some(p.accent),
+                    thumb: InteractionStates {
+                        idle: ThumbVisuals {
+                            size: 22.0,
+                            color: p.background,
+                            border_width: 2.0,
+                            border_color: p.border,
+                            shadow_softness: 0.0, // No shadows
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: ThumbMaterial::Solid,
+                        },
+                        hover: Some(ThumbVisuals {
+                            size: 24.0,
+                            color: p.background,
+                            border_width: 2.0,
+                            border_color: p.accent,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: ThumbMaterial::Solid,
+                        }),
+                        pressed: Some(ThumbVisuals {
+                            size: 26.0,
+                            color: p.hover,
+                            border_width: 3.0,
+                            border_color: p.accent,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: ThumbMaterial::Solid, // No glass
+                        }),
+                        disabled: Some(ThumbVisuals {
+                            size: 22.0,
+                            color: p.disabled_bg,
+                            border_width: 2.0,
+                            border_color: p.disabled_text,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: ThumbMaterial::Solid,
+                        }),
+                        focused: None,
+                    },
+                    ..Default::default()
+                },
+                label: LabelTheme {
+                    color: Some(p.text),
+                    secondary_color: Some(p.text_secondary),
+                },
+                panel: PanelTheme {
+                    border_width: 2.0,
+                    background: Some(p.background),
+                    border_color: Some(p.border),
+                    shadow: 0.0, // No shadows — use borders
+                    shadow_color: None,
+                    glass_blur: 0.0, // No blur
+                    ..Default::default()
+                },
+                list: ListTheme {
+                    hover_background: Some(p.hover),
+                    selected_background: Some(p.accent),
+                    selected_text: Some(p.on_fill),
+                    ..Default::default()
+                },
+                menu: MenuTheme {
+                    border_width: 2.0,
+                    shadow: 0.0,
+                    shadow_color: Color::TRANSPARENT,
+                    background: Some(p.background),
+                    border_color: Some(p.border),
+                    hover_background: Some(p.accent),
+                    selected_background: Some(p.accent),
+                    selected_text: Some(p.on_fill),
+                    shortcut_color: Some(p.text_secondary),
+                    selected_shortcut_color: Some(p.on_fill),
+                    chevron_color: Some(p.text_secondary),
+                    selected_chevron_color: Some(p.on_fill),
+                    separator_color: Some(p.border),
+                    section_color: Some(p.text_secondary),
+                    ..Default::default()
+                },
+                menu_bar: MenuBarTheme {
+                    border_width: 2.0,
+                    background: Some(p.background),
+                    border_color: Some(p.border),
+                    title_color: Some(p.text),
+                    active_background: Some(p.accent),
+                    active_text: Some(p.on_fill),
+                    hover_background: Some(p.hover),
+                    ..Default::default()
+                },
+                select: SelectTheme {
+                    ..Default::default()
+                },
+                scroll_view: ScrollViewTheme {
+                    scrollbar_width: 10.0, // Wider for visibility
+                    track_color: Some(p.disabled_bg),
+                    thumb_color: Some(p.text_secondary),
+                    thumb_hover_color: Some(p.text),
+                    auto_hide: false, // Always show scrollbars
+                    ..Default::default()
+                },
+                tabs: TabsTheme {
+                    indicator_height: 3.0, // Thicker indicator
+                    indicator_color: Some(p.accent),
+                    active_text: Some(p.accent),
+                    inactive_text: Some(p.text_secondary),
+                    hover_background: Some(p.hover),
+                    border_bottom: Some((2.0, p.border)),
+                    ..Default::default()
+                },
+                toast: ToastTheme {
+                    background: Some(p.background),
+                    text_color: Some(p.text),
+                    shadow: 0.0,
+                    shadow_color: None,
+                    ..Default::default()
+                },
+                toggle: ToggleTheme {
+                    on_color: Some(p.accent),
+                    off_color: Some(p.disabled_bg),
+                    knob_color: Some(p.text),
+                    on_knob_color: Some(p.on_fill),
+                    track_border_width: 2.0,
+                    off_border_color: Some(p.border),
+                    on_border_color: Some(p.accent),
+                    knob_shadow_softness: 0.0, // No shadows
+                    knob_shadow_color: Color::TRANSPARENT,
+                    knob_shadow_offset: [0.0, 0.0],
+                    ..Default::default()
+                },
+                radio: RadioTheme {
+                    border_width: 2.0,
+                    unchecked_border: Some(p.border),
+                    checked_border: Some(p.accent),
+                    dot_color: Some(p.accent),
+                    hover_color: Some(p.hover),
+                    ..Default::default()
+                },
+                progress: ProgressTheme {
+                    bar_height: 8.0, // Thicker bar
+                    bar_radius: 4.0,
+                    track_color: Some(p.disabled_bg),
+                    fill_color: Some(p.accent),
+                    spinner_color: Some(p.accent),
+                    spinner_style: SpinnerStyle::Arc {
+                        sweep: 0.75,
+                        gradient: false,
+                    }, // No gradient
+                    ..Default::default()
+                },
+                split_view: SplitViewTheme {
+                    divider_width: 6.0, // Wider divider for easier grabbing
+                    divider_color: Some(p.border),
+                    divider_hover_color: Some(p.accent),
+                    divider_drag_color: Some(p.accent_pressed),
+                    handle_color: Some(p.text),
+                    ..Default::default()
+                },
+                table: TableTheme {
+                    header_background: Some(p.hover),
+                    header_text_color: Some(p.text),
+                    border_color: Some(p.border),
+                    border_width: 1.0,
+                    striped: true,
+                    resize_handle_color: Some(p.accent),
+                    sort_indicator_color: Some(p.text),
+                    ..Default::default()
+                },
+                icon_button: IconButtonMetrics::default(),
+                widget_icons: None,
             },
-            label: LabelTheme {
-                color: Some(p.text),
-                secondary_color: Some(p.text_secondary),
-            },
-            panel: PanelTheme {
-                border_width: 2.0,
-                background: Some(p.background),
-                border_color: Some(p.border),
-                shadow: 0.0, // No shadows — use borders
-                shadow_color: None,
-                glass_blur: 0.0, // No blur
-                ..Default::default()
-            },
-            list: ListTheme {
-                hover_background: Some(p.hover),
-                selected_background: Some(p.accent),
-                selected_text: Some(p.on_fill),
-                ..Default::default()
-            },
-            menu: MenuTheme {
-                border_width: 2.0,
-                shadow: 0.0,
-                shadow_color: Color::TRANSPARENT,
-                background: Some(p.background),
-                border_color: Some(p.border),
-                hover_background: Some(p.accent),
-                selected_background: Some(p.accent),
-                selected_text: Some(p.on_fill),
-                shortcut_color: Some(p.text_secondary),
-                selected_shortcut_color: Some(p.on_fill),
-                chevron_color: Some(p.text_secondary),
-                selected_chevron_color: Some(p.on_fill),
-                separator_color: Some(p.border),
-                section_color: Some(p.text_secondary),
-                ..Default::default()
-            },
-            menu_bar: MenuBarTheme {
-                border_width: 2.0,
-                background: Some(p.background),
-                border_color: Some(p.border),
-                title_color: Some(p.text),
-                active_background: Some(p.accent),
-                active_text: Some(p.on_fill),
-                hover_background: Some(p.hover),
-                ..Default::default()
-            },
-            select: SelectTheme {
-                ..Default::default()
-            },
-            scroll_view: ScrollViewTheme {
-                scrollbar_width: 10.0, // Wider for visibility
-                track_color: Some(p.disabled_bg),
-                thumb_color: Some(p.text_secondary),
-                thumb_hover_color: Some(p.text),
-                auto_hide: false, // Always show scrollbars
-                ..Default::default()
-            },
-            tabs: TabsTheme {
-                indicator_height: 3.0, // Thicker indicator
-                indicator_color: Some(p.accent),
-                active_text: Some(p.accent),
-                inactive_text: Some(p.text_secondary),
-                hover_background: Some(p.hover),
-                border_bottom: Some((2.0, p.border)),
-                ..Default::default()
-            },
-            toast: ToastTheme {
-                background: Some(p.background),
-                text_color: Some(p.text),
-                shadow: 0.0,
-                shadow_color: None,
-                ..Default::default()
-            },
-            toggle: ToggleTheme {
-                on_color: Some(p.accent),
-                off_color: Some(p.disabled_bg),
-                knob_color: Some(p.text),
-                on_knob_color: Some(p.on_fill),
-                track_border_width: 2.0,
-                off_border_color: Some(p.border),
-                on_border_color: Some(p.accent),
-                knob_shadow_softness: 0.0, // No shadows
-                knob_shadow_color: Color::TRANSPARENT,
-                knob_shadow_offset: [0.0, 0.0],
-                ..Default::default()
-            },
-            radio: RadioTheme {
-                border_width: 2.0,
-                unchecked_border: Some(p.border),
-                checked_border: Some(p.accent),
-                dot_color: Some(p.accent),
-                hover_color: Some(p.hover),
-                ..Default::default()
-            },
-            progress: ProgressTheme {
-                bar_height: 8.0, // Thicker bar
-                bar_radius: 4.0,
-                track_color: Some(p.disabled_bg),
-                fill_color: Some(p.accent),
-                spinner_color: Some(p.accent),
-                spinner_style: SpinnerStyle::Arc {
-                    sweep: 0.75,
-                    gradient: false,
-                }, // No gradient
-                ..Default::default()
-            },
-            split_view: SplitViewTheme {
-                divider_width: 6.0, // Wider divider for easier grabbing
-                divider_color: Some(p.border),
-                divider_hover_color: Some(p.accent),
-                divider_drag_color: Some(p.accent_pressed),
-                handle_color: Some(p.text),
-                ..Default::default()
-            },
-            table: TableTheme {
-                header_background: Some(p.hover),
-                header_text_color: Some(p.text),
-                border_color: Some(p.border),
-                border_width: 1.0,
-                striped: true,
-                resize_handle_color: Some(p.accent),
-                sort_indicator_color: Some(p.text),
-                ..Default::default()
-            },
-            icon_button: IconButtonMetrics::default(),
-            widget_icons: None,
         }
     }
 
     /// Sets pre-loaded widget icon textures on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
-        self.widget_icons = Some(icons);
+        self.fields.widget_icons = Some(icons);
         self
     }
 }
 
 impl Theme for HighContrastTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
+    super::delegate_theme_fields!(self.fields);
 
     fn selection_handles(&self) -> super::HandleTheme {
         super::HandleTheme {
             border_width: BORDER_WIDTH,
-            border_color: Some(self.colors.background),
+            border_color: Some(self.fields.colors.background),
             ..super::HandleTheme::teardrop()
         }
     }
@@ -562,78 +514,10 @@ impl Theme for HighContrastTheme {
         super::MagnifierTheme {
             zoom: 1.5,
             border_width: BORDER_WIDTH,
-            border_color: Some(self.colors.border),
+            border_color: Some(self.fields.colors.border),
             shadow_level: super::ShadowLevel::None,
             ..super::MagnifierTheme::bar(6.0)
         }
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
     }
 
     // These slots' trait defaults suit soft depth: thin rims, or none where
@@ -654,7 +538,7 @@ impl Theme for HighContrastTheme {
     fn tooltip_theme(&self) -> TooltipTheme {
         TooltipTheme {
             border_width: BORDER_WIDTH,
-            border_color: Some(self.colors.border),
+            border_color: Some(self.fields.colors.border),
             ..TooltipTheme::default()
         }
     }
@@ -662,7 +546,7 @@ impl Theme for HighContrastTheme {
     fn popover_theme(&self) -> PopoverTheme {
         PopoverTheme {
             border_width: BORDER_WIDTH,
-            border_color: Some(self.colors.border),
+            border_color: Some(self.fields.colors.border),
             ..PopoverTheme::default()
         }
     }
@@ -686,15 +570,6 @@ impl Theme for HighContrastTheme {
             chip_border_width: BORDER_WIDTH,
             ..BadgeTheme::default()
         }
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
     }
 
     // Platform abstractions tuned for accessibility

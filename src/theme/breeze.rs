@@ -216,31 +216,7 @@ fn dark() -> Scheme {
 /// anatomy.
 #[derive(Debug, Clone)]
 pub struct BreezeTheme {
-    colors: ThemeColors,
-    spacing: SpacingScale,
-    radii: RadiusScale,
-    timing: ThemeTiming,
-    focus_ring: FocusRingTheme,
-    button: ButtonTheme,
-    text_input: TextInputTheme,
-    checkbox: CheckboxTheme,
-    slider: SliderTheme,
-    label: LabelTheme,
-    panel: PanelTheme,
-    list: ListTheme,
-    menu: MenuTheme,
-    menu_bar: MenuBarTheme,
-    select: SelectTheme,
-    scroll_view: ScrollViewTheme,
-    tabs: TabsTheme,
-    toast: ToastTheme,
-    toggle: ToggleTheme,
-    radio: RadioTheme,
-    progress: ProgressTheme,
-    split_view: SplitViewTheme,
-    table: TableTheme,
-    icon_button: IconButtonMetrics,
-    widget_icons: Option<crate::icons::WidgetIcons>,
+    fields: super::ThemeFields,
     /// True when this instance was built by [`dark()`](Self::dark). The
     /// `dialog()`/`tooltip_theme()`/`popover_theme()` overrides are not part
     /// of the stored widget themes, so they resolve their own colors from the
@@ -271,334 +247,310 @@ impl BreezeTheme {
     fn with(s: &Scheme, dark_mode: bool) -> Self {
         let accent = palette::ACCENT;
         Self {
-            colors: ThemeColors {
-                primary: accent,
-                secondary: s.text_inactive,
-                background: s.background,
-                surface: s.surface,
-                // KDE menus and popovers sit on the view color, never a
-                // distinct elevated gray.
-                surface_elevated: s.surface,
-                text: s.text,
-                text_secondary: s.text_inactive,
-                text_tertiary: s.text_inactive,
-                disabled: s.disabled_bg,
-                error: palette::ERROR,
-                success: palette::SUCCESS,
-                warning: palette::WARNING,
-                border: s.border,
-                divider: s.hover,
-                focus_ring: accent,
-                selection: accent,
-                hover_overlay: s.hover,
-                press_overlay: s.button_alt,
-                row_stripe: s.surface_alt,
-            },
-            // KDE's spacing runs on the same 8px grid the neutral scale uses;
-            // Breeze's own control padding (4px inside a face) is carried by
-            // the widget values below rather than by a bespoke scale.
-            spacing: SpacingScale::default(),
-            // Breeze rounds everything by four pixels and no more.
-            radii: RadiusScale {
-                none: 0.0,
-                sm: 2.0,
-                md: 4.0,
-                lg: 4.0,
-                xl: 6.0,
-                full: 9999.0,
-            },
-            timing: ThemeTiming::default(),
-            // KDE paints its focus decoration as a solid accent ring — and it
-            // stays visible after a click, unlike macOS's keyboard-only ring.
-            focus_ring: FocusRingTheme {
-                color: accent,
-                danger_color: palette::ERROR,
-                width: 2.0,
-                offset: 1.0,
-                keyboard_only: false,
-                ..Default::default()
-            },
-            // Breeze's default button is an accent-rimmed face — the button
-            // face tinted with a light share of the accent, a darkened-accent
-            // rim, the active-foreground label — not a solid fill. Regular
-            // buttons keep the plain face under a neutral rim; their pointer
-            // states take the scheme's alternate rows.
-            button: ButtonTheme {
-                height: 28.0,
-                padding_horizontal: 16.0,
-                padding_vertical: 3.0,
-                corner_radius: 4.0,
-                border_width: 1.0,
-                primary_background: Some(tint(s.button_face, accent, 0.20)),
-                primary_hover: Some(tint(s.button_face, accent, 0.25)),
-                primary_pressed: Some(tint(s.button_face, accent, 0.30)),
-                primary_text: Some(s.default_label),
-                primary_border: Some((2.0, s.primary_rim)),
-                secondary_background: Some(s.button_face),
-                secondary_text: Some(s.text),
-                secondary_hover: Some(s.button_alt),
-                secondary_pressed: Some(s.secondary_pressed),
-                secondary_border: Some((1.0, s.border)),
-                danger_background: Some(s.button_face),
-                danger_hover: Some(s.danger_hover),
-                danger_pressed: Some(s.danger_pressed),
-                danger_text: Some(palette::ERROR),
-                danger_border: Some((2.0, palette::ERROR)),
-                ghost_text_color: Some(s.text),
-                ghost_hover_background: Some(s.hover),
-                disabled_background: Some(s.disabled_bg),
-                disabled_text: Some(s.text_inactive),
-                ..Default::default()
-            },
-            text_input: TextInputTheme {
-                height: 28.0,
-                padding_horizontal: 8.0,
-                padding_vertical: 4.0,
-                corner_radius: 4.0,
-                border_width: 1.0,
-                background: Some(s.surface),
-                border_color: Some(s.border),
-                focus_border_color: Some(accent),
-                text_color: Some(s.text),
-                placeholder_color: Some(s.text_inactive),
-                selection_color: Some(accent),
-                cursor_color: Some(s.text),
-                cursor_width: 1.0,
-                // Qt's default `PasswordMaskCharacter`.
-                password_mask: '\u{25CF}',
-                ..Default::default()
-            },
-            checkbox: CheckboxTheme {
-                size: 16.0,
-                corner_radius: 3.0,
-                border_width: 1.5,
-                unchecked_background: Some(s.surface),
-                unchecked_border: Some(s.border),
-                checked_background: Some(accent),
-                check_color: Some(s.on_accent),
-                hover_background: Some(s.button_alt),
-                ..Default::default()
-            },
-            slider: SliderTheme {
-                track_height: 6.0,
-                track_radius: 3.0,
-                track_background: Some(s.groove),
-                track_fill: Some(accent),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 18.0,
-                        color: Color::WHITE,
-                        border_width: 1.0,
-                        border_color: s.border,
-                        shadow_softness: 3.0,
-                        shadow_color: Color::BLACK.with_alpha(0.25),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    },
-                    hover: Some(ThumbVisuals {
-                        size: 18.0,
-                        color: Color::WHITE,
-                        border_width: 1.0,
-                        border_color: accent,
-                        shadow_softness: 3.0,
-                        shadow_color: Color::BLACK.with_alpha(0.25),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    pressed: Some(ThumbVisuals {
-                        size: 18.0,
-                        color: Color::WHITE,
-                        border_width: 1.0,
-                        border_color: accent,
-                        shadow_softness: 5.0,
-                        shadow_color: Color::BLACK.with_alpha(0.35),
-                        shadow_offset: [0.0, 2.0],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    disabled: None,
-                    focused: None,
+            fields: super::ThemeFields {
+                colors: ThemeColors {
+                    primary: accent,
+                    secondary: s.text_inactive,
+                    background: s.background,
+                    surface: s.surface,
+                    // KDE menus and popovers sit on the view color, never a
+                    // distinct elevated gray.
+                    surface_elevated: s.surface,
+                    text: s.text,
+                    text_secondary: s.text_inactive,
+                    text_tertiary: s.text_inactive,
+                    disabled: s.disabled_bg,
+                    error: palette::ERROR,
+                    success: palette::SUCCESS,
+                    warning: palette::WARNING,
+                    border: s.border,
+                    divider: s.hover,
+                    focus_ring: accent,
+                    selection: accent,
+                    hover_overlay: s.hover,
+                    press_overlay: s.button_alt,
+                    row_stripe: s.surface_alt,
                 },
-                ..Default::default()
+                // KDE's spacing runs on the same 8px grid the neutral scale uses;
+                // Breeze's own control padding (4px inside a face) is carried by
+                // the widget values below rather than by a bespoke scale.
+                spacing: SpacingScale::default(),
+                // Breeze rounds everything by four pixels and no more.
+                radii: RadiusScale {
+                    none: 0.0,
+                    sm: 2.0,
+                    md: 4.0,
+                    lg: 4.0,
+                    xl: 6.0,
+                    full: 9999.0,
+                },
+                timing: ThemeTiming::default(),
+                // KDE paints its focus decoration as a solid accent ring — and it
+                // stays visible after a click, unlike macOS's keyboard-only ring.
+                focus_ring: FocusRingTheme {
+                    color: accent,
+                    danger_color: palette::ERROR,
+                    width: 2.0,
+                    offset: 1.0,
+                    keyboard_only: false,
+                    ..Default::default()
+                },
+                // Breeze's default button is an accent-rimmed face — the button
+                // face tinted with a light share of the accent, a darkened-accent
+                // rim, the active-foreground label — not a solid fill. Regular
+                // buttons keep the plain face under a neutral rim; their pointer
+                // states take the scheme's alternate rows.
+                button: ButtonTheme {
+                    height: 28.0,
+                    padding_horizontal: 16.0,
+                    padding_vertical: 3.0,
+                    corner_radius: 4.0,
+                    border_width: 1.0,
+                    primary_background: Some(tint(s.button_face, accent, 0.20)),
+                    primary_hover: Some(tint(s.button_face, accent, 0.25)),
+                    primary_pressed: Some(tint(s.button_face, accent, 0.30)),
+                    primary_text: Some(s.default_label),
+                    primary_border: Some((2.0, s.primary_rim)),
+                    secondary_background: Some(s.button_face),
+                    secondary_text: Some(s.text),
+                    secondary_hover: Some(s.button_alt),
+                    secondary_pressed: Some(s.secondary_pressed),
+                    secondary_border: Some((1.0, s.border)),
+                    danger_background: Some(s.button_face),
+                    danger_hover: Some(s.danger_hover),
+                    danger_pressed: Some(s.danger_pressed),
+                    danger_text: Some(palette::ERROR),
+                    danger_border: Some((2.0, palette::ERROR)),
+                    ghost_text_color: Some(s.text),
+                    ghost_hover_background: Some(s.hover),
+                    disabled_background: Some(s.disabled_bg),
+                    disabled_text: Some(s.text_inactive),
+                    ..Default::default()
+                },
+                text_input: TextInputTheme {
+                    height: 28.0,
+                    padding_horizontal: 8.0,
+                    padding_vertical: 4.0,
+                    corner_radius: 4.0,
+                    border_width: 1.0,
+                    background: Some(s.surface),
+                    border_color: Some(s.border),
+                    focus_border_color: Some(accent),
+                    text_color: Some(s.text),
+                    placeholder_color: Some(s.text_inactive),
+                    selection_color: Some(accent),
+                    cursor_color: Some(s.text),
+                    cursor_width: 1.0,
+                    // Qt's default `PasswordMaskCharacter`.
+                    password_mask: '\u{25CF}',
+                    ..Default::default()
+                },
+                checkbox: CheckboxTheme {
+                    size: 16.0,
+                    corner_radius: 3.0,
+                    border_width: 1.5,
+                    unchecked_background: Some(s.surface),
+                    unchecked_border: Some(s.border),
+                    checked_background: Some(accent),
+                    check_color: Some(s.on_accent),
+                    hover_background: Some(s.button_alt),
+                    ..Default::default()
+                },
+                slider: SliderTheme {
+                    track_height: 6.0,
+                    track_radius: 3.0,
+                    track_background: Some(s.groove),
+                    track_fill: Some(accent),
+                    thumb: InteractionStates {
+                        idle: ThumbVisuals {
+                            size: 18.0,
+                            color: Color::WHITE,
+                            border_width: 1.0,
+                            border_color: s.border,
+                            shadow_softness: 3.0,
+                            shadow_color: Color::BLACK.with_alpha(0.25),
+                            shadow_offset: [0.0, 1.0],
+                            material: ThumbMaterial::Solid,
+                        },
+                        hover: Some(ThumbVisuals {
+                            size: 18.0,
+                            color: Color::WHITE,
+                            border_width: 1.0,
+                            border_color: accent,
+                            shadow_softness: 3.0,
+                            shadow_color: Color::BLACK.with_alpha(0.25),
+                            shadow_offset: [0.0, 1.0],
+                            material: ThumbMaterial::Solid,
+                        }),
+                        pressed: Some(ThumbVisuals {
+                            size: 18.0,
+                            color: Color::WHITE,
+                            border_width: 1.0,
+                            border_color: accent,
+                            shadow_softness: 5.0,
+                            shadow_color: Color::BLACK.with_alpha(0.35),
+                            shadow_offset: [0.0, 2.0],
+                            material: ThumbMaterial::Solid,
+                        }),
+                        disabled: None,
+                        focused: None,
+                    },
+                    ..Default::default()
+                },
+                label: LabelTheme {
+                    color: Some(s.text),
+                    secondary_color: Some(s.text_inactive),
+                },
+                // Breeze is flat: a card is the view color inside a border, with
+                // no shadow to lift it.
+                panel: PanelTheme {
+                    corner_radius: 4.0,
+                    background: Some(s.surface),
+                    border_width: 1.0,
+                    border_color: Some(s.hover),
+                    shadow: 0.0,
+                    ..Default::default()
+                },
+                // List rows are full-bleed: the hover and selection paints run
+                // edge to edge, KDE-style, with no inset pill.
+                list: ListTheme {
+                    item_radius: 0.0,
+                    highlight_inset: 0.0,
+                    hover_background: Some(s.hover),
+                    selected_background: Some(accent),
+                    selected_text: Some(s.on_accent),
+                    ..Default::default()
+                },
+                menu: MenuTheme {
+                    corner_radius: 4.0,
+                    border_width: 1.0,
+                    background: Some(s.surface),
+                    border_color: Some(s.border),
+                    item_radius: 4.0,
+                    highlight_inset: 4.0,
+                    hover_background: Some(accent.with_alpha(0.22)),
+                    selected_background: Some(accent),
+                    selected_text: Some(s.on_accent),
+                    shortcut_color: Some(s.text_inactive),
+                    selected_shortcut_color: Some(s.on_accent.with_alpha(0.8)),
+                    chevron_color: Some(s.text_inactive),
+                    selected_chevron_color: Some(s.on_accent),
+                    separator_color: Some(s.hover),
+                    section_color: Some(s.text_inactive),
+                    ..Default::default()
+                },
+                menu_bar: MenuBarTheme {
+                    border_width: 0.0,
+                    background: Some(s.background),
+                    title_color: Some(s.text),
+                    active_background: Some(accent),
+                    active_text: Some(s.on_accent),
+                    hover_background: Some(s.hover),
+                    ..Default::default()
+                },
+                select: SelectTheme {
+                    ..Default::default()
+                },
+                scroll_view: ScrollViewTheme {
+                    scrollbar_width: 10.0,
+                    scrollbar_radius: 5.0,
+                    min_thumb_height: 30.0,
+                    track_color: Some(Color::TRANSPARENT),
+                    thumb_color: Some(s.scroll),
+                    thumb_hover_color: Some(s.scroll_hover),
+                    auto_hide: true,
+                    fade_duration: 0.3,
+                    ..Default::default()
+                },
+                tabs: TabsTheme {
+                    height: 36.0,
+                    padding_horizontal: 14.0,
+                    indicator_height: 3.0,
+                    indicator_radius: 2.0,
+                    indicator_color: Some(accent),
+                    active_text: Some(s.text),
+                    inactive_text: Some(s.text_inactive),
+                    hover_background: Some(s.hover),
+                    border_bottom: Some((1.0, s.hover)),
+                    ..Default::default()
+                },
+                // Plasma toasts are dark bubbles in both modes.
+                toast: ToastTheme {
+                    corner_radius: 8.0,
+                    background: Some(s.toast_bg),
+                    text_color: Some(s.toast_text),
+                    shadow: 16.0,
+                    shadow_color: Some(Color::BLACK.with_alpha(0.40)),
+                    ..Default::default()
+                },
+                toggle: ToggleTheme {
+                    track_width: 38.0,
+                    track_height: 20.0,
+                    knob_width: 16.0,
+                    knob_height: 16.0,
+                    knob_inset: 2.0,
+                    on_color: Some(accent),
+                    off_color: Some(s.knob_off),
+                    knob_color: Some(Color::WHITE),
+                    knob_shadow_softness: 2.0,
+                    knob_shadow_color: Color::BLACK.with_alpha(0.20),
+                    knob_shadow_offset: [0.0, 1.0],
+                    track_border_width: 1.0,
+                    off_border_color: Some(s.border),
+                    on_border_color: Some(Color::TRANSPARENT),
+                    ..Default::default()
+                },
+                radio: RadioTheme {
+                    circle_size: 16.0,
+                    dot_size: 8.0,
+                    border_width: 1.5,
+                    unchecked_border: Some(s.border),
+                    checked_border: Some(accent),
+                    dot_color: Some(accent),
+                    hover_color: Some(s.hover),
+                    ..Default::default()
+                },
+                // Breeze's progress bar is a pill: solid blue in a solid gray
+                // trough, both flat.
+                progress: ProgressTheme {
+                    bar_height: 16.0,
+                    bar_radius: 8.0,
+                    track_color: Some(s.groove),
+                    fill_color: Some(accent),
+                    spinner_color: Some(accent),
+                    ..Default::default()
+                },
+                split_view: SplitViewTheme {
+                    divider_color: Some(s.hover),
+                    divider_hover_color: Some(accent.with_alpha(0.3)),
+                    divider_drag_color: Some(accent),
+                    handle_color: Some(s.text_inactive),
+                    ..Default::default()
+                },
+                table: TableTheme {
+                    header_background: Some(s.header),
+                    header_text_color: Some(s.text),
+                    border_color: Some(s.hover),
+                    resize_handle_color: Some(accent.with_alpha(0.4)),
+                    sort_indicator_color: Some(s.text_inactive),
+                    ..Default::default()
+                },
+                icon_button: IconButtonMetrics::default(),
+                widget_icons: None,
             },
-            label: LabelTheme {
-                color: Some(s.text),
-                secondary_color: Some(s.text_inactive),
-            },
-            // Breeze is flat: a card is the view color inside a border, with
-            // no shadow to lift it.
-            panel: PanelTheme {
-                corner_radius: 4.0,
-                background: Some(s.surface),
-                border_width: 1.0,
-                border_color: Some(s.hover),
-                shadow: 0.0,
-                ..Default::default()
-            },
-            // List rows are full-bleed: the hover and selection paints run
-            // edge to edge, KDE-style, with no inset pill.
-            list: ListTheme {
-                item_radius: 0.0,
-                highlight_inset: 0.0,
-                hover_background: Some(s.hover),
-                selected_background: Some(accent),
-                selected_text: Some(s.on_accent),
-                ..Default::default()
-            },
-            menu: MenuTheme {
-                corner_radius: 4.0,
-                border_width: 1.0,
-                background: Some(s.surface),
-                border_color: Some(s.border),
-                item_radius: 4.0,
-                highlight_inset: 4.0,
-                hover_background: Some(accent.with_alpha(0.22)),
-                selected_background: Some(accent),
-                selected_text: Some(s.on_accent),
-                shortcut_color: Some(s.text_inactive),
-                selected_shortcut_color: Some(s.on_accent.with_alpha(0.8)),
-                chevron_color: Some(s.text_inactive),
-                selected_chevron_color: Some(s.on_accent),
-                separator_color: Some(s.hover),
-                section_color: Some(s.text_inactive),
-                ..Default::default()
-            },
-            menu_bar: MenuBarTheme {
-                border_width: 0.0,
-                background: Some(s.background),
-                title_color: Some(s.text),
-                active_background: Some(accent),
-                active_text: Some(s.on_accent),
-                hover_background: Some(s.hover),
-                ..Default::default()
-            },
-            select: SelectTheme {
-                ..Default::default()
-            },
-            scroll_view: ScrollViewTheme {
-                scrollbar_width: 10.0,
-                scrollbar_radius: 5.0,
-                min_thumb_height: 30.0,
-                track_color: Some(Color::TRANSPARENT),
-                thumb_color: Some(s.scroll),
-                thumb_hover_color: Some(s.scroll_hover),
-                auto_hide: true,
-                fade_duration: 0.3,
-                ..Default::default()
-            },
-            tabs: TabsTheme {
-                height: 36.0,
-                padding_horizontal: 14.0,
-                indicator_height: 3.0,
-                indicator_radius: 2.0,
-                indicator_color: Some(accent),
-                active_text: Some(s.text),
-                inactive_text: Some(s.text_inactive),
-                hover_background: Some(s.hover),
-                border_bottom: Some((1.0, s.hover)),
-                ..Default::default()
-            },
-            // Plasma toasts are dark bubbles in both modes.
-            toast: ToastTheme {
-                corner_radius: 8.0,
-                background: Some(s.toast_bg),
-                text_color: Some(s.toast_text),
-                shadow: 16.0,
-                shadow_color: Some(Color::BLACK.with_alpha(0.40)),
-                ..Default::default()
-            },
-            toggle: ToggleTheme {
-                track_width: 38.0,
-                track_height: 20.0,
-                knob_width: 16.0,
-                knob_height: 16.0,
-                knob_inset: 2.0,
-                on_color: Some(accent),
-                off_color: Some(s.knob_off),
-                knob_color: Some(Color::WHITE),
-                knob_shadow_softness: 2.0,
-                knob_shadow_color: Color::BLACK.with_alpha(0.20),
-                knob_shadow_offset: [0.0, 1.0],
-                track_border_width: 1.0,
-                off_border_color: Some(s.border),
-                on_border_color: Some(Color::TRANSPARENT),
-                ..Default::default()
-            },
-            radio: RadioTheme {
-                circle_size: 16.0,
-                dot_size: 8.0,
-                border_width: 1.5,
-                unchecked_border: Some(s.border),
-                checked_border: Some(accent),
-                dot_color: Some(accent),
-                hover_color: Some(s.hover),
-                ..Default::default()
-            },
-            // Breeze's progress bar is a pill: solid blue in a solid gray
-            // trough, both flat.
-            progress: ProgressTheme {
-                bar_height: 16.0,
-                bar_radius: 8.0,
-                track_color: Some(s.groove),
-                fill_color: Some(accent),
-                spinner_color: Some(accent),
-                ..Default::default()
-            },
-            split_view: SplitViewTheme {
-                divider_color: Some(s.hover),
-                divider_hover_color: Some(accent.with_alpha(0.3)),
-                divider_drag_color: Some(accent),
-                handle_color: Some(s.text_inactive),
-                ..Default::default()
-            },
-            table: TableTheme {
-                header_background: Some(s.header),
-                header_text_color: Some(s.text),
-                border_color: Some(s.hover),
-                resize_handle_color: Some(accent.with_alpha(0.4)),
-                sort_indicator_color: Some(s.text_inactive),
-                ..Default::default()
-            },
-            icon_button: IconButtonMetrics::default(),
-            widget_icons: None,
             dark_mode,
         }
     }
 
     /// Sets pre-loaded widget icon textures on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
-        self.widget_icons = Some(icons);
+        self.fields.widget_icons = Some(icons);
         self
     }
 }
 
 impl Theme for BreezeTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
+    super::delegate_theme_fields!(self.fields);
 
     fn selection_handles(&self) -> super::HandleTheme {
         super::HandleTheme::teardrop()
@@ -606,74 +558,6 @@ impl Theme for BreezeTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::bar(4.0)
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
     }
 
     /// Breeze rounds by four pixels — enough to read as soft, never a pill
@@ -782,15 +666,6 @@ impl Theme for BreezeTheme {
     /// the 28px control heights above, not in a scaled layout.
     fn density(&self) -> Density {
         Density::default()
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
     }
 }
 
@@ -941,17 +816,17 @@ mod tests {
     #[test]
     fn both_modes_validate() {
         for theme in [BreezeTheme::new(), BreezeTheme::dark()] {
-            theme.button.debug_validate();
-            theme.text_input.debug_validate();
-            theme.checkbox.debug_validate();
-            theme.radio.debug_validate();
-            theme.toggle.debug_validate();
-            theme.progress.debug_validate();
-            theme.slider.debug_validate();
-            theme.scroll_view.debug_validate();
-            theme.tabs.debug_validate();
-            theme.list.debug_validate();
-            theme.table.debug_validate();
+            theme.button().debug_validate();
+            theme.text_input().debug_validate();
+            theme.checkbox().debug_validate();
+            theme.radio().debug_validate();
+            theme.toggle().debug_validate();
+            theme.progress().debug_validate();
+            theme.slider().debug_validate();
+            theme.scroll_view().debug_validate();
+            theme.tabs().debug_validate();
+            theme.list().debug_validate();
+            theme.table().debug_validate();
         }
     }
 

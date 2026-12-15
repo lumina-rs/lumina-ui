@@ -55,7 +55,9 @@ use std::collections::HashMap;
 
 use lumina::{Color, Radius, TextureId, View};
 
-use crate::theme::{ControlSize, ControlSizeSet, Theme, ThemeContext, current_control_size};
+use crate::theme::{
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Theme, ThemeContext, current_control_size,
+};
 
 // =============================================================================
 // Icon Source
@@ -241,6 +243,7 @@ struct IconButtonThemeColors {
     primary: Color,
     hover_overlay: Color,
     press_overlay: Color,
+    focus_style: FocusIndicatorStyle,
     focus_ring: Color,
     focus_width: f32,
     focus_offset: f32,
@@ -258,7 +261,8 @@ impl IconButtonThemeColors {
             primary: colors.primary,
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
-            focus_ring: colors.focus_ring,
+            focus_style: focus.style,
+            focus_ring: focus.color,
             focus_width: focus.width,
             focus_offset: focus.offset,
             button_height: button.height,
@@ -416,12 +420,14 @@ impl IconButton {
             .hover_style(lumina::StyleOverride::new().background(hover_bg))
             .pressed_style(lumina::StyleOverride::new().background(theme_colors.press_overlay))
             .focusable(true)
-            .focused_style(
-                lumina::StyleOverride::new()
-                    .outline(theme_colors.focus_width, theme_colors.focus_ring)
-                    .outline_offset(theme_colors.focus_offset),
-            )
             .transition(lumina::Transition::SNAPPY);
+        view = super::focus::focus_on_itself(
+            view,
+            theme_colors.focus_style,
+            theme_colors.focus_width,
+            theme_colors.focus_ring,
+            theme_colors.focus_offset,
+        );
 
         view = view.role(lumina::Role::Button).label(&self.label);
         if is_active {

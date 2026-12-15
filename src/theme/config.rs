@@ -2056,101 +2056,11 @@ impl CustomTheme {
 }
 
 impl Theme for CustomTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.config.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.config.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.config.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.config.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.config.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.config.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.config.text_input
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.config.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.config.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.config.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.config.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.config.list
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.config.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.config.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.config.tabs
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.config.menu
-    }
+    super::delegate_theme_fields!(self.config, icons: widget_icons);
 
     #[cfg(feature = "overlays")]
     fn context_menu(&self) -> ContextMenuTheme {
         self.config.context_menu.clone()
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.config.menu_bar
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.config.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.config.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.config.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.config.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.config.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.config.table
     }
 
     fn badge(&self) -> BadgeTheme {
@@ -2187,19 +2097,6 @@ impl Theme for CustomTheme {
 
     fn dialog(&self) -> DialogTheme {
         self.config.dialog.clone()
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.config.icon_button
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {

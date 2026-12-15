@@ -398,50 +398,20 @@ impl Tabs {
                     .a11y_disabled(self.disabled);
             }
 
-            // Focus indicator
-            if is_focused && !self.disabled {
-                let indicator_style = match tc.focus_style {
-                    FocusIndicatorStyle::Ring => {
-                        let offset = tc.focus_offset;
-                        Style::new()
-                            .position(Position::Absolute)
-                            .top(offset)
-                            .left(offset)
-                            .right(offset)
-                            .bottom(offset)
-                            .corner_radius(Radius::Px(4.0))
-                            .border(tc.focus_width, tc.focus_color)
-                            .background(Color::TRANSPARENT)
-                            .pointer_events(false)
-                    }
-                    FocusIndicatorStyle::Underline => Style::new()
-                        .position(Position::Absolute)
-                        .left(0.0)
-                        .right(0.0)
-                        .bottom(0.0)
-                        .height(tc.focus_width)
-                        .background(tc.focus_color)
-                        .pointer_events(false),
-                };
-
-                let focus_view = View::new().style(indicator_style).a11y_hidden(true);
-
-                tab_view = tab_view.child(focus_view);
-            }
-
             // Roving focus: Tab enters the bar at the active tab and the
             // arrow keys move between tabs from there, selecting as they go.
             if !self.disabled {
-                tab_view = tab_view
-                    .focusable(true)
-                    .tab_index(if is_active { 0 } else { -1 });
-                if let FocusIndicatorStyle::Ring = tc.focus_style {
-                    tab_view = tab_view.focused_style(
-                        StyleOverride::new()
-                            .outline(tc.focus_width, tc.focus_color)
-                            .outline_offset(tc.focus_offset),
-                    );
-                }
+                tab_view = super::focus::focus_on_itself_with(
+                    tab_view
+                        .focusable(true)
+                        .tab_index(if is_active { 0 } else { -1 }),
+                    tc.focus_style,
+                    tc.focus_width,
+                    tc.focus_color,
+                    tc.focus_offset,
+                    None,
+                    is_focused,
+                );
                 if let Some(sig) = &self.active_signal {
                     let sig = sig.clone();
                     let cb = on_change.clone();

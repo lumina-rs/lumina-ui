@@ -574,31 +574,7 @@ fn aqua_selection_gloss(p: &AquaAccentPalette) -> Gloss {
 /// ```
 #[derive(Debug, Clone)]
 pub struct AquaTheme {
-    colors: ThemeColors,
-    spacing: SpacingScale,
-    radii: RadiusScale,
-    timing: ThemeTiming,
-    focus_ring: FocusRingTheme,
-    button: ButtonTheme,
-    text_input: TextInputTheme,
-    checkbox: CheckboxTheme,
-    slider: SliderTheme,
-    label: LabelTheme,
-    panel: PanelTheme,
-    list: ListTheme,
-    menu: MenuTheme,
-    menu_bar: MenuBarTheme,
-    select: SelectTheme,
-    scroll_view: ScrollViewTheme,
-    tabs: TabsTheme,
-    toast: ToastTheme,
-    toggle: ToggleTheme,
-    radio: RadioTheme,
-    progress: ProgressTheme,
-    split_view: SplitViewTheme,
-    table: TableTheme,
-    icon_button: IconButtonMetrics,
-    widget_icons: Option<crate::icons::WidgetIcons>,
+    fields: super::ThemeFields,
 }
 
 impl Default for AquaTheme {
@@ -633,306 +609,286 @@ impl AquaTheme {
         let silver_flush = silver_control_gloss(false);
 
         Self {
-            colors: ThemeColors {
-                primary: accent,
-                secondary: palette::TEXT_SECONDARY,
-                background: palette::BACKGROUND,
-                surface: palette::SURFACE,
-                surface_elevated: palette::SURFACE_ELEVATED,
-                text: palette::TEXT_PRIMARY,
-                text_secondary: palette::TEXT_SECONDARY,
-                text_tertiary: palette::TEXT_TERTIARY,
-                disabled: palette::DISABLED_BG,
-                error: palette::ERROR,
-                success: palette::SUCCESS,
-                warning: palette::WARNING,
-                border: palette::BORDER,
-                divider: palette::DIVIDER,
-                focus_ring: accent.with_alpha(0.5),
-                selection: accent.with_alpha(0.30),
-                hover_overlay: palette::HOVER_OVERLAY,
-                press_overlay: palette::PRESS_OVERLAY,
-                row_stripe: Color::srgba(0.0, 0.0, 0.0, 0.03),
-            },
-            // The Aqua HIG's layout chapter, regular control size. Each step
-            // is a relationship that chapter names.
-            spacing: SpacingScale {
-                xs: 4.0,   // inside a control
-                sm: 8.0,   // a section label and its first control
-                md: 12.0,  // between buttons, between groups, around a separator
-                lg: 16.0,  // a group box inset within a tab pane
-                xl: 20.0,  // window side and bottom margin
-                xxl: 24.0, // an alert's side margin
-            },
-            radii: RadiusScale::default(),
-            timing: ThemeTiming::default(),
-            // The wide translucent ring approximates the gel halo for widgets
-            // without a surface (fields, checkboxes); gel buttons carry their
-            // halo in the shadow stack instead.
-            focus_ring: FocusRingTheme {
-                color: accent.with_alpha(0.5),
-                danger_color: palette::ERROR.with_alpha(0.4),
-                width: 3.0,
-                offset: 0.0,
-                ..Default::default()
-            },
-            button: ButtonTheme {
-                // Capsule push buttons; the gel geometry above is scaled to
-                // this height.
-                height: 32.0,
-                padding_horizontal: 26.0, // the reference's generous 2em
-                padding_vertical: 4.0,
-                border_width: 0.0, // the gel's rim shadow draws the edge
-                primary_text: Some(palette::TEXT_PRIMARY),
-                secondary_background: Some(palette::SILVER),
-                secondary_text: Some(palette::TEXT_PRIMARY),
-                ghost_hover_background: Some(palette::HOVER_OVERLAY),
-                disabled_background: Some(palette::DISABLED_BG),
-                disabled_text: Some(palette::DISABLED_TEXT),
-                primary_surface: Some(primary_gel),
-                secondary_surface: Some(silver_gel(accent.with_alpha(0.5))),
-                // Danger stays red in both appearances — it's semantic,
-                // not part of the blue/graphite accent family.
-                danger_surface: Some(danger_gel()),
-                ..Default::default()
-            },
-            text_input: TextInputTheme {
-                background: Some(Color::WHITE),
-                border_width: 0.0, // field_gloss draws the recessed bevel & rim
-                border_color: Some(Color::TRANSPARENT),
-                focus_border_color: Some(accent),
-                text_color: Some(palette::TEXT_PRIMARY),
-                placeholder_color: Some(palette::TEXT_TERTIARY),
-                selection_color: Some(accent.with_alpha(0.30)),
-                cursor_color: Some(palette::TEXT_PRIMARY),
-                corner_radius: 3.0,
-                stepper_width: 28.0,
-                field_gloss: Some(aqua_field_gloss()),
-                stepper_gloss: Some(silver_flush.clone()),
-                stepper_pressed_gloss: Some(accent_flush.clone()),
-                ..Default::default()
-            },
-            checkbox: CheckboxTheme {
-                size: 16.0,
-                corner_radius: 3.5,
-                border_width: 0.0, // the gel gloss's rim draws the edge
-                unchecked_background: Some(Color::WHITE),
-                unchecked_border: Some(Color::TRANSPARENT),
-                checked_background: Some(accent),
-                check_color: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(palette::HOVER_OVERLAY),
-                unchecked_gloss: Some(silver_small.clone()),
-                checked_gloss: Some(accent_small.clone()),
-                ..Default::default()
-            },
-            slider: SliderTheme {
-                track_height: 6.0,
-                track_radius: 3.0,
-                track_background: Some(Color::srgba(0.0, 0.0, 0.0, 0.14)),
-                track_fill: Some(accent),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 16.0,
-                        color: Color::WHITE,
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                        shadow_softness: 2.0,
-                        shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.22),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    },
-                    hover: None,
-                    pressed: None,
-                    disabled: None,
-                    focused: None,
+            fields: super::ThemeFields {
+                colors: ThemeColors {
+                    primary: accent,
+                    secondary: palette::TEXT_SECONDARY,
+                    background: palette::BACKGROUND,
+                    surface: palette::SURFACE,
+                    surface_elevated: palette::SURFACE_ELEVATED,
+                    text: palette::TEXT_PRIMARY,
+                    text_secondary: palette::TEXT_SECONDARY,
+                    text_tertiary: palette::TEXT_TERTIARY,
+                    disabled: palette::DISABLED_BG,
+                    error: palette::ERROR,
+                    success: palette::SUCCESS,
+                    warning: palette::WARNING,
+                    border: palette::BORDER,
+                    divider: palette::DIVIDER,
+                    focus_ring: accent.with_alpha(0.5),
+                    selection: accent.with_alpha(0.30),
+                    hover_overlay: palette::HOVER_OVERLAY,
+                    press_overlay: palette::PRESS_OVERLAY,
+                    row_stripe: Color::srgba(0.0, 0.0, 0.0, 0.03),
                 },
-                track_gloss: Some(sunken_trough_gloss(true)),
-                fill_gloss: Some(accent_rimless_gloss(&p, 0.65)),
-                thumb_gloss: Some(silver_small.clone()),
-                thumb_pressed_gloss: Some(accent_small.clone()),
+                // The Aqua HIG's layout chapter, regular control size. Each step
+                // is a relationship that chapter names.
+                spacing: SpacingScale {
+                    xs: 4.0,   // inside a control
+                    sm: 8.0,   // a section label and its first control
+                    md: 12.0,  // between buttons, between groups, around a separator
+                    lg: 16.0,  // a group box inset within a tab pane
+                    xl: 20.0,  // window side and bottom margin
+                    xxl: 24.0, // an alert's side margin
+                },
+                radii: RadiusScale::default(),
+                timing: ThemeTiming::default(),
+                // The wide translucent ring approximates the gel halo for widgets
+                // without a surface (fields, checkboxes); gel buttons carry their
+                // halo in the shadow stack instead.
+                focus_ring: FocusRingTheme {
+                    color: accent.with_alpha(0.5),
+                    danger_color: palette::ERROR.with_alpha(0.4),
+                    width: 3.0,
+                    offset: 0.0,
+                    ..Default::default()
+                },
+                button: ButtonTheme {
+                    // Capsule push buttons; the gel geometry above is scaled to
+                    // this height.
+                    height: 32.0,
+                    padding_horizontal: 26.0, // the reference's generous 2em
+                    padding_vertical: 4.0,
+                    border_width: 0.0, // the gel's rim shadow draws the edge
+                    primary_text: Some(palette::TEXT_PRIMARY),
+                    secondary_background: Some(palette::SILVER),
+                    secondary_text: Some(palette::TEXT_PRIMARY),
+                    ghost_hover_background: Some(palette::HOVER_OVERLAY),
+                    disabled_background: Some(palette::DISABLED_BG),
+                    disabled_text: Some(palette::DISABLED_TEXT),
+                    primary_surface: Some(primary_gel),
+                    secondary_surface: Some(silver_gel(accent.with_alpha(0.5))),
+                    // Danger stays red in both appearances — it's semantic,
+                    // not part of the blue/graphite accent family.
+                    danger_surface: Some(danger_gel()),
+                    ..Default::default()
+                },
+                text_input: TextInputTheme {
+                    background: Some(Color::WHITE),
+                    border_width: 0.0, // field_gloss draws the recessed bevel & rim
+                    border_color: Some(Color::TRANSPARENT),
+                    focus_border_color: Some(accent),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    placeholder_color: Some(palette::TEXT_TERTIARY),
+                    selection_color: Some(accent.with_alpha(0.30)),
+                    cursor_color: Some(palette::TEXT_PRIMARY),
+                    corner_radius: 3.0,
+                    stepper_width: 28.0,
+                    field_gloss: Some(aqua_field_gloss()),
+                    stepper_gloss: Some(silver_flush.clone()),
+                    stepper_pressed_gloss: Some(accent_flush.clone()),
+                    ..Default::default()
+                },
+                checkbox: CheckboxTheme {
+                    size: 16.0,
+                    corner_radius: 3.5,
+                    border_width: 0.0, // the gel gloss's rim draws the edge
+                    unchecked_background: Some(Color::WHITE),
+                    unchecked_border: Some(Color::TRANSPARENT),
+                    checked_background: Some(accent),
+                    check_color: Some(palette::TEXT_PRIMARY),
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    unchecked_gloss: Some(silver_small.clone()),
+                    checked_gloss: Some(accent_small.clone()),
+                    ..Default::default()
+                },
+                slider: SliderTheme {
+                    track_height: 6.0,
+                    track_radius: 3.0,
+                    track_background: Some(Color::srgba(0.0, 0.0, 0.0, 0.14)),
+                    track_fill: Some(accent),
+                    thumb: InteractionStates {
+                        idle: ThumbVisuals {
+                            size: 16.0,
+                            color: Color::WHITE,
+                            border_width: 0.0,
+                            border_color: Color::TRANSPARENT,
+                            shadow_softness: 2.0,
+                            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.22),
+                            shadow_offset: [0.0, 1.0],
+                            material: ThumbMaterial::Solid,
+                        },
+                        hover: None,
+                        pressed: None,
+                        disabled: None,
+                        focused: None,
+                    },
+                    track_gloss: Some(sunken_trough_gloss(true)),
+                    fill_gloss: Some(accent_rimless_gloss(&p, 0.65)),
+                    thumb_gloss: Some(silver_small.clone()),
+                    thumb_pressed_gloss: Some(accent_small.clone()),
+                },
+                label: LabelTheme {
+                    color: Some(palette::TEXT_PRIMARY),
+                    secondary_color: Some(palette::TEXT_SECONDARY),
+                },
+                panel: PanelTheme {
+                    background: Some(Color::WHITE),
+                    border_color: Some(palette::BORDER),
+                    glass_blur: 0.0,
+                    ..Default::default()
+                },
+                list: ListTheme {
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    selected_background: Some(accent),
+                    selected_gloss: Some(aqua_selection_gloss(&p)),
+                    selected_text: Some(Color::WHITE),
+                    ..Default::default()
+                },
+                menu: MenuTheme {
+                    background: Some(palette::SURFACE_ELEVATED),
+                    background_gradient: Some(menu_pinstripe()),
+                    border_color: Some(palette::BORDER),
+                    hover_background: Some(accent),
+                    selected_background: Some(accent),
+                    selected_text: Some(Color::WHITE),
+                    shortcut_color: Some(palette::TEXT_SECONDARY),
+                    selected_shortcut_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.7)),
+                    chevron_color: Some(palette::TEXT_SECONDARY),
+                    selected_chevron_color: Some(Color::WHITE),
+                    separator_color: Some(palette::DIVIDER),
+                    section_color: Some(palette::TEXT_SECONDARY),
+                    ..Default::default()
+                },
+                menu_bar: MenuBarTheme {
+                    background: Some(Color::srgba(0.93, 0.93, 0.95, 0.95)),
+                    border_color: Some(palette::BORDER),
+                    title_color: Some(palette::TEXT_PRIMARY),
+                    active_background: Some(accent),
+                    active_text: Some(Color::WHITE),
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    ..Default::default()
+                },
+                select: SelectTheme {
+                    trigger_gloss: Some(silver_small.clone()),
+                    chevron_cap_gloss: Some(accent_flush.clone()),
+                    chevron_cap_color: Some(palette::TEXT_PRIMARY),
+                    ..Default::default()
+                },
+                // Classic Aqua scrollbars were always on screen: 15px recessed
+                // troughs housing a glossy blue (or graphite) capsule thumb.
+                scroll_view: ScrollViewTheme {
+                    scrollbar_width: 15.0,
+                    scrollbar_radius: 7.5,
+                    min_thumb_height: 30.0,
+                    track_color: Some(Color::hex(0xE8E8EC)),
+                    thumb_color: Some(accent),
+                    thumb_hover_color: Some(accent),
+                    track_gloss: Some(sunken_trough_gloss(true)),
+                    thumb_gloss: Some(scrollbar_thumb_gloss(p.gel_stops, p.rim, p.crease)),
+                    thumb_hover_gloss: Some(scrollbar_thumb_gloss(
+                        p.gel_hover_stops,
+                        p.rim,
+                        p.crease,
+                    )),
+                    auto_hide: false,
+                    ..Default::default()
+                },
+                tabs: TabsTheme {
+                    height: 28.0,
+                    padding_horizontal: 14.0,
+                    gap: 2.0,
+                    indicator_height: 0.0,
+                    indicator_color: Some(accent),
+                    active_text: Some(palette::TEXT_PRIMARY),
+                    inactive_text: Some(palette::TEXT_PRIMARY),
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    border_bottom: Some((1.0, palette::BORDER)),
+                    active_gloss: Some(accent_rimless_gloss(&p, 0.0)),
+                    inactive_gloss: Some(silver_flush),
+                    active_border: Some((1.0, p.rim)),
+                    tab_corner_radii: [6.0, 6.0, 0.0, 0.0],
+                    ..Default::default()
+                },
+                toast: ToastTheme {
+                    background: Some(palette::SURFACE_ELEVATED),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.18)),
+                    ..Default::default()
+                },
+                // Classic Aqua had checkboxes rather than sliding switches; dress
+                // the switch track as a recessed trough so only the silver gel orb
+                // reads as convex glass.
+                toggle: ToggleTheme {
+                    track_width: 36.0,
+                    track_height: 18.0,
+                    knob_width: 14.0,
+                    knob_height: 14.0,
+                    knob_inset: 2.0,
+                    on_color: Some(accent),
+                    off_color: Some(Color::hex(0xDCDCE1)),
+                    knob_color: Some(Color::WHITE),
+                    track_border_width: 0.0,
+                    off_gloss: Some(sunken_trough_gloss(true)),
+                    on_gloss: Some(sunken_accent_trough_gloss(&p)),
+                    knob_gloss: Some(silver_small.clone()),
+                    ..Default::default()
+                },
+                radio: RadioTheme {
+                    circle_size: 16.0,
+                    dot_size: 5.5,
+                    border_width: 0.0, // the gel gloss's rim draws the edge
+                    unchecked_border: Some(Color::TRANSPARENT),
+                    checked_border: Some(Color::TRANSPARENT),
+                    dot_color: Some(palette::TEXT_PRIMARY),
+                    circle_gloss: Some(silver_small),
+                    checked_gloss: Some(accent_small),
+                    ..Default::default()
+                },
+                progress: ProgressTheme {
+                    bar_height: 14.0,
+                    bar_radius: 7.0,
+                    track_color: Some(Color::hex(0xE8E8EC)),
+                    fill_color: Some(accent),
+                    track_gloss: Some(sunken_trough_gloss(false)),
+                    fill_gloss: Some(accent_flush),
+                    fill_overlay: Some(progress_wave_overlay(p.wave_trough)),
+                    track_border: (1.0, Color::hex(0x9E9EA4)),
+                    spinner_size: 20.0,
+                    spinner_stroke_width: 2.5,
+                    spinner_color: Some(palette::TEXT_SECONDARY),
+                    spinner_style: SpinnerStyle::Dots { count: 12 },
+                },
+                split_view: SplitViewTheme {
+                    divider_color: Some(palette::DIVIDER),
+                    divider_hover_color: Some(accent.with_alpha(0.25)),
+                    divider_drag_color: Some(accent),
+                    handle_color: Some(palette::TEXT_TERTIARY),
+                    ..Default::default()
+                },
+                table: TableTheme {
+                    header_background: Some(palette::SURFACE),
+                    header_text_color: Some(palette::TEXT_SECONDARY),
+                    border_color: Some(palette::DIVIDER),
+                    resize_handle_color: Some(accent.with_alpha(0.4)),
+                    sort_indicator_color: Some(palette::TEXT_SECONDARY),
+                    ..Default::default()
+                },
+                icon_button: IconButtonMetrics::default(),
+                widget_icons: None,
             },
-            label: LabelTheme {
-                color: Some(palette::TEXT_PRIMARY),
-                secondary_color: Some(palette::TEXT_SECONDARY),
-            },
-            panel: PanelTheme {
-                background: Some(Color::WHITE),
-                border_color: Some(palette::BORDER),
-                glass_blur: 0.0,
-                ..Default::default()
-            },
-            list: ListTheme {
-                hover_background: Some(palette::HOVER_OVERLAY),
-                selected_background: Some(accent),
-                selected_gloss: Some(aqua_selection_gloss(&p)),
-                selected_text: Some(Color::WHITE),
-                ..Default::default()
-            },
-            menu: MenuTheme {
-                background: Some(palette::SURFACE_ELEVATED),
-                background_gradient: Some(menu_pinstripe()),
-                border_color: Some(palette::BORDER),
-                hover_background: Some(accent),
-                selected_background: Some(accent),
-                selected_text: Some(Color::WHITE),
-                shortcut_color: Some(palette::TEXT_SECONDARY),
-                selected_shortcut_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.7)),
-                chevron_color: Some(palette::TEXT_SECONDARY),
-                selected_chevron_color: Some(Color::WHITE),
-                separator_color: Some(palette::DIVIDER),
-                section_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
-            },
-            menu_bar: MenuBarTheme {
-                background: Some(Color::srgba(0.93, 0.93, 0.95, 0.95)),
-                border_color: Some(palette::BORDER),
-                title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(accent),
-                active_text: Some(Color::WHITE),
-                hover_background: Some(palette::HOVER_OVERLAY),
-                ..Default::default()
-            },
-            select: SelectTheme {
-                trigger_gloss: Some(silver_small.clone()),
-                chevron_cap_gloss: Some(accent_flush.clone()),
-                chevron_cap_color: Some(palette::TEXT_PRIMARY),
-                ..Default::default()
-            },
-            // Classic Aqua scrollbars were always on screen: 15px recessed
-            // troughs housing a glossy blue (or graphite) capsule thumb.
-            scroll_view: ScrollViewTheme {
-                scrollbar_width: 15.0,
-                scrollbar_radius: 7.5,
-                min_thumb_height: 30.0,
-                track_color: Some(Color::hex(0xE8E8EC)),
-                thumb_color: Some(accent),
-                thumb_hover_color: Some(accent),
-                track_gloss: Some(sunken_trough_gloss(true)),
-                thumb_gloss: Some(scrollbar_thumb_gloss(p.gel_stops, p.rim, p.crease)),
-                thumb_hover_gloss: Some(scrollbar_thumb_gloss(p.gel_hover_stops, p.rim, p.crease)),
-                auto_hide: false,
-                ..Default::default()
-            },
-            tabs: TabsTheme {
-                height: 28.0,
-                padding_horizontal: 14.0,
-                gap: 2.0,
-                indicator_height: 0.0,
-                indicator_color: Some(accent),
-                active_text: Some(palette::TEXT_PRIMARY),
-                inactive_text: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(palette::HOVER_OVERLAY),
-                border_bottom: Some((1.0, palette::BORDER)),
-                active_gloss: Some(accent_rimless_gloss(&p, 0.0)),
-                inactive_gloss: Some(silver_flush),
-                active_border: Some((1.0, p.rim)),
-                tab_corner_radii: [6.0, 6.0, 0.0, 0.0],
-                ..Default::default()
-            },
-            toast: ToastTheme {
-                background: Some(palette::SURFACE_ELEVATED),
-                text_color: Some(palette::TEXT_PRIMARY),
-                shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.18)),
-                ..Default::default()
-            },
-            // Classic Aqua had checkboxes rather than sliding switches; dress
-            // the switch track as a recessed trough so only the silver gel orb
-            // reads as convex glass.
-            toggle: ToggleTheme {
-                track_width: 36.0,
-                track_height: 18.0,
-                knob_width: 14.0,
-                knob_height: 14.0,
-                knob_inset: 2.0,
-                on_color: Some(accent),
-                off_color: Some(Color::hex(0xDCDCE1)),
-                knob_color: Some(Color::WHITE),
-                track_border_width: 0.0,
-                off_gloss: Some(sunken_trough_gloss(true)),
-                on_gloss: Some(sunken_accent_trough_gloss(&p)),
-                knob_gloss: Some(silver_small.clone()),
-                ..Default::default()
-            },
-            radio: RadioTheme {
-                circle_size: 16.0,
-                dot_size: 5.5,
-                border_width: 0.0, // the gel gloss's rim draws the edge
-                unchecked_border: Some(Color::TRANSPARENT),
-                checked_border: Some(Color::TRANSPARENT),
-                dot_color: Some(palette::TEXT_PRIMARY),
-                circle_gloss: Some(silver_small),
-                checked_gloss: Some(accent_small),
-                ..Default::default()
-            },
-            progress: ProgressTheme {
-                bar_height: 14.0,
-                bar_radius: 7.0,
-                track_color: Some(Color::hex(0xE8E8EC)),
-                fill_color: Some(accent),
-                track_gloss: Some(sunken_trough_gloss(false)),
-                fill_gloss: Some(accent_flush),
-                fill_overlay: Some(progress_wave_overlay(p.wave_trough)),
-                track_border: (1.0, Color::hex(0x9E9EA4)),
-                spinner_size: 20.0,
-                spinner_stroke_width: 2.5,
-                spinner_color: Some(palette::TEXT_SECONDARY),
-                spinner_style: SpinnerStyle::Dots { count: 12 },
-            },
-            split_view: SplitViewTheme {
-                divider_color: Some(palette::DIVIDER),
-                divider_hover_color: Some(accent.with_alpha(0.25)),
-                divider_drag_color: Some(accent),
-                handle_color: Some(palette::TEXT_TERTIARY),
-                ..Default::default()
-            },
-            table: TableTheme {
-                header_background: Some(palette::SURFACE),
-                header_text_color: Some(palette::TEXT_SECONDARY),
-                border_color: Some(palette::DIVIDER),
-                resize_handle_color: Some(accent.with_alpha(0.4)),
-                sort_indicator_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
-            },
-            icon_button: IconButtonMetrics::default(),
-            widget_icons: None,
         }
     }
 
     /// Sets pre-loaded widget icon textures on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
-        self.widget_icons = Some(icons);
+        self.fields.widget_icons = Some(icons);
         self
     }
 }
 
 impl Theme for AquaTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
+    super::delegate_theme_fields!(self.fields);
 
     fn selection_handles(&self) -> super::HandleTheme {
         super::HandleTheme::lollipop()
@@ -940,74 +896,6 @@ impl Theme for AquaTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::round()
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
     }
 
     /// Aqua push buttons are capsules — half-height corner radius.
@@ -1031,15 +919,6 @@ impl Theme for AquaTheme {
                 .with_size(TextTier::Footnote, 10.0),
             ..TypeScale::default()
         }
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
     }
 }
 

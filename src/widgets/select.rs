@@ -54,7 +54,7 @@ use lumina::{
 
 use lumina::Role;
 
-use super::focus::mark_focused;
+use super::focus::focus_on_itself_with;
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
 use crate::theme::{
@@ -773,16 +773,15 @@ impl Select {
                 ValidationResult::Warning(_) => tc.warning_color.with_alpha(0.4),
                 ValidationResult::Valid => tc.focus_color,
             };
-            let mut focused_override = StyleOverride::new().border_color(focus_border);
-            if let FocusIndicatorStyle::Ring = tc.focus_style {
-                focused_override = focused_override
-                    .outline(tc.focus_width, focus_ring_color)
-                    .outline_offset(tc.focus_offset);
-            }
-            trigger = trigger
-                .focusable(true)
-                .tab_index(0)
-                .focused_style(focused_override);
+            trigger = focus_on_itself_with(
+                trigger.focusable(true).tab_index(0),
+                tc.focus_style,
+                tc.focus_width,
+                focus_ring_color,
+                tc.focus_offset,
+                Some(StyleOverride::new().border_color(focus_border)),
+                focused,
+            );
             if let Some(cb) = on_blur {
                 trigger = trigger.on_blur(move || {
                     cb();
@@ -803,17 +802,6 @@ impl Select {
             // rather than an action being taken.
             .a11y_has_popup(lumina::a11y::HasPopup::Menu)
             .a11y_disabled(disabled);
-
-        // Focus indicator
-        if focused && !disabled {
-            trigger = mark_focused(
-                trigger,
-                tc.focus_style,
-                tc.focus_width,
-                tc.focus_color,
-                tc.focus_offset,
-            );
-        }
 
         // Helper to append an animated validation message drawer below the
         // trigger while keeping any Dropdown registration anchored to the

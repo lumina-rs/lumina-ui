@@ -35,7 +35,7 @@ use crate::theme::{
     ThemeContext,
 };
 use crate::widgets::collapsible::collapsible;
-use crate::widgets::focus::mark_focused;
+use crate::widgets::focus::focus_on_itself_with;
 use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
@@ -286,20 +286,18 @@ impl DisclosureGroup {
                 InteractionFeedback::Tint | InteractionFeedback::None => {}
             }
 
-            // Underline focus has no override form; it is drawn as a child
-            // for the static `.focused(true)` case only, as button does.
-            let focused_override = match tc.focus_style {
-                FocusIndicatorStyle::Ring => StyleOverride::new()
-                    .outline(tc.focus_width, tc.focus_color)
-                    .outline_offset(tc.focus_offset),
-                FocusIndicatorStyle::Underline => StyleOverride::new(),
-            };
-
-            header = header
-                .focusable(true)
-                .hover_style(StyleOverride::new().background(tc.hover_bg))
-                .pressed_style(pressed_override)
-                .focused_style(focused_override);
+            header = focus_on_itself_with(
+                header
+                    .focusable(true)
+                    .hover_style(StyleOverride::new().background(tc.hover_bg))
+                    .pressed_style(pressed_override),
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+                None,
+                self.focused,
+            );
 
             let signal = self.expanded_signal.take();
             let on_toggle = self.on_toggle.take();
@@ -313,16 +311,6 @@ impl DisclosureGroup {
                     }
                 });
             }
-        }
-
-        if self.focused && !self.disabled {
-            header = mark_focused(
-                header,
-                tc.focus_style,
-                tc.focus_width,
-                tc.focus_color,
-                tc.focus_offset,
-            );
         }
 
         // The body shares the chevron's left edge: the header's horizontal

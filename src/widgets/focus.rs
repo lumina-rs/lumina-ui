@@ -5,36 +5,14 @@ use lumina::{Color, InteractionState, Position, Style, StyleOverride, View};
 
 use crate::theme::FocusIndicatorStyle;
 
-/// Marks `control`, the drawn part of a widget that takes focus itself (a
-/// select's trigger, a disclosure group's header), as focused in the theme's
-/// style, for a static `.focused(true)`.
+/// Gives `control`, a view that takes keyboard focus itself (a button,
+/// tab, select trigger, or input), the theme's focus indicator while it has
+/// that focus.
 ///
 /// A ring is the control's own outline: a band on its SDF, `offset` outside
 /// it, so it follows the control's shape and stays centred on it wherever
 /// the control sits in its row. An underline is a child along the control's
-/// bottom edge.
-pub(crate) fn mark_focused(
-    control: View,
-    style: FocusIndicatorStyle,
-    width: f32,
-    color: Color,
-    offset: f32,
-) -> View {
-    match style {
-        FocusIndicatorStyle::Ring => {
-            control.with_style(|s| s.outline(width, color).outline_offset(offset))
-        }
-        FocusIndicatorStyle::Underline => {
-            control.child(View::new().style(underline(width, color)).a11y_hidden(true))
-        }
-    }
-}
-
-/// Gives `control`, a view that takes keyboard focus itself (a toast's
-/// button), the theme's focus indicator while it has that focus.
-///
-/// It is the indicator [`mark_focused`] draws. An underline is a child, and
-/// follows the control as its interaction group.
+/// bottom edge, following the control as its interaction group.
 pub(crate) fn focus_on_itself(
     control: View,
     style: FocusIndicatorStyle,
@@ -42,19 +20,48 @@ pub(crate) fn focus_on_itself(
     color: Color,
     offset: f32,
 ) -> View {
+    focus_on_itself_with(control, style, width, color, offset, None, false)
+}
+
+/// Like [`focus_on_itself`], merging optional `extra` focused overrides (such
+/// as a focused border colour on text inputs) and drawing the indicator from
+/// rest when `shown` is `true` (static `.focused(true)` previews).
+pub(crate) fn focus_on_itself_with(
+    control: View,
+    style: FocusIndicatorStyle,
+    width: f32,
+    color: Color,
+    offset: f32,
+    extra: Option<StyleOverride>,
+    shown: bool,
+) -> View {
     match style {
-        FocusIndicatorStyle::Ring => control.focused_style(
-            StyleOverride::new()
+        FocusIndicatorStyle::Ring => {
+            let ov = extra
+                .unwrap_or_default()
                 .outline(width, color)
-                .outline_offset(offset),
-        ),
-        FocusIndicatorStyle::Underline => control.interaction_group().child(
-            View::new()
-                .style(underline(width, color.with_alpha(0.0)))
-                .focused_style(StyleOverride::new().background(color))
-                .follow_group(InteractionState::Focused)
-                .a11y_hidden(true),
-        ),
+                .outline_offset(offset);
+            let control = control.focused_style(ov);
+            if shown {
+                control.with_style(|s| s.outline(width, color).outline_offset(offset))
+            } else {
+                control
+            }
+        }
+        FocusIndicatorStyle::Underline => {
+            let control = match extra {
+                Some(ov) => control.focused_style(ov),
+                None => control,
+            };
+            let resting = if shown { color } else { color.with_alpha(0.0) };
+            control.interaction_group().child(
+                View::new()
+                    .style(underline(width, resting))
+                    .focused_style(StyleOverride::new().background(color))
+                    .follow_group(InteractionState::Focused)
+                    .a11y_hidden(true),
+            )
+        }
     }
 }
 
@@ -64,7 +71,7 @@ pub(crate) fn focus_on_itself(
 ///
 /// The row is the part's interaction group, and the indicator follows its
 /// keyboard focus. `shown` draws it from the start, for a static
-/// `.focused(true)`; either way it is the indicator [`mark_focused`] draws.
+/// `.focused(true)`.
 pub(crate) fn focus_with_row(
     part: View,
     style: FocusIndicatorStyle,
@@ -311,12 +318,14 @@ pub(crate) mod tests {
     #[test]
     fn a_ring_is_the_controls_own_outline() {
         let control = View::new().style(Style::new().size(18.0, 18.0));
-        let (_, ring) = focus_ring(mark_focused(
+        let (_, ring) = focus_ring(focus_on_itself_with(
             control,
             FocusIndicatorStyle::Ring,
             3.0,
             Color::rgb(0, 122, 255),
             1.0,
+            None,
+            true,
         ));
         assert_eq!(ring.size, [18.0, 18.0], "the ring is drawn on the control");
         assert_eq!(ring.style.outline_width, 3.0);
@@ -326,12 +335,14 @@ pub(crate) mod tests {
     #[test]
     fn an_underline_is_a_child_along_the_bottom_edge() {
         let control = View::new().style(Style::new().size(40.0, 20.0));
-        let view = mark_focused(
+        let view = focus_on_itself_with(
             control,
             FocusIndicatorStyle::Underline,
             2.0,
             Color::rgb(0, 122, 255),
             1.0,
+            None,
+            true,
         );
         let line = view.child_views()[0].id();
         let mut tree = ViewTree::new(view).expect("tree");
@@ -341,5 +352,70 @@ pub(crate) mod tests {
             (line.x, line.y, line.width, line.height),
             (0.0, 18.0, 40.0, 2.0)
         );
+    }
+
+    #[test]
+    fn tab_focus_shows_underline_on_button_tabs_and_segmented_control() {
+        use crate::theme::DefaultTheme;
+        use crate::widgets::{button, segmented_control_static, tabs_static};
+
+        let mut theme = DefaultTheme::new();
+        theme.focus_ring.style = FocusIndicatorStyle::Underline;
+        let underline_h = theme.focus_ring.width;
+        let underline_color = theme.focus_ring.color;
+
+        let count_visible_underlines = |tree: &ViewTree, state: &InteractionContext| -> usize {
+            tree.generate_animated_quads(state)
+                .into_iter()
+                .filter(|q| {
+                    (q.size[1] - underline_h).abs() < 0.01
+                        && (q.style.background.r - underline_color.r).abs() < 0.01
+                        && (q.style.background.g - underline_color.g).abs() < 0.01
+                        && (q.style.background.b - underline_color.b).abs() < 0.01
+                        && q.style.background.a > 0.1
+                })
+                .count()
+        };
+
+        let cases: [(&str, View, View); 3] = [
+            (
+                "Button",
+                button("Save").theme(&theme).build(),
+                button("Save").theme(&theme).build(),
+            ),
+            (
+                "Tabs",
+                tabs_static(&["One", "Two"], 0).theme(&theme).build(),
+                tabs_static(&["One", "Two"], 0).theme(&theme).build(),
+            ),
+            (
+                "SegmentedControl",
+                segmented_control_static(&["Day", "Week"], Some(0))
+                    .theme(&theme)
+                    .build(),
+                segmented_control_static(&["Day", "Week"], Some(0))
+                    .theme(&theme)
+                    .build(),
+            ),
+        ];
+
+        for (name, idle_view, tab_view) in cases {
+            let mut idle_tree = ViewTree::new(idle_view).expect("idle tree");
+            idle_tree.compute_layout(400.0, 200.0).expect("idle layout");
+            let idle_state = InteractionContext::new();
+            assert_eq!(
+                count_visible_underlines(&idle_tree, &idle_state),
+                0,
+                "{name}: underline must be hidden before Tab focus"
+            );
+
+            let (tab_tree, tab_state) = tabbed_into(tab_view);
+            assert!(tab_state.is_focus_visible(), "{name}: Tab focused widget");
+            assert_eq!(
+                count_visible_underlines(&tab_tree, &tab_state),
+                1,
+                "{name}: live Tab focus must reveal the underline indicator"
+            );
+        }
     }
 }

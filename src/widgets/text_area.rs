@@ -782,53 +782,22 @@ impl TextArea {
             ValidationResult::Warning(_) => td.warning_color,
             ValidationResult::Valid => td.focus_border_color,
         };
-        let mut final_style = container_style;
-        if static_focused && !disabled {
-            match td.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    final_style = final_style.outline(td.focus_ring_width, ring_color);
-                }
-                FocusIndicatorStyle::Underline => {
-                    final_style = final_style.border_bottom(td.focus_ring_width, ring_color);
-                }
-            }
-        }
-
         let mut area_view = View::new()
-            .style(final_style)
+            .style(container_style)
             .key(key.clone())
             .focusable(!disabled)
             .children(children);
 
         if !disabled {
-            let mut focused_override = StyleOverride::new().border_color(focus_border_target);
-            match td.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    focused_override = focused_override.outline(td.focus_ring_width, ring_color);
-                    area_view = area_view.focused_style(focused_override);
-                }
-                FocusIndicatorStyle::Underline => {
-                    area_view = area_view.focused_style(focused_override);
-                    if !static_focused {
-                        area_view = area_view.interaction_group().child(
-                            View::new()
-                                .style(
-                                    Style::new()
-                                        .position(Position::Absolute)
-                                        .left(0.0)
-                                        .right(0.0)
-                                        .bottom(0.0)
-                                        .height(td.focus_ring_width)
-                                        .background(ring_color.with_alpha(0.0))
-                                        .pointer_events(false),
-                                )
-                                .focused_style(StyleOverride::new().background(ring_color))
-                                .follow_group(lumina::InteractionState::Focused)
-                                .a11y_hidden(true),
-                        );
-                    }
-                }
-            }
+            area_view = super::focus::focus_on_itself_with(
+                area_view,
+                td.focus_style,
+                td.focus_ring_width,
+                ring_color,
+                0.0,
+                Some(StyleOverride::new().border_color(focus_border_target)),
+                static_focused,
+            );
         }
 
         area_view = area_view.on_scroll({

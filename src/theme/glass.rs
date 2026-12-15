@@ -102,31 +102,7 @@ pub mod palette {
 /// Glass theme — dark vibrancy with real backdrop-blurred surfaces.
 #[derive(Debug, Clone)]
 pub struct GlassTheme {
-    colors: ThemeColors,
-    spacing: SpacingScale,
-    radii: RadiusScale,
-    timing: ThemeTiming,
-    focus_ring: FocusRingTheme,
-    button: ButtonTheme,
-    text_input: TextInputTheme,
-    checkbox: CheckboxTheme,
-    slider: SliderTheme,
-    label: LabelTheme,
-    panel: PanelTheme,
-    list: ListTheme,
-    menu: MenuTheme,
-    menu_bar: MenuBarTheme,
-    select: SelectTheme,
-    scroll_view: ScrollViewTheme,
-    tabs: TabsTheme,
-    toast: ToastTheme,
-    toggle: ToggleTheme,
-    radio: RadioTheme,
-    progress: ProgressTheme,
-    split_view: SplitViewTheme,
-    table: TableTheme,
-    icon_button: IconButtonMetrics,
-    widget_icons: Option<crate::icons::WidgetIcons>,
+    fields: super::ThemeFields,
 }
 
 impl Default for GlassTheme {
@@ -148,288 +124,264 @@ impl GlassTheme {
         };
 
         Self {
-            colors: ThemeColors {
-                primary: palette::ACCENT,
-                secondary: palette::TEXT_SECONDARY,
-                background: palette::BACKGROUND,
-                surface: palette::SURFACE,
-                surface_elevated: palette::SURFACE_ELEVATED,
-                text: palette::TEXT_PRIMARY,
-                text_secondary: palette::TEXT_SECONDARY,
-                text_tertiary: palette::TEXT_TERTIARY,
-                disabled: palette::DISABLED_BG,
-                error: palette::ERROR,
-                success: palette::SUCCESS,
-                warning: palette::WARNING,
-                border: palette::BORDER,
-                divider: palette::DIVIDER,
-                focus_ring: palette::FOCUS_RING,
-                selection: palette::SELECTION,
-                hover_overlay: palette::HOVER_BACKGROUND,
-                press_overlay: palette::PRESS_OVERLAY,
-                row_stripe: Color::srgba(1.0, 1.0, 1.0, 0.025),
-            },
-            spacing: SpacingScale::default(),
-            radii,
-            timing: ThemeTiming::default(),
-            focus_ring: FocusRingTheme {
-                color: palette::FOCUS_RING,
-                danger_color: palette::ERROR.with_alpha(0.55),
-                width: 2.5,
-                ..Default::default()
-            },
-            button: ButtonTheme {
-                corner_radius: radii.lg,
-                primary_background: Some(palette::ACCENT),
-                primary_hover: Some(palette::ACCENT_HOVER),
-                primary_pressed: Some(palette::ACCENT_PRESSED),
-                primary_text: Some(Color::WHITE),
-                // Secondary buttons are translucent pills over the glass surface.
-                secondary_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.10)),
-                secondary_text: Some(Color::WHITE),
-                ghost_text_color: Some(palette::TEXT_PRIMARY),
-                ghost_hover_background: Some(palette::HOVER_BACKGROUND),
-                disabled_background: Some(palette::DISABLED_BG),
-                disabled_text: Some(palette::DISABLED_TEXT),
-                ..Default::default()
-            },
-            text_input: TextInputTheme {
-                corner_radius: radii.md,
-                background: Some(palette::INPUT_SURFACE),
-                border_color: Some(palette::BORDER),
-                focus_border_color: Some(palette::ACCENT),
-                text_color: Some(palette::TEXT_PRIMARY),
-                placeholder_color: Some(palette::TEXT_TERTIARY),
-                selection_color: Some(palette::SELECTION),
-                cursor_color: Some(palette::ACCENT),
-                ..Default::default()
-            },
-            checkbox: CheckboxTheme {
-                unchecked_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.08)),
-                unchecked_border: Some(palette::BORDER_STRONG),
-                checked_background: Some(palette::ACCENT),
-                check_color: Some(Color::WHITE),
-                hover_background: Some(palette::HOVER_BACKGROUND),
-                ..Default::default()
-            },
-            slider: SliderTheme {
-                track_height: 4.0,
-                track_radius: 2.0,
-                track_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.15)),
-                track_fill: Some(palette::ACCENT),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 20.0,
-                        color: Color::WHITE,
-                        border_width: 0.5,
-                        border_color: Color::srgba(0.0, 0.0, 0.0, 0.20),
-                        shadow_softness: 5.0,
-                        shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.35),
-                        shadow_offset: [0.0, 1.0],
-                        material: ThumbMaterial::Solid,
-                    },
-                    hover: None,
-                    // On press, the thumb grows and becomes glass — you can see the
-                    // track value through it.
-                    pressed: Some(ThumbVisuals {
-                        size: 26.0,
-                        color: Color::TRANSPARENT,
-                        border_width: 0.5,
-                        border_color: Color::srgba(1.0, 1.0, 1.0, 0.25),
-                        shadow_softness: 8.0,
-                        shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.45),
-                        shadow_offset: [0.0, 2.0],
-                        material: ThumbMaterial::Glass {
-                            blur_radius: 12.0,
-                            tint: Color::srgba(1.0, 1.0, 1.0, 0.20),
-                        },
-                    }),
-                    disabled: Some(ThumbVisuals {
-                        size: 20.0,
-                        color: Color::srgba(1.0, 1.0, 1.0, 0.20),
-                        border_width: 0.5,
-                        border_color: Color::srgba(1.0, 1.0, 1.0, 0.05),
-                        shadow_softness: 2.0,
-                        shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.20),
-                        shadow_offset: [0.0, 0.5],
-                        material: ThumbMaterial::Solid,
-                    }),
-                    focused: None,
+            fields: super::ThemeFields {
+                colors: ThemeColors {
+                    primary: palette::ACCENT,
+                    secondary: palette::TEXT_SECONDARY,
+                    background: palette::BACKGROUND,
+                    surface: palette::SURFACE,
+                    surface_elevated: palette::SURFACE_ELEVATED,
+                    text: palette::TEXT_PRIMARY,
+                    text_secondary: palette::TEXT_SECONDARY,
+                    text_tertiary: palette::TEXT_TERTIARY,
+                    disabled: palette::DISABLED_BG,
+                    error: palette::ERROR,
+                    success: palette::SUCCESS,
+                    warning: palette::WARNING,
+                    border: palette::BORDER,
+                    divider: palette::DIVIDER,
+                    focus_ring: palette::FOCUS_RING,
+                    selection: palette::SELECTION,
+                    hover_overlay: palette::HOVER_BACKGROUND,
+                    press_overlay: palette::PRESS_OVERLAY,
+                    row_stripe: Color::srgba(1.0, 1.0, 1.0, 0.025),
                 },
-                ..Default::default()
-            },
-            label: LabelTheme {
-                color: Some(palette::TEXT_PRIMARY),
-                secondary_color: Some(palette::TEXT_SECONDARY),
-            },
-            // Cards are the measured regular glass, which draws no border
-            // and no shadow at rest; the widget layers whatever is declared
-            // here onto the material, so both stay zero.
-            panel: PanelTheme {
-                corner_radius: radii.xl,
-                border_width: 0.0,
-                background: Some(palette::SURFACE),
-                border_color: Some(palette::BORDER),
-                shadow: 0.0,
-                shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.40)),
-                material: Some(Material::glass(GlassVariant::Regular, ColorScheme::Dark)),
-                ..Default::default()
-            },
-            list: ListTheme {
-                hover_background: Some(palette::HOVER_BACKGROUND),
-                selected_background: Some(palette::ACCENT_PRESSED),
-                selected_text: Some(Color::WHITE),
-                ..Default::default()
-            },
-            // Menus are the measured menu surface: its own fill, a lighter
-            // blur than a card, and (light appearance) a rim inside the
-            // edge, all in the preset. The reference draws no outline and
-            // no shadow around a menu, so none is declared here.
-            // The highlight sits 5 px inside the menu and its corners are
-            // concentric with the menu's: radius = 12.75 − 5. A hovered
-            // item's shortcut goes fully white, like its label.
-            menu: MenuTheme {
-                corner_radius: 12.75,
-                border_width: 0.0,
-                padding: 5.0,
-                shadow: 0.0,
-                shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
-                background: Some(palette::SURFACE_ELEVATED),
-                border_color: Some(palette::BORDER),
-                material: Some(Material::glass(GlassVariant::Menu, ColorScheme::Dark)),
+                spacing: SpacingScale::default(),
+                radii,
+                timing: ThemeTiming::default(),
+                focus_ring: FocusRingTheme {
+                    color: palette::FOCUS_RING,
+                    danger_color: palette::ERROR.with_alpha(0.55),
+                    width: 2.5,
+                    ..Default::default()
+                },
+                button: ButtonTheme {
+                    corner_radius: radii.lg,
+                    primary_background: Some(palette::ACCENT),
+                    primary_hover: Some(palette::ACCENT_HOVER),
+                    primary_pressed: Some(palette::ACCENT_PRESSED),
+                    primary_text: Some(Color::WHITE),
+                    // Secondary buttons are translucent pills over the glass surface.
+                    secondary_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.10)),
+                    secondary_text: Some(Color::WHITE),
+                    ghost_text_color: Some(palette::TEXT_PRIMARY),
+                    ghost_hover_background: Some(palette::HOVER_BACKGROUND),
+                    disabled_background: Some(palette::DISABLED_BG),
+                    disabled_text: Some(palette::DISABLED_TEXT),
+                    ..Default::default()
+                },
+                text_input: TextInputTheme {
+                    corner_radius: radii.md,
+                    background: Some(palette::INPUT_SURFACE),
+                    border_color: Some(palette::BORDER),
+                    focus_border_color: Some(palette::ACCENT),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    placeholder_color: Some(palette::TEXT_TERTIARY),
+                    selection_color: Some(palette::SELECTION),
+                    cursor_color: Some(palette::ACCENT),
+                    ..Default::default()
+                },
+                checkbox: CheckboxTheme {
+                    unchecked_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.08)),
+                    unchecked_border: Some(palette::BORDER_STRONG),
+                    checked_background: Some(palette::ACCENT),
+                    check_color: Some(Color::WHITE),
+                    hover_background: Some(palette::HOVER_BACKGROUND),
+                    ..Default::default()
+                },
+                slider: SliderTheme {
+                    track_height: 4.0,
+                    track_radius: 2.0,
+                    track_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.15)),
+                    track_fill: Some(palette::ACCENT),
+                    thumb: InteractionStates {
+                        idle: ThumbVisuals {
+                            size: 20.0,
+                            color: Color::WHITE,
+                            border_width: 0.5,
+                            border_color: Color::srgba(0.0, 0.0, 0.0, 0.20),
+                            shadow_softness: 5.0,
+                            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.35),
+                            shadow_offset: [0.0, 1.0],
+                            material: ThumbMaterial::Solid,
+                        },
+                        hover: None,
+                        // On press, the thumb grows and becomes glass — you can see the
+                        // track value through it.
+                        pressed: Some(ThumbVisuals {
+                            size: 26.0,
+                            color: Color::TRANSPARENT,
+                            border_width: 0.5,
+                            border_color: Color::srgba(1.0, 1.0, 1.0, 0.25),
+                            shadow_softness: 8.0,
+                            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.45),
+                            shadow_offset: [0.0, 2.0],
+                            material: ThumbMaterial::Glass {
+                                blur_radius: 12.0,
+                                tint: Color::srgba(1.0, 1.0, 1.0, 0.20),
+                            },
+                        }),
+                        disabled: Some(ThumbVisuals {
+                            size: 20.0,
+                            color: Color::srgba(1.0, 1.0, 1.0, 0.20),
+                            border_width: 0.5,
+                            border_color: Color::srgba(1.0, 1.0, 1.0, 0.05),
+                            shadow_softness: 2.0,
+                            shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.20),
+                            shadow_offset: [0.0, 0.5],
+                            material: ThumbMaterial::Solid,
+                        }),
+                        focused: None,
+                    },
+                    ..Default::default()
+                },
+                label: LabelTheme {
+                    color: Some(palette::TEXT_PRIMARY),
+                    secondary_color: Some(palette::TEXT_SECONDARY),
+                },
+                // Cards are the measured regular glass, which draws no border
+                // and no shadow at rest; the widget layers whatever is declared
+                // here onto the material, so both stay zero.
+                panel: PanelTheme {
+                    corner_radius: radii.xl,
+                    border_width: 0.0,
+                    background: Some(palette::SURFACE),
+                    border_color: Some(palette::BORDER),
+                    shadow: 0.0,
+                    shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.40)),
+                    material: Some(Material::glass(GlassVariant::Regular, ColorScheme::Dark)),
+                    ..Default::default()
+                },
+                list: ListTheme {
+                    hover_background: Some(palette::HOVER_BACKGROUND),
+                    selected_background: Some(palette::ACCENT_PRESSED),
+                    selected_text: Some(Color::WHITE),
+                    ..Default::default()
+                },
+                // Menus are the measured menu surface: its own fill, a lighter
+                // blur than a card, and (light appearance) a rim inside the
+                // edge, all in the preset. The reference draws no outline and
+                // no shadow around a menu, so none is declared here.
+                // The highlight sits 5 px inside the menu and its corners are
+                // concentric with the menu's: radius = 12.75 − 5. A hovered
+                // item's shortcut goes fully white, like its label.
+                menu: MenuTheme {
+                    corner_radius: 12.75,
+                    border_width: 0.0,
+                    padding: 5.0,
+                    shadow: 0.0,
+                    shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.50),
+                    background: Some(palette::SURFACE_ELEVATED),
+                    border_color: Some(palette::BORDER),
+                    material: Some(Material::glass(GlassVariant::Menu, ColorScheme::Dark)),
 
-                item_height: 28.0,
-                item_padding: 12.0,
-                item_radius: 7.75,
-                highlight_inset: 5.0,
-                hover_background: Some(palette::HOVER_BACKGROUND),
-                selected_background: Some(palette::ACCENT_PRESSED),
-                selected_text: Some(Color::WHITE),
+                    item_height: 28.0,
+                    item_padding: 12.0,
+                    item_radius: 7.75,
+                    highlight_inset: 5.0,
+                    hover_background: Some(palette::HOVER_BACKGROUND),
+                    selected_background: Some(palette::ACCENT_PRESSED),
+                    selected_text: Some(Color::WHITE),
 
-                shortcut_color: Some(palette::TEXT_TERTIARY),
-                selected_shortcut_color: Some(Color::WHITE),
-                chevron_color: Some(palette::TEXT_TERTIARY),
-                selected_chevron_color: Some(Color::WHITE),
+                    shortcut_color: Some(palette::TEXT_TERTIARY),
+                    selected_shortcut_color: Some(Color::WHITE),
+                    chevron_color: Some(palette::TEXT_TERTIARY),
+                    selected_chevron_color: Some(Color::WHITE),
 
-                separator_color: Some(palette::DIVIDER),
-                section_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
+                    separator_color: Some(palette::DIVIDER),
+                    section_color: Some(palette::TEXT_SECONDARY),
+                    ..Default::default()
+                },
+                // Menu bar: transparent strip; the active item gets a translucent pill.
+                menu_bar: MenuBarTheme {
+                    background: Some(Color::TRANSPARENT),
+                    border_width: 0.0,
+                    title_color: Some(palette::TEXT_PRIMARY),
+                    active_background: Some(palette::ACCENT_PRESSED),
+                    active_text: Some(palette::TEXT_PRIMARY),
+                    hover_background: Some(palette::HOVER_BACKGROUND),
+                    ..Default::default()
+                },
+                // Select dropdowns reuse MenuThemeColors so they get the menu blur for free,
+                // but Select also exposes its own background; mirror it for consistency.
+                select: SelectTheme {
+                    ..Default::default()
+                },
+                scroll_view: ScrollViewTheme {
+                    track_color: Some(Color::TRANSPARENT),
+                    thumb_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.30)),
+                    thumb_hover_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.50)),
+                    ..Default::default()
+                },
+                tabs: TabsTheme {
+                    indicator_color: Some(palette::ACCENT),
+                    active_text: Some(palette::ACCENT),
+                    inactive_text: Some(palette::TEXT_SECONDARY),
+                    hover_background: Some(palette::HOVER_BACKGROUND),
+                    border_bottom: Some((1.0, palette::BORDER)),
+                    ..Default::default()
+                },
+                toast: ToastTheme {
+                    background: Some(palette::SURFACE_ELEVATED),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.50)),
+                    ..Default::default()
+                },
+                toggle: ToggleTheme {
+                    on_color: Some(palette::ACCENT),
+                    off_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.16)),
+                    knob_color: Some(Color::WHITE),
+                    track_border_width: 1.0,
+                    off_border_color: Some(palette::BORDER),
+                    ..Default::default()
+                },
+                radio: RadioTheme {
+                    unchecked_border: Some(palette::BORDER_STRONG),
+                    checked_border: Some(palette::ACCENT),
+                    dot_color: Some(Color::WHITE),
+                    ..Default::default()
+                },
+                progress: ProgressTheme {
+                    track_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                    fill_color: Some(palette::ACCENT),
+                    spinner_color: Some(palette::ACCENT),
+                    ..Default::default()
+                },
+                split_view: SplitViewTheme {
+                    divider_color: Some(palette::DIVIDER),
+                    divider_hover_color: Some(palette::ACCENT.with_alpha(0.35)),
+                    divider_drag_color: Some(palette::ACCENT),
+                    handle_color: Some(palette::TEXT_TERTIARY),
+                    ..Default::default()
+                },
+                table: TableTheme {
+                    // Table headers ride on top of the panel glass, so they want
+                    // their own subtle tint to separate from the body.
+                    header_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.05)),
+                    header_text_color: Some(palette::TEXT_SECONDARY),
+                    border_color: Some(palette::DIVIDER),
+                    resize_handle_color: Some(palette::ACCENT.with_alpha(0.45)),
+                    sort_indicator_color: Some(palette::TEXT_SECONDARY),
+                    ..Default::default()
+                },
+                icon_button: IconButtonMetrics {
+                    hover_opacity: 0.12, // Brighter on dark glass
+                    ..Default::default()
+                },
+                widget_icons: None,
             },
-            // Menu bar: transparent strip; the active item gets a translucent pill.
-            menu_bar: MenuBarTheme {
-                background: Some(Color::TRANSPARENT),
-                border_width: 0.0,
-                title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(palette::ACCENT_PRESSED),
-                active_text: Some(palette::TEXT_PRIMARY),
-                hover_background: Some(palette::HOVER_BACKGROUND),
-                ..Default::default()
-            },
-            // Select dropdowns reuse MenuThemeColors so they get the menu blur for free,
-            // but Select also exposes its own background; mirror it for consistency.
-            select: SelectTheme {
-                ..Default::default()
-            },
-            scroll_view: ScrollViewTheme {
-                track_color: Some(Color::TRANSPARENT),
-                thumb_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.30)),
-                thumb_hover_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.50)),
-                ..Default::default()
-            },
-            tabs: TabsTheme {
-                indicator_color: Some(palette::ACCENT),
-                active_text: Some(palette::ACCENT),
-                inactive_text: Some(palette::TEXT_SECONDARY),
-                hover_background: Some(palette::HOVER_BACKGROUND),
-                border_bottom: Some((1.0, palette::BORDER)),
-                ..Default::default()
-            },
-            toast: ToastTheme {
-                background: Some(palette::SURFACE_ELEVATED),
-                text_color: Some(palette::TEXT_PRIMARY),
-                shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.50)),
-                ..Default::default()
-            },
-            toggle: ToggleTheme {
-                on_color: Some(palette::ACCENT),
-                off_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.16)),
-                knob_color: Some(Color::WHITE),
-                track_border_width: 1.0,
-                off_border_color: Some(palette::BORDER),
-                ..Default::default()
-            },
-            radio: RadioTheme {
-                unchecked_border: Some(palette::BORDER_STRONG),
-                checked_border: Some(palette::ACCENT),
-                dot_color: Some(Color::WHITE),
-                ..Default::default()
-            },
-            progress: ProgressTheme {
-                track_color: Some(Color::srgba(1.0, 1.0, 1.0, 0.12)),
-                fill_color: Some(palette::ACCENT),
-                spinner_color: Some(palette::ACCENT),
-                ..Default::default()
-            },
-            split_view: SplitViewTheme {
-                divider_color: Some(palette::DIVIDER),
-                divider_hover_color: Some(palette::ACCENT.with_alpha(0.35)),
-                divider_drag_color: Some(palette::ACCENT),
-                handle_color: Some(palette::TEXT_TERTIARY),
-                ..Default::default()
-            },
-            table: TableTheme {
-                // Table headers ride on top of the panel glass, so they want
-                // their own subtle tint to separate from the body.
-                header_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.05)),
-                header_text_color: Some(palette::TEXT_SECONDARY),
-                border_color: Some(palette::DIVIDER),
-                resize_handle_color: Some(palette::ACCENT.with_alpha(0.45)),
-                sort_indicator_color: Some(palette::TEXT_SECONDARY),
-                ..Default::default()
-            },
-            icon_button: IconButtonMetrics {
-                hover_opacity: 0.12, // Brighter on dark glass
-                ..Default::default()
-            },
-            widget_icons: None,
         }
     }
 
     /// Sets pre-loaded widget icon textures on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
-        self.widget_icons = Some(icons);
+        self.fields.widget_icons = Some(icons);
         self
     }
 }
 
 impl Theme for GlassTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
+    super::delegate_theme_fields!(self.fields);
 
     fn selection_handles(&self) -> super::HandleTheme {
         super::HandleTheme::lollipop()
@@ -437,34 +389,6 @@ impl Theme for GlassTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::round()
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
     }
 
     /// Tooltips are the measured label surface: a capsule 26 px tall with
@@ -487,55 +411,6 @@ impl Theme for GlassTheme {
         }
     }
 
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
-    }
-
     /// Tells widgets that don't read `panel.glass_blur` directly to express
     /// elevation through backdrop blur. Panels still prefer the explicit
     /// `glass_blur` field but this is the right semantic answer for the theme.
@@ -546,7 +421,7 @@ impl Theme for GlassTheme {
     /// Continuous-curvature superellipse corners for glass surfaces.
     fn control_shape(&self) -> ControlShape {
         ControlShape::Squircle {
-            radius: self.radii.lg,
+            radius: self.fields.radii.lg,
         }
     }
 

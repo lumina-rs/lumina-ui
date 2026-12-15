@@ -342,19 +342,16 @@ impl SegmentedControl {
                 if let InteractionFeedback::Scale { factor } = tc.interaction_feedback {
                     pressed = pressed.scale(factor);
                 }
-                seg = seg
-                    .hover_style(StyleOverride::new().background(hover_bg))
-                    .pressed_style(pressed)
-                    .focusable(true)
-                    .tab_index(if is_tab_stop { 0 } else { -1 });
-
-                if let FocusIndicatorStyle::Ring = tc.focus_style {
-                    seg = seg.focused_style(
-                        StyleOverride::new()
-                            .outline(tc.focus_width, tc.focus_color)
-                            .outline_offset(tc.focus_offset),
-                    );
-                }
+                seg = super::focus::focus_on_itself(
+                    seg.hover_style(StyleOverride::new().background(hover_bg))
+                        .pressed_style(pressed)
+                        .focusable(true)
+                        .tab_index(if is_tab_stop { 0 } else { -1 }),
+                    tc.focus_style,
+                    tc.focus_width,
+                    tc.focus_color,
+                    tc.focus_offset,
+                );
 
                 let sig = self.selected_signal.clone();
                 let cb = self.on_change.clone();

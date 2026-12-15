@@ -1075,53 +1075,22 @@ impl NumberInput {
             ValidationResult::Warning(_) => td.warning_color,
             ValidationResult::Valid => td.focus_border_color,
         };
-        let mut final_style = container_style;
-        if builder_focused && !disabled {
-            match td.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    final_style = final_style.outline(td.focus_ring_width, ring_color);
-                }
-                FocusIndicatorStyle::Underline => {
-                    final_style = final_style.border_bottom(td.focus_ring_width, ring_color);
-                }
-            }
-        }
-
         let mut input_view = View::new()
-            .style(final_style)
+            .style(container_style)
             .key(key.clone())
             .focusable(!disabled)
             .children(vec![value_view, stepper_column]);
 
         if !disabled {
-            let mut focused_override = StyleOverride::new().border_color(focus_border_target);
-            match td.focus_style {
-                FocusIndicatorStyle::Ring => {
-                    focused_override = focused_override.outline(td.focus_ring_width, ring_color);
-                    input_view = input_view.focused_style(focused_override);
-                }
-                FocusIndicatorStyle::Underline => {
-                    input_view = input_view.focused_style(focused_override);
-                    if !builder_focused {
-                        input_view = input_view.interaction_group().child(
-                            View::new()
-                                .style(
-                                    Style::new()
-                                        .position(lumina::Position::Absolute)
-                                        .left(0.0)
-                                        .right(0.0)
-                                        .bottom(0.0)
-                                        .height(td.focus_ring_width)
-                                        .background(ring_color.with_alpha(0.0))
-                                        .pointer_events(false),
-                                )
-                                .focused_style(StyleOverride::new().background(ring_color))
-                                .follow_group(lumina::InteractionState::Focused)
-                                .a11y_hidden(true),
-                        );
-                    }
-                }
-            }
+            input_view = super::focus::focus_on_itself_with(
+                input_view,
+                td.focus_style,
+                td.focus_ring_width,
+                ring_color,
+                0.0,
+                Some(StyleOverride::new().border_color(focus_border_target)),
+                builder_focused,
+            );
         }
 
         // --- Event handlers ---

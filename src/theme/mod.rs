@@ -5700,12 +5700,247 @@ pub trait Theme {
     }
 }
 
+/// Common token and widget-theme storage shared by built-in themes.
+///
+/// Built-in themes with private fields embed this as `fields: ThemeFields` and
+/// invoke [`delegate_theme_fields!`] so all 26 forwarding methods stay in one
+/// place. [`DefaultTheme`] keeps its fields `pub` directly and invokes
+/// `delegate_theme_fields!(self)`.
+#[derive(Debug, Clone)]
+pub(crate) struct ThemeFields {
+    pub colors: ThemeColors,
+    pub spacing: SpacingScale,
+    pub radii: RadiusScale,
+    pub timing: ThemeTiming,
+    pub focus_ring: FocusRingTheme,
+    pub button: ButtonTheme,
+    pub text_input: TextInputTheme,
+    pub checkbox: CheckboxTheme,
+    pub slider: SliderTheme,
+    pub label: LabelTheme,
+    pub panel: PanelTheme,
+    pub list: ListTheme,
+    pub menu: MenuTheme,
+    pub menu_bar: MenuBarTheme,
+    pub select: SelectTheme,
+    pub scroll_view: ScrollViewTheme,
+    pub tabs: TabsTheme,
+    pub toast: ToastTheme,
+    pub toggle: ToggleTheme,
+    pub radio: RadioTheme,
+    pub progress: ProgressTheme,
+    pub split_view: SplitViewTheme,
+    pub table: TableTheme,
+    pub icon_button: IconButtonMetrics,
+    pub widget_icons: Option<crate::icons::WidgetIcons>,
+}
+
+/// Shared accent propagation used by [`ThemeFields::apply_accent`] and
+/// [`DefaultTheme::with_accent`].
+#[allow(clippy::too_many_arguments)]
+fn apply_accent_to(
+    accent: Color,
+    is_dark: bool,
+    colors: &mut ThemeColors,
+    focus_ring: &mut FocusRingTheme,
+    button: &mut ButtonTheme,
+    text_input: &mut TextInputTheme,
+    checkbox: &mut CheckboxTheme,
+    slider: &mut SliderTheme,
+    list: &mut ListTheme,
+    tabs: &mut TabsTheme,
+    menu: &mut MenuTheme,
+    toggle: &mut ToggleTheme,
+    radio: &mut RadioTheme,
+    progress: &mut ProgressTheme,
+) {
+    let polarity = if is_dark {
+        ThemePolarity::Dark
+    } else {
+        ThemePolarity::Light
+    };
+    let hover = derive_hover(accent, polarity);
+    let pressed = derive_pressed(accent, polarity);
+    let focus_color = accent.with_alpha(focus_ring.color.a);
+    let selection_color = accent.with_alpha(colors.selection.a);
+
+    colors.primary = accent;
+    colors.focus_ring = focus_color;
+    colors.selection = selection_color;
+    focus_ring.color = focus_color;
+
+    button.primary_background = Some(accent);
+    button.primary_hover = Some(hover);
+    button.primary_pressed = Some(pressed);
+    button.secondary_text = Some(accent);
+
+    text_input.focus_border_color = Some(accent);
+    text_input.cursor_color = Some(accent);
+    text_input.selection_color = Some(selection_color);
+
+    checkbox.checked_background = Some(accent);
+    slider.track_fill = Some(accent);
+
+    list.selected_background = Some(accent);
+    tabs.indicator_color = Some(accent);
+    tabs.active_text = Some(accent);
+    menu.hover_background = Some(accent);
+    menu.selected_background = Some(accent);
+
+    toggle.on_color = Some(accent);
+    toggle.on_hover_color = Some(hover);
+    radio.checked_border = Some(accent);
+    radio.dot_color = Some(accent);
+    progress.fill_color = Some(accent);
+    progress.spinner_color = Some(accent);
+}
+
+impl ThemeFields {
+    /// Propagates a custom accent color across every accent-derived token and
+    /// widget theme field using perceptual OKLCH hover/pressed derivation.
+    pub(crate) fn apply_accent(&mut self, accent: Color, is_dark: bool) {
+        apply_accent_to(
+            accent,
+            is_dark,
+            &mut self.colors,
+            &mut self.focus_ring,
+            &mut self.button,
+            &mut self.text_input,
+            &mut self.checkbox,
+            &mut self.slider,
+            &mut self.list,
+            &mut self.tabs,
+            &mut self.menu,
+            &mut self.toggle,
+            &mut self.radio,
+            &mut self.progress,
+        );
+    }
+}
+
+/// Generates the 26 standard [`Theme`] forwarding methods for a theme type.
+///
+/// Forms:
+/// - `delegate_theme_fields!(self);` — fields live directly on `self` (e.g. `DefaultTheme`)
+/// - `delegate_theme_fields!(self.fields);` — fields live in an embedded `ThemeFields`
+/// - `delegate_theme_fields!(self.config, icons: widget_icons);` — fields live in `self.config`
+///   and `widget_icons` lives on `self` (e.g. `CustomTheme`)
+macro_rules! delegate_theme_fields {
+    (self) => {
+        $crate::theme::delegate_theme_fields!(@core);
+        fn widget_icons(&self) -> Option<$crate::icons::WidgetIcons> {
+            self.widget_icons
+                .or_else($crate::icons::WidgetIcons::current)
+        }
+        fn set_widget_icons(&mut self, icons: $crate::icons::WidgetIcons) {
+            self.widget_icons = Some(icons);
+        }
+    };
+    (self . $field:ident) => {
+        $crate::theme::delegate_theme_fields!(@core . $field);
+        fn widget_icons(&self) -> Option<$crate::icons::WidgetIcons> {
+            self.$field
+                .widget_icons
+                .or_else($crate::icons::WidgetIcons::current)
+        }
+        fn set_widget_icons(&mut self, icons: $crate::icons::WidgetIcons) {
+            self.$field.widget_icons = Some(icons);
+        }
+    };
+    (self . $field:ident, icons: $icons:ident) => {
+        $crate::theme::delegate_theme_fields!(@core . $field);
+        fn widget_icons(&self) -> Option<$crate::icons::WidgetIcons> {
+            self.$icons
+                .or_else($crate::icons::WidgetIcons::current)
+        }
+        fn set_widget_icons(&mut self, icons: $crate::icons::WidgetIcons) {
+            self.$icons = Some(icons);
+        }
+    };
+    (@core $($dot_field:tt)*) => {
+        fn colors(&self) -> &$crate::theme::ThemeColors {
+            &self $($dot_field)*.colors
+        }
+        fn spacing(&self) -> &$crate::theme::SpacingScale {
+            &self $($dot_field)*.spacing
+        }
+        fn radii(&self) -> &$crate::theme::RadiusScale {
+            &self $($dot_field)*.radii
+        }
+        fn timing(&self) -> &$crate::theme::ThemeTiming {
+            &self $($dot_field)*.timing
+        }
+        fn focus_ring(&self) -> &$crate::theme::FocusRingTheme {
+            &self $($dot_field)*.focus_ring
+        }
+        fn button(&self) -> &$crate::theme::ButtonTheme {
+            &self $($dot_field)*.button
+        }
+        fn text_input(&self) -> &$crate::theme::TextInputTheme {
+            &self $($dot_field)*.text_input
+        }
+        fn checkbox(&self) -> &$crate::theme::CheckboxTheme {
+            &self $($dot_field)*.checkbox
+        }
+        fn slider(&self) -> &$crate::theme::SliderTheme {
+            &self $($dot_field)*.slider
+        }
+        fn label(&self) -> &$crate::theme::LabelTheme {
+            &self $($dot_field)*.label
+        }
+        fn panel(&self) -> &$crate::theme::PanelTheme {
+            &self $($dot_field)*.panel
+        }
+        fn list(&self) -> &$crate::theme::ListTheme {
+            &self $($dot_field)*.list
+        }
+        fn menu(&self) -> &$crate::theme::MenuTheme {
+            &self $($dot_field)*.menu
+        }
+        fn menu_bar(&self) -> &$crate::theme::MenuBarTheme {
+            &self $($dot_field)*.menu_bar
+        }
+        fn select(&self) -> &$crate::theme::SelectTheme {
+            &self $($dot_field)*.select
+        }
+        fn scroll_view(&self) -> &$crate::theme::ScrollViewTheme {
+            &self $($dot_field)*.scroll_view
+        }
+        fn tabs(&self) -> &$crate::theme::TabsTheme {
+            &self $($dot_field)*.tabs
+        }
+        fn toast(&self) -> &$crate::theme::ToastTheme {
+            &self $($dot_field)*.toast
+        }
+        fn toggle(&self) -> &$crate::theme::ToggleTheme {
+            &self $($dot_field)*.toggle
+        }
+        fn radio(&self) -> &$crate::theme::RadioTheme {
+            &self $($dot_field)*.radio
+        }
+        fn progress(&self) -> &$crate::theme::ProgressTheme {
+            &self $($dot_field)*.progress
+        }
+        fn split_view(&self) -> &$crate::theme::SplitViewTheme {
+            &self $($dot_field)*.split_view
+        }
+        fn table(&self) -> &$crate::theme::TableTheme {
+            &self $($dot_field)*.table
+        }
+        fn icon_button(&self) -> &$crate::theme::IconButtonMetrics {
+            &self $($dot_field)*.icon_button
+        }
+    };
+}
+
+pub(crate) use delegate_theme_fields;
+
 /// The default theme implementation.
 ///
 /// Each field can be customized individually while leaving others at defaults:
 ///
 /// ```ignore
-/// use lumina_widgets::{DefaultTheme, ButtonTheme, ThemeColors};
+/// use lumina_ui::theme::{DefaultTheme, ButtonTheme, ThemeColors};
 /// use lumina::Color;
 ///
 /// let theme = DefaultTheme {
@@ -6049,151 +6284,28 @@ impl DefaultTheme {
     /// slider, tabs, menu, toggle, radio, progress, focus_ring, selection).
     pub fn with_accent(accent: Color) -> Self {
         let mut theme = Self::new();
-        theme.colors.primary = accent;
-        theme.colors.focus_ring = accent.with_alpha(0.5);
-        theme.colors.selection = accent.with_alpha(0.25);
-        theme.focus_ring.color = accent.with_alpha(0.5);
-        theme.button.primary_background = Some(accent);
-        theme.button.secondary_text = Some(accent);
-        theme.button.primary_hover = Some(Color::linear_rgb(
-            accent.r * 0.85,
-            accent.g * 0.85,
-            accent.b * 0.85,
-        ));
-        theme.button.primary_pressed = Some(Color::linear_rgb(
-            accent.r * 0.70,
-            accent.g * 0.70,
-            accent.b * 0.70,
-        ));
-        theme.checkbox.checked_background = Some(accent);
-        theme.slider.track_fill = Some(accent);
-        theme.text_input.focus_border_color = Some(accent);
-        theme.text_input.cursor_color = Some(accent);
-        theme.text_input.selection_color = Some(accent.with_alpha(0.25));
-        theme.list.selected_background = Some(accent);
-        theme.tabs.indicator_color = Some(accent);
-        theme.tabs.active_text = Some(accent);
-        theme.menu.hover_background = Some(accent);
-        theme.menu.selected_background = Some(accent);
-        theme.toggle.on_color = Some(accent);
-        theme.toggle.on_hover_color = Some(Color::linear_rgb(
-            accent.r * 0.9,
-            accent.g * 0.9,
-            accent.b * 0.9,
-        ));
-        theme.radio.checked_border = Some(accent);
-        theme.radio.dot_color = Some(accent);
-        theme.progress.fill_color = Some(accent);
-        theme.progress.spinner_color = Some(accent);
+        apply_accent_to(
+            accent,
+            false,
+            &mut theme.colors,
+            &mut theme.focus_ring,
+            &mut theme.button,
+            &mut theme.text_input,
+            &mut theme.checkbox,
+            &mut theme.slider,
+            &mut theme.list,
+            &mut theme.tabs,
+            &mut theme.menu,
+            &mut theme.toggle,
+            &mut theme.radio,
+            &mut theme.progress,
+        );
         theme
     }
 }
 
 impl Theme for DefaultTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
-    }
+    delegate_theme_fields!(self);
 
     fn interaction_feedback(&self) -> InteractionFeedback {
         self.interaction_feedback
@@ -7674,6 +7786,47 @@ mod tests {
                 );
             }
             _ => panic!("expected TooltipRegistration"),
+        }
+    }
+
+    #[test]
+    fn all_with_accent_themes_propagate_consistently() {
+        let accent = Color::srgb(0.85, 0.25, 0.55);
+        let themes: [(&str, Box<dyn Theme>); 5] = [
+            ("Default", Box::new(DefaultTheme::with_accent(accent))),
+            ("Frosted", Box::new(FrostedTheme::with_accent(accent))),
+            ("Obsidian", Box::new(ObsidianTheme::with_accent(accent))),
+            ("Solstice", Box::new(SolsticeTheme::with_accent(accent))),
+            ("Ember", Box::new(EmberTheme::with_accent(accent))),
+        ];
+
+        for (name, theme) in themes {
+            assert_eq!(theme.colors().primary, accent, "{name}: colors.primary");
+            let fr = theme.focus_ring().color;
+            assert_eq!(
+                (fr.r, fr.g, fr.b),
+                (accent.r, accent.g, accent.b),
+                "{name}: focus_ring.color RGB must match accent"
+            );
+            let sel = theme
+                .text_input()
+                .selection_color
+                .expect("text_input.selection_color must be set");
+            assert_eq!(
+                (sel.r, sel.g, sel.b),
+                (accent.r, accent.g, accent.b),
+                "{name}: text_input.selection_color RGB must match accent"
+            );
+            assert_eq!(
+                theme.radio().dot_color,
+                Some(accent),
+                "{name}: radio.dot_color must match accent"
+            );
+            assert_eq!(
+                theme.tabs().active_text,
+                Some(accent),
+                "{name}: tabs.active_text must match accent"
+            );
         }
     }
 }

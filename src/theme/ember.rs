@@ -108,31 +108,7 @@ pub mod palette {
 /// ```
 #[derive(Debug, Clone)]
 pub struct EmberTheme {
-    colors: ThemeColors,
-    spacing: SpacingScale,
-    radii: RadiusScale,
-    timing: ThemeTiming,
-    focus_ring: FocusRingTheme,
-    button: ButtonTheme,
-    text_input: TextInputTheme,
-    checkbox: CheckboxTheme,
-    slider: SliderTheme,
-    label: LabelTheme,
-    panel: PanelTheme,
-    list: ListTheme,
-    menu: MenuTheme,
-    menu_bar: MenuBarTheme,
-    select: SelectTheme,
-    scroll_view: ScrollViewTheme,
-    tabs: TabsTheme,
-    toast: ToastTheme,
-    toggle: ToggleTheme,
-    radio: RadioTheme,
-    progress: ProgressTheme,
-    split_view: SplitViewTheme,
-    table: TableTheme,
-    icon_button: IconButtonMetrics,
-    widget_icons: Option<crate::icons::WidgetIcons>,
+    fields: super::ThemeFields,
 }
 
 impl Default for EmberTheme {
@@ -145,426 +121,428 @@ impl EmberTheme {
     /// Creates a new Ember theme with default warm palette.
     pub fn new() -> Self {
         Self {
-            colors: ThemeColors {
-                primary: palette::ACCENT,
-                secondary: palette::TEXT_SECONDARY,
-                background: palette::BACKGROUND,
-                surface: palette::SURFACE,
-                surface_elevated: palette::SURFACE_ELEVATED,
-                text: palette::TEXT_PRIMARY,
-                text_secondary: palette::TEXT_SECONDARY,
-                text_tertiary: palette::TEXT_TERTIARY,
-                disabled: palette::DISABLED_BG,
-                error: palette::ERROR,
-                success: palette::SUCCESS,
-                warning: palette::WARNING,
-                border: palette::BORDER,
-                divider: palette::DIVIDER,
-                focus_ring: palette::FOCUS_RING,
-                selection: palette::SELECTION,
-                hover_overlay: palette::HOVER_OVERLAY,
-                press_overlay: palette::PRESS_OVERLAY,
-                row_stripe: Color::hex(0xF0E0D0).with_alpha(0.02),
-            },
+            fields: super::ThemeFields {
+                colors: ThemeColors {
+                    primary: palette::ACCENT,
+                    secondary: palette::TEXT_SECONDARY,
+                    background: palette::BACKGROUND,
+                    surface: palette::SURFACE,
+                    surface_elevated: palette::SURFACE_ELEVATED,
+                    text: palette::TEXT_PRIMARY,
+                    text_secondary: palette::TEXT_SECONDARY,
+                    text_tertiary: palette::TEXT_TERTIARY,
+                    disabled: palette::DISABLED_BG,
+                    error: palette::ERROR,
+                    success: palette::SUCCESS,
+                    warning: palette::WARNING,
+                    border: palette::BORDER,
+                    divider: palette::DIVIDER,
+                    focus_ring: palette::FOCUS_RING,
+                    selection: palette::SELECTION,
+                    hover_overlay: palette::HOVER_OVERLAY,
+                    press_overlay: palette::PRESS_OVERLAY,
+                    row_stripe: Color::hex(0xF0E0D0).with_alpha(0.02),
+                },
 
-            // Standard spacing — Ember's warmth is in color, not density
-            spacing: SpacingScale::default(),
+                // Standard spacing — Ember's warmth is in color, not density
+                spacing: SpacingScale::default(),
 
-            // Generous radii — approachable, not sharp
-            radii: RadiusScale {
-                none: 0.0,
-                sm: 4.0,
-                md: 8.0,
-                lg: 10.0,
-                xl: 14.0,
-                full: 9999.0,
-            },
+                // Generous radii — approachable, not sharp
+                radii: RadiusScale {
+                    none: 0.0,
+                    sm: 4.0,
+                    md: 8.0,
+                    lg: 10.0,
+                    xl: 14.0,
+                    full: 9999.0,
+                },
 
-            // Patient — warmth extends to how long the interface waits
-            timing: ThemeTiming {
-                fast: Duration::from_millis(120),
-                normal: Duration::from_millis(250),
-                slow: Duration::from_millis(350),
-                tooltip_delay: Duration::from_millis(600),
-            },
+                // Patient — warmth extends to how long the interface waits
+                timing: ThemeTiming {
+                    fast: Duration::from_millis(120),
+                    normal: Duration::from_millis(250),
+                    slow: Duration::from_millis(350),
+                    tooltip_delay: Duration::from_millis(600),
+                },
 
-            focus_ring: FocusRingTheme {
-                style: FocusIndicatorStyle::Ring,
-                color: palette::FOCUS_RING,
-                danger_color: palette::ERROR.with_alpha(0.50),
-                width: 2.5,
-                offset: 2.0,
-                keyboard_only: true,
-            },
+                focus_ring: FocusRingTheme {
+                    style: FocusIndicatorStyle::Ring,
+                    color: palette::FOCUS_RING,
+                    danger_color: palette::ERROR.with_alpha(0.50),
+                    width: 2.5,
+                    offset: 2.0,
+                    keyboard_only: true,
+                },
 
-            // ─── Buttons ────────────────────────────────────────────
-            // Filled primary with amber, ghost buttons for secondary.
-            // No gradient — flat tonal surfaces.
-            button: ButtonTheme {
-                height: 36.0,
-                padding_horizontal: 18.0,
-                padding_vertical: 8.0,
-                corner_radius: 10.0,
-                border_width: 0.0, // No borders — tonal only
-                primary_background: Some(palette::ACCENT),
-                primary_hover: Some(palette::ACCENT_HOVER),
-                primary_pressed: Some(palette::ACCENT_PRESSED),
-                primary_text: Some(Color::hex(0x1A1614)), // Dark text on amber
-                secondary_background: Some(Color::TRANSPARENT),
-                secondary_text: Some(palette::ACCENT),
-                ghost_text_color: Some(palette::TEXT_PRIMARY),
-                ghost_hover_background: Some(palette::HOVER_OVERLAY),
-                ghost_border_color: None,
-                disabled_background: Some(palette::DISABLED_BG),
-                disabled_text: Some(palette::DISABLED_TEXT),
-                text: TextTier::Control,
-                gradient_strength: 0.0,
-                primary_surface: None,
-                secondary_surface: None,
-                danger_surface: None,
-                ..Default::default()
-            },
+                // ─── Buttons ────────────────────────────────────────────
+                // Filled primary with amber, ghost buttons for secondary.
+                // No gradient — flat tonal surfaces.
+                button: ButtonTheme {
+                    height: 36.0,
+                    padding_horizontal: 18.0,
+                    padding_vertical: 8.0,
+                    corner_radius: 10.0,
+                    border_width: 0.0, // No borders — tonal only
+                    primary_background: Some(palette::ACCENT),
+                    primary_hover: Some(palette::ACCENT_HOVER),
+                    primary_pressed: Some(palette::ACCENT_PRESSED),
+                    primary_text: Some(Color::hex(0x1A1614)), // Dark text on amber
+                    secondary_background: Some(Color::TRANSPARENT),
+                    secondary_text: Some(palette::ACCENT),
+                    ghost_text_color: Some(palette::TEXT_PRIMARY),
+                    ghost_hover_background: Some(palette::HOVER_OVERLAY),
+                    ghost_border_color: None,
+                    disabled_background: Some(palette::DISABLED_BG),
+                    disabled_text: Some(palette::DISABLED_TEXT),
+                    text: TextTier::Control,
+                    gradient_strength: 0.0,
+                    primary_surface: None,
+                    secondary_surface: None,
+                    danger_surface: None,
+                    ..Default::default()
+                },
 
-            // ─── Text Input ─────────────────────────────────────────
-            // Filled variant: tonal background, no visible border at rest.
-            // Focus adds an accent border to indicate active state.
-            text_input: TextInputTheme {
-                height: 38.0,
-                padding_horizontal: 14.0,
-                padding_vertical: 8.0,
-                corner_radius: 10.0,
-                border_width: 1.5,
-                background: Some(palette::SURFACE_ELEVATED),
-                border_color: Some(Color::TRANSPARENT), // No border at rest
-                focus_border_color: Some(palette::ACCENT),
-                text_color: Some(palette::TEXT_PRIMARY),
-                placeholder_color: Some(palette::TEXT_TERTIARY),
-                selection_color: Some(palette::SELECTION),
-                cursor_color: Some(palette::ACCENT),
-                cursor_width: 2.0,
-                cursor_blink_ms: 530,
-                line_height_multiplier: None,
-                stepper_width: 32.0,
-                ..Default::default()
-            },
+                // ─── Text Input ─────────────────────────────────────────
+                // Filled variant: tonal background, no visible border at rest.
+                // Focus adds an accent border to indicate active state.
+                text_input: TextInputTheme {
+                    height: 38.0,
+                    padding_horizontal: 14.0,
+                    padding_vertical: 8.0,
+                    corner_radius: 10.0,
+                    border_width: 1.5,
+                    background: Some(palette::SURFACE_ELEVATED),
+                    border_color: Some(Color::TRANSPARENT), // No border at rest
+                    focus_border_color: Some(palette::ACCENT),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    placeholder_color: Some(palette::TEXT_TERTIARY),
+                    selection_color: Some(palette::SELECTION),
+                    cursor_color: Some(palette::ACCENT),
+                    cursor_width: 2.0,
+                    cursor_blink_ms: 530,
+                    line_height_multiplier: None,
+                    stepper_width: 32.0,
+                    ..Default::default()
+                },
 
-            // ─── Checkbox ───────────────────────────────────────────
-            // Tonal unchecked (surface elevated), amber when checked.
-            checkbox: CheckboxTheme {
-                size: 18.0,
-                corner_radius: 5.0,
-                border_width: 1.5,
-                label_gap: 8.0,
-                unchecked_background: Some(palette::SURFACE_ELEVATED),
-                unchecked_border: Some(palette::TEXT_TERTIARY),
-                checked_background: Some(palette::ACCENT),
-                check_color: Some(Color::hex(0x1A1614)), // Dark checkmark
-                hover_background: Some(palette::HOVER_OVERLAY),
-                ..Default::default()
-            },
+                // ─── Checkbox ───────────────────────────────────────────
+                // Tonal unchecked (surface elevated), amber when checked.
+                checkbox: CheckboxTheme {
+                    size: 18.0,
+                    corner_radius: 5.0,
+                    border_width: 1.5,
+                    label_gap: 8.0,
+                    unchecked_background: Some(palette::SURFACE_ELEVATED),
+                    unchecked_border: Some(palette::TEXT_TERTIARY),
+                    checked_background: Some(palette::ACCENT),
+                    check_color: Some(Color::hex(0x1A1614)), // Dark checkmark
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    ..Default::default()
+                },
 
-            // ─── Slider ─────────────────────────────────────────────
-            // No glass, no shadow on thumb — tonal consistency.
-            // Thumb is a solid cream circle, track fills with amber.
-            slider: SliderTheme {
-                track_height: 4.0,
-                track_radius: 2.0,
-                track_background: Some(Color::hex(0xF0E0D0).with_alpha(0.10)),
-                track_fill: Some(palette::ACCENT),
-                thumb: InteractionStates {
-                    idle: ThumbVisuals {
-                        size: 18.0,
-                        color: palette::TEXT_PRIMARY,
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: super::ThumbMaterial::Solid,
+                // ─── Slider ─────────────────────────────────────────────
+                // No glass, no shadow on thumb — tonal consistency.
+                // Thumb is a solid cream circle, track fills with amber.
+                slider: SliderTheme {
+                    track_height: 4.0,
+                    track_radius: 2.0,
+                    track_background: Some(Color::hex(0xF0E0D0).with_alpha(0.10)),
+                    track_fill: Some(palette::ACCENT),
+                    thumb: InteractionStates {
+                        idle: ThumbVisuals {
+                            size: 18.0,
+                            color: palette::TEXT_PRIMARY,
+                            border_width: 0.0,
+                            border_color: Color::TRANSPARENT,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: super::ThumbMaterial::Solid,
+                        },
+                        hover: Some(ThumbVisuals {
+                            size: 20.0,
+                            color: palette::TEXT_PRIMARY,
+                            border_width: 0.0,
+                            border_color: Color::TRANSPARENT,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: super::ThumbMaterial::Solid,
+                        }),
+                        pressed: Some(ThumbVisuals {
+                            size: 22.0,
+                            color: palette::ACCENT,
+                            border_width: 0.0,
+                            border_color: Color::TRANSPARENT,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: super::ThumbMaterial::Solid,
+                        }),
+                        disabled: Some(ThumbVisuals {
+                            size: 18.0,
+                            color: palette::DISABLED_TEXT,
+                            border_width: 0.0,
+                            border_color: Color::TRANSPARENT,
+                            shadow_softness: 0.0,
+                            shadow_color: Color::TRANSPARENT,
+                            shadow_offset: [0.0, 0.0],
+                            material: super::ThumbMaterial::Solid,
+                        }),
+                        focused: None,
                     },
-                    hover: Some(ThumbVisuals {
-                        size: 20.0,
-                        color: palette::TEXT_PRIMARY,
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: super::ThumbMaterial::Solid,
-                    }),
-                    pressed: Some(ThumbVisuals {
-                        size: 22.0,
-                        color: palette::ACCENT,
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: super::ThumbMaterial::Solid,
-                    }),
-                    disabled: Some(ThumbVisuals {
-                        size: 18.0,
-                        color: palette::DISABLED_TEXT,
-                        border_width: 0.0,
-                        border_color: Color::TRANSPARENT,
-                        shadow_softness: 0.0,
-                        shadow_color: Color::TRANSPARENT,
-                        shadow_offset: [0.0, 0.0],
-                        material: super::ThumbMaterial::Solid,
-                    }),
-                    focused: None,
+                    ..Default::default()
                 },
-                ..Default::default()
-            },
 
-            label: LabelTheme {
-                color: Some(palette::TEXT_PRIMARY),
-                secondary_color: Some(palette::TEXT_SECONDARY),
-            },
-
-            // ─── Panel ──────────────────────────────────────────────
-            // Tonal surface with a warm soft shadow — firelight casts shadows.
-            panel: PanelTheme {
-                padding: 16.0,
-                gap: 8.0,
-                corner_radius: 14.0,
-                border_width: 1.0,
-                background: Some(palette::SURFACE),
-                border_color: Some(palette::BORDER),
-                shadow: 6.0,
-                shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
-                glass_blur: 0.0,
-                material: None,
-            },
-
-            // ─── List ───────────────────────────────────────────────
-            // Amber selection highlight, inset highlight for refinement.
-            list: ListTheme {
-                item_height: 40.0,
-                item_padding: 14.0,
-                gap: 2.0,
-                item_radius: 8.0,
-                highlight_inset: 4.0,
-                hover_background: Some(palette::HOVER_OVERLAY),
-                selected_background: Some(palette::ACCENT),
-                selected_text: Some(Color::hex(0x1A1614)),
-                striped: false,
-                stripe_color: None,
-                ..Default::default()
-            },
-
-            // ─── Menu ───────────────────────────────────────────────
-            // Warm elevated surface with soft shadow.
-            menu: MenuTheme {
-                corner_radius: 10.0,
-                border_width: 1.0,
-                padding: 4.0,
-                min_width: 200.0,
-                shadow: 10.0,
-                shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.40),
-                background: Some(palette::SURFACE_ELEVATED),
-                background_gradient: None,
-                border_color: Some(palette::BORDER),
-                glass_blur: 0.0,
-                material: None,
-
-                item_height: 30.0,
-                item_padding: 12.0,
-                item_radius: 6.0,
-                highlight_inset: 4.0,
-                hover_background: Some(palette::ACCENT),
-                hover_text: None,
-                selected_background: Some(palette::ACCENT),
-                selected_text: Some(Color::hex(0x1A1614)),
-
-                shortcut_color: Some(palette::TEXT_TERTIARY),
-                hover_shortcut_color: None,
-                selected_shortcut_color: Some(Color::hex(0x1A1614).with_alpha(0.6)),
-
-                chevron_color: Some(palette::TEXT_TERTIARY),
-                hover_chevron_color: None,
-                selected_chevron_color: Some(Color::hex(0x1A1614)),
-
-                separator_height: 1.0,
-                separator_color: Some(palette::DIVIDER),
-                separator_inset: 12.0,
-                separator_padding: 4.0,
-
-                section_color: Some(palette::TEXT_TERTIARY),
-                section_padding_top: 8.0,
-                item_text: TextTier::Control,
-                section_text: TextTier::Footnote,
-
-                checkmark_glyph: '\u{2713}',
-            },
-
-            // ─── Menu Bar ───────────────────────────────────────────
-            menu_bar: MenuBarTheme {
-                height: 28.0,
-                background: Some(palette::SURFACE),
-                border_width: 1.0,
-                border_color: Some(palette::DIVIDER),
-                title_color: Some(palette::TEXT_PRIMARY),
-                active_background: Some(palette::ACCENT.with_alpha(0.15)),
-                active_text: Some(palette::ACCENT),
-                hover_background: Some(palette::HOVER_OVERLAY),
-                title_padding_horizontal: 14.0,
-                title_text: TextTier::Callout,
-                gap: 0.0,
-                ..Default::default()
-            },
-
-            // ─── Select ─────────────────────────────────────────────
-            select: SelectTheme {
-                trigger_min_width: 200.0,
-                ..Default::default()
-            },
-
-            // ─── Scroll View ────────────────────────────────────────
-            // Warm-tinted scrollbar, auto-hide.
-            scroll_view: ScrollViewTheme {
-                scrollbar_width: 7.0,
-                min_thumb_height: 32.0,
-                scrollbar_radius: 3.5,
-                track_color: Some(Color::TRANSPARENT),
-                thumb_color: Some(Color::hex(0xF0E0D0).with_alpha(0.20)),
-                thumb_hover_color: Some(Color::hex(0xF0E0D0).with_alpha(0.35)),
-                auto_hide: true,
-                fade_duration: 0.3,
-                ..Default::default()
-            },
-
-            // ─── Tabs ───────────────────────────────────────────────
-            // Amber indicator, warm inactive text.
-            tabs: TabsTheme {
-                height: 40.0,
-                padding_horizontal: 18.0,
-                gap: 0.0,
-                indicator_height: 2.5,
-                indicator_color: Some(palette::ACCENT),
-                active_text: Some(palette::ACCENT),
-                inactive_text: Some(palette::TEXT_SECONDARY),
-                hover_background: Some(palette::HOVER_OVERLAY),
-                border_bottom: Some((1.0, palette::DIVIDER)),
-                indicator_radius: 1.25,
-                ..Default::default()
-            },
-
-            // ─── Toast ──────────────────────────────────────────────
-            toast: ToastTheme {
-                min_height: 44.0,
-                padding_horizontal: 16.0,
-                padding_vertical: 12.0,
-                corner_radius: 12.0,
-                background: Some(palette::SURFACE_ELEVATED),
-                text_color: Some(palette::TEXT_PRIMARY),
-                shadow: 8.0,
-                shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
-                max_width: 360.0,
-                text: TextTier::Body,
-                dismiss_placement: super::ControlPlacement::Inline,
-                dismiss_inset: 8.0,
-                info_background: None,
-                success_background: None,
-                warning_background: None,
-                error_background: None,
-            },
-
-            // ─── Toggle ─────────────────────────────────────────────
-            // Amber on-track, warm off-track. Knob is cream.
-            toggle: ToggleTheme {
-                track_width: 40.0,
-                track_height: 22.0,
-                knob_width: 18.0,
-                knob_height: 18.0,
-                knob_inset: 2.0,
-                label_gap: 8.0,
-                text: TextTier::Control,
-                on_color: Some(palette::ACCENT),
-                off_color: Some(Color::hex(0xF0E0D0).with_alpha(0.08)),
-                knob_color: Some(palette::TEXT_PRIMARY),
-                on_knob_color: Some(palette::BACKGROUND),
-                off_hover_color: Some(Color::hex(0xF0E0D0).with_alpha(0.12)),
-                on_hover_color: Some(palette::ACCENT_HOVER),
-                knob_shadow_softness: 2.0,
-                knob_shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.25),
-                knob_shadow_offset: [0.0, 1.0],
-                track_radius: None, // Pill
-                knob_radius: None,  // Pill
-                track_border_width: 1.5,
-                off_border_color: Some(Color::hex(0xF0E0D0).with_alpha(0.15)),
-                on_border_color: None,
-                ..Default::default()
-            },
-
-            // ─── Radio ──────────────────────────────────────────────
-            radio: RadioTheme {
-                circle_size: 20.0,
-                dot_size: 10.0,
-                border_width: 1.5,
-                label_gap: 8.0,
-                group_gap: 8.0,
-                unchecked_border: Some(palette::TEXT_TERTIARY),
-                checked_border: Some(palette::ACCENT),
-                dot_color: Some(palette::TEXT_PRIMARY),
-                hover_color: Some(palette::HOVER_OVERLAY),
-                ..Default::default()
-            },
-
-            // ─── Progress ───────────────────────────────────────────
-            // Arc spinner rather than radial dots.
-            progress: ProgressTheme {
-                bar_height: 6.0,
-                bar_radius: 3.0,
-                track_color: Some(Color::hex(0xF0E0D0).with_alpha(0.08)),
-                fill_color: Some(palette::ACCENT),
-                spinner_size: 24.0,
-                spinner_stroke_width: 3.0,
-                spinner_color: Some(palette::ACCENT),
-                spinner_style: SpinnerStyle::Arc {
-                    sweep: 0.75,
-                    gradient: true,
+                label: LabelTheme {
+                    color: Some(palette::TEXT_PRIMARY),
+                    secondary_color: Some(palette::TEXT_SECONDARY),
                 },
-                ..Default::default()
-            },
 
-            // ─── Split View ─────────────────────────────────────────
-            split_view: SplitViewTheme {
-                divider_width: 4.0,
-                divider_color: Some(palette::DIVIDER),
-                divider_hover_color: Some(palette::ACCENT.with_alpha(0.30)),
-                divider_drag_color: Some(palette::ACCENT),
-                show_handle: true,
-                handle_color: Some(palette::TEXT_TERTIARY),
-                handle_length: 24.0,
-            },
+                // ─── Panel ──────────────────────────────────────────────
+                // Tonal surface with a warm soft shadow — firelight casts shadows.
+                panel: PanelTheme {
+                    padding: 16.0,
+                    gap: 8.0,
+                    corner_radius: 14.0,
+                    border_width: 1.0,
+                    background: Some(palette::SURFACE),
+                    border_color: Some(palette::BORDER),
+                    shadow: 6.0,
+                    shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
+                    glass_blur: 0.0,
+                    material: None,
+                },
 
-            // ─── Table ──────────────────────────────────────────────
-            table: TableTheme {
-                header_background: Some(palette::SURFACE),
-                header_text_color: Some(palette::TEXT_SECONDARY),
-                header_text: TextTier::Callout,
-                cell_text: TextTier::Body,
-                header_height: 36.0,
-                row_height: 40.0,
-                cell_padding_h: 12.0,
-                cell_padding_v: 8.0,
-                border_color: Some(palette::DIVIDER),
-                border_width: 1.0,
-                striped: true, // Subtle striping suits the warm tonal language
-                stripe_color: None,
-                resize_handle_width: 6.0,
-                resize_handle_color: Some(palette::ACCENT.with_alpha(0.4)),
-                sort_indicator_color: Some(palette::TEXT_SECONDARY),
-            },
+                // ─── List ───────────────────────────────────────────────
+                // Amber selection highlight, inset highlight for refinement.
+                list: ListTheme {
+                    item_height: 40.0,
+                    item_padding: 14.0,
+                    gap: 2.0,
+                    item_radius: 8.0,
+                    highlight_inset: 4.0,
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    selected_background: Some(palette::ACCENT),
+                    selected_text: Some(Color::hex(0x1A1614)),
+                    striped: false,
+                    stripe_color: None,
+                    ..Default::default()
+                },
 
-            icon_button: IconButtonMetrics {
-                visual_size: 24.0,
-                corner_radius: 12.0,
-                hover_opacity: 0.10,
-            },
+                // ─── Menu ───────────────────────────────────────────────
+                // Warm elevated surface with soft shadow.
+                menu: MenuTheme {
+                    corner_radius: 10.0,
+                    border_width: 1.0,
+                    padding: 4.0,
+                    min_width: 200.0,
+                    shadow: 10.0,
+                    shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.40),
+                    background: Some(palette::SURFACE_ELEVATED),
+                    background_gradient: None,
+                    border_color: Some(palette::BORDER),
+                    glass_blur: 0.0,
+                    material: None,
 
-            widget_icons: None,
+                    item_height: 30.0,
+                    item_padding: 12.0,
+                    item_radius: 6.0,
+                    highlight_inset: 4.0,
+                    hover_background: Some(palette::ACCENT),
+                    hover_text: None,
+                    selected_background: Some(palette::ACCENT),
+                    selected_text: Some(Color::hex(0x1A1614)),
+
+                    shortcut_color: Some(palette::TEXT_TERTIARY),
+                    hover_shortcut_color: None,
+                    selected_shortcut_color: Some(Color::hex(0x1A1614).with_alpha(0.6)),
+
+                    chevron_color: Some(palette::TEXT_TERTIARY),
+                    hover_chevron_color: None,
+                    selected_chevron_color: Some(Color::hex(0x1A1614)),
+
+                    separator_height: 1.0,
+                    separator_color: Some(palette::DIVIDER),
+                    separator_inset: 12.0,
+                    separator_padding: 4.0,
+
+                    section_color: Some(palette::TEXT_TERTIARY),
+                    section_padding_top: 8.0,
+                    item_text: TextTier::Control,
+                    section_text: TextTier::Footnote,
+
+                    checkmark_glyph: '\u{2713}',
+                },
+
+                // ─── Menu Bar ───────────────────────────────────────────
+                menu_bar: MenuBarTheme {
+                    height: 28.0,
+                    background: Some(palette::SURFACE),
+                    border_width: 1.0,
+                    border_color: Some(palette::DIVIDER),
+                    title_color: Some(palette::TEXT_PRIMARY),
+                    active_background: Some(palette::ACCENT.with_alpha(0.15)),
+                    active_text: Some(palette::ACCENT),
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    title_padding_horizontal: 14.0,
+                    title_text: TextTier::Callout,
+                    gap: 0.0,
+                    ..Default::default()
+                },
+
+                // ─── Select ─────────────────────────────────────────────
+                select: SelectTheme {
+                    trigger_min_width: 200.0,
+                    ..Default::default()
+                },
+
+                // ─── Scroll View ────────────────────────────────────────
+                // Warm-tinted scrollbar, auto-hide.
+                scroll_view: ScrollViewTheme {
+                    scrollbar_width: 7.0,
+                    min_thumb_height: 32.0,
+                    scrollbar_radius: 3.5,
+                    track_color: Some(Color::TRANSPARENT),
+                    thumb_color: Some(Color::hex(0xF0E0D0).with_alpha(0.20)),
+                    thumb_hover_color: Some(Color::hex(0xF0E0D0).with_alpha(0.35)),
+                    auto_hide: true,
+                    fade_duration: 0.3,
+                    ..Default::default()
+                },
+
+                // ─── Tabs ───────────────────────────────────────────────
+                // Amber indicator, warm inactive text.
+                tabs: TabsTheme {
+                    height: 40.0,
+                    padding_horizontal: 18.0,
+                    gap: 0.0,
+                    indicator_height: 2.5,
+                    indicator_color: Some(palette::ACCENT),
+                    active_text: Some(palette::ACCENT),
+                    inactive_text: Some(palette::TEXT_SECONDARY),
+                    hover_background: Some(palette::HOVER_OVERLAY),
+                    border_bottom: Some((1.0, palette::DIVIDER)),
+                    indicator_radius: 1.25,
+                    ..Default::default()
+                },
+
+                // ─── Toast ──────────────────────────────────────────────
+                toast: ToastTheme {
+                    min_height: 44.0,
+                    padding_horizontal: 16.0,
+                    padding_vertical: 12.0,
+                    corner_radius: 12.0,
+                    background: Some(palette::SURFACE_ELEVATED),
+                    text_color: Some(palette::TEXT_PRIMARY),
+                    shadow: 8.0,
+                    shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
+                    max_width: 360.0,
+                    text: TextTier::Body,
+                    dismiss_placement: super::ControlPlacement::Inline,
+                    dismiss_inset: 8.0,
+                    info_background: None,
+                    success_background: None,
+                    warning_background: None,
+                    error_background: None,
+                },
+
+                // ─── Toggle ─────────────────────────────────────────────
+                // Amber on-track, warm off-track. Knob is cream.
+                toggle: ToggleTheme {
+                    track_width: 40.0,
+                    track_height: 22.0,
+                    knob_width: 18.0,
+                    knob_height: 18.0,
+                    knob_inset: 2.0,
+                    label_gap: 8.0,
+                    text: TextTier::Control,
+                    on_color: Some(palette::ACCENT),
+                    off_color: Some(Color::hex(0xF0E0D0).with_alpha(0.08)),
+                    knob_color: Some(palette::TEXT_PRIMARY),
+                    on_knob_color: Some(palette::BACKGROUND),
+                    off_hover_color: Some(Color::hex(0xF0E0D0).with_alpha(0.12)),
+                    on_hover_color: Some(palette::ACCENT_HOVER),
+                    knob_shadow_softness: 2.0,
+                    knob_shadow_color: Color::srgba(0.05, 0.02, 0.0, 0.25),
+                    knob_shadow_offset: [0.0, 1.0],
+                    track_radius: None, // Pill
+                    knob_radius: None,  // Pill
+                    track_border_width: 1.5,
+                    off_border_color: Some(Color::hex(0xF0E0D0).with_alpha(0.15)),
+                    on_border_color: None,
+                    ..Default::default()
+                },
+
+                // ─── Radio ──────────────────────────────────────────────
+                radio: RadioTheme {
+                    circle_size: 20.0,
+                    dot_size: 10.0,
+                    border_width: 1.5,
+                    label_gap: 8.0,
+                    group_gap: 8.0,
+                    unchecked_border: Some(palette::TEXT_TERTIARY),
+                    checked_border: Some(palette::ACCENT),
+                    dot_color: Some(palette::TEXT_PRIMARY),
+                    hover_color: Some(palette::HOVER_OVERLAY),
+                    ..Default::default()
+                },
+
+                // ─── Progress ───────────────────────────────────────────
+                // Arc spinner rather than radial dots.
+                progress: ProgressTheme {
+                    bar_height: 6.0,
+                    bar_radius: 3.0,
+                    track_color: Some(Color::hex(0xF0E0D0).with_alpha(0.08)),
+                    fill_color: Some(palette::ACCENT),
+                    spinner_size: 24.0,
+                    spinner_stroke_width: 3.0,
+                    spinner_color: Some(palette::ACCENT),
+                    spinner_style: SpinnerStyle::Arc {
+                        sweep: 0.75,
+                        gradient: true,
+                    },
+                    ..Default::default()
+                },
+
+                // ─── Split View ─────────────────────────────────────────
+                split_view: SplitViewTheme {
+                    divider_width: 4.0,
+                    divider_color: Some(palette::DIVIDER),
+                    divider_hover_color: Some(palette::ACCENT.with_alpha(0.30)),
+                    divider_drag_color: Some(palette::ACCENT),
+                    show_handle: true,
+                    handle_color: Some(palette::TEXT_TERTIARY),
+                    handle_length: 24.0,
+                },
+
+                // ─── Table ──────────────────────────────────────────────
+                table: TableTheme {
+                    header_background: Some(palette::SURFACE),
+                    header_text_color: Some(palette::TEXT_SECONDARY),
+                    header_text: TextTier::Callout,
+                    cell_text: TextTier::Body,
+                    header_height: 36.0,
+                    row_height: 40.0,
+                    cell_padding_h: 12.0,
+                    cell_padding_v: 8.0,
+                    border_color: Some(palette::DIVIDER),
+                    border_width: 1.0,
+                    striped: true, // Subtle striping suits the warm tonal language
+                    stripe_color: None,
+                    resize_handle_width: 6.0,
+                    resize_handle_color: Some(palette::ACCENT.with_alpha(0.4)),
+                    sort_indicator_color: Some(palette::TEXT_SECONDARY),
+                },
+
+                icon_button: IconButtonMetrics {
+                    visual_size: 24.0,
+                    corner_radius: 12.0,
+                    hover_opacity: 0.10,
+                },
+
+                widget_icons: None,
+            },
         }
     }
 
@@ -573,73 +551,22 @@ impl EmberTheme {
     /// The accent propagates to buttons, focus rings, selections, tabs,
     /// menus, toggles, sliders, and all other accent-derived values.
     pub fn with_accent(accent: Color) -> Self {
-        let hover = Color::linear_rgb(accent.r * 1.10, accent.g * 1.10, accent.b * 1.10);
-        let pressed = Color::linear_rgb(accent.r * 0.88, accent.g * 0.88, accent.b * 0.88);
         let on_text = Color::hex(0x1A1614); // Dark text on accent
-
         let mut theme = Self::new();
-
-        // Core colors
-        theme.colors.primary = accent;
-        theme.colors.focus_ring = accent.with_alpha(0.60);
-        theme.colors.selection = accent.with_alpha(0.25);
-
-        // Button
-        theme.button.primary_background = Some(accent);
-        theme.button.primary_hover = Some(hover);
-        theme.button.primary_pressed = Some(pressed);
-        theme.button.secondary_text = Some(accent);
-
-        // Input
-        theme.text_input.focus_border_color = Some(accent);
-        theme.text_input.cursor_color = Some(accent);
-
-        // Checkbox
-        theme.checkbox.checked_background = Some(accent);
-
-        // Slider
-        theme.slider.track_fill = Some(accent);
-        if let Some(ref mut p) = theme.slider.thumb.pressed {
+        theme.fields.apply_accent(accent, true);
+        if let Some(ref mut p) = theme.fields.slider.thumb.pressed {
             p.color = accent;
         }
-
-        // Tabs
-        theme.tabs.indicator_color = Some(accent);
-        theme.tabs.active_text = Some(accent);
-
-        // Menu
-        theme.menu.hover_background = Some(accent);
-        theme.menu.selected_background = Some(accent);
-        theme.menu.selected_text = Some(on_text);
-
-        // Menu bar
-        theme.menu_bar.active_background = Some(accent.with_alpha(0.15));
-        theme.menu_bar.active_text = Some(accent);
-
-        // List
-        theme.list.selected_background = Some(accent);
-        theme.list.selected_text = Some(on_text);
-
-        // Toggle
-        theme.toggle.on_color = Some(accent);
-        theme.toggle.on_hover_color = Some(hover);
-
-        // Radio
-        theme.radio.checked_border = Some(accent);
-
-        // Progress
-        theme.progress.fill_color = Some(accent);
-        theme.progress.spinner_color = Some(accent);
-
-        // Focus ring
-        theme.focus_ring.color = accent.with_alpha(0.60);
-
+        theme.fields.menu.selected_text = Some(on_text);
+        theme.fields.list.selected_text = Some(on_text);
+        theme.fields.menu_bar.active_background = Some(accent.with_alpha(0.15));
+        theme.fields.menu_bar.active_text = Some(accent);
         theme
     }
 
     /// Sets pre-loaded widget icon textures on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
-        self.widget_icons = Some(icons);
+        self.fields.widget_icons = Some(icons);
         self
     }
 }
@@ -649,33 +576,7 @@ impl EmberTheme {
 // =============================================================================
 
 impl Theme for EmberTheme {
-    fn colors(&self) -> &ThemeColors {
-        &self.colors
-    }
-
-    fn spacing(&self) -> &SpacingScale {
-        &self.spacing
-    }
-
-    fn radii(&self) -> &RadiusScale {
-        &self.radii
-    }
-
-    fn timing(&self) -> &ThemeTiming {
-        &self.timing
-    }
-
-    fn focus_ring(&self) -> &FocusRingTheme {
-        &self.focus_ring
-    }
-
-    fn button(&self) -> &ButtonTheme {
-        &self.button
-    }
-
-    fn text_input(&self) -> &TextInputTheme {
-        &self.text_input
-    }
+    super::delegate_theme_fields!(self.fields);
 
     fn selection_handles(&self) -> super::HandleTheme {
         super::HandleTheme::teardrop()
@@ -683,83 +584,6 @@ impl Theme for EmberTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::bar(10.0)
-    }
-
-    fn checkbox(&self) -> &CheckboxTheme {
-        &self.checkbox
-    }
-
-    fn slider(&self) -> &SliderTheme {
-        &self.slider
-    }
-
-    fn label(&self) -> &LabelTheme {
-        &self.label
-    }
-
-    fn panel(&self) -> &PanelTheme {
-        &self.panel
-    }
-
-    fn list(&self) -> &ListTheme {
-        &self.list
-    }
-
-    fn menu(&self) -> &MenuTheme {
-        &self.menu
-    }
-
-    fn menu_bar(&self) -> &MenuBarTheme {
-        &self.menu_bar
-    }
-
-    fn select(&self) -> &SelectTheme {
-        &self.select
-    }
-
-    fn scroll_view(&self) -> &ScrollViewTheme {
-        &self.scroll_view
-    }
-
-    fn tabs(&self) -> &TabsTheme {
-        &self.tabs
-    }
-
-    fn toast(&self) -> &ToastTheme {
-        &self.toast
-    }
-
-    fn toggle(&self) -> &ToggleTheme {
-        &self.toggle
-    }
-
-    fn radio(&self) -> &RadioTheme {
-        &self.radio
-    }
-
-    fn progress(&self) -> &ProgressTheme {
-        &self.progress
-    }
-
-    fn split_view(&self) -> &SplitViewTheme {
-        &self.split_view
-    }
-
-    fn table(&self) -> &TableTheme {
-        &self.table
-    }
-
-    fn icon_button(&self) -> &IconButtonMetrics {
-        &self.icon_button
-    }
-
-    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
-        self.widget_icons
-            .or_else(crate::icons::WidgetIcons::current)
-    }
-
-    fn set_widget_icons(&mut self, icons: crate::icons::WidgetIcons) {
-        self.widget_icons = Some(icons);
     }
 
     // =========================================================================

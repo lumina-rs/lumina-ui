@@ -36,8 +36,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, Filter, FontWeight, JustifyContent, Material, Overflow,
-    Position, Radius, Shadow, Shortcut, Space, Style, StyleOverride, TextOverflow, View,
+    AlignItems, Color, CursorStyle, Filter, FontWeight, JustifyContent, Material, Overflow, Radius,
+    Shadow, Shortcut, Space, Style, StyleOverride, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -657,16 +657,9 @@ impl Button {
 
         // Manual focus indicator for programmatic `.focused(true)` without an
         // InteractionContext. A gel focus halo is already baked into the
-        // static shadow stack, so nothing is added for it. A ring is the
-        // button's own outline — a band on its SDF, so it follows a
-        // squircle's smoothing and adds no view; an underline is a child.
+        // static shadow stack, so nothing is added for it.
         let focus_halo_active = surface_stacks.as_ref().is_some_and(|s| s.focused.is_some());
         let manual_focus = self.focused && !self.disabled && !focus_halo_active;
-        if manual_focus && matches!(colors.focus_style, FocusIndicatorStyle::Ring) {
-            style = style
-                .outline(colors.focus_width, self.focus_ring_color(&colors))
-                .outline_offset(colors.focus_offset);
-        }
 
         // Build the base view — when icon or shortcut hint is present, use child views
         let font_weight = self.font_weight_override;
@@ -804,29 +797,27 @@ impl Button {
                 }
             }
 
-            // Focus indicator style. A gel focus halo is the resting stack
-            // with the glow's alpha raised — the stacks share a length, so
-            // the halo fades in element-wise instead of popping.
-            let focused_override =
-                if let Some(stack) = surface_stacks.as_ref().and_then(|s| s.focused.as_ref()) {
-                    StyleOverride::new().box_shadow(stack.clone())
-                } else {
-                    match colors.focus_style {
-                        FocusIndicatorStyle::Ring => StyleOverride::new()
-                            .outline(colors.focus_width, ring_color)
-                            .outline_offset(colors.focus_offset),
-                        FocusIndicatorStyle::Underline => {
-                            // Underline is rendered as an absolute-positioned child in build_focus_underline()
-                            StyleOverride::new()
-                        }
-                    }
-                };
-
             view = view
                 .focusable(true)
                 .hover_style(hover_override)
-                .pressed_style(pressed_override)
-                .focused_style(focused_override);
+                .pressed_style(pressed_override);
+
+            // Focus indicator style. A gel focus halo is the resting stack
+            // with the glow's alpha raised — the stacks share a length, so
+            // the halo fades in element-wise instead of popping.
+            if let Some(stack) = surface_stacks.as_ref().and_then(|s| s.focused.as_ref()) {
+                view = view.focused_style(StyleOverride::new().box_shadow(stack.clone()));
+            } else {
+                view = super::focus::focus_on_itself_with(
+                    view,
+                    colors.focus_style,
+                    colors.focus_width,
+                    ring_color,
+                    colors.focus_offset,
+                    None,
+                    manual_focus,
+                );
+            }
 
             // Ripple and Reveal are View-level effects
             match colors.interaction_feedback {
@@ -840,10 +831,6 @@ impl Button {
             }
         }
 
-        if manual_focus && matches!(colors.focus_style, FocusIndicatorStyle::Underline) {
-            view = view.child(self.build_focus_underline(&colors));
-        }
-
         view
     }
 
@@ -853,19 +840,6 @@ impl Button {
             ButtonVariant::Danger => colors.focus_danger_color,
             _ => colors.focus_color,
         }
-    }
-
-    /// Builds the underline focus indicator as an absolutely positioned
-    /// child View. An underline is not an outline, so it stays a view.
-    fn build_focus_underline(&self, colors: &ButtonThemeColors) -> View {
-        let style = Style::new()
-            .position(Position::Absolute)
-            .left(0.0)
-            .right(0.0)
-            .bottom(0.0)
-            .height(colors.focus_width)
-            .background(self.focus_ring_color(colors));
-        View::new().style(style).a11y_hidden(true)
     }
 
     /// Computes the colors based on variant and state. A static hover or

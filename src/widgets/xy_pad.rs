@@ -285,52 +285,51 @@ impl XyPad {
             }
         };
 
-        pad = pad
-            .focusable(true)
-            .tab_index(0)
-            .focused_style(
-                lumina::StyleOverride::new()
-                    .outline(focus.width, focus.color)
-                    .outline_offset(focus.offset),
-            )
-            .on_pointer_down({
-                let write_from_pointer = write_from_pointer.clone();
-                move |e: &PointerEvent| {
-                    write_from_pointer(e);
-                    EventResult::ConsumeAndCapture
-                }
-            })
-            .on_pointer_move(move |e: &PointerEvent| {
-                if e.buttons_down & 1 != 0 {
-                    write_from_pointer(e);
-                }
-                EventResult::Propagate
-            })
-            .on_pointer_up(|_: &PointerEvent| EventResult::Release)
-            .on_key_down({
-                let x = x.clone();
-                let y = y.clone();
-                move |e: &KeyEvent| {
-                    let (dx, dy) = match e.key() {
-                        Some(Key::Left) => (-1.0, 0.0),
-                        Some(Key::Right) => (1.0, 0.0),
-                        Some(Key::Up) => (0.0, -1.0),
-                        Some(Key::Down) => (0.0, 1.0),
-                        _ => return EventResult::Propagate,
-                    };
-                    let mult = if e.modifiers().shift {
-                        KEY_SHIFT_MULTIPLIER
-                    } else {
-                        1.0
-                    };
-                    let step_x = (max_x - min_x) * KEY_STEP_FRACTION * mult;
-                    let step_y = (max_y - min_y) * KEY_STEP_FRACTION * mult;
-                    let new_x = (x.get_untracked() + dx * step_x).clamp(min_x, max_x);
-                    let new_y = (y.get_untracked() + dy * step_y).clamp(min_y, max_y);
-                    write(new_x, new_y);
-                    EventResult::Consume
-                }
-            });
+        pad = super::focus::focus_on_itself(
+            pad.focusable(true).tab_index(0),
+            focus.style,
+            focus.width,
+            focus.color,
+            focus.offset,
+        )
+        .on_pointer_down({
+            let write_from_pointer = write_from_pointer.clone();
+            move |e: &PointerEvent| {
+                write_from_pointer(e);
+                EventResult::ConsumeAndCapture
+            }
+        })
+        .on_pointer_move(move |e: &PointerEvent| {
+            if e.buttons_down & 1 != 0 {
+                write_from_pointer(e);
+            }
+            EventResult::Propagate
+        })
+        .on_pointer_up(|_: &PointerEvent| EventResult::Release)
+        .on_key_down({
+            let x = x.clone();
+            let y = y.clone();
+            move |e: &KeyEvent| {
+                let (dx, dy) = match e.key() {
+                    Some(Key::Left) => (-1.0, 0.0),
+                    Some(Key::Right) => (1.0, 0.0),
+                    Some(Key::Up) => (0.0, -1.0),
+                    Some(Key::Down) => (0.0, 1.0),
+                    _ => return EventResult::Propagate,
+                };
+                let mult = if e.modifiers().shift {
+                    KEY_SHIFT_MULTIPLIER
+                } else {
+                    1.0
+                };
+                let step_x = (max_x - min_x) * KEY_STEP_FRACTION * mult;
+                let step_y = (max_y - min_y) * KEY_STEP_FRACTION * mult;
+                let new_x = (x.get_untracked() + dx * step_x).clamp(min_x, max_x);
+                let new_y = (y.get_untracked() + dy * step_y).clamp(min_y, max_y);
+                write(new_x, new_y);
+                EventResult::Consume
+            }
+        });
 
         pad
     }

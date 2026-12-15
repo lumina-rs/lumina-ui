@@ -14,7 +14,9 @@ use lumina::{Radius, Role};
 
 use crate::icons::WidgetIcons;
 use crate::overlay::{Dropdown, Tooltip};
-use crate::theme::{ControlSize, ControlSizeSet, Theme, ThemeContext, current_control_size};
+use crate::theme::{
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Theme, ThemeContext, current_control_size,
+};
 use crate::widgets::icon::{IconSource, icon};
 
 use super::menu::{
@@ -66,6 +68,7 @@ struct ButtonFace {
     /// button in a toolbar sits among icon items that do not take one, and
     /// one button flashing alone reads as a different kind of control.
     press_bg: Option<Color>,
+    focus_style: FocusIndicatorStyle,
     focus_width: f32,
     focus_offset: f32,
     focus_color: Color,
@@ -92,6 +95,7 @@ impl ButtonFace {
             hover_bg: colors.hover_overlay,
             open_bg: colors.press_overlay,
             press_bg: Some(colors.press_overlay),
+            focus_style: focus.style,
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
@@ -115,6 +119,7 @@ impl ButtonFace {
             hover_bg: colors.hover_overlay,
             open_bg: tb.active_background.unwrap_or(colors.hover_overlay),
             press_bg: None,
+            focus_style: focus.style,
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
@@ -296,14 +301,15 @@ impl MenuButton {
             return View::new().child(trigger.focusable(false));
         }
 
-        trigger = trigger
-            .focusable(true)
-            .hover_style(StyleOverride::new().background(face.hover_bg))
-            .focused_style(
-                StyleOverride::new()
-                    .outline(face.focus_width, face.focus_color)
-                    .outline_offset(face.focus_offset),
-            );
+        trigger = super::focus::focus_on_itself(
+            trigger
+                .focusable(true)
+                .hover_style(StyleOverride::new().background(face.hover_bg)),
+            face.focus_style,
+            face.focus_width,
+            face.focus_color,
+            face.focus_offset,
+        );
         if let Some(press) = face.press_bg {
             trigger = trigger.pressed_style(StyleOverride::new().background(press));
         }

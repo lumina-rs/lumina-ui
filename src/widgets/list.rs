@@ -49,7 +49,7 @@ use lumina::{
     Radius, Role, Signal, Style, StyleOverride, View,
 };
 
-use crate::theme::{Gloss, ScrollOverscroll, Space, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, Gloss, ScrollOverscroll, Space, Theme, ThemeContext};
 use crate::widgets::scrollbar::ScrollbarConfig;
 use crate::widgets::virtual_list::{RowExtent, VirtualListState, virtual_list};
 
@@ -256,6 +256,7 @@ struct ListThemeColors {
     highlight_inset: f32,
     striped: bool,
     stripe_color: Color,
+    focus_style: FocusIndicatorStyle,
     focus_ring: Color,
     focus_width: f32,
     focus_offset: f32,
@@ -284,7 +285,8 @@ impl ListThemeColors {
             highlight_inset: list.highlight_inset,
             striped: list.striped,
             stripe_color: list.stripe_color.unwrap_or(colors.row_stripe),
-            focus_ring: colors.focus_ring,
+            focus_style: focus.style,
+            focus_ring: focus.color,
             focus_width: focus.width,
             focus_offset: focus.offset,
         }
@@ -561,18 +563,19 @@ where
             Some(px) => outer_style.height(px),
             None => outer_style.flex_grow(1.0).flex_shrink(1.0).min_height(0.0),
         };
-        let outer = View::new()
-            .key(key)
-            .style(outer_style)
-            .child(rows)
-            .role(Role::List)
-            .label(format!("List, {total_items} items"))
-            .focusable(true)
-            .focused_style(
-                StyleOverride::new()
-                    .outline(colors.focus_width, colors.focus_ring)
-                    .outline_offset(colors.focus_offset),
-            );
+        let outer = super::focus::focus_on_itself(
+            View::new()
+                .key(key)
+                .style(outer_style)
+                .child(rows)
+                .role(Role::List)
+                .label(format!("List, {total_items} items"))
+                .focusable(true),
+            colors.focus_style,
+            colors.focus_width,
+            colors.focus_ring,
+            colors.focus_offset,
+        );
 
         outer.on_key_down({
             let rows_state = state.rows.clone();
