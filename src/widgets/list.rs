@@ -472,10 +472,15 @@ where
                     None => row_style.background(bg),
                 };
                 let item_id = item.id;
+                let hover_bg = if is_selected {
+                    colors.hover_background
+                } else {
+                    crate::theme::composite_over_srgb(colors.hover_background, bg)
+                };
                 let mut row = View::new()
                     .style(row_style)
                     .child(content)
-                    .hover_style(StyleOverride::new().background(colors.hover_background))
+                    .hover_style(StyleOverride::new().background(hover_bg))
                     .accessibility(
                         AccessibilityAttrs::new()
                             .role(Role::ListItem)

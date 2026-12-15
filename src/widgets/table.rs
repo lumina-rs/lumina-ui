@@ -922,7 +922,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
         // Hover style (not for selected rows)
         if !is_selected {
-            row = row.hover_style(StyleOverride::new().background(tc.hover_bg));
+            let hover_bg = crate::theme::composite_over_srgb(tc.hover_bg, bg);
+            row = row.hover_style(StyleOverride::new().background(hover_bg));
         }
 
         // Click handler for selection

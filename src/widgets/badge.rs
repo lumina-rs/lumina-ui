@@ -144,7 +144,7 @@ impl BadgeThemeData {
             chip_border: colors.border,
             chip_selected_bg: colors.primary,
             chip_selected_text: best_ink(colors.primary),
-            chip_hover_bg: colors.hover_overlay,
+            chip_hover_bg: colors.hover_on(colors.surface),
 
             density_scale: density.scale,
         }
@@ -594,5 +594,28 @@ mod tests {
         );
         ctx.settle_animations();
         assert!(!ctx.is_animating());
+    }
+
+    #[test]
+    fn unselected_chip_hover_stays_opaque_over_surface() {
+        use crate::theme::ObsidianTheme;
+        use lumina::layout::ViewTree;
+
+        let dark = ObsidianTheme::new();
+        let view = chip("Rust").theme(&dark).build();
+        let id = view.id();
+        let hover = view
+            .interactive_styles()
+            .and_then(|i| i.hover.clone())
+            .expect("chip hover override");
+        let tree = ViewTree::new(view).expect("tree");
+        let base = tree.get_style(id).expect("style").clone();
+        let settled = base.apply_override(&hover, 1.0).background;
+        assert!(
+            (settled.a - 1.0).abs() < 1e-5,
+            "opaque chip must remain opaque on hover, got alpha {}",
+            settled.a
+        );
+        assert_eq!(settled, dark.colors().hover_on(dark.colors().surface));
     }
 }

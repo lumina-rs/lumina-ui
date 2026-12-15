@@ -1196,15 +1196,40 @@ pub struct ThemeColors {
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub selection: Color,
     /// Hover overlay color (typically semi-transparent).
+    ///
+    /// Apply directly only on transparent backgrounds. For opaque or tinted
+    /// surfaces, use [`hover_on`](Self::hover_on) so the surface stays opaque
+    /// instead of dropping alpha mid-transition.
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub hover_overlay: Color,
     /// Press overlay color.
+    ///
+    /// Apply directly only on transparent backgrounds. For opaque or tinted
+    /// surfaces, use [`press_on`](Self::press_on).
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub press_overlay: Color,
     /// The tint every other row of a striped list or table takes. A list or
     /// table theme's own `stripe_color` overrides it.
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub row_stripe: Color,
+}
+
+impl ThemeColors {
+    /// Returns the hover background over `base` by compositing
+    /// [`hover_overlay`](Self::hover_overlay) over `base` in sRGB space.
+    ///
+    /// Passing [`Color::TRANSPARENT`] returns `hover_overlay` unchanged;
+    /// passing an opaque fill keeps the hover target opaque so spring
+    /// transitions stay monotonic in `BlendSpace::Srgb`.
+    pub fn hover_on(&self, base: Color) -> Color {
+        composite_over_srgb(self.hover_overlay, base)
+    }
+
+    /// Returns the pressed background over `base` by compositing
+    /// [`press_overlay`](Self::press_overlay) over `base` in sRGB space.
+    pub fn press_on(&self, base: Color) -> Color {
+        composite_over_srgb(self.press_overlay, base)
+    }
 }
 
 impl Default for ThemeColors {
@@ -7355,5 +7380,24 @@ mod tests {
         assert_eq!(DefaultTheme::new().widget_icons(), ambient);
         assert_eq!(FrostedTheme::new().widget_icons(), ambient);
         assert_eq!(ObsidianTheme::new().widget_icons(), ambient);
+    }
+
+    #[test]
+    fn hover_on_and_press_on_preserve_transparency_and_opacity() {
+        let dark = ObsidianTheme::new();
+        let c = dark.colors();
+
+        // Over transparent, overlays pass through unchanged.
+        assert_eq!(c.hover_on(Color::TRANSPARENT), c.hover_overlay);
+        assert_eq!(c.press_on(Color::TRANSPARENT), c.press_overlay);
+
+        // Over an opaque dark fill, overlays stay opaque and lighten in sRGB.
+        let base = Color::hex(0x3D3B36);
+        let hovered = c.hover_on(base);
+        let pressed = c.press_on(base);
+        assert!((hovered.a - 1.0).abs() < 1e-5);
+        assert!((pressed.a - 1.0).abs() < 1e-5);
+        assert!(hovered.luminance() > base.luminance());
+        assert!(pressed.luminance() > hovered.luminance());
     }
 }

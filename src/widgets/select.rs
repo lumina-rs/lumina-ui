@@ -183,15 +183,16 @@ impl SelectTriggerColors {
         let sel = theme.select();
         let focus = theme.focus_ring();
 
+        let background = ti.background.unwrap_or(colors.background);
         Self {
-            background: ti.background.unwrap_or(colors.background),
+            background,
             trigger_gloss: sel.trigger_gloss.clone(),
             chevron_cap_gloss: sel.chevron_cap_gloss.clone(),
             chevron_cap_color: sel.chevron_cap_color,
             border: ti.border_color.unwrap_or(colors.border),
             text: ti.text_color.unwrap_or(colors.text),
             placeholder: ti.placeholder_color.unwrap_or(colors.text_tertiary),
-            hover_bg: colors.hover_overlay,
+            hover_bg: colors.hover_on(background),
 
             focus_border: ti.focus_border_color.unwrap_or(colors.primary),
 
@@ -1408,5 +1409,97 @@ mod tests {
             (pos(&ctx) - 1.0).abs() < 0.01,
             "open chevron settles at 180° (selected = 1.0)"
         );
+    }
+
+    #[test]
+    fn field_select_hover_stays_opaque_and_monotonic_in_srgb() {
+        use crate::theme::{FrostedTheme, composite_over_srgb};
+        use lumina::layout::ViewTree;
+
+        for (name, theme, panel_bg, expect_lighter) in [
+            (
+                "Obsidian (dark)",
+                Box::new(ObsidianTheme::new()) as Box<dyn Theme>,
+                Color::hex(0x222226),
+                true,
+            ),
+            (
+                "Frosted (light)",
+                Box::new(FrostedTheme::new()) as Box<dyn Theme>,
+                Color::hex(0xF5F5F7),
+                false,
+            ),
+        ] {
+            let trigger = select_static(&["A", "B"], Some(0)).theme(&*theme).build();
+            let id = trigger.id();
+            let hover = trigger
+                .interactive_styles()
+                .and_then(|i| i.hover.clone())
+                .expect("field select hover override");
+            let tree = ViewTree::new(trigger).expect("tree");
+            let base = tree.get_style(id).expect("style").clone();
+
+            let settled = base.apply_override(&hover, 1.0).background;
+            assert!(
+                (settled.a - 1.0).abs() < 1e-5,
+                "{name}: opaque field select must remain opaque on hover, got alpha {}",
+                settled.a
+            );
+
+            // Sample the sRGB-composited fill across the full hover ramp to
+            // catch any mid-transition lighten-then-darken overshoot.
+            let mut prev_luma: Option<f32> = None;
+            let mut luma_values = Vec::new();
+            for step in 0..=20 {
+                let t = step as f32 / 20.0;
+                let bg = base.apply_override(&hover, t).background;
+                let composited = composite_over_srgb(bg, panel_bg);
+                let [r, g, b, _] = composited.to_srgba();
+                let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                if let Some(prev) = prev_luma {
+                    if expect_lighter {
+                        assert!(
+                            luma + 1e-5 >= prev,
+                            "{name}: hover darkened at t={t:.2} ({prev:.5} -> {luma:.5}); trajectory={luma_values:?}"
+                        );
+                    } else {
+                        assert!(
+                            luma - 1e-5 <= prev,
+                            "{name}: hover lightened at t={t:.2} ({prev:.5} -> {luma:.5}); trajectory={luma_values:?}"
+                        );
+                    }
+                }
+                prev_luma = Some(luma);
+                luma_values.push(luma);
+            }
+            let first = luma_values[0];
+            let last = *luma_values.last().expect("samples");
+            if expect_lighter {
+                assert!(
+                    last > first + 1e-3,
+                    "{name}: dark select hover must lighten ({first:.5} -> {last:.5})"
+                );
+            } else {
+                assert!(
+                    last < first - 1e-3,
+                    "{name}: light select hover must darken ({first:.5} -> {last:.5})"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn transparent_toolbar_select_keeps_hover_overlay() {
+        let dark = ObsidianTheme::new();
+        let trigger = select_static(&["A", "B"], Some(0))
+            .theme(&dark)
+            .in_toolbar()
+            .build();
+        let hover_bg = trigger
+            .interactive_styles()
+            .and_then(|i| i.hover.as_ref())
+            .and_then(|h| h.background)
+            .expect("toolbar hover background");
+        assert_eq!(hover_bg, dark.colors().hover_overlay);
     }
 }
