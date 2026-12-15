@@ -28,7 +28,12 @@ use lumina::{
     TextOverflow, TrackBound, View,
 };
 
-use crate::theme::{Space, StyledText, TextMetrics, TextTier, ThemeContext};
+use crate::theme::{
+    DesignTokens, Space, StyledText, TextColorRole as LayoutTextColorRole, TextMetrics, TextTier,
+    Theme, ThemeColors, ThemeContext,
+};
+
+pub use crate::theme::TextColorRole;
 
 pub mod composition;
 pub use composition::{FormLayout, ListDetail, PageContainer, form, list_detail, page};
@@ -519,6 +524,39 @@ impl From<Divider> for View {
 // Label (Text View)
 // =============================================================================
 
+/// Snapshot of theme tokens captured by [`Label::theme`].
+#[derive(Debug, Clone)]
+struct LabelThemeData {
+    colors: ThemeColors,
+    label_primary: Option<Color>,
+    label_secondary: Option<Color>,
+    tokens: DesignTokens,
+    font_family: String,
+}
+
+impl LabelThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let lbl = theme.label();
+        Self {
+            colors: theme.colors().clone(),
+            label_primary: lbl.color,
+            label_secondary: lbl.secondary_color,
+            tokens: theme.tokens(),
+            font_family: theme.font_family().to_string(),
+        }
+    }
+
+    fn resolve_role(&self, role: LayoutTextColorRole) -> Color {
+        match role {
+            LayoutTextColorRole::Primary => self.label_primary.unwrap_or(self.colors.text),
+            LayoutTextColorRole::Secondary => {
+                self.label_secondary.unwrap_or(self.colors.text_secondary)
+            }
+            other => self.colors.resolve_text_role(other),
+        }
+    }
+}
+
 /// A text label builder.
 ///
 /// Creates a View with text content. Lumina handles text measurement
@@ -560,6 +598,8 @@ pub struct Label {
     tier: TextTier,
     font_size: Option<f32>,
     color: Option<Color>,
+    color_role: Option<LayoutTextColorRole>,
+    theme: Option<LabelThemeData>,
     line_height: Option<f32>,
     letter_spacing: Option<f32>,
     centered: bool,
@@ -580,6 +620,8 @@ impl Label {
             tier: TextTier::Body,
             font_size: None,
             color: None,
+            color_role: None,
+            theme: None,
             line_height: None,
             letter_spacing: None,
             centered: false,
@@ -596,9 +638,35 @@ impl Label {
         self
     }
 
-    /// Sets the text color.
+    /// Sets an explicit text color, overriding any [`color_role`](Self::color_role).
     pub fn color(mut self, color: Color) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    /// Sets a semantic text color role resolved against the label's theme
+    /// (or the ambient theme if [`theme`](Self::theme) is not set).
+    ///
+    /// An explicit [`color`](Self::color) call still takes precedence.
+    pub fn color_role(mut self, role: LayoutTextColorRole) -> Self {
+        self.color_role = Some(role);
+        self
+    }
+
+    /// Uses the theme's secondary text color ([`TextColorRole::Secondary`]).
+    pub fn secondary(self) -> Self {
+        self.color_role(LayoutTextColorRole::Secondary)
+    }
+
+    /// Uses the theme's tertiary text color ([`TextColorRole::Tertiary`]).
+    pub fn tertiary(self) -> Self {
+        self.color_role(LayoutTextColorRole::Tertiary)
+    }
+
+    /// Resolves this label's typography tier, color role, and font family
+    /// against `theme` instead of the ambient [`ThemeContext`].
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.theme = Some(LabelThemeData::from_theme(theme));
         self
     }
 
@@ -728,39 +796,56 @@ impl Label {
     /// Secondary description: the [`TextTier::Caption`] tier in the theme's
     /// secondary text color.
     pub fn caption(self) -> Self {
-        let theme = ThemeContext::current_theme();
-        // A theme may give labels their own muted tone; most reuse the global
-        // token, which is why the fallback exists rather than a bare unwrap.
-        let color = theme
-            .label()
-            .secondary_color
-            .unwrap_or(theme.colors().text_secondary);
-        self.tier(TextTier::Caption).color(color)
+        self.tier(TextTier::Caption).secondary()
     }
 
     /// Builds the label as a View.
     pub fn build(self) -> View {
-        let mut view = View::new()
-            .text(&self.text)
-            .text_tier(self.tier)
-            .text_overflow(self.overflow);
-        // Size before leading: the engine's `font_size` drops a leading set
-        // before it, and an explicit label leading wins in either order.
-        if let Some(size) = self.font_size {
-            view = view.font_size(size);
-        }
-        if let Some(line_height) = self.line_height {
-            view = view.line_height(line_height);
-        }
-        if let Some(weight) = self.weight {
-            view = view.text_weight(weight);
-        }
-        if let Some(spacing) = self.letter_spacing {
-            view = view.letter_spacing(spacing);
+        let mut view = View::new().text(&self.text).text_overflow(self.overflow);
+
+        if let Some(ref td) = self.theme {
+            let metrics = td.tokens.text(self.tier);
+            view = view.typography(metrics);
+            // Size before leading: if the caller overrode size without setting
+            // an explicit leading, keep the theme tier's leading ratio.
+            if let Some(size) = self.font_size {
+                view = view.font_size(size);
+                if self.line_height.is_none() {
+                    let ratio = td.tokens.type_scale.ramp[self.tier].line_height;
+                    view = view.line_height(size * ratio);
+                }
+            }
+            if let Some(line_height) = self.line_height {
+                view = view.line_height(line_height);
+            }
+            if let Some(weight) = self.weight {
+                view = view.text_weight(weight);
+            }
+            if let Some(spacing) = self.letter_spacing {
+                view = view.letter_spacing(spacing);
+            }
+        } else {
+            view = view.text_tier(self.tier);
+            // Size before leading: the engine's `font_size` drops a leading set
+            // before it, and an explicit label leading wins in either order.
+            if let Some(size) = self.font_size {
+                view = view.font_size(size);
+            }
+            if let Some(line_height) = self.line_height {
+                view = view.line_height(line_height);
+            }
+            if let Some(weight) = self.weight {
+                view = view.text_weight(weight);
+            }
+            if let Some(spacing) = self.letter_spacing {
+                view = view.letter_spacing(spacing);
+            }
         }
 
         if let Some(family) = &self.font_family {
             view = view.font_family(family);
+        } else if let Some(ref td) = self.theme {
+            view = view.font_family(&td.font_family);
         } else if let Some(family) = crate::theme::scoped_font_family_override() {
             view = view.with_style(|mut s| {
                 if s.font_family.is_none() {
@@ -770,7 +855,32 @@ impl Label {
             });
         }
 
-        if let Some(color) = self.color {
+        let resolved_color = if let Some(color) = self.color {
+            Some(color)
+        } else if let Some(role) = self.color_role {
+            Some(match &self.theme {
+                Some(td) => td.resolve_role(role),
+                None => {
+                    let theme = ThemeContext::current_theme();
+                    match role {
+                        LayoutTextColorRole::Primary => {
+                            theme.label().color.unwrap_or(theme.colors().text)
+                        }
+                        LayoutTextColorRole::Secondary => theme
+                            .label()
+                            .secondary_color
+                            .unwrap_or(theme.colors().text_secondary),
+                        other => theme.colors().resolve_text_role(other),
+                    }
+                }
+            })
+        } else {
+            self.theme
+                .as_ref()
+                .map(|td| td.resolve_role(LayoutTextColorRole::Primary))
+        };
+
+        if let Some(color) = resolved_color {
             view = view.text_color(color);
         }
 
@@ -1636,5 +1746,159 @@ mod tests {
         // A later explicit size does not rescale absolute leading.
         let view = label("styled").typography(style).font_size(34.0).build();
         assert_eq!(text_of(&view).line_height, 23.0);
+    }
+
+    #[test]
+    fn label_semantic_color_roles_and_explicit_color_precedence() {
+        let dark = ObsidianTheme::new();
+        let dc = dark.colors();
+
+        assert_eq!(
+            text_of(
+                &label("p")
+                    .color_role(TextColorRole::Primary)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(dark.label().color.unwrap_or(dc.text))
+        );
+        assert_eq!(
+            text_of(&label("s").secondary().theme(&dark).build()).color,
+            Some(dark.label().secondary_color.unwrap_or(dc.text_secondary))
+        );
+        assert_eq!(
+            text_of(&label("t").tertiary().theme(&dark).build()).color,
+            Some(dc.text_tertiary)
+        );
+        assert_eq!(
+            text_of(
+                &label("a")
+                    .color_role(TextColorRole::Accent)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(dc.primary)
+        );
+        assert_eq!(
+            text_of(
+                &label("e")
+                    .color_role(TextColorRole::Error)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(dc.error)
+        );
+        assert_eq!(
+            text_of(
+                &label("w")
+                    .color_role(TextColorRole::Warning)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(dc.warning)
+        );
+        assert_eq!(
+            text_of(
+                &label("ok")
+                    .color_role(TextColorRole::Success)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(dc.success)
+        );
+        assert_eq!(
+            text_of(
+                &label("d")
+                    .color_role(TextColorRole::Disabled)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(dc.resolve_text_role(TextColorRole::Disabled))
+        );
+        assert_eq!(
+            text_of(
+                &label("op")
+                    .color_role(TextColorRole::OnPrimary)
+                    .theme(&dark)
+                    .build()
+            )
+            .color,
+            Some(crate::theme::best_ink(dc.primary))
+        );
+
+        // Explicit .color() wins over .color_role() / .secondary() in either order.
+        let explicit = lumina::Color::hex(0xFF00AA);
+        assert_eq!(
+            text_of(&label("x").secondary().color(explicit).theme(&dark).build()).color,
+            Some(explicit)
+        );
+        assert_eq!(
+            text_of(&label("y").color(explicit).secondary().theme(&dark).build()).color,
+            Some(explicit)
+        );
+    }
+
+    #[test]
+    fn label_theme_resolves_tier_metrics_font_family_and_overrides() {
+        let mut custom = DefaultTheme::new();
+        custom.density = crate::theme::Density {
+            scale: 0.85,
+            min_target_size: 24.0,
+            text: crate::theme::TextDensity::Compact,
+        };
+        custom.colors.text = lumina::Color::hex(0x112233);
+        custom.colors.text_secondary = lumina::Color::hex(0x445566);
+        custom.label.color = None;
+        custom.label.secondary_color = None;
+
+        // Tier typography resolves against custom theme (regardless of order with .theme()).
+        let expected_heading = custom.text_style(TextTier::Heading);
+        let v1 = label("H").heading().theme(&custom).build();
+        let v2 = label("H").theme(&custom).heading().build();
+        for v in [&v1, &v2] {
+            let tc = text_of(v);
+            assert_eq!(tc.font_size, expected_heading.size);
+            assert_eq!(tc.line_height, expected_heading.line_height);
+            assert_eq!(tc.weight, Some(expected_heading.weight));
+            assert_eq!(tc.color, Some(custom.colors.text));
+            assert_eq!(tc.font_family.as_deref(), Some(custom.font_family()));
+        }
+
+        // Caption after or before .theme() uses custom theme's secondary color + caption size.
+        let cap = label("C").caption().theme(&custom).build();
+        assert_eq!(text_of(&cap).color, Some(custom.colors.text_secondary));
+        assert_eq!(
+            text_of(&cap).font_size,
+            custom.text_style(TextTier::Caption).size
+        );
+
+        // Explicit .font_size() and .typography() still win over .tier() with .theme().
+        let override_size = label("Big")
+            .heading()
+            .font_size(32.0)
+            .theme(&custom)
+            .build();
+        assert_eq!(text_of(&override_size).font_size, 32.0);
+        let custom_metrics = TextMetrics {
+            size: 19.0,
+            weight: FontWeight::Bold,
+            line_height: 25.0,
+            letter_spacing: 0.5,
+        };
+        let override_typo = label("Custom")
+            .typography(custom_metrics)
+            .theme(&custom)
+            .build();
+        let tc = text_of(&override_typo);
+        assert_eq!(tc.font_size, 19.0);
+        assert_eq!(tc.weight, Some(FontWeight::Bold));
+        assert_eq!(tc.line_height, 25.0);
+        assert_eq!(tc.letter_spacing, 0.5);
     }
 }

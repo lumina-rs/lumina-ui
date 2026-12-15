@@ -74,10 +74,11 @@ mod win11;
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
 pub use color_math::{
-    ContrastGrade, Oklch, SurfaceRamp, ThemeColorRole, ThemePolarity, accessible_ink, best_ink,
-    composite_over, composite_over_srgb, contrast_ratio, derive_focus_ring, derive_hover,
-    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, nudge_for_contrast,
-    nudge_lightness_for_contrast, retint_hue,
+    ContrastGrade, Oklch, SurfaceRamp, ThemeColorRole, ThemePolarity, TintedSurface,
+    accessible_ink, best_ink, composite_over, composite_over_srgb, contrast_ratio,
+    derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
+    derive_surface_ramp, nudge_for_contrast, nudge_lightness_for_contrast, retint_hue,
+    tinted_surface,
 };
 #[cfg(feature = "serde")]
 pub use config::{
@@ -1303,7 +1304,57 @@ pub struct ThemeColors {
     pub row_stripe: Color,
 }
 
+/// Semantic text/ink color role resolved against [`ThemeColors`].
+///
+/// Use with [`Label::color_role`](crate::layout::Label::color_role) (or its
+/// shorthands `.secondary()` / `.tertiary()`) and
+/// [`ThemeColors::resolve_text_role`] instead of pulling raw color fields off
+/// the ambient theme manually.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum TextColorRole {
+    /// Primary body/heading ink (`colors.text`).
+    Primary,
+    /// Secondary muted ink (`colors.text_secondary`).
+    Secondary,
+    /// Tertiary placeholder/metadata ink (`colors.text_tertiary`).
+    Tertiary,
+    /// Accent/brand ink (`colors.primary`).
+    Accent,
+    /// Destructive/error semantic ink (`colors.error`).
+    Error,
+    /// Caution/warning semantic ink (`colors.warning`).
+    Warning,
+    /// Positive/success semantic ink (`colors.success`).
+    Success,
+    /// Disabled ink (muted `colors.text` at reduced alpha for legibility on both polarities).
+    Disabled,
+    /// High-contrast ink suited for text drawn over `colors.primary` (`best_ink(colors.primary)`).
+    OnPrimary,
+}
+
 impl ThemeColors {
+    /// Resolves a schema [`ThemeColorRole`] token directly against this palette.
+    #[inline]
+    pub const fn resolve_role(&self, role: ThemeColorRole) -> Color {
+        role.get(self)
+    }
+
+    /// Resolves a semantic [`TextColorRole`] against this palette.
+    pub fn resolve_text_role(&self, role: TextColorRole) -> Color {
+        match role {
+            TextColorRole::Primary => self.text,
+            TextColorRole::Secondary => self.text_secondary,
+            TextColorRole::Tertiary => self.text_tertiary,
+            TextColorRole::Accent => self.primary,
+            TextColorRole::Error => self.error,
+            TextColorRole::Warning => self.warning,
+            TextColorRole::Success => self.success,
+            TextColorRole::Disabled => self.text.with_alpha(self.text.a * 0.45),
+            TextColorRole::OnPrimary => best_ink(self.primary),
+        }
+    }
+
     /// Returns the hover background over `base` by compositing
     /// [`hover_overlay`](Self::hover_overlay) over `base` in sRGB space.
     ///

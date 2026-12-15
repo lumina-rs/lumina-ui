@@ -21,7 +21,7 @@ use lumina::Role;
 
 use crate::theme::{
     ControlSize, ControlSizeSet, StyledText, TextMetrics, Theme, ThemeContext, accessible_ink,
-    best_ink, composite_over_srgb, current_control_size,
+    best_ink, composite_over_srgb, current_control_size, tinted_surface,
 };
 
 // =============================================================================
@@ -100,21 +100,20 @@ impl BadgeThemeData {
         };
 
         let badge_alpha = if is_dark { 0.25 } else { 0.15 };
-        // Derive semantic badge ink from the theme's own semantic accents so
-        // custom themes, high contrast, and color-vision simulations propagate
-        // to light-mode badges while guaranteeing WCAG AA (>= 4.5:1) contrast
-        // over the gamma-sRGB composited pill on both page and card grounds.
-        let badge_ink = |accent: Color, bg_tint: Color| -> Color {
-            let on_surface = composite_over_srgb(bg_tint, colors.surface);
-            let on_page = composite_over_srgb(bg_tint, colors.background);
-            let ink = accessible_ink(accent, on_surface, 4.5);
-            accessible_ink(ink, on_page, 4.5)
+        // Derive semantic badge fill and ink from the theme's own semantic accents
+        // via `tinted_surface`, guaranteeing WCAG AA (>= 4.5:1) contrast on both
+        // card (`surface`) and page (`background`) grounds.
+        let badge_tint = |accent: Color| -> (Color, Color) {
+            let tint = tinted_surface(accent, colors.surface, badge_alpha, 0.0);
+            let on_page = composite_over_srgb(tint.background, colors.background);
+            let ink = accessible_ink(tint.ink, on_page, 4.5);
+            (tint.background, ink)
         };
 
-        let info_bg = colors.primary.with_alpha(badge_alpha);
-        let success_bg = colors.success.with_alpha(badge_alpha);
-        let warning_bg = colors.warning.with_alpha(badge_alpha);
-        let error_bg = colors.error.with_alpha(badge_alpha);
+        let (info_bg, info_text) = badge_tint(colors.primary);
+        let (success_bg, success_text) = badge_tint(colors.success);
+        let (warning_bg, warning_text) = badge_tint(colors.warning);
+        let (error_bg, error_text) = badge_tint(colors.error);
 
         Self {
             height: bt.height,
@@ -125,13 +124,13 @@ impl BadgeThemeData {
             default_bg,
             default_text,
             info_bg,
-            info_text: badge_ink(colors.primary, info_bg),
+            info_text,
             success_bg,
-            success_text: badge_ink(colors.success, success_bg),
+            success_text,
             warning_bg,
-            warning_text: badge_ink(colors.warning, warning_bg),
+            warning_text,
             error_bg,
-            error_text: badge_ink(colors.error, error_bg),
+            error_text,
 
             chip_height: bt.chip_height,
             chip_padding_h: bt.chip_padding_horizontal,

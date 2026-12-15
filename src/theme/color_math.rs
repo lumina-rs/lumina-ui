@@ -718,6 +718,50 @@ pub fn accessible_ink(accent: Color, bg: Color, target_ratio: f32) -> Color {
     }
 }
 
+/// Coordinated translucent fill, translucent border, and WCAG AA foreground ink
+/// derived from an accent color over a backing surface.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TintedSurface {
+    /// Translucent tinted background (`accent` at `bg_alpha`).
+    pub background: Color,
+    /// Translucent accent border (`accent` at `border_alpha`).
+    pub border: Color,
+    /// Opaque foreground ink derived from `accent` guaranteed to meet WCAG AA
+    /// (`>= 4.5:1`) over `background` composited onto the backing surface.
+    pub ink: Color,
+}
+
+/// Derives a coordinated [`TintedSurface`] (background fill, border, and WCAG AA
+/// `>= 4.5:1` foreground ink) from `accent` over `surface`.
+///
+/// Checks contrast against both linear (`composite_over`) and gamma-encoded
+/// (`composite_over_srgb`) projections of `background` over `surface`, so text
+/// and icons remain legible in both color spaces.
+pub fn tinted_surface(
+    accent: Color,
+    surface: Color,
+    bg_alpha: f32,
+    border_alpha: f32,
+) -> TintedSurface {
+    let opaque_surface = Color::linear(
+        surface.r.clamp(0.0, 1.0),
+        surface.g.clamp(0.0, 1.0),
+        surface.b.clamp(0.0, 1.0),
+        1.0,
+    );
+    let background = accent.with_alpha(bg_alpha.clamp(0.0, 1.0));
+    let border = accent.with_alpha(border_alpha.clamp(0.0, 1.0));
+    let eff_linear = composite_over(background, opaque_surface);
+    let eff_srgb = composite_over_srgb(background, opaque_surface);
+    let ink = accessible_ink(accent, eff_linear, 4.5);
+    let ink = accessible_ink(ink, eff_srgb, 4.5);
+    TintedSurface {
+        background,
+        border,
+        ink,
+    }
+}
+
 /// Derives a keyboard focus ring color from `accent` that meets WCAG 1.4.11
 /// (`>= 3.0:1`) against `surface`.
 ///
@@ -1062,5 +1106,34 @@ mod tests {
             (orig_h - nudged_h).abs() < 5.0,
             "hue drifted from {orig_h:.1} to {nudged_h:.1}"
         );
+    }
+
+    #[test]
+    fn tinted_surface_meets_wcag_aa_on_light_and_dark_surfaces() {
+        let light_surface = Color::hex(0xFEFDFC);
+        let dark_surface = Color::hex(0x1C1C1E);
+        for accent in [
+            Color::hex(0xE2BA5A), // bright amber on light
+            Color::hex(0x0A84FF), // blue
+            Color::hex(0x30D158), // green
+            Color::hex(0xFF453A), // red
+        ] {
+            for (surface, bg_a, border_a) in
+                [(light_surface, 0.12, 0.30), (dark_surface, 0.18, 0.36)]
+            {
+                let pair = tinted_surface(accent, surface, bg_a, border_a);
+                assert!((pair.background.a - bg_a).abs() < 1e-5);
+                assert!((pair.border.a - border_a).abs() < 1e-5);
+                assert!((pair.ink.a - 1.0).abs() < 1e-5);
+
+                let r_linear = contrast_ratio(pair.ink, composite_over(pair.background, surface));
+                let r_srgb =
+                    contrast_ratio(pair.ink, composite_over_srgb(pair.background, surface));
+                assert!(
+                    r_linear >= 4.49 && r_srgb >= 4.49,
+                    "tinted_surface contrast below 4.5 for {accent:?} on {surface:?}: linear={r_linear:.2}, srgb={r_srgb:.2}"
+                );
+            }
+        }
     }
 }
