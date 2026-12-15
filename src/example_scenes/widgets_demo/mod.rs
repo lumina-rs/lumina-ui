@@ -23,8 +23,8 @@ use lumina::{Color, Signal, Style, View};
 use super::themes::{THEME_COUNT, install_theme, next_theme_index, system_theme_index};
 use crate::theme::ThemeContext;
 use crate::widgets::{
-    ListState, NumberInputState, ScrollController, ScrollState, SelectionState, SortDirection,
-    TextFieldState, TreeNode,
+    ListState, NumberInputState, ScrollState, SelectionState, SortDirection, TextFieldState,
+    TreeNode,
 };
 use crate::{
     DrawerEdge, Hsv, NavPath, NavTransition, NavigationStack, PresentExt, ToastHost, ToastLayerExt,
@@ -123,10 +123,6 @@ pub fn route_title(route: &Route) -> String {
 // State
 // =============================================================================
 
-/// Key prefix for the shared body scroll view. The app runner drives the
-/// controller through `{SCROLL_PREFIX}-scroll-content`.
-pub const SCROLL_PREFIX: &str = "gallery";
-
 /// Sample tree data for the Data section's tree view.
 pub fn sample_tree() -> Vec<TreeNode<String>> {
     vec![
@@ -167,9 +163,6 @@ pub struct WidgetsDemoState {
     pub menu_open: Signal<bool>,
     /// The root toast layer the Feedback section posts into.
     pub toasts: ToastHost,
-    /// Drives the scrolling body every screen shares, so the nav bar can stay
-    /// pinned above it. Reset on every navigation.
-    pub scroll: ScrollController,
 
     /// Last action taken in the Buttons section, echoed under the specimens.
     pub last_action: Signal<String>,
@@ -316,7 +309,6 @@ impl WidgetsDemoState {
             theme_open: Signal::new(false),
             menu_open: Signal::new(false),
             toasts: ToastHost::new(),
-            scroll: ScrollController::new(0.0, 0.0).key_prefix(SCROLL_PREFIX),
 
             last_action: Signal::new(String::new()),
 
@@ -430,12 +422,6 @@ pub fn scene(state: &WidgetsDemoState, theme_index: usize) -> View {
             _ => NavTransition::SlidePush,
         })
         .screen_label(route_title)
-        // Each screen starts at its top: the body scroll is shared, so without
-        // this a section opened after scrolling another would open mid-page.
-        .on_appear({
-            let scroll = state.scroll.clone();
-            move |_| scroll.clone().set_offset(0.0)
-        })
         .build();
 
     // The drawer wraps the stack from outside, so the two leading-edge
@@ -507,7 +493,7 @@ mod tests {
     }
 
     fn lay_out(view: View) -> ViewTree {
-        let mut tree = ViewTree::new(view).expect("the scene builds a tree");
+        let mut tree = ViewTree::new(crate::app_root(view, None)).expect("the scene builds a tree");
         tree.compute_layout_with_text(1024.0, 720.0, &mut Measurer)
             .expect("the scene lays out");
         tree
@@ -544,6 +530,54 @@ mod tests {
                 "theme {theme_index}: nav bar wrapper must end at its divider"
             );
         }
+    }
+
+    #[test]
+    fn gallery_scroll_viewport_reaches_nav_bar_and_window_bottom() {
+        fn collect_scroll_viewports(view: &View, out: &mut Vec<String>) {
+            if let Some(key) = view.get_key()
+                && key.ends_with("-scroll-viewport")
+            {
+                out.push(key.to_string());
+            }
+            for child in view.child_views() {
+                collect_scroll_viewports(child, out);
+            }
+        }
+
+        let state = WidgetsDemoState::new();
+        let tree = lay_out(scene(&state, 1));
+        let mut viewports = Vec::new();
+        collect_scroll_viewports(tree.root(), &mut viewports);
+        assert_eq!(
+            viewports.len(),
+            1,
+            "gallery screen must not nest a second scroll view inside page(): {viewports:?}"
+        );
+        let vp_key = &viewports[0];
+        let nav_b = tree
+            .get_bounds(tree.find_view_by_key("gallery-nav-bar").expect("nav bar"))
+            .expect("nav bar bounds");
+        let (_, vp_b) = tree.view_by_key(vp_key).expect("scroll viewport bounds");
+        assert!(
+            (vp_b.y - nav_b.bottom()).abs() < 0.5,
+            "scroll viewport top ({}) must sit flush under nav bar ({})",
+            vp_b.y,
+            nav_b.bottom()
+        );
+        assert!(
+            (vp_b.bottom() - 720.0).abs() < 0.5,
+            "scroll viewport bottom ({}) must reach window bottom (720.0)",
+            vp_b.bottom()
+        );
+        let (_, content_h) = tree
+            .content_size_by_key(vp_key)
+            .expect("scroll viewport reports content size");
+        assert!(
+            content_h > vp_b.height,
+            "gallery cards should overflow the viewport ({content_h} <= {})",
+            vp_b.height
+        );
     }
 
     #[test]

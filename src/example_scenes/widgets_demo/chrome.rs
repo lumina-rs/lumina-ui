@@ -11,8 +11,7 @@ use crate::example_scenes::themes::{GLASS_THEME_INDEX, THEME_NAMES};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
 use crate::theme::{Space, SpacingScale, ThemeColors, ThemeContext};
 use crate::widgets::{
-    Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel,
-    scroll_view, select,
+    Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel, select,
 };
 use crate::{WidgetIcons, page, safe_area_insets};
 
@@ -86,16 +85,9 @@ pub(super) fn section_screen(state: &WidgetsDemoState, index: usize, theme_index
 /// The screen scaffold every route shares: a pinned nav bar over a scrolling
 /// page body.
 ///
-/// The body scrolls rather than the whole screen, so the back affordance and
-/// the theme picker stay reachable on a section taller than the window. The
-/// app runner's own root scroll is switched off for this reason; the example's
-/// `on_tick` / `after_layout` / `after_tick` callbacks drive
-/// [`state.scroll`](WidgetsDemoState::scroll).
-///
-/// The scroll view sits *inside* [`page`], not around it: `page` fills the
-/// space under the nav bar and bounds it, and the scroll view fills `page`.
-/// Wrapping the other way round would leave `page` capped at one viewport with
-/// the overflowing body squeezed into it instead of scrolling.
+/// [`page`] owns the scroll viewport beneath the nav bar, so the back
+/// affordance and theme picker stay pinned while the scroll clip reaches the
+/// actual window bottom and the page padding scrolls with the content.
 fn screen(
     state: &WidgetsDemoState,
     leading: View,
@@ -104,12 +96,6 @@ fn screen(
     max_width: f32,
     theme_index: usize,
 ) -> View {
-    // The scroll view's content node is a row, so the body has to claim the
-    // width itself or it would size to its own content and sit narrower than
-    // the page.
-    let scrolling = scroll_view(body.with_style(|s| s.width_percent(100.0)))
-        .controller(&state.scroll)
-        .build();
     // Each screen paints its own backing rather than borrowing the root's: a
     // navigation transition composites two of them over each other, and a
     // screen you can see through double-exposes the one behind it. Under the
@@ -121,7 +107,7 @@ fn screen(
         layers.push(paper);
     }
     layers.push(nav_bar(state, leading, title));
-    layers.push(page(scrolling).max_width(max_width).build());
+    layers.push(page(body).max_width(max_width).build());
 
     View::new()
         .style(
