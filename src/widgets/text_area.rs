@@ -28,15 +28,18 @@ use lumina::{
 
 use lumina::Role;
 
-use lumina::text::{
-    TextEditAction, line_end, line_start, match_text_edit_action, next_grapheme, next_word,
-    prev_grapheme, prev_word,
-};
+use lumina::text::{TextEditAction, match_text_edit_action};
 
 use crate::theme::{
     ControlShape, FocusIndicatorStyle, TextFieldVariant, TextMetrics, TextTier, Theme, ThemeContext,
 };
 use crate::widgets::generate_widget_key;
+use crate::widgets::text_edit_common::{
+    EditMode, apply_edit_action, apply_text_field_variant, handle_text_ime, types_character,
+    validation_border_color, validation_focus_colors,
+};
+#[cfg(test)]
+use crate::widgets::text_edit_common::{cursor_down_logical, cursor_up_logical};
 use crate::widgets::text_input::{CaretPaint, TextFieldState, field_edit_info, map_spans_for_ime};
 use crate::widgets::touch_selection::{
     TouchChromeTheme, TouchSelectionConfig, build_touch_selection_overlays, handle_touch_click,
@@ -129,67 +132,6 @@ impl TextAreaThemeData {
 fn cursor_line(text: &str, cursor: usize) -> usize {
     let safe = text.floor_char_boundary(cursor.min(text.len()));
     text[..safe].matches('\n').count()
-}
-
-/// Which way an Up or Down key moves the caret.
-#[derive(Clone, Copy)]
-enum Vertical {
-    Up,
-    Down,
-}
-
-/// The offset one visual row above or below `cursor`, at the caret's x, in
-/// the rows the text keyed `text_key` was last laid out in. A caret on the
-/// first or last row stays put. Without a layout of this text — none yet, or
-/// one of a text since edited — it moves by logical line.
-fn cursor_vertical(text: &str, cursor: usize, text_key: &str, direction: Vertical) -> usize {
-    let visual = crate::with_text_geometry(text_key, |layout| {
-        let laid_out_end = layout.rows.last()?.iter().map(|&(_, byte)| byte).max()?;
-        if laid_out_end != text.len() {
-            return None;
-        }
-        let (row, x) = layout.caret_position(cursor)?;
-        let target = match direction {
-            Vertical::Up => row.checked_sub(1),
-            Vertical::Down => Some(row + 1),
-        };
-        Some(
-            target
-                .and_then(|row| layout.offset_in_row(row, x))
-                .unwrap_or(cursor),
-        )
-    });
-    visual.flatten().unwrap_or_else(|| match direction {
-        Vertical::Up => cursor_up_logical(text, cursor),
-        Vertical::Down => cursor_down_logical(text, cursor),
-    })
-}
-
-/// Move cursor up one logical line, preserving column.
-fn cursor_up_logical(text: &str, cursor: usize) -> usize {
-    let start = line_start(text, cursor);
-    if start == 0 {
-        return cursor; // already on first line
-    }
-    let prev_line_end = start - 1; // the '\n' before current line
-    let prev_line_start = line_start(text, prev_line_end);
-    let col = cursor - start;
-    let prev_line_len = prev_line_end - prev_line_start;
-    prev_line_start + col.min(prev_line_len)
-}
-
-/// Move cursor down one logical line, preserving column.
-fn cursor_down_logical(text: &str, cursor: usize) -> usize {
-    let start = line_start(text, cursor);
-    let end = line_end(text, cursor);
-    if end >= text.len() {
-        return cursor; // already on last line
-    }
-    let next_line_start = end + 1; // skip the '\n'
-    let next_line_end = line_end(text, next_line_start);
-    let col = cursor - start;
-    let next_line_len = next_line_end - next_line_start;
-    next_line_start + col.min(next_line_len)
 }
 
 // =============================================================================
@@ -537,12 +479,15 @@ impl TextArea {
         } else {
             td.background
         };
-        let border_color = match &validation {
-            ValidationResult::Error(_) => td.error_color,
-            ValidationResult::Warning(_) => td.warning_color,
-            ValidationResult::Valid if static_focused && !disabled => td.focus_border_color,
-            ValidationResult::Valid => td.border_color,
-        };
+        let border_color = validation_border_color(
+            &validation,
+            static_focused,
+            disabled,
+            td.border_color,
+            td.focus_border_color,
+            td.error_color,
+            td.warning_color,
+        );
         let border_col = if disabled {
             border_color.with_alpha(border_color.a * 0.5)
         } else {
@@ -554,15 +499,10 @@ impl TextArea {
             td.text_color
         };
 
-        let corner_radius = match td.control_shape {
-            ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => 12.0, // text areas shouldn't be pill-shaped
-            ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius,
-        };
+        let corner_radius = td.control_shape.container_radius(12.0);
 
         let container_style = Style::new().width_percent(100.0);
-        let mut container_style = match (dragged_height, max_rows) {
+        let container_style = match (dragged_height, max_rows) {
             (Some(height), _) => container_style.height(height),
             (None, Some(max)) => container_style
                 .min_height(rows_height(floor_rows, line_h, pad_v, border_v))
@@ -586,26 +526,15 @@ impl TextArea {
         })
         .overflow(lumina::Overflow::Hidden);
 
-        // Apply TextFieldVariant-specific styling
-        match td.text_field_variant {
-            TextFieldVariant::Outlined => {
-                container_style = container_style
-                    .background(bg)
-                    .border(td.border_width, border_col)
-                    .corner_radius(Radius::Px(corner_radius));
-            }
-            TextFieldVariant::Underlined => {
-                container_style = container_style
-                    .background(Color::TRANSPARENT)
-                    .border_bottom(td.border_width, border_col)
-                    .corner_radius(Radius::Px(0.0));
-            }
-            TextFieldVariant::Filled => {
-                container_style = container_style
-                    .background(bg)
-                    .corner_radius(Radius::Px(corner_radius));
-            }
-        }
+        let container_style = apply_text_field_variant(
+            container_style,
+            td.text_field_variant,
+            bg,
+            td.border_width,
+            border_col,
+            corner_radius,
+            None,
+        );
 
         // --- Content children ---
         let mut children = if show_placeholder && !focused {
@@ -772,16 +701,13 @@ impl TextArea {
         }
 
         // --- Focus indicator ---
-        let ring_color = match &validation {
-            ValidationResult::Error(_) => td.error_color.with_alpha(0.4),
-            ValidationResult::Warning(_) => td.warning_color.with_alpha(0.4),
-            ValidationResult::Valid => td.focus_ring_color,
-        };
-        let focus_border_target = match &validation {
-            ValidationResult::Error(_) => td.error_color,
-            ValidationResult::Warning(_) => td.warning_color,
-            ValidationResult::Valid => td.focus_border_color,
-        };
+        let (ring_color, focus_border_target) = validation_focus_colors(
+            &validation,
+            td.focus_ring_color,
+            td.focus_border_color,
+            td.error_color,
+            td.warning_color,
+        );
         let mut area_view = View::new()
             .style(container_style)
             .key(key.clone())
@@ -867,7 +793,7 @@ impl TextArea {
                         }
                         // The key that types a character is the area's even
                         // though the character arrives on its own.
-                        if crate::widgets::text_input::types_character(*key, modifiers) {
+                        if types_character(*key, modifiers) {
                             EventResult::Consume
                         } else {
                             EventResult::Propagate
@@ -881,22 +807,7 @@ impl TextArea {
             area_view = area_view.on_ime({
                 let state = state.clone();
                 let on_change = on_change.clone();
-                move |event: &ImeEvent| {
-                    let before = state.get_untracked();
-                    state.dismiss_touch_selection();
-                    state.with_field(|f| {
-                        f.handle_ime(event);
-                    });
-                    let after = state.get_untracked();
-                    // As in `text_input`: a commit and a ReplaceRange both
-                    // change the text the app holds; a preedit does not.
-                    if after != before
-                        && let Some(ref cb) = on_change
-                    {
-                        cb(&after);
-                    }
-                    EventResult::Consume
-                }
+                move |event: &ImeEvent| handle_text_ime(&state, event, on_change.as_deref(), |_| {})
             });
 
             // Multiline free-form text: keyboards label the enter key
@@ -1074,315 +985,7 @@ fn apply_multiline_edit_action(
     action: TextEditAction,
     text_key: &str,
 ) -> bool {
-    match action {
-        // --- Newline insertion ---
-        TextEditAction::InsertNewline => {
-            state.with_field(|f| {
-                f.insert_char('\n');
-            });
-            true
-        }
-
-        // Tab inserts spaces in a text area
-        TextEditAction::InsertTab => {
-            state.with_field(|f| {
-                f.insert_text("    ");
-            });
-            true
-        }
-
-        // --- Vertical cursor movement ---
-        TextEditAction::Up => {
-            state.with_field(|f| {
-                let new_pos = cursor_vertical(f.text(), f.cursor(), text_key, Vertical::Up);
-                f.set_cursor(new_pos);
-            });
-            true
-        }
-        TextEditAction::Down => {
-            state.with_field(|f| {
-                let new_pos = cursor_vertical(f.text(), f.cursor(), text_key, Vertical::Down);
-                f.set_cursor(new_pos);
-            });
-            true
-        }
-        TextEditAction::SelectUp => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = cursor_vertical(f.text(), sel.active, text_key, Vertical::Up);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectDown => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = cursor_vertical(f.text(), sel.active, text_key, Vertical::Down);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-
-        // --- Horizontal movement (same as single-line) ---
-        TextEditAction::Left => {
-            state.with_field(|f| {
-                let pos = f.cursor();
-                if pos > 0 {
-                    let new = prev_grapheme(f.text(), pos);
-                    f.set_cursor(new);
-                }
-            });
-            true
-        }
-        TextEditAction::Right => {
-            state.with_field(|f| {
-                let pos = f.cursor();
-                let len = f.text().len();
-                if pos < len {
-                    let new = next_grapheme(f.text(), pos);
-                    f.set_cursor(new);
-                }
-            });
-            true
-        }
-        TextEditAction::WordLeft => {
-            state.with_field(|f| {
-                let new = prev_word(f.text(), f.cursor());
-                f.set_cursor(new);
-            });
-            true
-        }
-        TextEditAction::WordRight => {
-            state.with_field(|f| {
-                let new = next_word(f.text(), f.cursor());
-                f.set_cursor(new);
-            });
-            true
-        }
-        TextEditAction::LineStart => {
-            state.with_field(|f| {
-                let new = line_start(f.text(), f.cursor());
-                f.set_cursor(new);
-            });
-            true
-        }
-        TextEditAction::LineEnd => {
-            state.with_field(|f| {
-                let new = line_end(f.text(), f.cursor());
-                f.set_cursor(new);
-            });
-            true
-        }
-        TextEditAction::DocumentStart => {
-            state.with_field(|f| f.set_cursor(0));
-            true
-        }
-        TextEditAction::DocumentEnd => {
-            state.with_field(|f| {
-                let len = f.text().len();
-                f.set_cursor(len);
-            });
-            true
-        }
-
-        // --- Selection ---
-        TextEditAction::SelectLeft => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = prev_grapheme(f.text(), sel.active);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectRight => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = next_grapheme(f.text(), sel.active);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectWordLeft => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = prev_word(f.text(), sel.active);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectWordRight => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = next_word(f.text(), sel.active);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectToLineStart => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = line_start(f.text(), sel.active);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectToLineEnd => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let new_active = line_end(f.text(), sel.active);
-                f.set_selection(sel.anchor, new_active);
-            });
-            true
-        }
-        TextEditAction::SelectToDocumentStart => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                f.set_selection(sel.anchor, 0);
-            });
-            true
-        }
-        TextEditAction::SelectToDocumentEnd => {
-            state.with_field(|f| {
-                let sel = f.selection();
-                let len = f.text().len();
-                f.set_selection(sel.anchor, len);
-            });
-            true
-        }
-        TextEditAction::SelectAll => {
-            state.with_field(|f| {
-                let len = f.text().len();
-                f.set_selection(0, len);
-            });
-            true
-        }
-
-        // --- Deletion ---
-        TextEditAction::DeleteBackward => {
-            state.with_field(|f| f.delete_backward());
-            true
-        }
-        TextEditAction::DeleteForward => {
-            state.with_field(|f| f.delete_forward());
-            true
-        }
-        TextEditAction::DeleteWordBackward => {
-            state.with_field(|f| {
-                if f.has_selection() {
-                    f.delete_selection();
-                } else {
-                    let pos = f.cursor();
-                    let word_start = prev_word(f.text(), pos);
-                    f.set_selection(pos, word_start);
-                    f.delete_selection();
-                }
-            });
-            true
-        }
-        TextEditAction::DeleteWordForward => {
-            state.with_field(|f| {
-                if f.has_selection() {
-                    f.delete_selection();
-                } else {
-                    let pos = f.cursor();
-                    let word_end = next_word(f.text(), pos);
-                    f.set_selection(pos, word_end);
-                    f.delete_selection();
-                }
-            });
-            true
-        }
-        TextEditAction::DeleteToLineStart => {
-            state.with_field(|f| {
-                if f.has_selection() {
-                    f.delete_selection();
-                } else {
-                    let pos = f.cursor();
-                    let start = line_start(f.text(), pos);
-                    f.set_selection(pos, start);
-                    f.delete_selection();
-                }
-            });
-            true
-        }
-        TextEditAction::DeleteToLineEnd => {
-            state.with_field(|f| {
-                if f.has_selection() {
-                    f.delete_selection();
-                } else {
-                    let pos = f.cursor();
-                    let end = line_end(f.text(), pos);
-                    f.set_selection(pos, end);
-                    f.delete_selection();
-                }
-            });
-            true
-        }
-
-        // --- Clipboard ---
-        #[cfg(all(
-            feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
-        ))]
-        TextEditAction::Copy => {
-            state.with_field(|f| {
-                if let Ok(mut clip) = lumina::Clipboard::new() {
-                    let _ = f.copy(&mut clip);
-                }
-            });
-            true
-        }
-        #[cfg(all(
-            feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
-        ))]
-        TextEditAction::Cut => {
-            state.with_field(|f| {
-                if let Ok(mut clip) = lumina::Clipboard::new() {
-                    let _ = f.cut(&mut clip);
-                }
-            });
-            true
-        }
-        #[cfg(all(
-            feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
-        ))]
-        TextEditAction::Paste => {
-            state.with_field(|f| {
-                if let Ok(mut clip) = lumina::Clipboard::new() {
-                    let _ = f.paste(&mut clip);
-                }
-            });
-            true
-        }
-        // On the web the browser performs copy/cut/paste against the hidden
-        // input's mirrored selection; the resulting edits return through
-        // `beforeinput`. Declining here keeps the chord on its default path.
-        // Without the `clipboard` feature (or on Android, where arboard is not
-        // available) there is no desktop system clipboard to talk to, so the
-        // chords decline the same way.
-        #[cfg(any(
-            target_arch = "wasm32",
-            target_os = "android",
-            not(feature = "clipboard")
-        ))]
-        TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => false,
-
-        // --- Undo/Redo ---
-        TextEditAction::Undo => {
-            state.with_field(|f| {
-                f.undo();
-            });
-            true
-        }
-        TextEditAction::Redo => {
-            state.with_field(|f| {
-                f.redo();
-            });
-            true
-        }
-    }
+    apply_edit_action(state, action, EditMode::MultiLine { text_key })
 }
 
 // =============================================================================

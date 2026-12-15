@@ -395,25 +395,13 @@ impl Toggle {
                 0.08
             };
             let hover_override = StyleOverride::new().brightness(hover_delta);
-            let mut pressed_override = StyleOverride::new();
-
-            match tc.interaction_feedback {
-                InteractionFeedback::Scale { factor } => {
-                    pressed_override = pressed_override.scale(factor);
-                }
-                InteractionFeedback::Tint => {
-                    pressed_override = pressed_override.scale(0.92);
-                }
-                InteractionFeedback::Ripple => {
-                    track = track.ripple(tc.text_primary.with_alpha(0.12));
-                }
-                InteractionFeedback::Reveal => {
-                    track = track.reveal_highlight(tc.text_primary.with_alpha(0.08));
-                }
-                InteractionFeedback::None => {}
-            }
-
-            track = pointer_with_row(track, hover_override, pressed_override);
+            let (t, pressed_override) = tc.interaction_feedback.apply_to(
+                track,
+                StyleOverride::new(),
+                tc.text_primary,
+                Some(0.92),
+            );
+            track = pointer_with_row(t, hover_override, pressed_override);
         }
 
         // Label text

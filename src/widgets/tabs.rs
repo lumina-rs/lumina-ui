@@ -355,22 +355,14 @@ impl Tabs {
                     None => StyleOverride::new().background(tc.hover_bg),
                 };
                 let pressed_bg = tc.hover_bg.with_alpha(tc.hover_bg.a * 2.0);
-                let mut pressed_override = StyleOverride::new().background(pressed_bg);
+                let (tv, pressed_override) = tc.interaction_feedback.apply_to(
+                    tab_view,
+                    StyleOverride::new().background(pressed_bg),
+                    tc.text_primary,
+                    None,
+                );
 
-                match tc.interaction_feedback {
-                    InteractionFeedback::Scale { factor } => {
-                        pressed_override = pressed_override.scale(factor);
-                    }
-                    InteractionFeedback::Ripple => {
-                        tab_view = tab_view.ripple(tc.text_primary.with_alpha(0.12));
-                    }
-                    InteractionFeedback::Reveal => {
-                        tab_view = tab_view.reveal_highlight(tc.text_primary.with_alpha(0.08));
-                    }
-                    InteractionFeedback::Tint | InteractionFeedback::None => {}
-                }
-
-                tab_view = tab_view
+                tab_view = tv
                     .hover_style(hover_override)
                     .pressed_style(pressed_override);
             }

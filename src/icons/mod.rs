@@ -664,6 +664,25 @@ impl WidgetIcons {
         let ambient = ambient.or(Some(Self::builtin()));
         ambient
     }
+
+    /// Resolves an icon from an optional icon set, falling back to
+    /// [`IconSource::glyph`] when `icons` is `None`.
+    pub fn resolve(
+        icons: Option<WidgetIcons>,
+        pick: impl FnOnce(WidgetIcons) -> IconSource,
+        fallback: char,
+    ) -> IconSource {
+        match icons {
+            Some(icons) => pick(icons),
+            None => IconSource::glyph(fallback),
+        }
+    }
+
+    /// Resolves an icon from the ambient [`WidgetIcons::current()`] set,
+    /// falling back to [`IconSource::glyph`] when no icon set is available.
+    pub fn pick_or(pick: impl FnOnce(WidgetIcons) -> IconSource, fallback: char) -> IconSource {
+        Self::resolve(Self::current(), pick, fallback)
+    }
 }
 
 #[cfg(test)]

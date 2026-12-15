@@ -469,11 +469,7 @@ impl Toast {
                 };
             }
 
-            let dismiss_source = if let Some(icons) = spec.widget_icons {
-                icons.close
-            } else {
-                IconSource::glyph('\u{2715}') // ✕ fallback
-            };
+            let dismiss_source = WidgetIcons::resolve(spec.widget_icons, |i| i.close, '\u{2715}');
             // Sized to the card's own type scale rather than the generic
             // icon-button glyph size (11px reads lost beside the toast's
             // body text and full-strength action label).

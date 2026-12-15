@@ -193,11 +193,7 @@ impl SegmentedControl {
         let pad_h = resolved.metrics.resolve_padding(base_pad_h, 6.0, density);
 
         let track_pad = (2.0 * density).round();
-        let track_radius = match tc.control_shape {
-            ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => radius,
-            ControlShape::Pill => height * 0.5,
-            ControlShape::Sharp => 0.0,
-        };
+        let track_radius = tc.control_shape.control_radius(height, height * 0.5);
         let item_radius = match tc.control_shape {
             ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => {
                 (radius - track_pad).max(2.0)
@@ -338,12 +334,14 @@ impl SegmentedControl {
                 } else {
                     tc.hover_bg
                 };
-                let mut pressed = StyleOverride::new().background(tc.press_bg);
-                if let InteractionFeedback::Scale { factor } = tc.interaction_feedback {
-                    pressed = pressed.scale(factor);
-                }
+                let (s, pressed) = tc.interaction_feedback.apply_to(
+                    seg,
+                    StyleOverride::new().background(tc.press_bg),
+                    tc.active_text,
+                    None,
+                );
                 seg = super::focus::focus_on_itself(
-                    seg.hover_style(StyleOverride::new().background(hover_bg))
+                    s.hover_style(StyleOverride::new().background(hover_bg))
                         .pressed_style(pressed)
                         .focusable(true)
                         .tab_index(if is_tab_stop { 0 } else { -1 }),

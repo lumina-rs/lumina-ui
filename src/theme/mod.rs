@@ -1496,6 +1496,43 @@ pub enum InteractionFeedback {
     None,
 }
 
+impl InteractionFeedback {
+    /// Applies view-level feedback effects (`Ripple` / `Reveal`) to `view` and
+    /// augments `pressed` with any press-scale transform (`Scale`, or
+    /// `tint_scale` under `Tint` for compact controls like checkboxes, toggles,
+    /// and radios).
+    ///
+    /// Returns `(view, pressed)` so callers can attach `pressed` directly via
+    /// [`View::pressed_style`](lumina::View::pressed_style) or through a row
+    /// interaction group.
+    pub fn apply_to(
+        self,
+        mut view: lumina::View,
+        mut pressed: lumina::StyleOverride,
+        ink: Color,
+        tint_scale: Option<f32>,
+    ) -> (lumina::View, lumina::StyleOverride) {
+        match self {
+            Self::Scale { factor } => {
+                pressed = pressed.scale(factor);
+            }
+            Self::Tint => {
+                if let Some(factor) = tint_scale {
+                    pressed = pressed.scale(factor);
+                }
+            }
+            Self::Ripple => {
+                view = view.ripple(ink.with_alpha(0.12));
+            }
+            Self::Reveal => {
+                view = view.reveal_highlight(ink.with_alpha(0.08));
+            }
+            Self::None => {}
+        }
+        (view, pressed)
+    }
+}
+
 /// Shape language for controls beyond simple corner radius.
 ///
 /// macOS uses rounded rectangles, iOS uses pill/capsule shapes, Material uses
@@ -1518,6 +1555,32 @@ pub enum ControlShape {
         /// Approximate corner radius.
         radius: f32,
     },
+}
+
+impl ControlShape {
+    /// Resolves the corner radius for a single-row control of `height`.
+    ///
+    /// `Pill` resolves to `fallback.min(height * 0.5)` (pass `height * 0.5`
+    /// for a full capsule, or a scaled token radius to cap pill rounding on
+    /// inputs). `Sharp` resolves to `0.0`.
+    pub fn control_radius(self, height: f32, fallback: f32) -> f32 {
+        match self {
+            Self::Rounded { radius } | Self::Squircle { radius } => radius,
+            Self::Pill => fallback.min(height * 0.5),
+            Self::Sharp => 0.0,
+        }
+    }
+
+    /// Resolves the corner radius for a container or multi-line surface
+    /// (panels, dialogs, text areas) where `Pill` rounding would distort the
+    /// shape and therefore falls back to `fallback`.
+    pub fn container_radius(self, fallback: f32) -> f32 {
+        match self {
+            Self::Rounded { radius } | Self::Squircle { radius } => radius,
+            Self::Pill => fallback,
+            Self::Sharp => 0.0,
+        }
+    }
 }
 
 impl Default for ControlShape {

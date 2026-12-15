@@ -516,12 +516,7 @@ impl Button {
 
     /// Resolves the effective corner radius from control shape and resolved height.
     fn effective_corner_radius(&self, colors: &ButtonThemeColors, height: f32) -> f32 {
-        match colors.control_shape {
-            ControlShape::Rounded { radius } => radius,
-            ControlShape::Pill => height / 2.0,
-            ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius,
-        }
+        colors.control_shape.control_radius(height, height * 0.5)
     }
 
     /// Builds the button `View`.
@@ -753,7 +748,7 @@ impl Button {
             // Interaction feedback: hover/pressed style overrides. Gel
             // surfaces animate brightness on their gradient fill (plus an
             // optional deepened pressed stack); flat buttons swap background.
-            let (hover_override, mut pressed_override) =
+            let (hover_override, pressed_override) =
                 if let (Some(surf), Some(stacks)) = (&surface, &surface_stacks) {
                     let mut hover = StyleOverride::new();
                     if surf.hover_brightness != 0.0 {
@@ -783,21 +778,14 @@ impl Button {
                     )
                 };
 
-            match colors.interaction_feedback {
-                InteractionFeedback::Tint => {
-                    // Background tint only (macOS/Windows default) — already set
-                }
-                InteractionFeedback::Scale { factor } => {
-                    pressed_override = pressed_override.scale(factor);
-                }
-                InteractionFeedback::Ripple
-                | InteractionFeedback::Reveal
-                | InteractionFeedback::None => {
-                    // Ripple/Reveal handled at the View level below; None = no extra override
-                }
-            }
+            let (v, pressed_override) = colors.interaction_feedback.apply_to(
+                view,
+                pressed_override,
+                colors.text_primary,
+                None,
+            );
 
-            view = view
+            view = v
                 .focusable(true)
                 .hover_style(hover_override)
                 .pressed_style(pressed_override);
@@ -817,17 +805,6 @@ impl Button {
                     None,
                     manual_focus,
                 );
-            }
-
-            // Ripple and Reveal are View-level effects
-            match colors.interaction_feedback {
-                InteractionFeedback::Ripple => {
-                    view = view.ripple(colors.text_primary.with_alpha(0.12));
-                }
-                InteractionFeedback::Reveal => {
-                    view = view.reveal_highlight(colors.text_primary.with_alpha(0.08));
-                }
-                _ => {}
             }
         }
 

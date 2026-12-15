@@ -39,10 +39,7 @@ const STATES: [(State, &str); 4] = [
 
 /// The search icon for the empty state, falling back to a glyph without icons.
 fn search_icon() -> IconSource {
-    match WidgetIcons::current() {
-        Some(icons) => icons.search,
-        None => IconSource::glyph('\u{1F50D}'),
-    }
+    WidgetIcons::pick_or(|i| i.search, '\u{1F50D}')
 }
 
 /// One skeleton result row: an avatar circle beside a title and subtitle line.

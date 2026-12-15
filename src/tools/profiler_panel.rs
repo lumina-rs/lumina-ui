@@ -27,15 +27,15 @@ use lumina::compositor::{
     CpuSpan, DeltaUploadStats, FrameProfile, GpuFrameTiming, ProfileSummary, Profiler,
 };
 use lumina::{
-    Color, CursorStyle, Overflow, OverlayLayer, Position, Radius, Signal, Style, StyleOverride,
-    Transition, View, ViewTree,
+    Color, CursorStyle, OverlayLayer, Radius, Signal, Style, StyleOverride, Transition, View,
+    ViewTree,
 };
 
-use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{Space, TextTier, Theme, ThemeContext};
-use crate::widgets::{IconSource, ScrollController, icon};
+use crate::widgets::ScrollController;
 
+use super::panel_chrome::{self, DockedShellConfig};
 use super::profiler_sections;
 use super::{DockSide, ToolText};
 
@@ -533,7 +533,6 @@ impl ProfilerPanel {
 
         let view = crate::theme::with_theme(panel_theme, || {
             let colors = self.resolve_colors();
-            let left_docked = self.dock_side == DockSide::Left;
 
             let mut panel_children: Vec<View> = vec![
                 self.build_header(&snapshot.summary, &colors),
@@ -557,33 +556,24 @@ impl ProfilerPanel {
                 .controller(&self.content_scroll);
             panel_children.push(sv.build());
 
-            // Resize handle
-            panel_children.push(self.build_resize_handle(&colors));
-
-            // Panel shadow offset depends on dock side
-            let shadow_offset = if left_docked { [6.0, 0.0] } else { [-6.0, 0.0] };
-
-            // Accent border on inner edge
-            let mut panel_style = Style::new()
-                .width(self.width.get())
-                .height_percent(100.0)
-                .column()
-                .gap(Space::Px(0.0))
-                .background(colors.panel_bg)
-                .text_color(colors.text_primary)
-                .overflow(Overflow::Hidden)
-                .shadow(16.0, colors.shadow_color, shadow_offset);
-
-            panel_style = if left_docked {
-                panel_style.border_right(1.0, colors.accent_border)
-            } else {
-                panel_style.border_left(1.0, colors.accent_border)
-            };
-
-            View::new()
-                .key("__profiler_panel")
-                .style(panel_style)
-                .children(panel_children)
+            panel_chrome::build_docked_shell(
+                DockedShellConfig {
+                    panel_key: "__profiler_panel",
+                    resize_handle_key: "__profiler_resize_handle",
+                    dock_side: self.dock_side,
+                    width: self.width.clone(),
+                    viewport_width: self.viewport_width.clone(),
+                    min_width: MIN_WIDTH,
+                    max_width_fraction: MAX_WIDTH_FRACTION,
+                    panel_bg: colors.panel_bg,
+                    text_color: colors.text_primary,
+                    accent_border: colors.accent_border,
+                    shadow_color: colors.shadow_color,
+                    resize_handle_color: colors.resize_handle,
+                    resize_hover_color: colors.resize_hover,
+                },
+                panel_children,
+            )
         });
 
         Some(view)
@@ -700,7 +690,9 @@ impl ProfilerPanel {
                 .transition(Transition::SNAPPY)
                 .role(lumina::Role::Button)
                 .label("Close profiler")
-                .children([close_icon(colors.close_color)])
+                // The SVG rasterizes with slight visual weight below center at
+                // small sizes due to anti-aliasing; 1px bottom margin centers it.
+                .children([panel_chrome::close_icon(colors.close_color, 1.0)])
                 .on_click(move || {
                     visible.set(false);
                 }),
@@ -786,49 +778,6 @@ impl ProfilerPanel {
             .build()
             .with_style(|s| s.width_percent(100.0))
     }
-
-    fn build_resize_handle(&self, colors: &ProfilerColors) -> View {
-        let width = self.width.clone();
-        let viewport_width = self.viewport_width.clone();
-        let left_docked = self.dock_side == DockSide::Left;
-
-        // Position the handle on the inner edge (facing the app content)
-        let mut handle_style = Style::new()
-            .position(Position::Absolute)
-            .top(0.0)
-            .bottom(0.0)
-            .width(6.0)
-            .background(colors.resize_handle)
-            .cursor(CursorStyle::ColResize);
-
-        handle_style = if left_docked {
-            handle_style.right(0.0)
-        } else {
-            handle_style.left(0.0)
-        };
-
-        View::new()
-            .key("__profiler_resize_handle")
-            .style(handle_style)
-            .hover_style(StyleOverride::new().background(colors.resize_hover))
-            .pressed_style(StyleOverride::new().background(colors.resize_hover))
-            .transition(Transition::SNAPPY)
-            .on_pointer_down(|_: &lumina::PointerEvent| lumina::EventResult::ConsumeAndCapture)
-            .on_pointer_move({
-                let width = width.clone();
-                let viewport_width = viewport_width.clone();
-                move |e: &lumina::PointerEvent| {
-                    if e.buttons_down & 1 != 0 {
-                        let vw = viewport_width.get();
-                        let max_w = vw * MAX_WIDTH_FRACTION;
-                        let desired = if left_docked { e.x } else { vw - e.x };
-                        width.set(desired.clamp(MIN_WIDTH, max_w));
-                    }
-                    lumina::EventResult::Propagate
-                }
-            })
-            .on_pointer_up(|_: &lumina::PointerEvent| lumina::EventResult::Release)
-    }
 }
 
 impl Default for ProfilerPanel {
@@ -854,39 +803,6 @@ fn build_divider(colors: &ProfilerColors) -> View {
             .background(colors.divider)
             .pointer_events(false),
     )
-}
-
-/// Builds a close icon view, preferring the SVG texture if ambient icons are loaded.
-fn close_icon(color: Color) -> View {
-    let source = match WidgetIcons::current() {
-        Some(icons) => icons.close,
-        None => IconSource::glyph('\u{00D7}'), // × fallback
-    };
-    // The SVG rasterizes with slight visual weight below center at small
-    // sizes due to anti-aliasing. margin_bottom nudges it up to look centered.
-    icon(source)
-        .size(12.0)
-        .color(color)
-        .build()
-        .with_style(|s| s.pointer_events(false).margin_bottom(1.0))
-}
-
-/// Builds a rotating disclosure chevron for collapsible sections.
-pub(super) fn disclosure_icon(key: &str, expanded: bool, color: Color) -> View {
-    let source = match WidgetIcons::current() {
-        Some(icons) => icons.disclosure_right,
-        None => IconSource::glyph('\u{25B6}'),
-    };
-    let key_owned = key.to_string();
-    crate::register_post_build(move |ctx| {
-        ctx.set_selected(key_owned.clone(), expanded);
-    });
-    icon(source)
-        .size(10.0)
-        .color(color)
-        .build()
-        .key(key.to_string())
-        .selected_style(StyleOverride::new().rotation_degrees(90.0))
 }
 
 /// Quantize a microsecond timing value to reduce unique formatted strings.

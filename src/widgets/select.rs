@@ -644,11 +644,7 @@ impl Select {
 
         // Chevron indicator — rotates 180° on a spring while the dropdown is open.
         let chevron_size = tc.font.size;
-        let chevron_source = if let Some(icons) = widget_icons {
-            icons.chevron_down
-        } else {
-            IconSource::glyph('\u{25BE}') // ▾ fallback
-        };
+        let chevron_source = WidgetIcons::resolve(widget_icons, |i| i.chevron_down, '\u{25BE}');
         let chevron_key = match open_signal.as_ref() {
             Some(sig) => super::claim_scoped_key(&format!("__select_chevron_{:?}", sig.id()), None),
             None => super::claim_scoped_key(&format!("__select_chevron_{display_text}"), None),

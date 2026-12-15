@@ -33,17 +33,17 @@ use lumina::{
     StyleOverride, Transition, View, ViewId, ViewTree,
 };
 
-use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{
-    IconSource, ScrollAxis, ScrollController, TextFieldState, TreeNode, icon, scroll_view,
-    split_view, text_input, tree_view,
+    ScrollAxis, ScrollController, TextFieldState, TreeNode, scroll_view, split_view, text_input,
+    tree_view,
 };
 
 use super::element_tree::{
     ElementInfo, RowColors, filter_nodes, render_element_node, snapshot_to_nodes,
 };
+use super::panel_chrome::{self, DockedShellConfig};
 use super::property_panel::{PropertyColors, default_expanded_sections, property_tabs};
 use super::{DockSide, ToolText};
 
@@ -780,8 +780,6 @@ impl InspectorPanel {
             let colors = self.resolve_colors();
             let prop_colors = self.resolve_property_colors();
 
-            let right_docked = self.dock_side == DockSide::Right;
-
             let tree_pane = self.build_tree(snapshot, &colors);
             let props_pane = self.build_properties(&prop_colors);
 
@@ -790,39 +788,27 @@ impl InspectorPanel {
                 .ratio(&self.split_ratio)
                 .min_size(60.0);
 
-            let mut panel_children: Vec<View> =
+            let panel_children: Vec<View> =
                 vec![self.build_header(&colors), self.build_search(), sv.build()];
 
-            panel_children.push(self.build_resize_handle(&colors));
-
-            // Panel shadow offset depends on dock side
-            let shadow_offset = if right_docked {
-                [-6.0, 0.0]
-            } else {
-                [6.0, 0.0]
-            };
-
-            // Accent border on inner edge
-            let mut panel_style = Style::new()
-                .width(self.width.get())
-                .height_percent(100.0)
-                .column()
-                .gap(Space::Px(0.0))
-                .background(colors.panel_bg)
-                .text_color(colors.text)
-                .overflow(Overflow::Hidden)
-                .shadow(16.0, colors.shadow_color, shadow_offset);
-
-            panel_style = if right_docked {
-                panel_style.border_left(1.0, colors.accent_border)
-            } else {
-                panel_style.border_right(1.0, colors.accent_border)
-            };
-
-            View::new()
-                .key("__inspector_panel")
-                .style(panel_style)
-                .children(panel_children)
+            panel_chrome::build_docked_shell(
+                DockedShellConfig {
+                    panel_key: "__inspector_panel",
+                    resize_handle_key: "__inspector_resize_handle",
+                    dock_side: self.dock_side,
+                    width: self.width.clone(),
+                    viewport_width: self.viewport_width.clone(),
+                    min_width: MIN_WIDTH,
+                    max_width_fraction: MAX_WIDTH_FRACTION,
+                    panel_bg: colors.panel_bg,
+                    text_color: colors.text,
+                    accent_border: colors.accent_border,
+                    shadow_color: colors.shadow_color,
+                    resize_handle_color: colors.resize_handle,
+                    resize_hover_color: colors.resize_hover,
+                },
+                panel_children,
+            )
         });
 
         Some(view)
@@ -910,7 +896,7 @@ impl InspectorPanel {
                     .hover_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 30)))
                     .pressed_style(StyleOverride::new().background(Color::rgba(255, 60, 60, 50)))
                     .transition(Transition::SNAPPY)
-                    .children([close_icon_view(colors.close_color)])
+                    .children([panel_chrome::close_icon(colors.close_color, 0.0)])
                     .on_click(move || {
                         visible.set(false);
                     }),
@@ -1033,52 +1019,6 @@ impl InspectorPanel {
                 .build()]),
         }
     }
-
-    fn build_resize_handle(&self, colors: &InspectorColors) -> View {
-        let width = self.width.clone();
-        let viewport_width = self.viewport_width.clone();
-        let right_docked = self.dock_side == DockSide::Right;
-
-        // Position the handle on the inner edge (facing the app content)
-        let mut handle_style = Style::new()
-            .position(Position::Absolute)
-            .top(0.0)
-            .bottom(0.0)
-            .width(6.0)
-            .background(colors.resize_handle)
-            .cursor(CursorStyle::ColResize);
-
-        handle_style = if right_docked {
-            handle_style.left(0.0)
-        } else {
-            handle_style.right(0.0)
-        };
-
-        View::new()
-            .key("__inspector_resize_handle")
-            .style(handle_style)
-            .hover_style(StyleOverride::new().background(colors.resize_hover))
-            .pressed_style(StyleOverride::new().background(colors.resize_hover))
-            .transition(Transition::SNAPPY)
-            .on_pointer_down(|_: &lumina::PointerEvent| lumina::EventResult::ConsumeAndCapture)
-            .on_pointer_move({
-                let width = width.clone();
-                let viewport_width = viewport_width.clone();
-                move |e: &lumina::PointerEvent| {
-                    if e.buttons_down & 1 != 0 {
-                        // Compute desired width from absolute cursor position.
-                        // Using local_x deltas creates a feedback loop because
-                        // each width change moves the handle, shifting local_x.
-                        let vw = viewport_width.get();
-                        let max_w = vw * MAX_WIDTH_FRACTION;
-                        let desired = if right_docked { vw - e.x } else { e.x };
-                        width.set(desired.clamp(MIN_WIDTH, max_w));
-                    }
-                    lumina::EventResult::Propagate
-                }
-            })
-            .on_pointer_up(|_: &lumina::PointerEvent| lumina::EventResult::Release)
-    }
 }
 
 // =============================================================================
@@ -1144,15 +1084,6 @@ fn pick_icon_view(color: Color) -> View {
                 .background(color)
                 .pointer_events(false),
         )])
-}
-
-/// Builds a close icon view, preferring SVG texture when ambient icons are loaded.
-fn close_icon_view(color: Color) -> View {
-    let source = match WidgetIcons::current() {
-        Some(icons) => icons.close,
-        None => IconSource::glyph('\u{00D7}'), // × fallback
-    };
-    icon(source).size(12.0).color(color).build()
 }
 
 // =============================================================================

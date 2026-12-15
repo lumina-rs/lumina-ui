@@ -1393,11 +1393,7 @@ fn build_menu_item(
     if columns.check {
         let check_view = if is_checked {
             let color = item_text.unwrap_or(tc.text);
-            let source = if let Some(icons) = widget_icons {
-                icons.checkmark
-            } else {
-                IconSource::glyph(tc.checkmark_glyph) // fallback
-            };
+            let source = WidgetIcons::resolve(widget_icons, |i| i.checkmark, tc.checkmark_glyph);
             icon(source)
                 .size(tc.font.size)
                 .color(color)
@@ -1469,11 +1465,7 @@ fn build_menu_item(
         } else {
             tc.chevron_color
         };
-        let chevron_source = if let Some(icons) = widget_icons {
-            icons.disclosure_right
-        } else {
-            IconSource::glyph('\u{203A}') // › fallback
-        };
+        let chevron_source = WidgetIcons::resolve(widget_icons, |i| i.disclosure_right, '\u{203A}');
         let chevron_view = icon(chevron_source)
             .size(tc.font.size + 2.0)
             .color(chevron_color)

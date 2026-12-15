@@ -105,7 +105,7 @@ fn detail_items(state: &ViewerState, photo: &Photo) -> Vec<ToolbarItem> {
     // still say "Zoom".
     let icons = ThemeContext::current_theme().widget_icons();
     let art = |pick: fn(&WidgetIcons) -> IconSource, glyph: char| {
-        icons.map_or_else(|| IconSource::glyph(glyph), |icons| pick(&icons))
+        WidgetIcons::resolve(icons, |i| pick(&i), glyph)
     };
 
     let step = |factor: f32| {

@@ -30,6 +30,8 @@ mod profiler_panel;
 mod profiler_sections;
 
 #[cfg(any(feature = "inspector", feature = "profiler"))]
+mod panel_chrome;
+#[cfg(any(feature = "inspector", feature = "profiler"))]
 mod ramp;
 #[cfg(any(feature = "inspector", feature = "profiler"))]
 pub(crate) use ramp::ToolText;

@@ -270,11 +270,12 @@ impl Dialog {
         let body_views = self.build_body(tc);
         let actions = self.build_actions(tc, density);
 
-        let radius = match tc.control_shape {
-            ControlShape::Rounded { radius } => radius.max(tc.corner_radius),
-            ControlShape::Pill => tc.corner_radius,
-            ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius.max(tc.corner_radius),
+        let radius = if matches!(tc.control_shape, ControlShape::Sharp) {
+            0.0
+        } else {
+            tc.control_shape
+                .container_radius(tc.corner_radius)
+                .max(tc.corner_radius)
         };
 
         let mut style = Style::new()
@@ -749,11 +750,12 @@ impl DialogShell {
             children.push(footer);
         }
 
-        let radius = match tc.control_shape {
-            ControlShape::Rounded { radius } => radius.max(tc.corner_radius),
-            ControlShape::Pill => tc.corner_radius,
-            ControlShape::Sharp => 0.0,
-            ControlShape::Squircle { radius } => radius.max(tc.corner_radius),
+        let radius = if matches!(tc.control_shape, ControlShape::Sharp) {
+            0.0
+        } else {
+            tc.control_shape
+                .container_radius(tc.corner_radius)
+                .max(tc.corner_radius)
         };
 
         let width = (self.width.unwrap_or(tc.width) * density).round();

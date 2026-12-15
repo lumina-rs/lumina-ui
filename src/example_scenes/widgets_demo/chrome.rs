@@ -516,10 +516,7 @@ pub(super) fn colors() -> ThemeColors {
 /// Resolves an icon from the ambient set, falling back to a glyph when no icon
 /// set is installed (headless tests, SVG-less builds).
 pub(super) fn widget_icon(pick: impl Fn(&WidgetIcons) -> IconSource, fallback: char) -> IconSource {
-    match WidgetIcons::current() {
-        Some(icons) => pick(&icons),
-        None => IconSource::glyph(fallback),
-    }
+    WidgetIcons::pick_or(|i| pick(&i), fallback)
 }
 
 /// The glyph each section falls back to when no icon set is installed.

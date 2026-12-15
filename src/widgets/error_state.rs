@@ -91,10 +91,7 @@ impl From<ErrorState> for View {
 /// The default error icon: the icon set's `error` SVG, falling back to a
 /// glyph (⊗) on builds without an icon set (no `svg` feature, no override).
 fn default_error_icon() -> IconSource {
-    match WidgetIcons::current() {
-        Some(icons) => icons.error,
-        None => IconSource::glyph('\u{2297}'),
-    }
+    WidgetIcons::pick_or(|i| i.error, '\u{2297}')
 }
 
 #[cfg(test)]

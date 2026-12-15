@@ -305,25 +305,13 @@ impl Checkbox {
                     .border_color(tc.checked_bg)
                     .brightness(0.08)
             };
-            let mut pressed_override = StyleOverride::new();
-
-            match tc.interaction_feedback {
-                InteractionFeedback::Scale { factor } => {
-                    pressed_override = pressed_override.scale(factor);
-                }
-                InteractionFeedback::Tint => {
-                    pressed_override = pressed_override.scale(0.92);
-                }
-                InteractionFeedback::Ripple => {
-                    box_view = box_view.ripple(tc.text_primary.with_alpha(0.12));
-                }
-                InteractionFeedback::Reveal => {
-                    box_view = box_view.reveal_highlight(tc.text_primary.with_alpha(0.08));
-                }
-                InteractionFeedback::None => {}
-            }
-
-            box_view = pointer_with_row(box_view, hover_override, pressed_override);
+            let (bv, pressed_override) = tc.interaction_feedback.apply_to(
+                box_view,
+                StyleOverride::new(),
+                tc.text_primary,
+                Some(0.92),
+            );
+            box_view = pointer_with_row(bv, hover_override, pressed_override);
         }
 
         // Label text

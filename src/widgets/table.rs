@@ -38,7 +38,7 @@ use lumina::a11y::SortDirection as A11ySortDirection;
 use crate::icons::WidgetIcons;
 use crate::scroll_registry::ScrollContainer;
 use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
-use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::icon::icon;
 use crate::widgets::list::SelectionState;
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view};
@@ -665,10 +665,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             if col.sortable
                 && let Some(dir) = current_dir
             {
-                let source = match widget_icons {
-                    Some(icons) => icons.sort_asc,
-                    None => IconSource::glyph('\u{25B2}'),
-                };
+                let source = WidgetIcons::resolve(widget_icons, |i| i.sort_asc, '\u{25B2}');
                 let degrees = match dir {
                     SortDirection::Ascending => 0.0,
                     SortDirection::Descending => 180.0,

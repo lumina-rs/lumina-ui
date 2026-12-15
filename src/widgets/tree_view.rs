@@ -939,10 +939,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         // Chevron/expand toggle — rotates a single right-pointing arrow 90°
         // when expanded via cross-rebuild base-style transition.
         let chevron = if has_children {
-            let source = match widget_icons {
-                Some(icons) => icons.disclosure_right,
-                None => IconSource::glyph('\u{25B8}'), // ▸ fallback
-            };
+            let source = WidgetIcons::resolve(widget_icons, |i| i.disclosure_right, '\u{25B8}');
             icon(source)
                 .size(tc.font.size)
                 .color(tc.chevron_color)

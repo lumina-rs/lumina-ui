@@ -6,16 +6,14 @@
 use std::collections::HashSet;
 
 use lumina::{
-    Color, CursorStyle, GridTrack, Overflow, Position, Radius, Role, Signal, Style, StyleOverride,
-    Transition, View,
+    Color, CursorStyle, GridTrack, Overflow, Position, Radius, Role, Signal, Style, View,
 };
 
 use crate::layout::{hstack, label, spacer, vstack};
 
 use super::ToolText;
-use super::profiler_panel::{
-    FrameDetail, ProfilerColors, TimelineBar, disclosure_icon, format_time,
-};
+use super::panel_chrome::{self, CollapsibleSectionStyle};
+use super::profiler_panel::{FrameDetail, ProfilerColors, TimelineBar, format_time};
 use crate::theme::{Space, TextTier};
 use lumina::compositor::ProfileSummary;
 
@@ -561,21 +559,15 @@ fn gauge_row(
 
 /// A simple property row: `name: value`.
 fn prop_row(name: &str, value: &str, colors: &ProfilerColors) -> View {
-    hstack([
-        label(name)
-            .tool_tier(TextTier::Caption)
-            .color(colors.text_secondary)
-            .build(),
-        spacer().build(),
-        label(value)
-            .tool_tier(TextTier::Caption)
-            .color(colors.text_value)
-            .build(),
-    ])
-    .gap(Space::Md)
-    .padding_edges(Space::Xs, Space::Px(0.0), Space::Xs, Space::Px(0.0))
-    .build()
-    .with_style(|s| s.min_height(20.0))
+    panel_chrome::prop_row(
+        name,
+        value,
+        TextTier::Caption,
+        colors.text_secondary,
+        colors.text_value,
+        Space::Px(0.0),
+        20.0,
+    )
 }
 
 // =============================================================================
@@ -589,61 +581,20 @@ fn collapsible_section(
     colors: &ProfilerColors,
     children: Vec<View>,
 ) -> View {
-    let is_expanded = expanded_set.get().contains(title);
-    let section_key = format!("__profiler_section_{title}");
-    let chevron_key = format!("{section_key}::chevron");
-    let body_key = format!("{section_key}::body");
-
-    let header = hstack([
-        disclosure_icon(&chevron_key, is_expanded, colors.section_text),
-        label(title)
-            .tool_tier(TextTier::Footnote)
-            .color(colors.section_text)
-            .build(),
-    ])
-    .gap(Space::Md)
-    .padding_edges(Space::Sm, Space::Md, Space::Sm, Space::Md)
-    .build()
-    .key(format!("{section_key}::header"))
-    .with_style(|s| {
-        s.background(colors.section_header_bg)
-            .corner_radius(Radius::Px(4.0))
-            .min_height(28.0)
-            .cursor(CursorStyle::Pointer)
-    })
-    .hover_style(
-        StyleOverride::new().background(
-            colors
-                .section_header_bg
-                .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
-        ),
+    panel_chrome::collapsible_section(
+        "__profiler_section_",
+        title,
+        expanded_set,
+        CollapsibleSectionStyle {
+            header_bg: colors.section_header_bg,
+            text_color: colors.section_text,
+            header_gap: Space::Md,
+            header_padding: [Space::Sm, Space::Md, Space::Sm, Space::Md],
+            header_min_height: 28.0,
+            body_gap: Space::Sm,
+            body_padding_top: Space::Sm,
+            body_padding_left: Space::Lg,
+        },
+        children,
     )
-    .transition(Transition::SNAPPY)
-    .role(Role::Button)
-    .label(format!("Toggle {title} section"))
-    .on_click({
-        let signal = expanded_set.clone();
-        move || {
-            let mut set = signal.get();
-            if set.contains(title) {
-                set.remove(title);
-            } else {
-                set.insert(title);
-            }
-            signal.set(set);
-        }
-    });
-
-    let body = vstack(children)
-        .gap(Space::Sm)
-        .build()
-        .with_style(|s| s.padding_top(Space::Sm).padding_left(Space::Lg));
-    let drawer = crate::widgets::collapsible(is_expanded, body)
-        .key(body_key)
-        .build();
-
-    View::new()
-        .key(section_key)
-        .style(Style::new().column().gap(Space::Px(0.0)))
-        .children([header, drawer])
 }

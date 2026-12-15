@@ -36,7 +36,7 @@ use crate::theme::{
 };
 use crate::widgets::collapsible::collapsible;
 use crate::widgets::focus::focus_on_itself_with;
-use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::icon::icon;
 
 // =============================================================================
 // Theme Colors
@@ -199,10 +199,8 @@ impl DisclosureGroup {
 
         // Rotate one right-pointing chevron 90° clockwise on a spring so the
         // triangle turns smoothly instead of swapping icons in a single frame.
-        let chevron_source = match tc.widget_icons {
-            Some(icons) => icons.disclosure_right,
-            None => IconSource::glyph('\u{25B8}'),
-        };
+        let chevron_source =
+            WidgetIcons::resolve(tc.widget_icons, |i| i.disclosure_right, '\u{25B8}');
         let chevron_color = if self.disabled {
             tc.text_disabled
         } else {
@@ -270,25 +268,17 @@ impl DisclosureGroup {
             .a11y_disabled(self.disabled);
 
         if !self.disabled {
-            let mut pressed_override = StyleOverride::new()
-                .background(tc.hover_bg)
-                .brightness(-0.06);
-            match tc.interaction_feedback {
-                InteractionFeedback::Scale { factor } => {
-                    pressed_override = pressed_override.scale(factor);
-                }
-                InteractionFeedback::Ripple => {
-                    header = header.ripple(tc.text.with_alpha(0.12));
-                }
-                InteractionFeedback::Reveal => {
-                    header = header.reveal_highlight(tc.text.with_alpha(0.08));
-                }
-                InteractionFeedback::Tint | InteractionFeedback::None => {}
-            }
+            let (h, pressed_override) = tc.interaction_feedback.apply_to(
+                header,
+                StyleOverride::new()
+                    .background(tc.hover_bg)
+                    .brightness(-0.06),
+                tc.text,
+                None,
+            );
 
             header = focus_on_itself_with(
-                header
-                    .focusable(true)
+                h.focusable(true)
                     .hover_style(StyleOverride::new().background(tc.hover_bg))
                     .pressed_style(pressed_override),
                 tc.focus_style,

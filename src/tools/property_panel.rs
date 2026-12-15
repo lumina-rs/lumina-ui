@@ -9,13 +9,13 @@
 use std::collections::HashSet;
 
 use lumina::tools::{A11yInspectorData, InspectorData, TextInspectorData};
-use lumina::{AlignItems, Color, Radius, Signal, Style, StyleOverride, Transition, View};
+use lumina::{AlignItems, Color, Radius, Signal, Style, View};
 
 use super::ToolText;
-use crate::icons::WidgetIcons;
+use super::panel_chrome::{self, CollapsibleSectionStyle};
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{Space, TextTier, Theme};
-use crate::widgets::{IconSource, ScrollController, icon, scroll_view, tabs};
+use crate::widgets::{ScrollController, scroll_view, tabs};
 
 // =============================================================================
 // PropertyColors
@@ -518,75 +518,27 @@ fn collapsible_section(
     colors: &PropertyColors,
     children: Vec<View>,
 ) -> View {
-    let is_expanded = expanded_set.get().contains(title);
-    let section_key = format!("__prop_section_{title}");
-    let chevron_key = format!("{section_key}::chevron");
-    let body_key = format!("{section_key}::body");
-
-    let header = View::new()
-        .key(format!("{section_key}::header"))
-        .style(
-            Style::new()
-                .row()
-                .align(AlignItems::Center)
-                .gap(Space::Px(6.0))
-                .padding_edges(
-                    Space::Px(4.0),
-                    Space::Px(8.0),
-                    Space::Px(4.0),
-                    Space::Px(4.0),
-                )
-                .background(colors.section_header_bg)
-                .corner_radius(Radius::Px(4.0))
-                .min_height(24.0)
-                .cursor(lumina::CursorStyle::Pointer),
-        )
-        .hover_style(
-            StyleOverride::new().background(
-                colors
-                    .section_header_bg
-                    .with_alpha((colors.section_header_bg.a + 0.04).min(1.0)),
-            ),
-        )
-        .transition(Transition::SNAPPY)
-        .children([
-            disclosure_icon_view(&chevron_key, is_expanded, colors.section_text),
-            label(title)
-                .tool_tier(TextTier::Footnote)
-                .color(colors.section_text)
-                .build(),
-        ])
-        .on_click({
-            let signal = expanded_set.clone();
-            move || {
-                let mut set = signal.get();
-                if set.contains(title) {
-                    set.remove(title);
-                } else {
-                    set.insert(title);
-                }
-                signal.set(set);
-            }
-        });
-
-    let body = View::new()
-        .style(
-            Style::new()
-                .column()
-                .gap(Space::Px(2.0))
-                .padding_top(Space::Px(2.0))
-                .padding_left(Space::Px(12.0)),
-        )
-        .children(children);
-
-    let drawer = crate::widgets::collapsible(is_expanded, body)
-        .key(body_key)
-        .build();
-
-    View::new()
-        .key(section_key)
-        .style(Style::new().column().gap(Space::Px(0.0)))
-        .children([header, drawer])
+    panel_chrome::collapsible_section(
+        "__prop_section_",
+        title,
+        expanded_set,
+        CollapsibleSectionStyle {
+            header_bg: colors.section_header_bg,
+            text_color: colors.section_text,
+            header_gap: Space::Px(6.0),
+            header_padding: [
+                Space::Px(4.0),
+                Space::Px(8.0),
+                Space::Px(4.0),
+                Space::Px(4.0),
+            ],
+            header_min_height: 24.0,
+            body_gap: Space::Px(2.0),
+            body_padding_top: Space::Px(2.0),
+            body_padding_left: Space::Px(12.0),
+        },
+        children,
+    )
 }
 
 // =============================================================================
@@ -595,39 +547,15 @@ fn collapsible_section(
 
 /// A single property row: `name: value` with consistent alignment.
 fn prop_row(name: &str, value: &str, colors: &PropertyColors) -> View {
-    hstack([
-        label(name)
-            .tool_tier(TextTier::Callout)
-            .color(colors.text_secondary)
-            .build(),
-        spacer().build(),
-        label(value)
-            .tool_tier(TextTier::Callout)
-            .color(colors.text_value)
-            .build(),
-    ])
-    .gap(Space::Md)
-    .padding_edges(Space::Xs, Space::Md, Space::Xs, Space::Px(0.0))
-    .build()
-    .with_style(|s| s.min_height(22.0))
-}
-
-/// Builds a rotating disclosure chevron for collapsible sections.
-fn disclosure_icon_view(key: &str, expanded: bool, color: Color) -> View {
-    let source = match WidgetIcons::current() {
-        Some(icons) => icons.disclosure_right,
-        None => IconSource::glyph('\u{25B6}'),
-    };
-    let key_owned = key.to_string();
-    crate::register_post_build(move |ctx| {
-        ctx.set_selected(key_owned.clone(), expanded);
-    });
-    icon(source)
-        .size(10.0)
-        .color(color)
-        .build()
-        .key(key.to_string())
-        .selected_style(StyleOverride::new().rotation_degrees(90.0))
+    panel_chrome::prop_row(
+        name,
+        value,
+        TextTier::Callout,
+        colors.text_secondary,
+        colors.text_value,
+        Space::Md,
+        22.0,
+    )
 }
 
 /// `color` as people read it: `#RRGGBB` in sRGB.

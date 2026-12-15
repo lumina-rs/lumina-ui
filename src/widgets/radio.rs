@@ -444,25 +444,13 @@ fn build_radio_view(
         } else {
             StyleOverride::new().background(tc.hover_bg)
         };
-        let mut pressed_override = StyleOverride::new();
-
-        match tc.interaction_feedback {
-            InteractionFeedback::Scale { factor } => {
-                pressed_override = pressed_override.scale(factor);
-            }
-            InteractionFeedback::Tint => {
-                pressed_override = pressed_override.scale(0.92);
-            }
-            InteractionFeedback::Ripple => {
-                circle_view = circle_view.ripple(tc.text_primary.with_alpha(0.12));
-            }
-            InteractionFeedback::Reveal => {
-                circle_view = circle_view.reveal_highlight(tc.text_primary.with_alpha(0.08));
-            }
-            InteractionFeedback::None => {}
-        }
-
-        circle_view = pointer_with_row(circle_view, hover_override, pressed_override);
+        let (cv, pressed_override) = tc.interaction_feedback.apply_to(
+            circle_view,
+            StyleOverride::new(),
+            tc.text_primary,
+            Some(0.92),
+        );
+        circle_view = pointer_with_row(cv, hover_override, pressed_override);
     }
 
     // Label text
