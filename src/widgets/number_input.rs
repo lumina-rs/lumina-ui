@@ -1645,23 +1645,26 @@ fn step_modifier_multiplier(modifiers: lumina::Modifiers) -> f32 {
 /// Undo and Redo return `false` so app-level undo still receives Cmd/Ctrl+Z
 /// after scrubbing or Tab-focusing a field.
 fn should_start_editing_for(action: TextEditAction) -> bool {
-    match action {
-        TextEditAction::Undo
-        | TextEditAction::Redo
-        | TextEditAction::InsertNewline
-        | TextEditAction::InsertTab
-        | TextEditAction::Up
-        | TextEditAction::Down
-        | TextEditAction::SelectUp
-        | TextEditAction::SelectDown => false,
-        TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => {
-            cfg!(all(
-                feature = "clipboard",
-                not(any(target_arch = "wasm32", target_os = "android"))
-            ))
-        }
-        _ => true,
+    if matches!(
+        action,
+        TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste
+    ) {
+        return cfg!(all(
+            feature = "clipboard",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ));
     }
+    !matches!(
+        action,
+        TextEditAction::Undo
+            | TextEditAction::Redo
+            | TextEditAction::InsertNewline
+            | TextEditAction::InsertTab
+            | TextEditAction::Up
+            | TextEditAction::Down
+            | TextEditAction::SelectUp
+            | TextEditAction::SelectDown
+    )
 }
 
 /// Infer sensible decimal places from a positive step size (`1.0` → 0,

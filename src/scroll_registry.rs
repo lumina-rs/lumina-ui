@@ -335,6 +335,7 @@ pub fn drive_bounds(tree: &ViewTree) {
 /// Like [`drive_bounds`], and immediately snaps the tree's scroll offsets for
 /// any `stick_to_bottom` container whose vertical offset moved so newly
 /// laid-out content renders pinned on the same frame.
+#[cfg(any(feature = "app-runner", test))]
 pub(crate) fn drive_bounds_and_sync(tree: &mut ViewTree) {
     let moved = drive_bounds_inner(tree);
     for container in moved {
@@ -383,6 +384,7 @@ fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
     moved
 }
 
+#[cfg(any(feature = "app-runner", test))]
 fn snap_container_offsets(tree: &mut ViewTree, container: &ScrollContainer) {
     let state = container.signal().get_untracked();
     if let Some(content_key) = &container.content_key {
@@ -413,6 +415,7 @@ fn snap_container_offsets(tree: &mut ViewTree, container: &ScrollContainer) {
 
 /// Sets a view's scroll offset so both `prev` and `current` land at `(x, y)`
 /// on this frame without interpolating from the pre-layout position.
+#[cfg(any(feature = "app-runner", test))]
 fn snap_key_offset(tree: &mut ViewTree, key: &str, x: f32, y: f32) {
     if x == 0.0 && y == 0.0 {
         tree.set_scroll_offset_by_key(key, 0.0, 0.0);
