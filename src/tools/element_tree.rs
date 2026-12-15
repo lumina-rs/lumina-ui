@@ -331,58 +331,31 @@ mod tests {
     use super::*;
 
     fn sample_snapshot() -> WidgetSnapshot {
-        WidgetSnapshot {
-            id: 0,
-            type_name: "View".into(),
-            display_label: "View(0) > Root".into(), // ugly path from lumina
-            bounds: [0.0, 0.0, 800.0, 600.0],
-            padding: [0.0; 4],
-            margin: [0.0; 4],
-            children: vec![
-                WidgetSnapshot {
-                    id: 1,
-                    type_name: "Button".into(),
-                    display_label: "Submit".into(),
-                    bounds: [10.0, 10.0, 100.0, 40.0],
-                    padding: [8.0; 4],
-                    margin: [0.0; 4],
-                    children: vec![],
-                    role: Some("Button".into()),
-                    label: Some("Submit".into()),
-                    text: Some("Submit".into()),
-                    value: None,
-                    disabled: None,
-                    expanded: None,
-                    selected: None,
-                    checked: None,
-                },
-                WidgetSnapshot {
-                    id: 2,
-                    type_name: "View".into(),
-                    display_label: "View(2) > child[0]".into(),
-                    bounds: [10.0, 60.0, 200.0, 36.0],
-                    padding: [4.0; 4],
-                    margin: [0.0; 4],
-                    children: vec![],
-                    role: None,
-                    label: None,
-                    text: Some("Hello world".into()),
-                    value: None,
-                    disabled: None,
-                    expanded: None,
-                    selected: None,
-                    checked: None,
-                },
-            ],
-            role: None,
-            label: None,
-            text: None,
-            value: None,
-            disabled: None,
-            expanded: None,
-            selected: None,
-            checked: None,
-        }
+        let mut button = WidgetSnapshot::default();
+        button.id = 1;
+        button.type_name = "Button".into();
+        button.display_label = "Submit".into();
+        button.bounds = [10.0, 10.0, 100.0, 40.0];
+        button.padding = [8.0; 4];
+        button.role = Some("Button".into());
+        button.label = Some("Submit".into());
+        button.text = Some("Submit".into());
+
+        let mut text_node = WidgetSnapshot::default();
+        text_node.id = 2;
+        text_node.type_name = "View".into();
+        text_node.display_label = "View(2) > child[0]".into();
+        text_node.bounds = [10.0, 60.0, 200.0, 36.0];
+        text_node.padding = [4.0; 4];
+        text_node.text = Some("Hello world".into());
+
+        let mut root = WidgetSnapshot::default();
+        root.id = 0;
+        root.type_name = "View".into();
+        root.display_label = "View(0) > Root".into(); // ugly path from lumina
+        root.bounds = [0.0, 0.0, 800.0, 600.0];
+        root.children = vec![button, text_node];
+        root
     }
 
     #[test]
@@ -498,10 +471,8 @@ mod tests {
     fn folding_erases_the_final_sigma_distinction() {
         // `str::to_lowercase` would end this one in `ς`; a search for either
         // sigma has to find the word.
-        let snap = WidgetSnapshot {
-            text: Some("ΟΔΌΣ".into()),
-            ..sample_snapshot()
-        };
+        let mut snap = sample_snapshot();
+        snap.text = Some("ΟΔΌΣ".into());
         let nodes = snapshot_to_nodes(&snap);
         assert_eq!(filter_nodes(&nodes, "οδός").len(), 1);
         assert_eq!(filter_nodes(&nodes, "οδόσ").len(), 1);

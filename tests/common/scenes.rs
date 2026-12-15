@@ -1464,75 +1464,40 @@ pub fn dialog_dark() -> View {
 
 #[cfg(feature = "inspector")]
 fn mock_inspector_snapshot() -> WidgetSnapshot {
-    WidgetSnapshot {
-        id: 0,
-        type_name: "View".into(),
-        display_label: "Root".into(),
-        bounds: [0.0, 0.0, 800.0, 600.0],
-        padding: [0.0; 4],
-        margin: [0.0; 4],
-        children: vec![
-            WidgetSnapshot {
-                id: 1,
-                type_name: "Button".into(),
-                display_label: "Submit".into(),
-                bounds: [10.0, 10.0, 100.0, 40.0],
-                padding: [8.0; 4],
-                margin: [0.0; 4],
-                children: vec![],
-                role: Some("Button".into()),
-                label: Some("Submit".into()),
-                text: Some("Submit".into()),
-                value: None,
-                disabled: None,
-                expanded: None,
-                selected: None,
-                checked: None,
-            },
-            WidgetSnapshot {
-                id: 2,
-                type_name: "View".into(),
-                display_label: "Container".into(),
-                bounds: [10.0, 60.0, 200.0, 120.0],
-                padding: [4.0; 4],
-                margin: [0.0; 4],
-                children: vec![],
-                role: None,
-                label: None,
-                text: None,
-                value: None,
-                disabled: None,
-                expanded: None,
-                selected: None,
-                checked: None,
-            },
-            WidgetSnapshot {
-                id: 3,
-                type_name: "TextField".into(),
-                display_label: "Search".into(),
-                bounds: [10.0, 200.0, 180.0, 36.0],
-                padding: [4.0, 8.0, 4.0, 8.0],
-                margin: [0.0; 4],
-                children: vec![],
-                role: Some("TextField".into()),
-                label: Some("Search".into()),
-                text: Some("Hello world".into()),
-                value: None,
-                disabled: None,
-                expanded: None,
-                selected: None,
-                checked: None,
-            },
-        ],
-        role: None,
-        label: None,
-        text: None,
-        value: None,
-        disabled: None,
-        expanded: None,
-        selected: None,
-        checked: None,
-    }
+    let mut button = WidgetSnapshot::default();
+    button.id = 1;
+    button.type_name = "Button".into();
+    button.display_label = "Submit".into();
+    button.bounds = [10.0, 10.0, 100.0, 40.0];
+    button.padding = [8.0; 4];
+    button.role = Some("Button".into());
+    button.label = Some("Submit".into());
+    button.text = Some("Submit".into());
+
+    let mut container = WidgetSnapshot::default();
+    container.id = 2;
+    container.type_name = "View".into();
+    container.display_label = "Container".into();
+    container.bounds = [10.0, 60.0, 200.0, 120.0];
+    container.padding = [4.0; 4];
+
+    let mut search = WidgetSnapshot::default();
+    search.id = 3;
+    search.type_name = "TextField".into();
+    search.display_label = "Search".into();
+    search.bounds = [10.0, 200.0, 180.0, 36.0];
+    search.padding = [4.0, 8.0, 4.0, 8.0];
+    search.role = Some("TextField".into());
+    search.label = Some("Search".into());
+    search.text = Some("Hello world".into());
+
+    let mut root = WidgetSnapshot::default();
+    root.id = 0;
+    root.type_name = "View".into();
+    root.display_label = "Root".into();
+    root.bounds = [0.0, 0.0, 800.0, 600.0];
+    root.children = vec![button, container, search];
+    root
 }
 
 #[cfg(feature = "inspector")]

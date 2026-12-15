@@ -132,6 +132,11 @@ impl DevToolsHighlightState {
         self.highlighted.is_some() || self.selected.is_some() || self.last_rendered.is_some()
     }
 
+    /// Returns the currently selected remote node ID, if any.
+    pub(super) fn selected(&self) -> Option<u64> {
+        self.selected
+    }
+
     /// Clears all highlight/selection state and removes the overlay if present.
     pub(super) fn clear_all(&mut self, tree: &mut ViewTree) {
         self.highlighted = None;
@@ -386,6 +391,37 @@ fn push_box_model_views(children: &mut Vec<View>, geo: BoxGeometry, is_selection
     );
 }
 
+/// Applies live-editing inspector commands (`RequestNodeStyle`, `SetProperty`,
+/// `ClearProperty`, `ClearAllProperties`) against `tree` and pushes refreshed
+/// `NodeStyle` / `NodeStyleNotFound` responses back over `dt`.
+pub(super) fn handle_live_edit_command(
+    cmd: &InspectorCommand,
+    tree: &mut ViewTree,
+    dt: &lumina_devtools::DevToolsServer,
+    selected_id: Option<u64>,
+) {
+    match cmd {
+        InspectorCommand::RequestNodeStyle { id } => {
+            dt.send_node_style(tree, *id);
+        }
+        InspectorCommand::SetProperty { id, property } => {
+            tree.set_live_property(ViewId(*id), property.clone());
+            dt.send_node_style(tree, *id);
+        }
+        InspectorCommand::ClearProperty { id, field } => {
+            tree.clear_live_property(ViewId(*id), *field);
+            dt.send_node_style(tree, *id);
+        }
+        InspectorCommand::ClearAllProperties => {
+            tree.clear_all_live_properties();
+            if let Some(sel) = selected_id {
+                dt.send_node_style(tree, sel);
+            }
+        }
+        _ => {}
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -548,5 +584,55 @@ mod tests {
         assert!(!state.is_picking());
         assert_eq!(state.selected, Some(child_id.0));
         assert_eq!(state.highlighted, None);
+    }
+
+    #[test]
+    fn handle_live_edit_command_applies_clears_and_resets_tree() {
+        let (mut tree, child_id) = sample_tree();
+        let dt = lumina_devtools::DevToolsServer::new(0);
+
+        handle_live_edit_command(
+            &InspectorCommand::SetProperty {
+                id: child_id.0,
+                property: lumina_devtools::LiveProperty::Width(lumina::Dimension::Px(180.0)),
+            },
+            &mut tree,
+            &dt,
+            Some(child_id.0),
+        );
+        assert_eq!(tree.live_override_count(), 1);
+        tree.compute_layout(400.0, 300.0).unwrap();
+        assert!((tree.get_bounds(child_id).unwrap().width - 180.0).abs() < 0.5);
+
+        handle_live_edit_command(
+            &InspectorCommand::ClearProperty {
+                id: child_id.0,
+                field: lumina_devtools::LivePropertyField::Width,
+            },
+            &mut tree,
+            &dt,
+            Some(child_id.0),
+        );
+        assert_eq!(tree.live_override_count(), 0);
+        tree.compute_layout(400.0, 300.0).unwrap();
+        assert!((tree.get_bounds(child_id).unwrap().width - 100.0).abs() < 0.5);
+
+        handle_live_edit_command(
+            &InspectorCommand::SetProperty {
+                id: child_id.0,
+                property: lumina_devtools::LiveProperty::Opacity(0.5),
+            },
+            &mut tree,
+            &dt,
+            Some(child_id.0),
+        );
+        assert_eq!(tree.live_override_count(), 1);
+        handle_live_edit_command(
+            &InspectorCommand::ClearAllProperties,
+            &mut tree,
+            &dt,
+            Some(child_id.0),
+        );
+        assert_eq!(tree.live_override_count(), 0);
     }
 }

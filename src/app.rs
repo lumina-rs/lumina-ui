@@ -3035,11 +3035,20 @@ impl winit::application::ApplicationHandler for RunnerState {
                         }
                     }
 
-                    // Drain remote inspector commands preserved by `drain_input`
-                    // and clear stale remote highlights once all tools disconnect.
+                    // Drain remote inspector commands preserved by `drain_input`,
+                    // apply live-editing overrides, and clear stale remote highlights
+                    // & live overrides once all tools disconnect.
                     if let Some(dt) = &self.devtools {
                         for cmd in dt.drain_inspector_commands() {
                             let selection_change = self.devtools_highlight.apply_command(&cmd);
+                            if let Some(tree) = &mut self.view_tree {
+                                devtools_highlight::handle_live_edit_command(
+                                    &cmd,
+                                    tree,
+                                    dt,
+                                    self.devtools_highlight.selected(),
+                                );
+                            }
                             #[cfg(feature = "inspector")]
                             if let Some(new_sel) = selection_change {
                                 self.last_broadcast_selection = new_sel;
@@ -3052,10 +3061,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                             let _ = selection_change;
                         }
                         if dt.connected_clients() == 0
-                            && self.devtools_highlight.has_active_target()
                             && let Some(tree) = &mut self.view_tree
                         {
-                            self.devtools_highlight.clear_all(tree);
+                            if self.devtools_highlight.has_active_target() {
+                                self.devtools_highlight.clear_all(tree);
+                            }
+                            tree.clear_all_live_properties();
                         }
                     }
                 }
