@@ -1165,6 +1165,8 @@ impl TextInput {
                     .row()
                     .gap(Space::Px(0.0))
                     .flex_grow(1.0)
+                    .flex_basis(0.0)
+                    .min_width(0.0)
                     .overflow(lumina::Overflow::Hidden)
                     .align(AlignItems::Center),
             )
@@ -2725,5 +2727,64 @@ mod tests {
             mid > 0.0 && mid < 1.0,
             "focus ring must spring mid-flight on Tab focus, got {mid}"
         );
+    }
+
+    #[test]
+    fn placeholder_and_content_do_not_inflate_flex_column_width() {
+        let measure_columns = |text: &str, focused: bool| -> (f32, f32) {
+            let state = TextFieldState::new(text);
+            let mut ti = text_input(&state)
+                .key("email")
+                .placeholder("a-very-long-placeholder-address@example-organization.com");
+            if focused {
+                ti = ti.focused(true);
+            }
+            let left = View::new()
+                .key("col-left")
+                .style(Style::new().column().flex_grow(1.0).min_width(0.0))
+                .child(ti.build());
+            let right = View::new()
+                .key("col-right")
+                .style(Style::new().column().flex_grow(1.0).min_width(0.0))
+                .child(View::new().style(Style::new().width_percent(100.0).height(40.0)));
+            let root = View::new()
+                .style(Style::new().row().width(600.0).height(100.0))
+                .children(vec![left, right]);
+            let mut tree = lumina::ViewTree::new(root).expect("tree");
+            let mut measurer = lumina::text::TextRenderer::new();
+            tree.compute_layout_with_text(600.0, 100.0, &mut measurer)
+                .expect("layout");
+            let (_, lb) = tree.view_by_key("col-left").expect("left");
+            let (_, rb) = tree.view_by_key("col-right").expect("right");
+            (lb.width, rb.width)
+        };
+
+        let (empty_l, empty_r) = measure_columns("", false);
+        let (focused_l, focused_r) = measure_columns("", true);
+        let (short_l, short_r) = measure_columns("a", true);
+        let (long_l, long_r) = measure_columns(
+            "someone.with.a.very.long.email.address@enterprise-domain.example.com",
+            false,
+        );
+
+        // Only the input's own horizontal chrome (padding + border) may
+        // contribute to its max-content width, never the placeholder or text.
+        let td = TextInputThemeData::from_theme(&*ThemeContext::current_theme());
+        let chrome_w = 2.0 * td.padding_h * td.density_scale + 2.0 * td.border_width;
+        assert!(
+            (empty_l - empty_r - chrome_w).abs() <= 1.0,
+            "placeholder leaked into column width: left={empty_l}, right={empty_r}, chrome={chrome_w}"
+        );
+
+        for (label, l, r) in [
+            ("focused placeholder", focused_l, focused_r),
+            ("short typed text", short_l, short_r),
+            ("long typed text", long_l, long_r),
+        ] {
+            assert!(
+                (l - empty_l).abs() <= 0.5 && (r - empty_r).abs() <= 0.5,
+                "{label} changed column widths: ({l}, {r}) vs empty ({empty_l}, {empty_r})"
+            );
+        }
     }
 }

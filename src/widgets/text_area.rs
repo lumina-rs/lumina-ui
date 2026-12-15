@@ -583,8 +583,8 @@ impl TextArea {
             Space::Px(pad_h),
         )
         .position(Position::Relative)
-        .column()
-        .align(AlignItems::Stretch)
+        .row()
+        .align(AlignItems::Start)
         .justify(JustifyContent::Start)
         .cursor(if disabled {
             CursorStyle::Default
@@ -633,6 +633,10 @@ impl TextArea {
                         Style::new()
                             .text_color(ph_color)
                             .pointer_events(false)
+                            .flex_grow(1.0)
+                            .flex_basis(0.0)
+                            .min_width(0.0)
+                            .overflow(lumina::Overflow::Hidden)
                             .height(line_h),
                     ),
             ]
@@ -661,7 +665,16 @@ impl TextArea {
             };
             vec![
                 View::new()
-                    .style(Style::new().row().gap(Space::Px(0.0)).height(line_h))
+                    .style(
+                        Style::new()
+                            .row()
+                            .gap(Space::Px(0.0))
+                            .flex_grow(1.0)
+                            .flex_basis(0.0)
+                            .min_width(0.0)
+                            .overflow(lumina::Overflow::Hidden)
+                            .height(line_h),
+                    )
                     .child(
                         View::new()
                             .key(format!("{}-text", key))
@@ -679,7 +692,14 @@ impl TextArea {
                             .font_size(td.font_size)
                             .font_family(&td.font_family)
                             .a11y_hidden(true)
-                            .style(Style::new().text_color(ph_color).pointer_events(false)),
+                            .style(
+                                Style::new()
+                                    .text_color(ph_color)
+                                    .pointer_events(false)
+                                    .flex_grow(1.0)
+                                    .flex_basis(0.0)
+                                    .min_width(0.0),
+                            ),
                     ),
             ]
         } else {
@@ -699,8 +719,10 @@ impl TextArea {
                 map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style);
 
             // Wraps at the area's width, as a textarea does; the rows past
-            // the viewport scroll. It never shrinks below its rows, so its box
-            // is the whole text the translation moves.
+            // the viewport scroll. Zero flex basis keeps the field's content
+            // (and placeholder) from inflating a flex ancestor's max-content
+            // width, while `align(Start)` on the row container preserves the
+            // full wrapped height for scrolling and `max_rows` growth.
             let mut text_view = View::new()
                 .key(text_key.clone())
                 .text(&display_text)
@@ -712,7 +734,10 @@ impl TextArea {
                     Style::new()
                         .text_color(text_col)
                         .pointer_events(false)
-                        .flex_shrink(0.0)
+                        .flex_grow(1.0)
+                        .flex_basis(0.0)
+                        .min_width(0.0)
+                        .overflow(lumina::Overflow::Hidden)
                         .translation(0.0, -scroll_offset_y),
                 );
             if !display_spans.is_empty() {
@@ -1821,5 +1846,62 @@ mod tests {
             "scroll up after scrolling down should consume"
         );
         assert!(state.scroll_y() < after_down);
+    }
+
+    #[test]
+    fn placeholder_and_content_do_not_inflate_flex_column_width() {
+        let measure_columns = |text: &str, focused: bool| -> (f32, f32) {
+            let state = TextFieldState::new(text);
+            let mut ta = text_area(&state)
+                .key("bio")
+                .placeholder("Tell your team what you focus on across the whole organization...")
+                .rows(3);
+            if focused {
+                ta = ta.focused(true);
+            }
+            let left = View::new()
+                .key("col-left")
+                .style(Style::new().column().flex_grow(1.0).min_width(0.0))
+                .child(ta.build());
+            let right = View::new()
+                .key("col-right")
+                .style(Style::new().column().flex_grow(1.0).min_width(0.0))
+                .child(View::new().style(Style::new().width_percent(100.0).height(40.0)));
+            let root = View::new()
+                .style(Style::new().row().width(600.0).height(200.0))
+                .children(vec![left, right]);
+            let mut tree = lumina::ViewTree::new(root).expect("tree");
+            let mut measurer = lumina::text::TextRenderer::new();
+            tree.compute_layout_with_text(600.0, 200.0, &mut measurer)
+                .expect("layout");
+            let (_, lb) = tree.view_by_key("col-left").expect("left");
+            let (_, rb) = tree.view_by_key("col-right").expect("right");
+            (lb.width, rb.width)
+        };
+
+        let (empty_l, empty_r) = measure_columns("", false);
+        let (focused_l, focused_r) = measure_columns("", true);
+        let (typed_l, typed_r) = measure_columns("a", true);
+        let (long_l, long_r) = measure_columns(LONG_LINE, false);
+
+        // Only the input's own horizontal chrome (padding + border) may
+        // contribute to its max-content width, never the placeholder or text.
+        let td = TextAreaThemeData::from_theme(&*ThemeContext::current_theme());
+        let chrome_w = 2.0 * td.padding_h * td.density_scale + 2.0 * td.border_width;
+        assert!(
+            (empty_l - empty_r - chrome_w).abs() <= 1.0,
+            "placeholder leaked into column width: left={empty_l}, right={empty_r}, chrome={chrome_w}"
+        );
+
+        for (label, l, r) in [
+            ("focused placeholder", focused_l, focused_r),
+            ("short typed text", typed_l, typed_r),
+            ("long typed line", long_l, long_r),
+        ] {
+            assert!(
+                (l - empty_l).abs() <= 0.5 && (r - empty_r).abs() <= 0.5,
+                "{label} changed column widths: ({l}, {r}) vs empty ({empty_l}, {empty_r})"
+            );
+        }
     }
 }
