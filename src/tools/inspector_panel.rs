@@ -442,7 +442,7 @@ impl InspectorPanel {
 
     /// Whether element picking mode is currently active.
     pub fn is_picking(&self) -> bool {
-        self.picking
+        self.picking || self.picking_signal.get()
     }
 
     // ── Selection ───────────────────────────────────────────────────────
@@ -475,16 +475,30 @@ impl InspectorPanel {
 
     /// Handle a left-click event for element picking.
     ///
-    /// If the cursor is over the app content (not the panel), selects
-    /// the element under the cursor via the Inspector.
-    pub fn handle_click(&mut self, tree: &ViewTree, inspector: &mut Inspector) {
-        if !self.visible || !self.picking || self.cursor_in_panel(tree) {
-            return;
+    /// If the panel is visible, picking mode is active, and the cursor is over
+    /// the app content (not the panel), selects the element under the cursor
+    /// via the Inspector, exits one-shot picking mode, and returns `true` so
+    /// the caller can consume the click instead of activating the underlying
+    /// widget.
+    pub fn handle_click(&mut self, tree: &ViewTree, inspector: &mut Inspector) -> bool {
+        if !self.visible || !self.is_picking() || self.cursor_in_panel(tree) {
+            return false;
         }
+        if !inspector.is_enabled() {
+            inspector.enable();
+        }
+        inspector.update_hover(self.cursor_pos.0, self.cursor_pos.1, tree);
         inspector.handle_click(tree);
-        // Auto-disable picking after selection (like Chrome's one-shot pick)
+        let picked = inspector.selected().map(|id| id.0);
+        self.selected_node.set(picked);
+        self.last_synced_selection = picked;
+        if let (Some(id), Some(snapshot)) = (picked, &self.snapshot) {
+            self.expand_ancestors(snapshot, id);
+        }
+        // Auto-disable picking after selection (one-shot pick)
         self.picking = false;
         self.picking_signal.set(false);
+        true
     }
 
     /// Whether the cursor is currently over the panel area.
@@ -1175,5 +1189,35 @@ mod tests {
     fn viewport_width_defaults_to_900() {
         let panel = InspectorPanel::new();
         assert_eq!(panel.viewport_width.get(), 900.0);
+    }
+
+    #[test]
+    fn handle_click_picks_outside_panel_and_ignores_inside_panel() {
+        let target = View::new()
+            .label("Pick Target")
+            .style(Style::new().width(100.0).height(40.0));
+        let target_id = target.id();
+        let root = View::new()
+            .style(Style::new().width(900.0).height(600.0))
+            .child(target);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(900.0, 600.0).expect("layout");
+
+        let mut panel = InspectorPanel::new();
+        let mut inspector = Inspector::new();
+        panel.set_visible(true);
+        panel.toggle_picking();
+
+        // Click inside the right-docked panel is not consumed for picking.
+        panel.set_cursor_position(850.0, 50.0);
+        assert!(!panel.handle_click(&tree, &mut inspector));
+        assert!(panel.is_picking());
+        assert_eq!(panel.selected(), None);
+
+        // Click over app content picks the target, exits picking, and consumes the event.
+        panel.set_cursor_position(20.0, 20.0);
+        assert!(panel.handle_click(&tree, &mut inspector));
+        assert!(!panel.is_picking());
+        assert_eq!(panel.selected(), Some(target_id.0));
     }
 }

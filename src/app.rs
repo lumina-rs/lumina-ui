@@ -44,6 +44,8 @@ use winit::window::Window;
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
+#[cfg(feature = "devtools")]
+mod devtools_highlight;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 #[cfg(not(target_arch = "wasm32"))]
@@ -919,6 +921,10 @@ pub struct AppBuilder {
     /// Optional explicit target FPS for the profiler panel (defaults to the
     /// active monitor's refresh rate, or 60 fps if unavailable).
     profiler_target_fps: Option<f32>,
+    /// Optional explicit WebSocket port for the embedded devtools server
+    /// (defaults to `9229`, overridden by `LUMINA_DEVTOOLS_PORT`).
+    #[cfg_attr(not(feature = "devtools"), allow(dead_code))]
+    devtools_port: Option<u16>,
     /// What the renderer the runner creates is built with: the builder's
     /// renderer options fill it.
     renderer_config: lumina::RendererConfig,
@@ -1018,6 +1024,7 @@ impl AppBuilder {
             scrollable: true,
             continuous_redraw: false,
             profiler_target_fps: None,
+            devtools_port: None,
             renderer_config: lumina::RendererConfig {
                 blend_space: lumina::BlendSpace::Srgb,
                 ..Default::default()
@@ -1197,6 +1204,18 @@ impl AppBuilder {
     /// not need `#[cfg(feature = "profiler")]` guards on their builder chain.
     pub fn profiler_target_fps(mut self, fps: f32) -> Self {
         self.profiler_target_fps = Some(fps.max(1.0));
+        self
+    }
+
+    /// Sets the WebSocket port for the embedded devtools server (default: `9229`).
+    ///
+    /// Overridden by the `LUMINA_DEVTOOLS_PORT` environment variable when set to
+    /// a valid `u16` (including `0` for an OS-assigned ephemeral port).
+    ///
+    /// Has no effect when built without the `devtools` feature, so callers do
+    /// not need `#[cfg(feature = "devtools")]` guards on their builder chain.
+    pub fn devtools_port(mut self, port: u16) -> Self {
+        self.devtools_port = Some(port);
         self
     }
 
@@ -1757,9 +1776,17 @@ impl AppBuilder {
             #[cfg(feature = "devtools")]
             devtools: None,
             #[cfg(feature = "devtools")]
+            devtools_port: self.devtools_port,
+            #[cfg(feature = "devtools")]
             devtools_window: Arc::new(std::sync::Mutex::new(None)),
             #[cfg(feature = "devtools")]
             pending_frame_capture: Arc::new(std::sync::Mutex::new(None)),
+            #[cfg(feature = "devtools")]
+            devtools_highlight: devtools_highlight::DevToolsHighlightState::new(),
+            #[cfg(all(feature = "devtools", feature = "inspector"))]
+            last_broadcast_selection: None,
+            #[cfg(any(feature = "inspector", feature = "devtools"))]
+            inspector_consumed_press: false,
             #[cfg(feature = "inspector")]
             inspector: lumina::Inspector::new(),
             #[cfg(feature = "inspector")]
@@ -1966,12 +1993,22 @@ struct RunnerState {
 
     #[cfg(feature = "devtools")]
     devtools: Option<lumina_devtools::DevToolsServer>,
+    #[cfg(feature = "devtools")]
+    devtools_port: Option<u16>,
     /// Window mirror for the devtools server's cross-thread wake hook so
     /// `suspended()` releases the old OS window cleanly.
     #[cfg(feature = "devtools")]
     devtools_window: Arc<std::sync::Mutex<Option<Arc<Window>>>>,
     #[cfg(feature = "devtools")]
     pending_frame_capture: Arc<std::sync::Mutex<Option<lumina::FrameCapture>>>,
+    #[cfg(feature = "devtools")]
+    devtools_highlight: devtools_highlight::DevToolsHighlightState,
+    #[cfg(all(feature = "devtools", feature = "inspector"))]
+    last_broadcast_selection: Option<u64>,
+    /// Set when element picking consumes a left-button press so the matching
+    /// release is also swallowed instead of reaching the app tree.
+    #[cfg(any(feature = "inspector", feature = "devtools"))]
+    inspector_consumed_press: bool,
     #[cfg(feature = "inspector")]
     inspector: lumina::Inspector,
     #[cfg(feature = "inspector")]
@@ -2091,6 +2128,22 @@ impl RunnerState {
                     f(key, pressed, mods);
                 }
                 self.inspector_panel.toggle();
+                return;
+            }
+            // Without the full inspector panel, F12 toggles one-shot remote
+            // picking while a devtools client is connected.
+            #[cfg(all(feature = "devtools", not(feature = "inspector")))]
+            if key == Key::F12
+                && self
+                    .devtools
+                    .as_ref()
+                    .is_some_and(|dt| dt.connected_clients() > 0)
+            {
+                for f in &mut self.key_event_fns {
+                    f(key, pressed, mods);
+                }
+                self.devtools_highlight.toggle_picking();
+                self.pacer.activity().request_frame();
                 return;
             }
             // F9 toggles profiler
@@ -2457,7 +2510,8 @@ impl RunnerState {
 
         #[cfg(feature = "devtools")]
         {
-            let mut dt = lumina_devtools::DevToolsServer::new(9229);
+            let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
+            let mut dt = lumina_devtools::DevToolsServer::new(port);
             match dt.start_with_tracing() {
                 Ok(()) => {
                     // Inbound tool commands (resize, snapshot requests) must
@@ -2738,7 +2792,65 @@ impl winit::application::ApplicationHandler for RunnerState {
             renderer.handle_window_event(&event);
         }
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            tree_consumed = renderer.dispatch_to_tree(tree, &event);
+            if matches!(event, WindowEvent::CursorMoved { .. }) {
+                let (cx, cy) = renderer.cursor().read();
+                #[cfg(feature = "inspector")]
+                self.inspector_panel.set_cursor_position(cx, cy);
+                #[cfg(all(feature = "devtools", not(feature = "inspector")))]
+                if self.devtools_highlight.is_picking() {
+                    self.devtools_highlight.set_cursor_position(cx, cy, tree);
+                }
+            }
+
+            let mut inspector_consumed = false;
+            #[cfg(any(feature = "inspector", feature = "devtools"))]
+            match event {
+                WindowEvent::MouseInput {
+                    state: ElementState::Pressed,
+                    button: winit::event::MouseButton::Left,
+                    ..
+                } => {
+                    #[cfg(feature = "inspector")]
+                    if self.inspector_panel.handle_click(tree, &mut self.inspector) {
+                        inspector_consumed = true;
+                        self.inspector_consumed_press = true;
+                        self.pacer.activity().request_frame();
+                        #[cfg(feature = "devtools")]
+                        {
+                            let sel = self.inspector_panel.selected();
+                            self.last_broadcast_selection = sel;
+                            self.devtools_highlight.set_local_selection(sel);
+                            if let Some(dt) = &self.devtools {
+                                dt.broadcast_selection(sel);
+                            }
+                        }
+                    }
+                    #[cfg(all(feature = "devtools", not(feature = "inspector")))]
+                    if self.devtools_highlight.is_picking() {
+                        let picked = self.devtools_highlight.pick_at_cursor(tree);
+                        inspector_consumed = true;
+                        self.inspector_consumed_press = true;
+                        self.pacer.activity().request_frame();
+                        if let Some(dt) = &self.devtools {
+                            dt.broadcast_selection(picked);
+                        }
+                    }
+                }
+                WindowEvent::MouseInput {
+                    state: ElementState::Released,
+                    button: winit::event::MouseButton::Left,
+                    ..
+                } if std::mem::take(&mut self.inspector_consumed_press) => {
+                    inspector_consumed = true;
+                }
+                _ => {}
+            }
+
+            if inspector_consumed {
+                tree_consumed = true;
+            } else {
+                tree_consumed = renderer.dispatch_to_tree(tree, &event);
+            }
 
             // Update overlay hover tracking for tooltips
             if matches!(event, WindowEvent::CursorMoved { .. }) {
@@ -2884,6 +2996,30 @@ impl winit::application::ApplicationHandler for RunnerState {
                             }
                         }
                     }
+
+                    // Drain remote inspector commands preserved by `drain_input`
+                    // and clear stale remote highlights once all tools disconnect.
+                    if let Some(dt) = &self.devtools {
+                        for cmd in dt.drain_inspector_commands() {
+                            let selection_change = self.devtools_highlight.apply_command(&cmd);
+                            #[cfg(feature = "inspector")]
+                            if let Some(new_sel) = selection_change {
+                                self.last_broadcast_selection = new_sel;
+                                match new_sel {
+                                    Some(id) => self.inspector_panel.select(id),
+                                    None => self.inspector_panel.clear_selection(),
+                                }
+                            }
+                            #[cfg(not(feature = "inspector"))]
+                            let _ = selection_change;
+                        }
+                        if dt.connected_clients() == 0
+                            && self.devtools_highlight.has_active_target()
+                            && let Some(tree) = &mut self.view_tree
+                        {
+                            self.devtools_highlight.clear_all(tree);
+                        }
+                    }
                 }
 
                 // Start profiler wall-clock timing before rebuild/tick/layout so
@@ -2917,6 +3053,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(feature = "inspector")]
                 if let Some(tree) = &mut self.view_tree {
                     self.inspector_panel.update(tree, &mut self.inspector);
+                    #[cfg(feature = "devtools")]
+                    {
+                        let sel = self.inspector_panel.selected();
+                        if sel != self.last_broadcast_selection {
+                            self.last_broadcast_selection = sel;
+                            self.devtools_highlight.set_local_selection(sel);
+                            if let Some(dt) = &self.devtools {
+                                dt.broadcast_selection(sel);
+                            }
+                        }
+                    }
                 }
 
                 #[cfg(feature = "profiler")]
@@ -3075,9 +3222,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 );
                 #[cfg(feature = "profiler")]
                 let post_layout_dur = post_layout_start.elapsed();
+                #[cfg(feature = "devtools")]
+                self.devtools_highlight.sync_overlay(tree, (w, h));
                 // Any manual overlay installed inside an `after_layout` hook
-                // (e.g. canvas selection frames/badges) still needs text
-                // measurement and image resolution before this frame renders.
+                // (e.g. canvas selection frames/badges) or remote devtools
+                // highlight still needs layout and image resolution before this
+                // frame renders.
                 #[cfg(feature = "profiler")]
                 let pending_overlays_start = Instant::now();
                 match renderer.layout_pending_overlays(tree, w, h) {
