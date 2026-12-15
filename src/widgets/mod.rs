@@ -210,6 +210,11 @@ pub(crate) fn claim_scoped_key(base: &str, hint: Option<&str>) -> String {
     })
 }
 
+/// Returns the active component/overlay scope key, if inside one.
+pub(crate) fn current_scope_key() -> Option<String> {
+    SCOPES.with(|scopes| scopes.borrow().last().map(|s| s.key.as_ref().to_owned()))
+}
+
 /// Resets every root counter for a new full build cycle.
 ///
 /// Called at the start of each parent rebuild from `reset_build_ids`.

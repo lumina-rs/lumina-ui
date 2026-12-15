@@ -44,12 +44,14 @@
 //! .build();
 //! ```
 
-use std::collections::HashSet;
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
+use std::time::Duration;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, Radius,
-    SharedViewPool, Signal, Space, Style, StyleOverride, View,
+    SharedViewPool, Signal, Space, Style, StyleOverride, Transition, View,
 };
 
 use lumina::Role;
@@ -121,6 +123,7 @@ struct TreeThemeColors {
     font: TextMetrics,
     item_radius: f32,
     highlight_inset: f32,
+    motion_duration: Duration,
     // Platform abstractions
 }
 
@@ -143,8 +146,19 @@ impl TreeThemeColors {
             font: theme.text_style(TextTier::Body),
             item_radius: list.item_radius,
             highlight_inset: list.highlight_inset,
+            motion_duration: theme.motion_profile().transition().duration(),
         }
     }
+}
+
+thread_local! {
+    /// Previously expanded node IDs per tree scope, so a branch transitioning
+    /// from expanded -> collapsed keeps its children mounted on the collapse
+    /// frame (driving the drawer height spring from natural height to 0). On
+    /// subsequent rebuilds during the close animation, `is_size_animating_key`
+    /// keeps the closing subtree mounted until the spring settles at 0px.
+    static LAST_EXPANDED: RefCell<HashMap<String, HashSet<u64>>> =
+        RefCell::new(HashMap::new());
 }
 
 // =============================================================================
@@ -500,12 +514,24 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         }
     }
 
-    /// Non-virtualized path: renders all expanded rows (original behavior).
+    /// Non-virtualized path: renders expanded rows with height-animated
+    /// collapsible drawers for each branch's children.
     fn build_non_virtualized(
         self,
         colors: TreeThemeColors,
         widget_icons: Option<WidgetIcons>,
     ) -> View {
+        let key_prefix = match (super::current_scope_key(), &self.expanded_signal) {
+            (Some(scope), Some(sig)) => format!("{scope}::tree-{:?}-", sig.id()),
+            (Some(scope), None) => format!("{scope}::tree-"),
+            (None, Some(sig)) => format!("tree-{:?}-", sig.id()),
+            (None, None) => "tree-".to_string(),
+        };
+        let prev_expanded = LAST_EXPANDED
+            .with(|cell| cell.borrow().get(&key_prefix).cloned())
+            .unwrap_or_default();
+        let mut rendered_expanded = HashSet::new();
+
         let expanded_signal = self.expanded_signal;
         let on_select: Option<std::rc::Rc<dyn Fn(u64)>> = self.on_select.map(std::rc::Rc::from);
         let on_context_menu: Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
@@ -518,11 +544,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
 
         let horizontal_overflow = self.horizontal_overflow;
+        let drawer_transition = Transition::spring(colors.motion_duration, 0.0);
         let mut rows: Vec<View> = Vec::new();
         Self::flatten_nodes(
             &self.nodes,
             0,
             &self.expanded,
+            &prev_expanded,
+            &mut rendered_expanded,
             self.selected,
             self.highlighted,
             &colors,
@@ -535,9 +564,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             &on_context_menu,
             widget_icons,
             horizontal_overflow,
+            &key_prefix,
+            drawer_transition,
             &mut rows,
             &self.pool,
         );
+
+        LAST_EXPANDED.with(|cell| {
+            cell.borrow_mut().insert(key_prefix, rendered_expanded);
+        });
 
         let mut container_style = Style::new().column().gap(Space::Px(0.0));
         if horizontal_overflow {
@@ -624,6 +659,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                     &on_context_menu,
                     widget_icons,
                     false,
+                    "tree-",
                     &self.pool,
                 );
 
@@ -758,6 +794,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         nodes: &[TreeNode<T>],
         depth: usize,
         expanded: &HashSet<u64>,
+        prev_expanded: &HashSet<u64>,
+        rendered_expanded: &mut HashSet<u64>,
         selected: Option<u64>,
         highlighted: Option<u64>,
         colors: &TreeThemeColors,
@@ -770,6 +808,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
         horizontal_overflow: bool,
+        key_prefix: &str,
+        drawer_transition: Transition,
         rows: &mut Vec<View>,
         pool: &Option<SharedViewPool>,
     ) {
@@ -796,29 +836,80 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 on_context_menu,
                 widget_icons,
                 horizontal_overflow,
+                key_prefix,
                 pool,
             ));
 
-            if has_children && is_expanded {
-                Self::flatten_nodes(
-                    &node.children,
-                    depth + 1,
-                    expanded,
-                    selected,
-                    highlighted,
-                    colors,
-                    render_fn,
-                    label_fn,
-                    icon_fn,
-                    trailing_actions_fn,
-                    expanded_signal,
-                    on_select,
-                    on_context_menu,
-                    widget_icons,
-                    horizontal_overflow,
-                    rows,
-                    pool,
-                );
+            if has_children {
+                if is_expanded {
+                    rendered_expanded.insert(node.id);
+                }
+                let drawer_key = format!("{key_prefix}children-{}", node.id);
+                let keep_mounted = is_expanded
+                    || prev_expanded.contains(&node.id)
+                    || crate::is_size_animating_key(&drawer_key);
+
+                let mut child_rows = Vec::new();
+                if keep_mounted {
+                    Self::flatten_nodes(
+                        &node.children,
+                        depth + 1,
+                        expanded,
+                        prev_expanded,
+                        rendered_expanded,
+                        selected,
+                        highlighted,
+                        colors,
+                        render_fn,
+                        label_fn,
+                        icon_fn,
+                        trailing_actions_fn,
+                        expanded_signal,
+                        on_select,
+                        on_context_menu,
+                        widget_icons,
+                        horizontal_overflow,
+                        key_prefix,
+                        drawer_transition,
+                        &mut child_rows,
+                        pool,
+                    );
+                }
+
+                // Height-animated drawer matching `collapsible`: expands from 0
+                // to natural height and collapses cleanly back to 0 while
+                // clipping rows and moving siblings below in lockstep. When
+                // horizontal_overflow is enabled, open drawers expand with
+                // their widest descendant while closed drawers stay at 100% so
+                // hidden deep subtrees don't leave ghost horizontal scroll
+                // width.
+                let mut outer_style = Style::new()
+                    .column()
+                    .gap(Space::Px(0.0))
+                    .overflow(Overflow::Hidden)
+                    .flex_shrink(0.0)
+                    .set_inert(!is_expanded);
+                let mut inner_style = Style::new().column().gap(Space::Px(0.0)).flex_shrink(0.0);
+
+                if horizontal_overflow && is_expanded {
+                    outer_style.min_width = lumina::Dimension::Percent(100.0);
+                    inner_style.min_width = lumina::Dimension::Percent(100.0);
+                } else {
+                    outer_style = outer_style.width_percent(100.0);
+                    inner_style = inner_style.width_percent(100.0);
+                }
+                if !is_expanded {
+                    outer_style = outer_style.height(0.0);
+                }
+
+                let inner = View::new().style(inner_style).children(child_rows);
+                let drawer = View::new()
+                    .key(drawer_key)
+                    .style(outer_style)
+                    .height_transition(drawer_transition)
+                    .a11y_hidden(!is_expanded)
+                    .child(inner);
+                rows.push(drawer);
             }
         }
     }
@@ -841,6 +932,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
         horizontal_overflow: bool,
+        key_prefix: &str,
         pool: &Option<SharedViewPool>,
     ) -> View {
         let indent = depth as f32 * tc.indent_width;
@@ -861,7 +953,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 .size(tc.font.size)
                 .color(tc.chevron_color)
                 .build()
-                .key(format!("tree-chevron-{}", node.id))
+                .key(format!("{key_prefix}chevron-{}", node.id))
                 .with_style(|s| {
                     s.width(16.0)
                         .flex_shrink(0.0)
@@ -968,7 +1060,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             None => View::new(),
         };
         let mut row = base_row
-            .key(format!("tree-row-{}", node.id))
+            .key(format!("{key_prefix}row-{}", node.id))
             .style(row_style)
             .animate_style_changes()
             .children(row_children)
@@ -1867,5 +1959,147 @@ mod tests {
 
         ctx.settle_animations();
         assert!(!ctx.is_animating());
+    }
+
+    #[test]
+    fn tree_branch_expand_and_collapse_animate_drawer_height_and_move_siblings() {
+        use lumina::{InteractionContext, Rect, ViewTree};
+
+        struct NoText;
+        impl lumina::TextMeasurer for NoText {
+            fn measure_text(
+                &mut self,
+                _: &str,
+                _: f32,
+                _: f32,
+                _: Option<f32>,
+                _: Option<u16>,
+                _: Option<&str>,
+            ) -> (f32, f32) {
+                (40.0, 14.0)
+            }
+        }
+
+        const DT: f32 = 1.0 / 60.0;
+        let nodes = vec![
+            TreeNode::new(10, "Branch").children(vec![
+                TreeNode::leaf(11, "Child 1"),
+                TreeNode::leaf(12, "Child 2"),
+                TreeNode::leaf(13, "Child 3"),
+            ]),
+            TreeNode::leaf(20, "Sibling Below"),
+        ];
+        let expanded = Signal::new(HashSet::<u64>::new());
+        let theme = crate::theme::FrostedTheme::new();
+        let row_h = theme.list().item_height;
+        let drawer_key = format!("tree-{:?}-children-10", expanded.id());
+        let sibling_key = format!("tree-{:?}-row-20", expanded.id());
+        let child_key = format!("tree-{:?}-row-11", expanded.id());
+
+        let build = || {
+            tree_view(&nodes, |name, _, _| crate::label(*name).build())
+                .expanded_signal(expanded.clone())
+                .theme(&theme)
+                .build()
+        };
+        let bounds = |tree: &ViewTree, key: &str| -> Rect { tree.view_by_key(key).expect(key).1 };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build()).expect("tree");
+        ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+            .expect("layout 0");
+        crate::apply_measured_sizes(&tree);
+
+        assert!(!tree.has_animating_sizes());
+        assert_eq!(bounds(&tree, &drawer_key).height, 0.0);
+        assert!((bounds(&tree, &sibling_key).y - row_h).abs() < 0.5);
+
+        // Expand branch: drawer springs from 0 toward 3 * row_h, sibling moves in lockstep.
+        expanded.update(|s| {
+            s.insert(10);
+        });
+        tree.set_root(build()).expect("expand");
+        ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+            .expect("expand frame");
+        crate::apply_measured_sizes(&tree);
+
+        assert!(tree.has_animating_sizes());
+        let open_mid = bounds(&tree, &drawer_key).height;
+        let full_h = 3.0 * row_h;
+        assert!(
+            open_mid > 0.0 && open_mid < full_h,
+            "expected mid-flight opening height in (0, {full_h}), got {open_mid}"
+        );
+        assert!(
+            (bounds(&tree, &sibling_key).y - (row_h + open_mid)).abs() < 0.5,
+            "sibling row must stay flush below animating tree drawer"
+        );
+
+        // Settle open.
+        for _ in 0..300 {
+            ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+                .expect("settle open");
+            crate::apply_measured_sizes(&tree);
+            if !tree.has_animating_sizes() {
+                break;
+            }
+        }
+        assert!(!tree.has_animating_sizes());
+        assert!((bounds(&tree, &drawer_key).height - full_h).abs() < 0.5);
+
+        // Collapse branch: drawer springs back down with children still mounted
+        // (even across per-frame rebuilds like InspectorPanel!).
+        expanded.update(|s| {
+            s.remove(&10);
+        });
+        tree.set_root(build()).expect("collapse 1");
+        ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+            .expect("collapse frame 1");
+        crate::apply_measured_sizes(&tree);
+
+        assert!(tree.has_animating_sizes());
+        assert!(
+            tree.view_by_key(&child_key).is_some(),
+            "closing drawer must keep children mounted on collapse frame"
+        );
+        let close_mid_1 = bounds(&tree, &drawer_key).height;
+        assert!(
+            close_mid_1 > 0.0 && close_mid_1 < full_h,
+            "expected mid-flight closing height, got {close_mid_1}"
+        );
+
+        // Rebuild again mid-close (simulating InspectorPanel / LiveConnect per-frame rebuild):
+        // children stay mounted while the size spring is still running.
+        tree.set_root(build()).expect("collapse rebuild");
+        ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+            .expect("collapse frame 2");
+        crate::apply_measured_sizes(&tree);
+        assert!(
+            tree.view_by_key(&child_key).is_some(),
+            "closing drawer must stay populated across mid-flight rebuilds"
+        );
+
+        // Settle closed.
+        for _ in 0..300 {
+            ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+                .expect("settle close");
+            crate::apply_measured_sizes(&tree);
+            if !tree.has_animating_sizes() {
+                break;
+            }
+        }
+        assert!(!tree.has_animating_sizes());
+        assert_eq!(bounds(&tree, &drawer_key).height, 0.0);
+        assert!((bounds(&tree, &sibling_key).y - row_h).abs() < 0.5);
+
+        // Once settled closed, a subsequent rebuild drops collapsed children so
+        // settled collapsed subtrees carry zero layout cost.
+        tree.set_root(build()).expect("post-settle rebuild");
+        ctx.layout_frame(&mut tree, 260.0, 400.0, DT, &mut NoText)
+            .expect("post-settle layout");
+        assert!(
+            tree.view_by_key(&child_key).is_none(),
+            "settled collapsed drawer must not keep mounting hidden children"
+        );
     }
 }

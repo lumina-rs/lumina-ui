@@ -156,6 +156,7 @@ pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: Ro
                 Style::new()
                     .background(colors.badge_fill)
                     .corner_radius(Radius::Px(3.0))
+                    .flex_shrink(0.0)
                     .padding_edges(
                         Space::Px(1.0),
                         Space::Px(4.0),
@@ -168,7 +169,8 @@ pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: Ro
     children.push(
         label(&info.display_label)
             .tool_tier(TextTier::Callout)
-            .build(),
+            .build()
+            .with_style(|s| s.flex_shrink(0.0)),
     );
 
     if let Some(hint) = &info.text_hint {
@@ -179,7 +181,8 @@ pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: Ro
             } else {
                 hint.color(colors.hint)
             }
-            .build(),
+            .build()
+            .with_style(|s| s.flex_shrink(0.0)),
         );
     }
 
@@ -187,8 +190,8 @@ pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: Ro
         // Between sm and md: the badge needs to read as attached to its label
         // without touching it, and the scale has no step there.
         .gap(Space::Px(6.0))
+        .align(lumina::AlignItems::Center)
         .build()
-        .with_style(|s| s.overflow(lumina::Overflow::Hidden))
 }
 
 /// Shortens type names for compact badge display.

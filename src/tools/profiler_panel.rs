@@ -520,6 +520,10 @@ impl ProfilerPanel {
     }
 
     fn build_overlay_view(&self) -> Option<View> {
+        // Do NOT prefix with `__`: the engine reserves `__` for positional auto-keys.
+        let _scope =
+            crate::widgets::enter_component_scope(std::borrow::Cow::Borrowed("profiler_panel"));
+
         let snapshot = self.snapshot.as_ref()?;
         let colors = self.resolve_colors();
         let left_docked = self.dock_side == DockSide::Left;

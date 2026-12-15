@@ -538,6 +538,19 @@ thread_local! {
     /// variable-width slots without a caller-owned state struct.
     static MEASURED_SLOTS: RefCell<HashMap<String, SlotBoundsEntry>> =
         RefCell::new(HashMap::new());
+
+    /// Keys of views whose size springs were still animating after the most
+    /// recent layout pass (across the main tree and all overlays). Widgets
+    /// with lazy-mounted collapsible drawers (such as `tree_view`) query this
+    /// so closing drawers keep their children mounted across rebuilds until
+    /// their height spring lands at zero.
+    static ANIMATING_SIZE_KEYS: RefCell<std::collections::HashSet<String>> =
+        RefCell::new(std::collections::HashSet::new());
+}
+
+/// Whether `key` had an active size spring after the most recent layout pass.
+pub(crate) fn is_size_animating_key(key: &str) -> bool {
+    ANIMATING_SIZE_KEYS.with(|cell| cell.borrow().contains(key))
 }
 
 /// Registers a bar's slot keys for post-layout measurement and returns the last
@@ -595,12 +608,45 @@ pub fn register_measured_size(view_key: impl Into<String>, signal: &Signal<Viewp
     });
 }
 
+/// Finds the tree (either `tree` itself or one of its overlays) that contains
+/// `key`, returning that tree alongside the view's ID and laid-out bounds.
+fn find_tree_with_key<'a>(
+    tree: &'a lumina::ViewTree,
+    key: &str,
+) -> Option<(&'a lumina::ViewTree, lumina::ViewId, lumina::Rect)> {
+    if let Some((id, rect)) = tree.view_by_key(key) {
+        return Some((tree, id, rect));
+    }
+    for overlay in tree.overlays() {
+        if let Some(found) = find_tree_with_key(&overlay.tree, key) {
+            return Some(found);
+        }
+    }
+    None
+}
+
 /// Pushes each registered view's laid-out size into its signal. The app runner
-/// calls this once per frame, after layout. Keys absent from the tree are
-/// skipped, so a stale registration is inert. Entries are cloned out before
-/// updating: a `set` runs dependent effects synchronously, which may rebuild
-/// and re-register — that must not run while the registry is borrowed.
+/// calls this once per frame, after layout. Keys absent from the tree (and its
+/// overlays) are skipped, so a stale registration is inert. Entries are cloned
+/// out before updating: a `set` runs dependent effects synchronously, which may
+/// rebuild and re-register — that must not run while the registry is borrowed.
 pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
+    let _ = apply_measured_sizes_with_dirty(tree);
+}
+
+/// Same as [`apply_measured_sizes`], returning `true` when any measured size or
+/// slot-bar geometry changed this frame (so manual overlays that don't build
+/// inside a reactive effect still schedule a follow-up frame to pick up the
+/// freshly measured bounds).
+pub(crate) fn apply_measured_sizes_with_dirty(tree: &lumina::ViewTree) -> bool {
+    let mut any_changed = false;
+
+    ANIMATING_SIZE_KEYS.with(|cell| {
+        let mut keys = cell.borrow_mut();
+        keys.clear();
+        tree.collect_animating_size_keys(&mut keys);
+    });
+
     let entries: Vec<(String, Signal<Viewport>)> = MEASURED_SIZES.with(|cell| {
         cell.borrow()
             .iter()
@@ -608,13 +654,14 @@ pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
             .collect()
     });
     for (key, signal) in entries {
-        if let Some((_, rect)) = tree.view_by_key(&key) {
+        if let Some((_, _, rect)) = find_tree_with_key(tree, &key) {
             let current = signal.get_untracked();
             // Half a pixel: layout jitters below that and a set would rebuild
             // every frame for a size nobody can see change.
             if (current.width - rect.width).abs() > 0.5
                 || (current.height - rect.height).abs() > 0.5
             {
+                any_changed = true;
                 signal.set(Viewport {
                     width: rect.width,
                     height: rect.height,
@@ -631,13 +678,13 @@ pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
     });
     let mut slot_bumps: Vec<Signal<u64>> = Vec::new();
     for (bar_key, slot_keys) in slot_bars {
-        let Some((_, bar_rect)) = tree.view_by_key(&bar_key) else {
+        let Some((owner_tree, _, bar_rect)) = find_tree_with_key(tree, &bar_key) else {
             continue;
         };
         let mut measured = Vec::with_capacity(slot_keys.len());
         let mut complete = true;
         for slot_key in &slot_keys {
-            if let Some((_, rect)) = tree.view_by_key(slot_key) {
+            if let Some((_, rect)) = owner_tree.view_by_key(slot_key) {
                 measured.push((rect.x - bar_rect.x, rect.width));
             } else {
                 complete = false;
@@ -662,9 +709,13 @@ pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
             }
         });
     }
+    if !slot_bumps.is_empty() {
+        any_changed = true;
+    }
     for sig in slot_bumps {
         sig.set(sig.get_untracked().wrapping_add(1));
     }
+    any_changed
 }
 
 // ---------------------------------------------------------------------------

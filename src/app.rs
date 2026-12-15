@@ -2447,7 +2447,7 @@ pub(crate) fn run_post_layout(
     for f in after_layout_fns {
         f(tree);
     }
-    crate::apply_measured_sizes(tree);
+    active |= crate::apply_measured_sizes_with_dirty(tree);
     active
 }
 

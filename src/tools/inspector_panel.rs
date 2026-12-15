@@ -37,7 +37,7 @@ use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{
-    IconSource, ScrollController, ScrollState, TextFieldState, icon, scroll_view, split_view,
+    IconSource, ScrollAxis, ScrollController, TextFieldState, icon, scroll_view, split_view,
     text_input, tree_view,
 };
 
@@ -157,7 +157,7 @@ pub struct InspectorPanel {
     search_query: TextFieldState,
 
     // ── Scroll Controllers ──────────────────────────────────────────────
-    tree_scroll: Signal<ScrollState>,
+    tree_scroll: ScrollController,
     property_scroll: ScrollController,
     /// Split ratio between tree view and property panel (0.0–1.0).
     split_ratio: Signal<f32>,
@@ -206,7 +206,7 @@ impl InspectorPanel {
             expanded_sections: Signal::new(default_expanded_sections()),
             search_query: TextFieldState::new(""),
 
-            tree_scroll: Signal::new(ScrollState::new()),
+            tree_scroll: ScrollController::both(0.0, 0.0, 0.0, 0.0).key_prefix("tree"),
             property_scroll: ScrollController::new(300.0, 800.0).key_prefix("props"),
             split_ratio: Signal::new(0.5),
             last_property_tab: 0,
@@ -336,17 +336,6 @@ impl InspectorPanel {
 
         // 8. Update or create the panel overlay
         if let Some(overlay_tree) = tree.overlay_mut(OVERLAY_KEY) {
-            // Read layout-measured bounds from the previous frame to update
-            // the tree scroll state (content_size vs viewport_size).
-            if let (Some(content_size), Some((_, viewport_rect))) = (
-                overlay_tree.content_size_by_key("tree-scroll-viewport"),
-                overlay_tree.view_by_key("tree-scroll-viewport"),
-            ) {
-                let mut state = self.tree_scroll.get();
-                state.set_vertical_bounds(content_size.1, viewport_rect.height);
-                self.tree_scroll.set(state);
-            }
-
             // The panel's scroll views registered themselves during build;
             // drive them against the overlay tree, which the runner's own
             // per-frame drive never sees.
@@ -711,6 +700,13 @@ impl InspectorPanel {
     }
 
     fn build_overlay_view(&self) -> Option<View> {
+        // Scope generated widget keys (tabs, text inputs, tree drawers) so they
+        // stay deterministic across frames and never collide with main-tree keys.
+        // Do NOT prefix with `__`: the engine reserves `__` for positional
+        // auto-keys and skips them in presence/FLIP reconciliation.
+        let _scope =
+            crate::widgets::enter_component_scope(std::borrow::Cow::Borrowed("inspector_panel"));
+
         let snapshot = self.snapshot.as_ref()?;
         let colors = self.resolve_colors();
         let prop_colors = self.resolve_property_colors();
@@ -905,6 +901,8 @@ impl InspectorPanel {
         let mut builder = tree_view(&display_nodes, move |info, _depth, selected| {
             render_element_node(info, selected, rows)
         })
+        .indent_width(14.0)
+        .horizontal_overflow(true)
         .expanded_signal(self.expanded_nodes.clone())
         .selected(selected_id)
         .on_select({
@@ -929,8 +927,9 @@ impl InspectorPanel {
         }
 
         let mut sv = scroll_view(builder.build())
-            .scroll(&self.tree_scroll)
-            .key_prefix("tree");
+            .axis(ScrollAxis::Both)
+            .controller(&self.tree_scroll)
+            .fill();
         if self.dark_mode {
             sv = sv.dark();
         }
@@ -1219,5 +1218,138 @@ mod tests {
         assert!(panel.handle_click(&tree, &mut inspector));
         assert!(!panel.is_picking());
         assert_eq!(panel.selected(), Some(target_id.0));
+    }
+
+    #[test]
+    fn overlay_tabs_measure_slots_and_mount_sliding_indicator() {
+        use lumina::{InteractionContext, TextMeasurer};
+
+        struct FixedText;
+        impl TextMeasurer for FixedText {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.chars().count() as f32 * 8.0, line_height)
+            }
+        }
+
+        let target = View::new()
+            .label("Button Target")
+            .style(Style::new().width(120.0).height(36.0));
+        let target_id = target.id();
+        let root = View::new()
+            .style(Style::new().width(900.0).height(600.0))
+            .child(target);
+        let mut tree = ViewTree::new(root).expect("tree");
+        let mut ctx = InteractionContext::new();
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("initial layout");
+
+        let mut panel = InspectorPanel::new();
+        let mut inspector = Inspector::new();
+        panel.set_visible(true);
+        panel.select(target_id.0);
+
+        // Frame 0: mounts overlay with deterministic scoped keys; layout measures tab slots.
+        panel.update(&mut tree, &mut inspector);
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("overlay layout 0");
+        assert!(
+            crate::apply_measured_sizes_with_dirty(&tree),
+            "measuring inspector overlay tab slots must report dirty for follow-up frame"
+        );
+
+        // Frame 1: rebuilds with measured slots, mounting the keyed sliding indicator.
+        panel.update(&mut tree, &mut inspector);
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("overlay layout 1");
+        ctx.update_presence_animations(&mut tree, 1.0 / 60.0);
+        let overlay = tree.overlay_mut(OVERLAY_KEY).expect("inspector overlay");
+        let (_, ind_tab0) = overlay
+            .view_by_key("inspector_panel::tabs-0::indicator")
+            .expect("sliding tab indicator must mount inside inspector overlay");
+
+        // Switching to the Style tab starts a FLIP glide on the same keyed indicator.
+        panel.active_tab.set(1);
+        panel.update(&mut tree, &mut inspector);
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("overlay layout 2");
+        assert!(
+            ctx.update_presence_animations(&mut tree, 1.0 / 60.0),
+            "switching inspector tabs must animate the sliding indicator via presence FLIP"
+        );
+        let overlay = tree.overlay_mut(OVERLAY_KEY).expect("inspector overlay");
+        let (_, ind_tab1) = overlay
+            .view_by_key("inspector_panel::tabs-0::indicator")
+            .expect("sliding tab indicator must remain keyed on tab switch");
+        assert!(
+            ind_tab1.x > ind_tab0.x,
+            "sliding indicator should move right from Layout ({}) to Style ({})",
+            ind_tab0.x,
+            ind_tab1.x
+        );
+    }
+
+    #[test]
+    fn inspector_tree_measures_horizontal_overflow_for_deep_trees() {
+        use lumina::{InteractionContext, TextMeasurer};
+
+        struct FixedText;
+        impl TextMeasurer for FixedText {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.chars().count() as f32 * 8.0, line_height)
+            }
+        }
+
+        // Build a 12-level deep app view tree with a long leaf label.
+        let mut node = View::new()
+            .label("Deeply nested interactive button label")
+            .style(Style::new().width(180.0).height(32.0));
+        let leaf_id = node.id();
+        for _ in 0..12 {
+            node = View::new()
+                .style(Style::new().width(800.0).height(500.0))
+                .child(node);
+        }
+        let mut tree = ViewTree::new(node).expect("tree");
+        let mut ctx = InteractionContext::new();
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("initial layout");
+
+        let mut panel = InspectorPanel::new();
+        let mut inspector = Inspector::new();
+        panel.set_visible(true);
+        inspector.select(leaf_id);
+
+        panel.update(&mut tree, &mut inspector);
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("overlay layout");
+
+        let overlay = tree.overlay_mut(OVERLAY_KEY).expect("inspector overlay");
+        let (content_w, _) = overlay
+            .content_size_by_key("tree-scroll-viewport")
+            .expect("tree scroll viewport content size");
+        let (_, viewport) = overlay
+            .view_by_key("tree-scroll-viewport")
+            .expect("tree scroll viewport bounds");
+        assert!(
+            content_w > viewport.width + 100.0,
+            "deeply nested inspector tree ({content_w}px) must overflow narrow viewport ({}px) so horizontal scrolling activates",
+            viewport.width
+        );
     }
 }
