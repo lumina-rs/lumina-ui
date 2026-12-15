@@ -510,7 +510,7 @@ impl SidebarLayout {
         // Zero gap: the bar is chrome, and chrome sits flush against the
         // content it labels rather than floating a step above it.
         let body = vstack([bar, main])
-            .gap(Space::Px(0.0))
+            .gap(Space::None)
             .build()
             .with_style(|s| {
                 s.width_percent(100.0)

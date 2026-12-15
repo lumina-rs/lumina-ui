@@ -772,7 +772,6 @@ impl DialogShell {
             .column()
             .align(AlignItems::Stretch)
             .width(width)
-            .gap(Space::Px(0.0))
             .background(tc.background)
             .corner_radius(Radius::Px(radius))
             .overflow(Overflow::Hidden);

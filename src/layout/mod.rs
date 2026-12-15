@@ -62,7 +62,7 @@ impl VStack {
         Self {
             children: children.into_iter().collect(),
             gap: None,
-            padding: [Space::Px(0.0); 4],
+            padding: [Space::None; 4],
             align: AlignItems::Stretch,
             justify: JustifyContent::Start,
         }
@@ -70,7 +70,7 @@ impl VStack {
 
     /// Sets the gap between children, as a [`Space`] step.
     ///
-    /// Left unset, the gap is the theme's [`Space::Md`]. Pass `Space::Px(0.0)`
+    /// Left unset, the gap is the theme's [`Space::Md`]. Pass [`Space::None`]
     /// for none.
     pub fn gap(mut self, gap: Space) -> Self {
         self.gap = Some(gap);
@@ -114,14 +114,12 @@ impl VStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let mut style = Style::new()
+        let style = Style::new()
             .flex_direction(FlexDirection::Column)
+            .gap(self.gap.unwrap_or(Space::Md))
             .padding_edges(top, right, bottom, left)
             .align(self.align)
             .justify(self.justify);
-        if let Some(gap) = self.gap {
-            style = style.gap(gap);
-        }
 
         View::new().style(style).children(self.children)
     }
@@ -153,7 +151,7 @@ impl HStack {
         Self {
             children: children.into_iter().collect(),
             gap: None,
-            padding: [Space::Px(0.0); 4],
+            padding: [Space::None; 4],
             align: AlignItems::Center, // Default to vertical centering for hstack
             justify: JustifyContent::Start,
         }
@@ -161,7 +159,7 @@ impl HStack {
 
     /// Sets the gap between children, as a [`Space`] step.
     ///
-    /// Left unset, the gap is the theme's [`Space::Md`]. Pass `Space::Px(0.0)`
+    /// Left unset, the gap is the theme's [`Space::Md`]. Pass [`Space::None`]
     /// for none.
     pub fn gap(mut self, gap: Space) -> Self {
         self.gap = Some(gap);
@@ -205,14 +203,12 @@ impl HStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let mut style = Style::new()
+        let style = Style::new()
             .flex_direction(FlexDirection::Row)
+            .gap(self.gap.unwrap_or(Space::Md))
             .padding_edges(top, right, bottom, left)
             .align(self.align)
             .justify(self.justify);
-        if let Some(gap) = self.gap {
-            style = style.gap(gap);
-        }
 
         View::new().style(style).children(self.children)
     }
@@ -334,7 +330,7 @@ impl ResponsiveGrid {
             items: items.into_iter().collect(),
             min_column_width: 280.0,
             gap: None,
-            padding: [Space::Px(0.0); 4],
+            padding: [Space::None; 4],
         }
     }
 
@@ -372,7 +368,7 @@ impl ResponsiveGrid {
     /// Builds the grid as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let mut style = Style::new()
+        let style = Style::new()
             .grid_columns([GridTrack::repeat(
                 RepeatCount::AutoFill,
                 vec![GridTrack::minmax(
@@ -380,10 +376,8 @@ impl ResponsiveGrid {
                     TrackBound::Fr(1.0),
                 )],
             )])
+            .gap(self.gap.unwrap_or(Space::Md))
             .padding_edges(top, right, bottom, left);
-        if let Some(gap) = self.gap {
-            style = style.gap(gap);
-        }
 
         View::new().style(style).children(self.items)
     }
@@ -878,12 +872,13 @@ pub fn hstack(children: impl IntoIterator<Item = View>) -> HStack {
     HStack::new(children)
 }
 
-/// Creates a multi-column horizontal layout with [`AlignItems::Stretch`].
+/// Creates a multi-column horizontal layout with [`AlignItems::Stretch`] and
+/// [`Space::None`] gap.
 ///
-/// Unlike [`hstack`] (which centers children vertically for inline rows),
-/// `columns` stretches each column to match the container height so sidebars,
-/// vertical dividers, and scrollable panes align at the top and share bounded
-/// vertical space.
+/// Unlike [`hstack`] (which centers children vertically and separates them with
+/// [`Space::Md`] for inline rows), `columns` stretches each column to match the
+/// container height and packs panes flush so sidebars, vertical dividers, and
+/// scrollable panes meet without seams. Pass `.gap(...)` to add gutter space.
 ///
 /// # Example
 ///
@@ -892,10 +887,12 @@ pub fn hstack(children: impl IntoIterator<Item = View>) -> HStack {
 ///     sidebar,
 ///     Divider::vertical().build(),
 ///     content,
-/// ]).gap(Space::Px(0.0));
+/// ]);
 /// ```
 pub fn columns(children: impl IntoIterator<Item = View>) -> HStack {
-    HStack::new(children).align(AlignItems::Stretch)
+    HStack::new(children)
+        .align(AlignItems::Stretch)
+        .gap(Space::None)
 }
 
 /// Creates a z-axis stack layout (overlays).
@@ -1030,7 +1027,6 @@ mod tests {
         let sep = Divider::vertical().build().key("sep");
         let right = View::new().key("right").style(Style::new().flex_grow(1.0));
         let row = columns([left, sep, right])
-            .gap(Space::Px(0.0))
             .build()
             .with_style(|s| s.width(400.0).height(300.0));
 
@@ -1043,8 +1039,10 @@ mod tests {
         assert_eq!(left_b.y, 0.0);
         assert_eq!(right_b.y, 0.0);
         assert_eq!(left_b.height, 300.0);
+        assert_eq!(sep_b.x, left_b.right());
         assert_eq!(sep_b.width, 1.0);
         assert_eq!(sep_b.height, 300.0);
+        assert_eq!(right_b.x, sep_b.right());
         assert_eq!(right_b.height, 300.0);
     }
 
@@ -1057,7 +1055,7 @@ mod tests {
             .key("body")
             .style(Style::new().flex_grow(1.0).height(500.0));
         let col = vstack([sep, body])
-            .gap(Space::Px(0.0))
+            .gap(Space::None)
             .build()
             .with_style(|s| s.width(300.0).height(200.0));
 

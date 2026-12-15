@@ -317,7 +317,7 @@ pub fn scene(dark: bool, page: usize) -> View {
         .caption()
         .into(),
     ])
-    .gap(Space::Px(0.0))
+    .gap(Space::None)
     .padding(Space::Xxl)
     .center()
     .build();

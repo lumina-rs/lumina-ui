@@ -210,8 +210,8 @@ impl Panel {
     /// with edge-to-edge headers, dividers, and scroll views (e.g. dialogs and
     /// command palettes).
     pub fn flush(mut self) -> Self {
-        self.padding = Some(Space::Px(0.0));
-        self.gap = Some(Space::Px(0.0));
+        self.padding = Some(Space::None);
+        self.gap = Some(Space::None);
         self
     }
 

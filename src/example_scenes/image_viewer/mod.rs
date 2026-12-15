@@ -86,7 +86,7 @@ pub fn scene(state: &ViewerState) -> View {
     let theme = ThemeContext::current_theme();
 
     View::new()
-        .style(Style::new().column().gap(Space::Px(0.0)).fill())
+        .style(Style::new().column().fill())
         .child(toolbar)
         .child(
             // `columns` stretches each pane to the full row height so

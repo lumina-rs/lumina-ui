@@ -127,7 +127,6 @@ fn screen(
         .style(
             Style::new()
                 .column()
-                .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0)
                 .background(colors().background),
@@ -166,11 +165,10 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
             )
     });
 
-    vstack([bar, divider().build().key("gallery-nav-bar-divider")])
-        .gap(Space::Px(0.0))
-        .build()
+    View::new()
         .key("gallery-nav-bar")
-        .with_style(|s| s.width_percent(100.0).flex_shrink(0.0))
+        .style(Style::new().column().width_percent(100.0).flex_shrink(0.0))
+        .children([bar, divider().build().key("gallery-nav-bar-divider")])
 }
 
 /// The theme picker — a `select` over [`THEME_NAMES`], bound to the same
