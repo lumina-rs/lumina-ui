@@ -162,14 +162,20 @@ thread_local! {
 
 fn write_clipboard(text: &str) {
     FALLBACK_CLIPBOARD.with(|cell| *cell.borrow_mut() = text.to_string());
-    #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "clipboard",
+        not(any(target_arch = "wasm32", target_os = "android"))
+    ))]
     if let Ok(mut clip) = lumina::Clipboard::new() {
         let _ = clip.set_text(text);
     }
 }
 
 fn read_clipboard() -> Option<String> {
-    #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "clipboard",
+        not(any(target_arch = "wasm32", target_os = "android"))
+    ))]
     if let Ok(mut clip) = lumina::Clipboard::new()
         && let Ok(text) = clip.get_text()
         && !text.is_empty()

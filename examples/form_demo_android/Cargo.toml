@@ -1,0 +1,40 @@
+[package]
+name = "lumina-ui-form-demo-android"
+version = "0.1.0"
+edition = "2024"
+description = "Android NativeActivity harness for the lumina-ui form demo (cargo-apk)"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Standalone crate, not a workspace member: it is Android-only and would break
+# host-side `cargo test` at the root.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# The demo builds its scene out of lumina-ui's example_scenes module, which
+# is not a default feature.
+lumina-ui = { path = "../..", features = ["example-scenes"] }
+# lumina-ui already depends on lumina; this direct dependency switches on the
+# Vulkan backend (feature unification), matching form_demo_web's `webgpu`.
+# Swap `vulkan` for `gles` on older devices without Vulkan 1.1 drivers.
+lumina = { package = "lumina-engine", path = "../../../lumina", features = ["vulkan"] }
+# Forward `tracing` events from lumina / lumina-ui / wgpu / winit to Android
+# logcat via the `log` facade so startup warnings and surface lifecycle logs
+# are visible in `adb logcat`.
+tracing = { version = "0.1", features = ["log"] }
+log = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+android_logger = "0.14"
+
+[package.metadata.android]
+package = "org.lumina.formdemo"
+apk_name = "lumina-form-demo"
+
+[package.metadata.android.sdk]
+# Minimum API 26 matches `android-text-input`'s `InMemoryDexClassLoader` floor.
+min_sdk_version = 26
+target_sdk_version = 35

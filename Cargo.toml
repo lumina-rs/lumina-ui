@@ -54,9 +54,13 @@ serde_json = { version = "1.0", optional = true }
 toml = { version = "0.9.8", optional = true }
 
 # App runner dependencies (native-only)
-winit = { version = "0.30.12", optional = true }
+winit = { version = "0.30.13", optional = true }
 pollster = { version = "1.0.1", optional = true }
 wgpu = { version = "30.0.1", optional = true }
+
+# Desktop-only stdout tracing subscriber (wasm logs to browser console; Android
+# logs to logcat via the app's logger).
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
 tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter"] }
 
 # DevTools WebSocket server for remote inspection (feature-gated)
@@ -89,7 +93,7 @@ web-sys = { version = "0.3", features = [
 
 [dev-dependencies]
 pollster = "1.0.1"
-winit = "0.30.12"
+winit = "0.30.13"
 wgpu = "30.0.1"
 bytemuck = { version = "1.24", features = ["derive"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

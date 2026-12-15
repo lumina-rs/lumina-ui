@@ -53,6 +53,12 @@ pub use headless::{ScriptAction, SnapConfig, SnapError};
 #[cfg(target_os = "macos")]
 mod macos_menu;
 
+/// Android activity handle passed to [`AppBuilder::run_android`] from
+/// `android_main`. Re-exported from `winit` so application crates do not need
+/// to match `android-activity` versions separately.
+#[cfg(target_os = "android")]
+pub use winit::platform::android::activity::AndroidApp;
+
 /// Why an [`AppBuilder::run`] ended before the window closed normally.
 ///
 /// The happy path (window opened, ran, closed) returns `Ok(())`. These are
@@ -1643,7 +1649,11 @@ impl AppBuilder {
     /// On web, it sets up the event loop and returns `Ok(())` immediately;
     /// startup errors there surface through the browser console.
     pub fn run(self) -> Result<(), AppRunError> {
-        #[cfg(all(not(feature = "devtools"), not(target_arch = "wasm32")))]
+        #[cfg(all(
+            not(feature = "devtools"),
+            not(target_arch = "wasm32"),
+            not(target_os = "android")
+        ))]
         {
             use tracing_subscriber::EnvFilter;
             let _ = tracing_subscriber::fmt()
@@ -1655,12 +1665,10 @@ impl AppBuilder {
         #[cfg(target_arch = "wasm32")]
         console_error_panic_hook::set_once();
 
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
         if let Some(snap) = headless::SnapConfig::from_args_and_env()? {
             return self.run_headless(snap);
         }
-
-        let build_fn = Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?));
 
         // Disable winit's built-in macOS menu so `MacOsAppMenu` can install an
         // equivalent app menu whose Quit / ⌘Q item routes through `on_close`
@@ -1672,6 +1680,31 @@ impl AppBuilder {
         };
         #[cfg(not(target_os = "macos"))]
         let event_loop = EventLoop::new()?;
+
+        self.run_with_event_loop(event_loop)
+    }
+
+    /// Runs the application inside an Android activity.
+    ///
+    /// Android loads apps as a `cdylib` and invokes `android_main(app: AndroidApp)`
+    /// instead of `fn main()`. Pass that [`AndroidApp`] here to drive the same
+    /// reactive app runner — including `suspended()` and re-entrant `resumed()`
+    /// GPU surface lifecycle — on Android.
+    #[cfg(target_os = "android")]
+    pub fn run_android(self, app: AndroidApp) -> Result<(), AppRunError> {
+        use winit::platform::android::EventLoopBuilderExtAndroid;
+        let event_loop = EventLoop::builder().with_android_app(app).build()?;
+        self.run_with_event_loop(event_loop)
+    }
+
+    fn run_with_event_loop(self, event_loop: EventLoop<()>) -> Result<(), AppRunError> {
+        #[cfg(target_os = "android")]
+        tracing::warn!(
+            "Android soft keyboard / IME driver is not wired yet (Phase 4); \
+             touch navigation and text selection work, text entry via IME is deferred"
+        );
+
+        let build_fn = Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?));
         if self.continuous_redraw {
             event_loop.set_control_flow(ControlFlow::Poll);
         } else {
@@ -2792,6 +2825,7 @@ impl winit::application::ApplicationHandler for RunnerState {
             renderer.handle_window_event(&event);
         }
         if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
+            #[cfg(any(feature = "inspector", feature = "devtools"))]
             if matches!(event, WindowEvent::CursorMoved { .. }) {
                 let (cx, cy) = renderer.cursor().read();
                 #[cfg(feature = "inspector")]
@@ -2802,6 +2836,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             }
 
+            #[cfg_attr(
+                not(any(feature = "inspector", feature = "devtools")),
+                allow(unused_mut)
+            )]
             let mut inspector_consumed = false;
             #[cfg(any(feature = "inspector", feature = "devtools"))]
             match event {

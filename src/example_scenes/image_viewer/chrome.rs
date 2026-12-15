@@ -52,7 +52,10 @@ pub fn toolbar_view(state: &ViewerState, open: Option<&Photo>) -> View {
 fn library_items(state: &ViewerState) -> Vec<ToolbarItem> {
     let mut items = Vec::new();
 
-    #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "file-dialogs",
+        not(any(target_arch = "wasm32", target_os = "android"))
+    ))]
     {
         items.push(open_files_item(state));
         items.push(open_folder_item(state));
@@ -406,7 +409,10 @@ fn bytes(len: usize) -> String {
 /// The dialog blocks the main thread, which is acceptable here for the same
 /// reason it is in the glass workshop: the window does not paint while it is
 /// up, and nothing in the viewer depends on continuous frames.
-#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "file-dialogs",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
 fn open_files_item(state: &ViewerState) -> ToolbarItem {
     use lumina::{FileDialog, FileDialogConfig, FileFilter};
 
@@ -421,7 +427,10 @@ fn open_files_item(state: &ViewerState) -> ToolbarItem {
 }
 
 /// Adds every image file directly inside a folder.
-#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "file-dialogs",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
 fn open_folder_item(state: &ViewerState) -> ToolbarItem {
     use lumina::{FileDialog, FileDialogConfig};
 
@@ -447,7 +456,10 @@ fn open_folder_item(state: &ViewerState) -> ToolbarItem {
 /// Adds every path that is an image, and reports the ones that were not only
 /// if none of them were — one summary for a folder of mixed contents beats a
 /// dialog per stray file.
-#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "file-dialogs",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
 fn add_all(state: &ViewerState, paths: &[std::path::PathBuf]) {
     use lumina::FileDialog;
 

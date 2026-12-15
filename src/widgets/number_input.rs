@@ -1659,7 +1659,10 @@ fn should_start_editing_for(action: TextEditAction) -> bool {
         | TextEditAction::SelectUp
         | TextEditAction::SelectDown => false,
         TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => {
-            cfg!(all(feature = "clipboard", not(target_arch = "wasm32")))
+            cfg!(all(
+                feature = "clipboard",
+                not(any(target_arch = "wasm32", target_os = "android"))
+            ))
         }
         _ => true,
     }
@@ -1869,7 +1872,10 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
         }
 
         // --- Clipboard ---
-        #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
+        #[cfg(all(
+            feature = "clipboard",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ))]
         TextEditAction::Copy => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1878,7 +1884,10 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
             });
             true
         }
-        #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
+        #[cfg(all(
+            feature = "clipboard",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ))]
         TextEditAction::Cut => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1887,7 +1896,10 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
             });
             true
         }
-        #[cfg(all(feature = "clipboard", not(target_arch = "wasm32")))]
+        #[cfg(all(
+            feature = "clipboard",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ))]
         TextEditAction::Paste => {
             state.with_field(|f| {
                 if let Ok(mut clip) = lumina::Clipboard::new() {
@@ -1899,9 +1911,14 @@ fn apply_numeric_edit_action(state: &TextFieldState, action: TextEditAction) -> 
         // On the web the browser performs copy/cut/paste against the hidden
         // input's mirrored selection; the resulting edits return through
         // `beforeinput`. Declining here keeps the chord on its default path.
-        // Without the `clipboard` feature there is no system clipboard to
-        // talk to, so the chords decline the same way.
-        #[cfg(any(target_arch = "wasm32", not(feature = "clipboard")))]
+        // Without the `clipboard` feature (or on Android, where arboard is not
+        // available) there is no desktop system clipboard to talk to, so the
+        // chords decline the same way.
+        #[cfg(any(
+            target_arch = "wasm32",
+            target_os = "android",
+            not(feature = "clipboard")
+        ))]
         TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => false,
 
         // --- Undo/Redo ---
@@ -1977,7 +1994,7 @@ mod tests {
         let mut tree = laid_out(view, 240.0, 60.0);
         let mut steppers = Vec::new();
         tree.for_each_view(|v| {
-            if v.handlers().is_some_and(|h| h.on_click.is_some()) {
+            if v.a11y().role == Role::Button && v.handlers().is_some_and(|h| h.on_click.is_some()) {
                 steppers.push(v.id());
             }
         });

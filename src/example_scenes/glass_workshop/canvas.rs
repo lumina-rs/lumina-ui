@@ -256,7 +256,10 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         )
         .child(pair("Backdrop", backdrop_select))
         .child(pair("Zoom", zoom_select));
-    #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "file-dialogs",
+        not(any(target_arch = "wasm32", target_os = "android"))
+    ))]
     let row = row.child(image_button(state));
     row.child(shortcuts_popover(state))
 }
@@ -320,7 +323,10 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
 /// opens, and a cancelled dialog leaves nothing to rebuild it back. The
 /// dialog blocks the main thread; the window does not paint while it is
 /// open, and nothing in the workshop depends on continuous frames.
-#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "file-dialogs",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
 fn image_button(state: &WorkshopState) -> View {
     use lumina::{FileDialog, FileDialogConfig, FileFilter};
 

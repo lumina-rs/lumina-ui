@@ -35,7 +35,7 @@ The runner never spins. After every batch of events the pacer either requests a 
 
 ## Startup
 
-`run()` does, in order: install the `tracing` subscriber (desktop, non-devtools builds; `RUST_LOG`, default `warn`) or the console panic hook (web); install the widget panic-capture hook; verify a build closure was provided (`AppRunError::NotBuilt` otherwise); create the `EventLoop` in `ControlFlow::Wait` (or `Poll` under `continuous_redraw()`, and with `with_default_menu(false)` on macOS so `MacOsAppMenu` can install a default app menu whose Quit / `⌘Q` item routes through `on_close`); create the `MainThreadSender` channel and proxy (desktop); install the `beforeunload` listener on `wasm32` when `on_before_unload` was registered; build the display-only `ShortcutRegistry`; register the root scroll container (keys `app-scroll-viewport` / `app-scroll-content`) when auto-scroll is on; anchor `start_time` and every `on_interval` first-fire to one `Instant::now()`; move everything into `RunnerState`. Desktop then blocks in `run_app`; web hands ownership to the browser with `spawn_app` and returns.
+`run()` does, in order: install the `tracing` subscriber (desktop, non-devtools builds; `RUST_LOG`, default `warn`) or the console panic hook (web); install the widget panic-capture hook; verify a build closure was provided (`AppRunError::NotBuilt` otherwise); create the `EventLoop` in `ControlFlow::Wait` (or `Poll` under `continuous_redraw()`, and with `with_default_menu(false)` on macOS so `MacOsAppMenu` can install a default app menu whose Quit / `⌘Q` item routes through `on_close`); create the `MainThreadSender` channel and proxy (native); install the `beforeunload` listener on `wasm32` when `on_before_unload` was registered; build the display-only `ShortcutRegistry`; register the root scroll container (keys `app-scroll-viewport` / `app-scroll-content`) when auto-scroll is on; anchor `start_time` and every `on_interval` first-fire to one `Instant::now()`; move everything into `RunnerState`. Desktop then blocks in `run_app`; web hands ownership to the browser with `spawn_app` and returns. On Android, `run_android(app: AndroidApp)` builds the `EventLoop` with `with_android_app(app)` and delegates to the same runner (`run_with_event_loop`), sharing `suspended()` and re-entrant `resumed()` with desktop; apps install their own logcat logger before calling it.
 
 winit callbacks return `()`, so a renderer failure inside `resumed()` cannot propagate. It is stashed in `startup_error`, the loop exits, and `run()` returns it once the loop unwinds.
 
@@ -177,18 +177,19 @@ Signals are main-thread only. `cx.main_thread_sender()` returns a cloneable `Sen
 
 ---
 
-## Desktop vs web
+## Desktop, Android, and web
 
-| Concern | Desktop | wasm32 |
-|---|---|---|
-| Running the loop | `run_app` blocks; `run()` returns on exit | `spawn_app` takes ownership; the browser drives it |
-| Renderer creation | Synchronous in `resumed` | `spawn_local`; adopted at frame step 1 |
-| Initial size | Builder size, then the real inner size is published | Browser viewport; canvas styled to fill it |
-| Idle | `Wait` / `WaitUntil` | Never schedules `WaitUntil`; deadlines fire in the next rAF frame |
-| Startup errors | Returned from `run()` as `AppRunError` | Logged to the browser console |
-| `on_close`, `request_close`, `on_file_drop`, `MainThreadSender` | Available | Not compiled |
-| `on_before_unload` | No-op (`on_close` handles desktop close) | Registers browser `beforeunload` guard (`UnloadDecision::Prompt` sets `preventDefault` + `returnValue = ""`) |
-| Time | `web_time::Instant` everywhere — `std::time::Instant` compiles on wasm and panics at runtime | |
+| Concern | Desktop | Android | wasm32 |
+|---|---|---|---|
+| Entry point | `run()` (`EventLoop::new()`) | `run_android(app: AndroidApp)` (`with_android_app(app)`) | `run()` (`spawn_app`) |
+| Running the loop | `run_app` blocks; `run()` returns on exit | `run_app` blocks inside `android_main` | `spawn_app` takes ownership; the browser drives it |
+| Renderer creation | Synchronous in `resumed` | Synchronous in `resumed`; `suspended()` drops surface and subsequent `resumed()` calls `resume_window` | `spawn_local`; adopted at frame step 1 |
+| Initial size | Builder size, then the real inner size is published | Activity window size from Android | Browser viewport; canvas styled to fill it |
+| Idle | `Wait` / `WaitUntil` | `Wait` / `WaitUntil` | Never schedules `WaitUntil`; deadlines fire in the next rAF frame |
+| Startup errors | Returned from `run()` as `AppRunError` | Returned from `run_android()` as `AppRunError` | Logged to the browser console |
+| `on_close`, `request_close`, `on_file_drop`, `MainThreadSender` | Available | Available | Not compiled |
+| `on_before_unload` | No-op (`on_close` handles desktop close) | No-op | Registers browser `beforeunload` guard (`UnloadDecision::Prompt` sets `preventDefault` + `returnValue = ""`) |
+| Time | `web_time::Instant` everywhere — `std::time::Instant` compiles on wasm and panics at runtime | | |
 
 ---
 

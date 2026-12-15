@@ -134,6 +134,8 @@ pub use app::{
 };
 #[cfg(feature = "app-runner")]
 mod app_root;
+#[cfg(all(feature = "app-runner", target_os = "android"))]
+pub use app::AndroidApp;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
 pub use app::{
     FileDropEvent, MainThreadSender, ScriptAction, SnapConfig, SnapError, request_close,
