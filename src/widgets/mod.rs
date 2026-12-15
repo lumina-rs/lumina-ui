@@ -415,6 +415,7 @@ mod widget_key_scope_tests {
 // View-based widgets
 // =============================================================================
 
+mod alert;
 mod badge;
 mod breadcrumb;
 mod button;
@@ -432,6 +433,7 @@ mod error_state;
 mod focus;
 mod icon;
 mod image;
+mod interactive_surface;
 mod list;
 mod masked_text;
 #[cfg(feature = "overlays")]
@@ -477,6 +479,7 @@ mod virtual_list;
 mod xy_pad;
 
 pub use crate::theme::{ControlSize, ControlSizeMetrics, current_control_size, with_control_size};
+pub use alert::{Alert, AlertVariant, alert};
 pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
 pub use button::{Button, ButtonTextInfo, ButtonVariant, button};
@@ -495,6 +498,7 @@ pub use empty_state::{EmptyState, empty_state};
 pub use error_state::{ErrorState, error_state};
 pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use image::{IMAGE_EXTENSIONS, Image, image, image_bytes};
+pub use interactive_surface::{InteractiveSurface, interactive_surface};
 pub use list::{ListItem, ListState, ListView, SelectionState, list_view};
 #[cfg(feature = "overlays")]
 pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
@@ -524,7 +528,10 @@ pub use segmented_control::{
     SegmentedControl, segmented_control, segmented_control_controlled, segmented_control_static,
 };
 #[cfg(feature = "overlays")]
-pub use select::{Select, SelectOption, select, select_items, select_option, select_static};
+pub use select::{
+    Select, SelectOption, SelectState, select, select_items, select_items_with_state,
+    select_option, select_static, select_with_state,
+};
 pub use shortcut_label::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
 pub use skeleton::{
     Skeleton, SkeletonLine, skeleton, skeleton_block, skeleton_circle, skeleton_line,

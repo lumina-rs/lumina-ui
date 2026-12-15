@@ -81,6 +81,9 @@ mod diagnostics;
 pub mod animation;
 pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Tween};
 
+// Re-export lumina's capture-cloning helper macro for closure ergonomics
+pub use lumina::clone;
+
 // Theming system
 pub mod theme;
 pub use theme::{
@@ -89,15 +92,15 @@ pub use theme::{
     FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor,
     InteractionFeedback, MagnifierStyle, MagnifierTheme, MotionProfile, ObsidianTheme, Oklch,
     Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, Space,
-    SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, SurfaceRamp, TextDensity,
-    TextFieldVariant, TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeColorRole,
-    ThemeContext, ThemePolarity, TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink,
-    aqua_palette, best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring,
-    derive_hover, derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette,
-    frosted_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
-    nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
-    system_font_family, tonal_surface, vista_palette, win11_palette, with_dark_theme,
-    with_light_theme, with_theme,
+    SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, SurfaceRamp, TextColorRole,
+    TextDensity, TextFieldVariant, TextMetrics, TextTier, TextTierStyle, TextWeightRole,
+    ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface, TypeRamp, TypeScale, VistaTheme,
+    Win11Theme, accessible_ink, aqua_palette, best_ink, breeze_palette, composite_over,
+    contrast_ratio, derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
+    derive_surface_ramp, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
+    nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette, retint_hue,
+    solstice_palette, system_font_family, tinted_surface, tonal_surface, vista_palette,
+    win11_palette, with_dark_theme, with_light_theme, with_theme,
 };
 #[cfg(feature = "serde")]
 pub use theme::{
@@ -169,6 +172,7 @@ pub use widgets::validation::{
     ValidationResult, ValidationRule, ValidationState, ValidationTrigger, evaluate_rules,
     is_valid_regex,
 };
+pub use widgets::{Alert, AlertVariant, alert};
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
 pub use widgets::{
@@ -193,6 +197,7 @@ pub use widgets::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, 
 pub use widgets::{EmptyState, empty_state};
 pub use widgets::{ErrorState, error_state};
 pub use widgets::{Image, image};
+pub use widgets::{InteractiveSurface, interactive_surface};
 #[cfg(feature = "toast")]
 pub use widgets::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
 #[cfg(feature = "overlays")]
@@ -212,7 +217,10 @@ pub use widgets::{
     SegmentedControl, segmented_control, segmented_control_controlled, segmented_control_static,
 };
 #[cfg(feature = "overlays")]
-pub use widgets::{Select, SelectOption, select, select_items, select_option};
+pub use widgets::{
+    Select, SelectOption, SelectState, select, select_items, select_items_with_state,
+    select_option, select_with_state,
+};
 pub use widgets::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
 pub use widgets::{
     Skeleton, SkeletonLine, skeleton, skeleton_block, skeleton_circle, skeleton_line,
@@ -840,6 +848,8 @@ pub mod prelude {
 
     pub use crate::{
         // Animation
+        Alert,
+        AlertVariant,
         Animated,
         AnimationGroup,
         Badge,
@@ -877,6 +887,7 @@ pub mod prelude {
         IconSet,
         IconSource,
         Image,
+        InteractiveSurface,
         Interpolate,
         LabelView,
         ListDetail,
@@ -930,9 +941,12 @@ pub mod prelude {
         TableColumn,
         Tabs,
         TextArea,
+        TextColorRole,
         TextFieldState,
         TextInput,
+        ThemeColorRole,
         ThemeContext,
+        TintedSurface,
         Toast,
         ToastVariant,
         Toggle,
@@ -950,6 +964,7 @@ pub mod prelude {
         ZStack,
         // Responsive
         adaptive,
+        alert,
         alert_dialog,
         badge,
         breadcrumb,
@@ -980,6 +995,7 @@ pub mod prelude {
         icon_button,
         image,
         input_dialog,
+        interactive_surface,
         label,
         list_detail,
         list_view,
@@ -1008,6 +1024,7 @@ pub mod prelude {
         tabs,
         text_area,
         text_input,
+        tinted_surface,
         toast,
         toggle,
         toggle_knob_key,
@@ -1039,10 +1056,11 @@ pub mod prelude {
         DrawerEdge, Dropdown, DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar,
         MenuBarDirection, MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop,
         OverlayLayer, OverlayRegistration, OverlayResolver, PresentExt, Presentation,
-        PresentationRegistration, Presented, Select, SelectOption, SidebarLayout, StandardResolver,
-        Toolbar, ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason,
-        menu, menu_bar, menu_bar_item, menu_button, menu_item, menu_section, menu_separator,
-        select, select_items, select_option, sidebar_layout, toolbar,
+        PresentationRegistration, Presented, Select, SelectOption, SelectState, SidebarLayout,
+        StandardResolver, Toolbar, ToolbarItem, Tooltip, TooltipContent, TooltipRegistration,
+        UserDismissReason, menu, menu_bar, menu_bar_item, menu_button, menu_item, menu_section,
+        menu_separator, select, select_items, select_items_with_state, select_option,
+        select_with_state, sidebar_layout, toolbar,
     };
 
     // Toast host (system around the toast card)
@@ -1098,6 +1116,7 @@ pub mod prelude {
         View,
         ViewRange,
         ViewTree,
+        clone,
     };
 
     // Compositor bridge — Material system & renderer access
@@ -1318,5 +1337,15 @@ mod measured_size_tests {
         apply_measured_sizes(&laid_out("pane", 640.0, 200.0));
 
         assert_eq!(size.get_untracked().width, 640.0);
+    }
+
+    #[test]
+    fn prelude_clone_macro_reexport_works() {
+        use crate::prelude::clone;
+        let a = std::rc::Rc::new(10);
+        let b = std::rc::Rc::new(32);
+        let f = clone!([a, b => c], move || *a + *c);
+        assert_eq!(f(), 42);
+        assert_eq!(*a + *b, 42);
     }
 }

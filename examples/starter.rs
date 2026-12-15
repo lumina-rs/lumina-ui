@@ -12,7 +12,7 @@
 
 use lumina::{Signal, View};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
-use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::theme::Space;
 use lumina_ui::widgets::{button, text_input, toggle};
 use lumina_ui::{ButtonVariant, TextFieldState, form, page, panel};
 
@@ -51,9 +51,6 @@ pub fn screen(
     saved: &Signal<SavedSettings>,
     status: &Signal<String>,
 ) -> View {
-    let theme = ThemeContext::current_theme();
-    let background = theme.colors().background;
-
     let heading = vstack([
         section("Backup settings").build(),
         label("Where this machine copies its data, and how often.")
@@ -73,7 +70,6 @@ pub fn screen(
 
     let cancel_btn = button("Cancel")
         .variant(ButtonVariant::Ghost)
-        .build()
         .on_click({
             let name = name.clone();
             let destination = destination.clone();
@@ -89,11 +85,11 @@ pub fn screen(
                 verify.set(s.verify);
                 status.set("Reset to saved settings.".to_string());
             }
-        });
+        })
+        .build();
 
     let save_btn = button("Save")
         .variant(ButtonVariant::Primary)
-        .build()
         .on_click({
             let name = name.clone();
             let destination = destination.clone();
@@ -110,7 +106,8 @@ pub fn screen(
                 });
                 status.set("Saved.".to_string());
             }
-        });
+        })
+        .build();
 
     // The primary action sits at the trailing edge, the way a confirmation row
     // reads on every desktop platform.
@@ -132,9 +129,7 @@ pub fn screen(
             .build(),
     ]);
 
-    page(card)
-        .build()
-        .with_style(move |s| s.background(background))
+    page(card).build()
 }
 
 fn main() {

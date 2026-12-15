@@ -180,6 +180,16 @@ impl TextFieldState {
         self.inner.borrow().value.set(text.to_string());
     }
 
+    /// Synchronizes the text value with an external source, doing nothing when
+    /// the stored text already equals `text` (preserving cursor, selection,
+    /// scroll offset, and reactive subscribers).
+    pub fn sync(&self, text: &str) {
+        if self.get_untracked() == text {
+            return;
+        }
+        self.set(text);
+    }
+
     /// Reconciles the vertical scroll offset for a multi-line text area.
     ///
     /// Tracks `scroll_revision` so wheel scrolling triggers rebuilds, preserves
@@ -2468,5 +2478,36 @@ mod tests {
                 "{label} changed column widths: ({l}, {r}) vs empty ({empty_l}, {empty_r})"
             );
         }
+    }
+
+    #[test]
+    fn text_field_state_sync_is_noop_when_equal() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let state = TextFieldState::new("hello");
+        state.with_field(|f| f.set_cursor(2));
+
+        let runs = Rc::new(Cell::new(0usize));
+        let _effect = lumina::Effect::new({
+            let state = state.clone();
+            let runs = runs.clone();
+            move || {
+                let _ = state.get();
+                runs.set(runs.get() + 1);
+            }
+        });
+        assert_eq!(runs.get(), 1);
+
+        // Matching value leaves cursor and reactive subscribers untouched.
+        state.sync("hello");
+        assert_eq!(runs.get(), 1);
+        assert_eq!(state.with_field(|f| f.cursor()), 2);
+
+        // Different value updates text, resets cursor to end, and notifies.
+        state.sync("world!");
+        assert_eq!(state.get_untracked(), "world!");
+        assert_eq!(state.with_field(|f| f.cursor()), 6);
+        assert_eq!(runs.get(), 2);
     }
 }

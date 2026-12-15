@@ -171,6 +171,17 @@ impl NumberInputState {
         self.value.set(value);
     }
 
+    /// Synchronizes the numeric value with an external source, doing nothing
+    /// when both the stored value and `value` are finite and differ by at most
+    /// `1e-4`.
+    pub fn sync(&self, value: f32) {
+        let current = self.get_untracked();
+        if current.is_finite() && value.is_finite() && (current - value).abs() <= 1e-4 {
+            return;
+        }
+        self.set(value);
+    }
+
     /// Returns the reactive signal for observing value changes.
     pub fn signal(&self) -> Signal<f32> {
         self.value.clone()
@@ -2560,5 +2571,38 @@ mod tests {
             .text_content()
             .expect("error message text");
         assert_eq!(msg.text, "Must be at most 100");
+    }
+
+    #[test]
+    fn number_input_state_sync_respects_tolerance_and_finiteness() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let state = NumberInputState::new(10.0);
+        let runs = Rc::new(Cell::new(0usize));
+        let _effect = lumina::Effect::new({
+            let state = state.clone();
+            let runs = runs.clone();
+            move || {
+                let _ = state.get();
+                runs.set(runs.get() + 1);
+            }
+        });
+        assert_eq!(runs.get(), 1);
+
+        // Within 1e-4 tolerance: no-op.
+        state.sync(10.0 + 5e-5);
+        assert_eq!(runs.get(), 1);
+        approx(state.get_untracked(), 10.0);
+
+        // Outside tolerance: updates and notifies.
+        state.sync(10.01);
+        assert_eq!(runs.get(), 2);
+        approx(state.get_untracked(), 10.01);
+
+        // Non-finite current value recovers when synced with a finite value.
+        state.set(f32::NAN);
+        state.sync(42.0);
+        approx(state.get_untracked(), 42.0);
     }
 }

@@ -69,6 +69,81 @@ use std::rc::Rc;
 use super::menu::{Menu, MenuEntry, MenuThemeColors, NavState, menu_item};
 
 // =============================================================================
+// Select State
+// =============================================================================
+
+/// Persistent state for a [`select_with_state`] or [`select_items_with_state`]
+/// widget, bundling the selected index and dropdown open state into one handle.
+///
+/// Store on app state so both signals survive rebuilds. Use [`sync`](Self::sync)
+/// during reactive rebuilds to reconcile with an external model without
+/// triggering redundant writes.
+#[derive(Clone)]
+pub struct SelectState {
+    selected: Signal<Option<usize>>,
+    open: Signal<bool>,
+}
+
+impl SelectState {
+    /// Creates a new select state with the given initial selection and a closed dropdown.
+    pub fn new(initial: Option<usize>) -> Self {
+        Self {
+            selected: Signal::new(initial),
+            open: Signal::new(false),
+        }
+    }
+
+    /// Returns a clone of the reactive selected-index signal.
+    pub fn selected_signal(&self) -> Signal<Option<usize>> {
+        self.selected.clone()
+    }
+
+    /// Returns a clone of the reactive dropdown-open signal.
+    pub fn open_signal(&self) -> Signal<bool> {
+        self.open.clone()
+    }
+
+    /// Returns the currently selected option index, tracking this read reactively.
+    pub fn get(&self) -> Option<usize> {
+        self.selected.get()
+    }
+
+    /// Returns the currently selected option index without establishing reactive tracking.
+    pub fn get_untracked(&self) -> Option<usize> {
+        self.selected.get_untracked()
+    }
+
+    /// Sets the selected option index.
+    pub fn set(&self, selected: Option<usize>) {
+        self.selected.set(selected);
+    }
+
+    /// Synchronizes the selected index with an external source, doing nothing
+    /// if the stored value already equals `selected`.
+    pub fn sync(&self, selected: Option<usize>) {
+        if self.selected.get_untracked() == selected {
+            return;
+        }
+        self.selected.set(selected);
+    }
+
+    /// Returns whether the dropdown is currently open, tracking this read reactively.
+    pub fn is_open(&self) -> bool {
+        self.open.get()
+    }
+
+    /// Sets whether the dropdown is open.
+    pub fn set_open(&self, open: bool) {
+        self.open.set(open);
+    }
+
+    /// Closes the dropdown.
+    pub fn close(&self) {
+        self.open.set(false);
+    }
+}
+
+// =============================================================================
 // Select Option
 // =============================================================================
 
@@ -1005,6 +1080,21 @@ pub fn select_items(
     s
 }
 
+/// Creates an interactive select widget backed by a [`SelectState`] handle.
+///
+/// Equivalent to `select(options, &state.selected_signal(), &state.open_signal())`.
+pub fn select_with_state(options: &[&str], state: &SelectState) -> Select {
+    select(options, &state.selected, &state.open)
+}
+
+/// Creates an interactive select widget with [`SelectOption`] items backed by a
+/// [`SelectState`] handle.
+///
+/// Equivalent to `select_items(options, &state.selected_signal(), &state.open_signal())`.
+pub fn select_items_with_state(options: &[SelectOption], state: &SelectState) -> Select {
+    select_items(options, &state.selected, &state.open)
+}
+
 /// Creates a select widget with a static selected index (no signal binding).
 ///
 /// Use this for non-interactive/display-only selects (e.g., visual tests).
@@ -1485,5 +1575,53 @@ mod tests {
             .and_then(|h| h.background)
             .expect("toolbar hover background");
         assert_eq!(hover_bg, dark.colors().hover_overlay);
+    }
+
+    #[test]
+    fn select_state_sync_and_open_helpers() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let state = SelectState::new(Some(1));
+        assert_eq!(state.get_untracked(), Some(1));
+        assert!(!state.is_open());
+
+        let runs = Rc::new(Cell::new(0usize));
+        let _effect = lumina::Effect::new({
+            let state = state.clone();
+            let runs = runs.clone();
+            move || {
+                let _ = state.get();
+                runs.set(runs.get() + 1);
+            }
+        });
+        assert_eq!(runs.get(), 1);
+
+        // No-op when value already matches.
+        state.sync(Some(1));
+        assert_eq!(runs.get(), 1);
+
+        // Updates when value differs.
+        state.sync(Some(2));
+        assert_eq!(state.get_untracked(), Some(2));
+        assert_eq!(runs.get(), 2);
+
+        state.set(None);
+        assert_eq!(state.get_untracked(), None);
+        assert_eq!(runs.get(), 3);
+
+        state.set_open(true);
+        assert!(state.is_open());
+        state.close();
+        assert!(!state.is_open());
+
+        assert_eq!(state.selected_signal().get_untracked(), None);
+        assert!(!state.open_signal().get_untracked());
+
+        let view = select_with_state(&["One", "Two", "Three"], &state).build();
+        let _ = view.id();
+        let items_view =
+            select_items_with_state(&[select_option("One"), select_option("Two")], &state).build();
+        let _ = items_view.id();
     }
 }

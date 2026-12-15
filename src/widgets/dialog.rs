@@ -630,7 +630,7 @@ impl DialogShell {
 
         let mut header_children = vec![title_block];
         if let Some(trailing) = self.header_trailing {
-            header_children.push(trailing);
+            header_children.push(trailing.with_style(|s| s.flex_shrink(0.0)));
         }
         let header = View::new()
             .key("dialog-shell-header")
@@ -1042,6 +1042,42 @@ mod tests {
             footer.y + footer.height <= 480.5,
             "footer overflowed 480px dialog: bottom={}",
             footer.y + footer.height
+        );
+    }
+
+    #[test]
+    fn dialog_shell_header_trailing_does_not_shrink_against_long_title() {
+        use lumina::ViewTree;
+
+        let trailing = View::new()
+            .key("header-seg")
+            .style(Style::new().width(140.0).height(26.0));
+        let view = dialog_shell(
+            "Accessibility Audit Report with an Extraordinarily Long Title That Would Otherwise Crowding",
+            View::new().style(Style::new().height(120.0)),
+        )
+        .size(420.0, 260.0)
+        .header_trailing(trailing)
+        .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(800.0, 600.0).expect("layout");
+
+        let (seg_id, seg_bounds) = tree.view_by_key("header-seg").expect("trailing");
+        let (_, header_bounds) = tree.view_by_key("dialog-shell-header").expect("header");
+        assert_eq!(
+            tree.get_style(seg_id).expect("style").flex_shrink,
+            0.0,
+            "header_trailing must set flex_shrink(0.0)"
+        );
+        assert!(
+            (seg_bounds.width - 140.0).abs() <= 0.5,
+            "header_trailing must preserve its width, got {}",
+            seg_bounds.width
+        );
+        assert!(
+            seg_bounds.x + seg_bounds.width <= header_bounds.x + header_bounds.width + 0.5,
+            "header_trailing must stay inside header right edge"
         );
     }
 }

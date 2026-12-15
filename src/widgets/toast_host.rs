@@ -65,7 +65,7 @@ use std::time::Duration;
 use lumina::api::shortcuts::Key;
 use lumina::{InteractionContext, Shortcut, Signal, Space, TimerHandle};
 
-use crate::widgets::toast::Toast;
+use crate::widgets::toast::{Toast, ToastVariant, toast};
 
 /// Maximum number of simultaneously visible toasts. A sixth
 /// [`show`](ToastHost::show) queues until a slot frees (queue over
@@ -305,6 +305,38 @@ impl ToastHost {
         id
     }
 
+    /// Shows an informational toast (`ToastVariant::Info`) for 3 seconds.
+    pub fn info(&self, message: impl Into<String>) -> ToastId {
+        self.show(
+            toast(message).variant(ToastVariant::Info),
+            Duration::from_secs(3),
+        )
+    }
+
+    /// Shows a success toast (`ToastVariant::Success`) for 3 seconds.
+    pub fn success(&self, message: impl Into<String>) -> ToastId {
+        self.show(
+            toast(message).variant(ToastVariant::Success),
+            Duration::from_secs(3),
+        )
+    }
+
+    /// Shows a warning toast (`ToastVariant::Warning`) for 5 seconds.
+    pub fn warning(&self, message: impl Into<String>) -> ToastId {
+        self.show(
+            toast(message).variant(ToastVariant::Warning),
+            Duration::from_secs(5),
+        )
+    }
+
+    /// Shows an error toast (`ToastVariant::Error`) for 5 seconds.
+    pub fn error(&self, message: impl Into<String>) -> ToastId {
+        self.show(
+            toast(message).variant(ToastVariant::Error),
+            Duration::from_secs(5),
+        )
+    }
+
     /// Dismisses a toast early — visible or still queued. No-op if it is
     /// already gone. All dismiss paths (timer, ✕ button, action button,
     /// programmatic) converge here: the pending auto-dismiss timer is
@@ -510,6 +542,7 @@ fn is_toast_stop(key: &str) -> bool {
 /// Handles a key press as the focus shortcut of the toast stack on screen:
 /// [`ToastHost::toggle_focus`] when it is that host's shortcut. Returns
 /// whether the key was taken.
+#[cfg_attr(not(feature = "app-runner"), allow(dead_code))]
 pub(crate) fn handle_focus_shortcut(
     key: Key,
     ctrl: bool,
@@ -796,5 +829,36 @@ mod tests {
         assert_eq!(host.position_snapshot(), ToastPosition::TopCenter);
         assert!(ToastPosition::TopCenter.is_top());
         assert!(!ToastPosition::BottomTrailing.is_top());
+    }
+
+    #[test]
+    fn shorthand_methods_set_variants_and_default_durations() {
+        let mut ctx = lumina::InteractionContext::new();
+        let host = ToastHost::with_timer(ctx.timer_handle());
+
+        let id_info = host.info("Info msg");
+        let id_ok = host.success("Saved");
+        let id_warn = host.warning("Careful");
+        let id_err = host.error("Failed");
+
+        let snap = host.active_snapshot();
+        assert_eq!(snap.len(), 4);
+        assert_eq!(snap[0].id, id_info);
+        assert_eq!(snap[0].toast.variant, ToastVariant::Info);
+        assert_eq!(snap[1].id, id_ok);
+        assert_eq!(snap[1].toast.variant, ToastVariant::Success);
+        assert_eq!(snap[2].id, id_warn);
+        assert_eq!(snap[2].toast.variant, ToastVariant::Warning);
+        assert_eq!(snap[3].id, id_err);
+        assert_eq!(snap[3].toast.variant, ToastVariant::Error);
+
+        // After 3.1s: info and success expire; warning and error remain.
+        ctx.tick_timers(3.1);
+        let remaining: Vec<_> = host.active_snapshot().iter().map(|t| t.id).collect();
+        assert_eq!(remaining, vec![id_warn, id_err]);
+
+        // After 2.0s more (5.1s total): warning and error also expire.
+        ctx.tick_timers(2.0);
+        assert_eq!(host.visible_count(), 0);
     }
 }

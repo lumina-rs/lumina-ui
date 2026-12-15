@@ -232,6 +232,8 @@ pub struct IconButton {
     tooltip: Option<String>,
     suppress_tooltip: bool,
     active: bool,
+    disabled: bool,
+    on_click: Option<Box<dyn Fn() + 'static>>,
     has_explicit_color: bool,
     has_explicit_size: bool,
     control_size: Option<ControlSize>,
@@ -293,6 +295,8 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
         tooltip: None,
         suppress_tooltip: false,
         active: false,
+        disabled: false,
+        on_click: None,
         has_explicit_color: false,
         has_explicit_size: false,
         control_size: None,
@@ -348,6 +352,23 @@ impl IconButton {
         self
     }
 
+    /// Sets whether this icon button is disabled (dimmed, non-focusable, click
+    /// handler suppressed).
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Sets the click handler for this icon button.
+    ///
+    /// Fires on pointer click as well as `Enter` / `Space` keyboard activation
+    /// while focused, and is automatically suppressed when [`disabled`](Self::disabled)
+    /// is `true`.
+    pub fn on_click(mut self, handler: impl Fn() + 'static) -> Self {
+        self.on_click = Some(Box::new(handler));
+        self
+    }
+
     /// Sets the theme for styling.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.icon = self.icon.theme(theme);
@@ -380,10 +401,14 @@ impl IconButton {
             }
         };
 
-        if self.active && !self.has_explicit_color {
+        if self.active && !self.disabled && !self.has_explicit_color {
             self.icon = self.icon.color(theme_colors.primary);
         }
-        let icon_view = self.icon.build().with_style(|s| s.pointer_events(false));
+        let is_disabled = self.disabled;
+        let icon_view = self.icon.build().with_style(move |s| {
+            let s = s.pointer_events(false);
+            if is_disabled { s.opacity(0.45) } else { s }
+        });
         let slug = self.label.to_lowercase().replace(' ', "-");
         let base = if slug.is_empty() {
             "icon-button".to_string()
@@ -397,40 +422,51 @@ impl IconButton {
         } else {
             theme_colors.hover_overlay
         };
-        let is_active = self.active;
+        let is_active = self.active && !self.disabled;
 
-        let mut view = View::new()
-            .key(key)
-            .child(icon_view)
-            .with_style(move |s| {
-                let s = s
-                    .width(total_size)
-                    .height(total_size)
-                    .flex_shrink(0.0)
-                    .corner_radius(Radius::Px(total_size * 0.25))
-                    .justify(lumina::JustifyContent::Center)
-                    .align(lumina::AlignItems::Center)
-                    .cursor(lumina::CursorStyle::Pointer);
-                if is_active {
-                    s.background(active_bg)
-                } else {
-                    s
-                }
-            })
-            .hover_style(lumina::StyleOverride::new().background(hover_bg))
-            .pressed_style(lumina::StyleOverride::new().background(theme_colors.press_overlay))
-            .focusable(true)
-            .transition(lumina::Transition::SNAPPY);
-        view = super::focus::focus_on_itself(
-            view,
-            theme_colors.focus_style,
-            theme_colors.focus_width,
-            theme_colors.focus_ring,
-            theme_colors.focus_offset,
-        );
+        let mut view = View::new().key(key).child(icon_view).with_style(move |s| {
+            let s = s
+                .width(total_size)
+                .height(total_size)
+                .flex_shrink(0.0)
+                .corner_radius(Radius::Px(total_size * 0.25))
+                .justify(lumina::JustifyContent::Center)
+                .align(lumina::AlignItems::Center);
+            let s = if is_disabled {
+                s
+            } else {
+                s.cursor(lumina::CursorStyle::Pointer)
+            };
+            if is_active {
+                s.background(active_bg)
+            } else {
+                s
+            }
+        });
 
-        view = view.role(lumina::Role::Button).label(&self.label);
-        if is_active {
+        if !self.disabled {
+            view = view
+                .hover_style(lumina::StyleOverride::new().background(hover_bg))
+                .pressed_style(lumina::StyleOverride::new().background(theme_colors.press_overlay))
+                .focusable(true)
+                .transition(lumina::Transition::SNAPPY);
+            view = super::focus::focus_on_itself(
+                view,
+                theme_colors.focus_style,
+                theme_colors.focus_width,
+                theme_colors.focus_ring,
+                theme_colors.focus_offset,
+            );
+            if let Some(handler) = self.on_click.take() {
+                view = view.on_click(handler);
+            }
+        }
+
+        view = view
+            .role(lumina::Role::Button)
+            .label(&self.label)
+            .a11y_disabled(self.disabled);
+        if self.active {
             view = view.a11y_checked(true);
         }
 
@@ -714,5 +750,89 @@ mod tests {
             .map(|s| s.background)
             .expect("active icon button style");
         assert!(bg.a > 0.05 && bg.a < 0.3);
+    }
+
+    #[test]
+    fn icon_button_on_click_fires_on_pointer_and_keyboard_and_skips_when_disabled() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        use lumina::{
+            InteractionContext, Key, KeyEvent, Modifiers, PointerEvent, PointerEventKind, ViewTree,
+        };
+
+        crate::widgets::reset_widget_keys();
+
+        let hits = Rc::new(Cell::new(0u32));
+        let blocked = Rc::new(Cell::new(0u32));
+
+        let root = crate::layout::vstack([
+            icon_button(IconSource::glyph('\u{2715}'), "Close")
+                .size(16.0)
+                .on_click({
+                    let hits = hits.clone();
+                    move || hits.set(hits.get() + 1)
+                })
+                .build(),
+            icon_button(IconSource::glyph('\u{2715}'), "Disabled Close")
+                .size(16.0)
+                .disabled(true)
+                .on_click({
+                    let blocked = blocked.clone();
+                    move || blocked.set(blocked.get() + 1)
+                })
+                .build(),
+        ])
+        .gap(lumina::Space::Md)
+        .build();
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(120.0, 120.0).expect("layout");
+
+        let mut buttons = Vec::new();
+        tree.for_each_view(|v| {
+            if v.a11y().role == lumina::Role::Button {
+                buttons.push((v.id(), v.get_key().expect("keyed").to_string()));
+            }
+        });
+        assert_eq!(buttons.len(), 2);
+
+        let b0 = tree.get_bounds(buttons[0].0).expect("enabled bounds");
+        let b1 = tree.get_bounds(buttons[1].0).expect("disabled bounds");
+        let mut ctx = InteractionContext::new();
+
+        // Pointer click on enabled button fires handler.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(b0.x + b0.width * 0.5, b0.y + b0.height * 0.5),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(b0.x + b0.width * 0.5, b0.y + b0.height * 0.5),
+            PointerEventKind::Up,
+        );
+        assert_eq!(hits.get(), 1);
+
+        // Pointer click on disabled button does NOT fire handler.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(b1.x + b1.width * 0.5, b1.y + b1.height * 0.5),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(b1.x + b1.width * 0.5, b1.y + b1.height * 0.5),
+            PointerEventKind::Up,
+        );
+        assert_eq!(blocked.get(), 0);
+
+        // Keyboard focus + Enter/Space activates enabled button.
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert_eq!(ctx.focused(), Some(buttons[0].1.as_str()));
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Enter, Modifiers::default()));
+        assert_eq!(hits.get(), 2);
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Space, Modifiers::default()));
+        assert_eq!(hits.get(), 3);
     }
 }

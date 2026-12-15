@@ -45,7 +45,7 @@ use lumina::Role;
 use crate::theme::{
     ButtonSurface, ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, HighlightAnchor,
     InteractionFeedback, StyledText, SurfaceHighlight, Theme, ThemeContext, brighten,
-    current_control_size, scale_srgb, vertical_gradient,
+    current_control_size, scale_srgb, tinted_surface, vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -125,6 +125,9 @@ pub(crate) struct ButtonThemeColors {
     // Disabled
     disabled_bg: Color,
     disabled_text: Color,
+
+    // Backing surface for WCAG-safe active tint derivation
+    surface: Color,
 
     // Whether this is a dark theme (affects some calculations)
     is_dark: bool,
@@ -215,6 +218,7 @@ impl ButtonThemeColors {
             press_overlay: colors.press_overlay,
             disabled_bg: button.disabled_background.unwrap_or(colors.disabled),
             disabled_text: button.disabled_text.unwrap_or(colors.text_secondary),
+            surface: colors.surface,
             is_dark,
 
             // Dimensions
@@ -286,9 +290,11 @@ pub struct Button {
     variant: ButtonVariant,
     size: Option<ControlSize>,
     disabled: bool,
+    active: bool,
     hovered: bool,
     pressed: bool,
     focused: bool,
+    on_click: Option<Box<dyn Fn() + 'static>>,
     colors: Option<ButtonThemeColors>,
     overflow: TextOverflow,
     allow_shrink: bool,
@@ -307,9 +313,11 @@ impl Button {
             variant: ButtonVariant::Primary,
             size: None,
             disabled: false,
+            active: false,
             hovered: false,
             pressed: false,
             focused: false,
+            on_click: None,
             colors: None,
             overflow: TextOverflow::Ellipsis,
             allow_shrink: false,
@@ -373,6 +381,24 @@ impl Button {
     /// Sets whether the button is disabled.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Marks this button as active/toggled (e.g. an active filter pill,
+    /// selected toolbar mode, or toggled action). Applies active accent
+    /// styling and sets `aria-checked` on the accessibility node.
+    pub fn active(mut self, active: bool) -> Self {
+        self.active = active;
+        self
+    }
+
+    /// Sets the click handler for this button.
+    ///
+    /// Fires on pointer click as well as `Enter` / `Space` keyboard activation
+    /// while focused, and is automatically suppressed when [`disabled`](Self::disabled)
+    /// is `true`.
+    pub fn on_click(mut self, handler: impl Fn() + 'static) -> Self {
+        self.on_click = Some(Box::new(handler));
         self
     }
 
@@ -560,7 +586,8 @@ impl Button {
         // Decorated (gel) surface for this variant, density-scaled. Disabled
         // buttons always take the flat path — greyed-out gel reads as broken
         // gel; flat grey reads as disabled.
-        let surface = if self.disabled {
+        let surface = if self.disabled || (self.active && self.variant == ButtonVariant::Secondary)
+        {
             None
         } else {
             match self.variant {
@@ -738,11 +765,17 @@ impl Button {
                 .role(Role::Button)
                 .label(&self.label)
                 .a11y_disabled(self.disabled);
+            if self.active {
+                view = view.a11y_checked(true);
+            }
         }
 
         view = view.key(key);
 
         if !self.disabled {
+            if let Some(handler) = self.on_click.take() {
+                view = view.on_click(handler);
+            }
             let ring_color = self.focus_ring_color(&colors);
 
             // Interaction feedback: hover/pressed style overrides. Gel
@@ -847,33 +880,56 @@ impl Button {
                 .map(|(w, c)| (c, w))
                 .unwrap_or((Color::TRANSPARENT, 0.0))
         };
+        let active_alpha = if colors.is_dark { 0.18 } else { 0.12 };
         match self.variant {
             ButtonVariant::Primary => {
                 let (border_color, border_width) = rim(colors.primary_border);
-                let bg = in_state(colors.accent);
+                let rest = if self.active {
+                    colors.accent_pressed
+                } else {
+                    colors.accent
+                };
+                let bg = in_state(rest);
                 (bg, colors.text_on_accent, border_color, border_width)
             }
             ButtonVariant::Secondary => {
-                let text = colors.secondary_text.unwrap_or(colors.accent);
-                let bg = in_state(colors.secondary_bg.unwrap_or(Color::TRANSPARENT));
-                let (border_color, border_width) = colors
-                    .secondary_border
-                    .map(|(w, c)| (c, w))
-                    .unwrap_or((colors.accent, colors.border_width));
-                (bg, text, border_color, border_width)
+                if self.active {
+                    let tint = tinted_surface(colors.accent, colors.surface, active_alpha, 0.0);
+                    let bg = in_state(tint.background);
+                    (bg, tint.ink, colors.accent, colors.border_width.max(1.0))
+                } else {
+                    let text = colors.secondary_text.unwrap_or(colors.accent);
+                    let bg = in_state(colors.secondary_bg.unwrap_or(Color::TRANSPARENT));
+                    let (border_color, border_width) = colors
+                        .secondary_border
+                        .map(|(w, c)| (c, w))
+                        .unwrap_or((colors.accent, colors.border_width));
+                    (bg, text, border_color, border_width)
+                }
             }
             ButtonVariant::Ghost => {
-                let bw = if colors.ghost_border_color.a > 0.0 {
-                    colors.border_width
+                if self.active {
+                    let tint = tinted_surface(colors.accent, colors.surface, active_alpha, 0.32);
+                    let bg = in_state(tint.background);
+                    (bg, tint.ink, tint.border, colors.border_width.max(1.0))
                 } else {
-                    0.0
-                };
-                let bg = in_state(Color::TRANSPARENT);
-                (bg, colors.ghost_text, colors.ghost_border_color, bw)
+                    let bw = if colors.ghost_border_color.a > 0.0 {
+                        colors.border_width
+                    } else {
+                        0.0
+                    };
+                    let bg = in_state(Color::TRANSPARENT);
+                    (bg, colors.ghost_text, colors.ghost_border_color, bw)
+                }
             }
             ButtonVariant::Danger => {
                 let (border_color, border_width) = rim(colors.danger_border);
-                let bg = in_state(colors.danger_bg);
+                let rest = if self.active {
+                    colors.danger_pressed
+                } else {
+                    colors.danger_bg
+                };
+                let bg = in_state(rest);
                 (bg, colors.text_on_error, border_color, border_width)
             }
         }
@@ -882,9 +938,16 @@ impl Button {
     /// The hover and pressed fills: what the live overrides animate to and
     /// what a static state draws.
     fn compute_interactive_colors(&self, colors: &ButtonThemeColors) -> (Color, Color) {
+        let active_alpha = if colors.is_dark { 0.18 } else { 0.12 };
         match self.variant {
             ButtonVariant::Primary => (colors.accent_hover, colors.accent_pressed),
             ButtonVariant::Secondary => {
+                if self.active {
+                    return (
+                        colors.accent.with_alpha(active_alpha + 0.06),
+                        colors.accent.with_alpha(active_alpha + 0.12),
+                    );
+                }
                 let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
                 if rest_bg.a > 0.5 {
                     (
@@ -904,7 +967,16 @@ impl Button {
                     )
                 }
             }
-            ButtonVariant::Ghost => (colors.ghost_hover_bg, colors.press_overlay),
+            ButtonVariant::Ghost => {
+                if self.active {
+                    (
+                        colors.accent.with_alpha(active_alpha + 0.06),
+                        colors.accent.with_alpha(active_alpha + 0.12),
+                    )
+                } else {
+                    (colors.ghost_hover_bg, colors.press_overlay)
+                }
+            }
             ButtonVariant::Danger => (colors.danger_hover, colors.danger_pressed),
         }
     }
@@ -1757,6 +1829,96 @@ mod tests {
         assert_eq!(
             empty_hint.text_content().map(|t| t.text.as_str()),
             Some("Save")
+        );
+    }
+
+    #[test]
+    fn button_on_click_fires_on_pointer_and_keyboard_and_skips_when_disabled() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        use lumina::{
+            InteractionContext, Key, KeyEvent, Modifiers, PointerEvent, PointerEventKind, ViewTree,
+        };
+
+        crate::widgets::reset_widget_keys();
+
+        let enabled_hits = Rc::new(Cell::new(0u32));
+        let disabled_hits = Rc::new(Cell::new(0u32));
+
+        let root = crate::layout::vstack([
+            button("Run")
+                .key("btn-run")
+                .on_click({
+                    let hits = enabled_hits.clone();
+                    move || hits.set(hits.get() + 1)
+                })
+                .build(),
+            button("Blocked")
+                .key("btn-blocked")
+                .disabled(true)
+                .on_click({
+                    let hits = disabled_hits.clone();
+                    move || hits.set(hits.get() + 1)
+                })
+                .build(),
+        ])
+        .gap(Space::Md)
+        .build();
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(200.0, 200.0).expect("layout");
+
+        let (_, run_b) = tree.view_by_key("btn-run").expect("run bounds");
+        let (_, blk_b) = tree.view_by_key("btn-blocked").expect("blocked bounds");
+        let mut ctx = InteractionContext::new();
+
+        // Pointer click on enabled button fires handler.
+        let cx = run_b.x + run_b.width * 0.5;
+        let cy = run_b.y + run_b.height * 0.5;
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(cx, cy), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(cx, cy), PointerEventKind::Up);
+        assert_eq!(enabled_hits.get(), 1);
+
+        // Pointer click on disabled button does NOT fire handler.
+        let bx = blk_b.x + blk_b.width * 0.5;
+        let by = blk_b.y + blk_b.height * 0.5;
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(bx, by), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(bx, by), PointerEventKind::Up);
+        assert_eq!(disabled_hits.get(), 0);
+
+        // Tab focuses enabled button, then Enter and Space both activate on_click.
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert_eq!(ctx.focused(), Some("btn-run"));
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Enter, Modifiers::default()));
+        assert_eq!(enabled_hits.get(), 2);
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Space, Modifiers::default()));
+        assert_eq!(enabled_hits.get(), 3);
+    }
+
+    #[test]
+    fn button_active_sets_a11y_checked_and_tinted_fill() {
+        use lumina::ViewTree;
+
+        let theme = crate::theme::FrostedTheme::new();
+        let inactive = button("Filter")
+            .variant(ButtonVariant::Ghost)
+            .theme(&theme)
+            .build();
+        assert_eq!(inactive.a11y().checked, None);
+
+        let active = button("Filter")
+            .variant(ButtonVariant::Ghost)
+            .active(true)
+            .theme(&theme)
+            .build();
+        assert_eq!(active.a11y().checked, Some(true));
+        let active_id = active.id();
+        let tree = ViewTree::new(active).expect("tree");
+        let bg = tree.get_style(active_id).expect("style").background;
+        assert!(
+            bg.a > 0.05 && bg.a < 0.35,
+            "active ghost should have accent tint, got {bg:?}"
         );
     }
 }
