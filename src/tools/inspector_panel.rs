@@ -37,11 +37,13 @@ use crate::icons::WidgetIcons;
 use crate::layout::{label, spacer, vstack};
 use crate::theme::{Space, TextTier, Theme, ThemeContext};
 use crate::widgets::{
-    IconSource, ScrollAxis, ScrollController, TextFieldState, icon, scroll_view, split_view,
-    text_input, tree_view,
+    IconSource, ScrollAxis, ScrollController, TextFieldState, TreeNode, icon, scroll_view,
+    split_view, text_input, tree_view,
 };
 
-use super::element_tree::{RowColors, filter_nodes, render_element_node, snapshot_to_nodes};
+use super::element_tree::{
+    ElementInfo, RowColors, filter_nodes, render_element_node, snapshot_to_nodes,
+};
 use super::property_panel::{PropertyColors, default_expanded_sections, property_tabs};
 use super::{DockSide, ToolText};
 
@@ -167,6 +169,8 @@ pub struct InspectorPanel {
     // ── Inspector Sync ────────────────────────────────────────────────
     /// Last selection we pushed to Inspector, to avoid ping-pong.
     last_synced_selection: Option<u64>,
+    /// Selection most recently scrolled into view in the element tree.
+    last_revealed_selection: std::cell::Cell<Option<u64>>,
     /// Hovered view ID from Inspector (mouse targeting in the app).
     hovered_node: Option<u64>,
     /// Current cursor position in logical pixels (set by the app).
@@ -212,6 +216,7 @@ impl InspectorPanel {
             last_property_tab: 0,
 
             last_synced_selection: None,
+            last_revealed_selection: std::cell::Cell::new(None),
             hovered_node: None,
             cursor_pos: (0.0, 0.0),
 
@@ -247,6 +252,7 @@ impl InspectorPanel {
             tree.remove_overlay(OVERLAY_KEY);
             tree.remove_overlay(HIGHLIGHT_KEY);
             inspector.disable();
+            self.last_revealed_selection.set(None);
             return;
         }
 
@@ -519,6 +525,62 @@ impl InspectorPanel {
                 }
             });
         }
+    }
+
+    /// Expands collapsed ancestors and smoothly scrolls the element tree so
+    /// `selected` is visible, firing once per selection change once the tree
+    /// viewport has been measured.
+    fn reveal_selected_row(&self, nodes: &[TreeNode<ElementInfo>], selected: Option<u64>) {
+        let Some(target_id) = selected else {
+            self.last_revealed_selection.set(None);
+            return;
+        };
+        if self.last_revealed_selection.get() == Some(target_id) {
+            return;
+        }
+
+        let mut ancestors = Vec::new();
+        if find_tree_node_ancestors(nodes, target_id, &mut ancestors) && !ancestors.is_empty() {
+            let needs_expand = self
+                .expanded_nodes
+                .with_untracked(|set| ancestors.iter().any(|id| !set.contains(id)));
+            if needs_expand {
+                self.expanded_nodes.update(|set| set.extend(ancestors));
+            }
+        }
+
+        let signal = self.tree_scroll.scroll_signal();
+        let mut scroll = signal.get_untracked();
+        let viewport_h = scroll.viewport_height();
+        if viewport_h <= 0.0 {
+            return;
+        }
+
+        let expanded = self.expanded_nodes.get_untracked();
+        let Some((row_index, depth)) = find_visible_tree_row(nodes, &expanded, target_id) else {
+            return;
+        };
+
+        let item_height = if self.dark_mode {
+            ThemeContext::current_dark().list().item_height
+        } else {
+            ThemeContext::current_theme().list().item_height
+        };
+        scroll.scroll_to_item_ex(row_index, item_height, viewport_h, true);
+
+        let viewport_w = scroll.viewport_width();
+        if viewport_w > 0.0 {
+            let indent_x = depth as f32 * 14.0;
+            let cur_x = scroll.offset_x();
+            if indent_x < cur_x {
+                scroll.scroll_to_x((indent_x - 8.0).max(0.0), true);
+            } else if indent_x + 120.0 > cur_x + viewport_w {
+                scroll.scroll_to_x((indent_x + 120.0 - viewport_w).max(0.0), true);
+            }
+        }
+
+        signal.set_quiet(scroll);
+        self.last_revealed_selection.set(Some(target_id));
     }
 
     /// Finds the path of ancestor IDs from root to the node with `target_id`.
@@ -895,7 +957,9 @@ impl InspectorPanel {
                 .build()]);
         }
 
-        let selected_id = self.selected_node.get().unwrap_or(u64::MAX);
+        let selected_opt = self.selected_node.get();
+        self.reveal_selected_row(&display_nodes, selected_opt);
+        let selected_id = selected_opt.unwrap_or(u64::MAX);
 
         let rows = colors.rows;
         let mut builder = tree_view(&display_nodes, move |info, _depth, selected| {
@@ -1101,6 +1165,57 @@ fn close_icon_view(color: Color) -> View {
 // =============================================================================
 // Tests
 // =============================================================================
+
+fn find_tree_node_ancestors<T: Clone>(
+    nodes: &[TreeNode<T>],
+    target_id: u64,
+    out: &mut Vec<u64>,
+) -> bool {
+    for node in nodes {
+        if node.id == target_id {
+            return true;
+        }
+        if !node.children.is_empty() {
+            out.push(node.id);
+            if find_tree_node_ancestors(&node.children, target_id, out) {
+                return true;
+            }
+            out.pop();
+        }
+    }
+    false
+}
+
+fn find_visible_tree_row<T: Clone>(
+    nodes: &[TreeNode<T>],
+    expanded: &HashSet<u64>,
+    target_id: u64,
+) -> Option<(usize, usize)> {
+    fn walk<T: Clone>(
+        nodes: &[TreeNode<T>],
+        expanded: &HashSet<u64>,
+        target_id: u64,
+        depth: usize,
+        row: &mut usize,
+    ) -> Option<(usize, usize)> {
+        for node in nodes {
+            let current = *row;
+            *row += 1;
+            if node.id == target_id {
+                return Some((current, depth));
+            }
+            if !node.children.is_empty()
+                && expanded.contains(&node.id)
+                && let Some(found) = walk(&node.children, expanded, target_id, depth + 1, row)
+            {
+                return Some(found);
+            }
+        }
+        None
+    }
+    let mut row = 0usize;
+    walk(nodes, expanded, target_id, 0, &mut row)
+}
 
 #[cfg(test)]
 mod tests {
@@ -1350,6 +1465,102 @@ mod tests {
             content_w > viewport.width + 100.0,
             "deeply nested inspector tree ({content_w}px) must overflow narrow viewport ({}px) so horizontal scrolling activates",
             viewport.width
+        );
+    }
+
+    #[test]
+    fn inspector_tree_scrolls_selected_offscreen_element_into_view_and_latches() {
+        use lumina::{InteractionContext, TextMeasurer};
+
+        struct FixedText;
+        impl TextMeasurer for FixedText {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                _font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.chars().count() as f32 * 8.0, line_height)
+            }
+        }
+
+        // Build 25 siblings above a deep leaf so the selected element starts
+        // far below the inspector tree viewport and indented horizontally.
+        let mut children: Vec<View> = (0..25)
+            .map(|i| {
+                View::new()
+                    .label(format!("Row {i}"))
+                    .style(Style::new().width(100.0).height(20.0))
+            })
+            .collect();
+        let mut deep = View::new()
+            .label("Offscreen Deep Leaf")
+            .style(Style::new().width(100.0).height(20.0));
+        let leaf_id = deep.id();
+        for _ in 0..12 {
+            deep = View::new()
+                .style(Style::new().width(200.0).height(30.0))
+                .child(deep);
+        }
+        children.push(deep);
+        let root = View::new()
+            .style(Style::new().width(800.0).height(600.0).column())
+            .children(children);
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        let mut ctx = InteractionContext::new();
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("initial layout");
+
+        let mut panel = InspectorPanel::new();
+        let mut inspector = Inspector::new();
+        panel.set_visible(true);
+        // Use manual clock so physics ticks advance deterministically.
+        panel
+            .tree_scroll
+            .scroll_signal()
+            .set(crate::ScrollState::new().with_manual_clock());
+
+        // Frame 1: mount overlay and measure tree viewport.
+        panel.update(&mut tree, &mut inspector);
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("overlay layout 1");
+
+        // Programmatically select the deep leaf (matches remote Live Connect Select).
+        panel.select(leaf_id.0);
+        // Frame 2: drive_bounds measures viewport, then frame 3 reveals the row.
+        panel.update(&mut tree, &mut inspector);
+        ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
+            .expect("overlay layout 2");
+        panel.update(&mut tree, &mut inspector);
+
+        let mut scroll = panel.tree_scroll.scroll_signal().get_untracked();
+        for _ in 0..80 {
+            scroll.advance_time(0.05);
+            scroll.tick(0.05);
+        }
+        assert!(
+            scroll.offset() > 200.0,
+            "off-screen selected element must scroll vertically into view, got y={}",
+            scroll.offset()
+        );
+
+        // Manually scrolling back to top while selection is unchanged must stay latched.
+        scroll.scroll_to_xy(0.0, 0.0, false);
+        panel.tree_scroll.scroll_signal().set(scroll);
+        panel.update(&mut tree, &mut inspector);
+        let mut after = panel.tree_scroll.scroll_signal().get_untracked();
+        for _ in 0..20 {
+            after.advance_time(0.05);
+            after.tick(0.05);
+        }
+        assert!(
+            after.offset().abs() < 0.5,
+            "unchanged selection must remain latched without yanking scroll back, got y={}",
+            after.offset()
         );
     }
 }
