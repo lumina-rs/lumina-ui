@@ -79,7 +79,7 @@ pub fn scroll_demo() -> View {
 
 /// Scroll story with fresh controllers, before any scrolling.
 pub fn scroll_story() -> View {
-    let page = crate::ScrollController::new(720.0, 0.0);
+    let page = crate::ScrollController::new(0.0, 0.0);
     let cards = crate::ScrollController::horizontal(scroll_story::CAROUSEL_WIDTH, 0.0);
     scroll_story::scene(&page, &cards, 0)
 }
@@ -157,9 +157,8 @@ pub fn tree_demo() -> View {
     let nodes = tree_demo::generate_file_tree(3, 5);
     let expanded = Signal::new(tree_demo::default_expanded(&nodes));
     let selected: Signal<Option<u64>> = Signal::new(None);
-    let visible = tree_demo::count_visible(&nodes, &expanded.get());
-    let scroll = crate::ScrollController::new(500.0, visible as f32 * 44.0);
-    tree_demo::scene(false, &nodes, &expanded, &selected, &scroll, None)
+    let scroll = crate::ScrollController::new(500.0, 0.0);
+    tree_demo::scene(false, &nodes, &expanded, &selected, &scroll)
 }
 
 /// Widget gallery at its index screen, Frosted theme.
@@ -201,6 +200,7 @@ pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
         ("horizontal_scroll_demo", horizontal_scroll_demo, 600, 350),
         ("scroll_quads_demo", scroll_quads_demo, 500, 500),
         ("scroll_demo", scroll_demo, 600, 600),
+        ("scroll_story", scroll_story, 480, 720),
         ("select_demo", select_demo, 700, 500),
         ("overlay_demo", overlay_demo, 800, 600),
         ("list_demo", list_demo, 600, 700),

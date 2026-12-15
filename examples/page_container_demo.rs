@@ -22,7 +22,7 @@ fn main() {
 
             // A visible surface so the content's capped, centered bounds are
             // obvious against the window background.
-            let card = panel().theme(&*theme).build(vec![
+            let card = panel().build(vec![
                 vstack([
                     section("Readable measure").build(),
                     label(

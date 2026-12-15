@@ -26,7 +26,7 @@ fn main() {
     lumina_ui::app("Toast Host Demo")
         .size(820, 560)
         .min_size(480, 360)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
@@ -149,7 +149,7 @@ fn scene(
         .into(),
         hstack([save, delete, fail]).gap(Space::Lg).build(),
         hstack([burst, clear, flip_position]).gap(Space::Lg).build(),
-        View::new().style(Style::new().flex_grow(1.0)),
+        spacer().into(),
         label("⌘D: toggle theme  |  Q: quit").caption().into(),
     ])
     .gap(Space::Lg)

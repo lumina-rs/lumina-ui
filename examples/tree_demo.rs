@@ -11,11 +11,11 @@
 //! - **Q**: Quit
 //!
 //! ```bash
-//! cargo run --example tree_demo
+//! cargo ex tree_demo
 //! ```
 
 use lumina::{Key, Modifier, Shortcut, Signal};
-use lumina_ui::{ScrollController, WidgetIcons};
+use lumina_ui::ScrollController;
 
 fn main() {
     // Generate a file-system-like tree: depth 3, branching 5 → ~780 total nodes
@@ -26,39 +26,20 @@ fn main() {
         &nodes,
     ));
     let selected: Signal<Option<u64>> = Signal::new(None);
-
-    // Item height must match the theme's list().item_height (used by tree_view internally).
-    // Obsidian and Frosted both use 44.0.
-    let item_height = 44.0f32;
-    let viewport_height = 500.0f32;
-
     let visible = lumina_ui::example_scenes::tree_demo::count_visible(&nodes, &expanded.get());
-    let content_height = visible as f32 * item_height;
-    let scroll = ScrollController::new(viewport_height, content_height);
+    let scroll = ScrollController::new(500.0, 0.0);
 
     println!("Tree demo: {total} total nodes, {visible} initially visible");
 
     lumina_ui::app("Lumina UI - Virtualized Tree View")
         .size(700, 750)
         .min_size(400, 400)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
             lumina_ui::toggle_color_scheme,
         )
-        .on_tick({
-            let mut scroll = scroll.clone();
-            let expanded = expanded.clone();
-            let nodes = nodes.clone();
-            move |_dt| {
-                // Update content height when expand/collapse changes the visible count
-                let visible =
-                    lumina_ui::example_scenes::tree_demo::count_visible(&nodes, &expanded.get());
-                let new_content_height = visible as f32 * item_height;
-                scroll.set_content_height(new_content_height);
-            }
-        })
         .build({
             let expanded = expanded.clone();
             let selected = selected.clone();
@@ -72,7 +53,6 @@ fn main() {
                     &expanded,
                     &selected,
                     &scroll,
-                    WidgetIcons::current(),
                 )
             }
         })

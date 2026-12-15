@@ -6,7 +6,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example select_demo
+//! cargo ex select_demo
 //! ```
 //!
 //! # Controls
@@ -30,10 +30,12 @@ fn main() {
     lumina_ui::app("Select Theme Playground")
         .size(700, 500)
         .min_size(500, 400)
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

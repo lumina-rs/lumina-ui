@@ -10,7 +10,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example drag_demo
+//! cargo ex drag_demo
 //! ```
 //!
 //! # Controls
@@ -35,9 +35,11 @@ fn main() {
     lumina_ui::app("Drag & Drop Demo — lumina-ui")
         .size(740, 420)
         .min_size(500, 350)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
+        .global_shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

@@ -126,7 +126,7 @@ pub fn screen(
 
     // Xl between the card's regions, the ordinary gap inside them: the step up
     // is what makes them read as separate groups.
-    let card = panel().theme(&*theme).build(vec![
+    let card = panel().build(vec![
         vstack([heading, fields, options, actions])
             .gap(Space::Xl)
             .build(),

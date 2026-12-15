@@ -114,7 +114,9 @@ fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
 /// the overflow clips at the pane edge instead of bleeding into the
 /// inspector.
 pub fn canvas(state: &WorkshopState) -> View {
-    let pane = state.canvas_pane.get();
+    crate::register_measured_size("workshop-canvas", &state.canvas_pane);
+    let measured = state.canvas_pane.get();
+    let pane = [measured.width, measured.height];
     let zoom = zoom_factor(state.zoom.get(), pane);
 
     let scene_wrapper = View::new()

@@ -37,10 +37,9 @@ fn nav(nav_list: &ListState, sidebar_open: &Signal<bool>) -> View {
         .enumerate()
         .map(|(i, name)| ListItem::new(i as u64, name.to_string()))
         .collect();
-    let text = ThemeContext::current_theme().colors().text;
     let open = sidebar_open.clone();
     list_view(nav_list, items, move |data: &String, _selected| {
-        label(data.clone()).color(text).build()
+        label(data.clone()).build()
     })
     .on_activate(move |_| {
         if width_class() == SizeClass::Compact {
@@ -51,9 +50,8 @@ fn nav(nav_list: &ListState, sidebar_open: &Signal<bool>) -> View {
 }
 
 /// A titled content card.
-fn card(theme: &dyn Theme, title: &str, body: &str) -> View {
+fn card(title: &str, body: &str) -> View {
     panel()
-        .theme(theme)
         .build(vec![
             vstack([section(title).build(), label(body).body().build()])
                 .gap(Space::Sm)
@@ -63,7 +61,7 @@ fn card(theme: &dyn Theme, title: &str, body: &str) -> View {
 }
 
 /// Page section: a readable-measure body that caps and centers on a wide window.
-fn page_section(theme: &dyn Theme) -> View {
+fn page_section() -> View {
     page(
         vstack([
             label("Page Container").heading().build(),
@@ -74,17 +72,14 @@ fn page_section(theme: &dyn Theme) -> View {
             .body()
             .build(),
             card(
-                theme,
                 "Density-aware padding",
                 "Gutters come from the theme spacing scale, not literals.",
             ),
             card(
-                theme,
                 "Safe area",
                 "Padding clears the notch and on-screen keyboard on mobile.",
             ),
         ])
-        .gap(Space::Md)
         .build(),
     )
     .max_width(640.0)
@@ -113,7 +108,7 @@ fn list_detail_section(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> Vi
     let placeholder = label("Select a message")
         .caption()
         .build()
-        .with_style(|s| s.padding(Space::Px(24.0)));
+        .with_style(|s| s.padding(Space::Xl));
     list_detail(selection, list, detail_view)
         .placeholder(placeholder)
         .build()
@@ -137,7 +132,7 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
                 s.width_percent(100.0)
                     .padding(Space::Sm)
                     .background(bg)
-                    .corner_radius(Radius::Px(6.0))
+                    .corner_radius(Radius::Md)
             })
             .on_click(move || selection.set(Some(id)))
     });
@@ -150,9 +145,7 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
 
 /// The detail pane for one message.
 fn detail_view(id: u64) -> View {
-    let theme = ThemeContext::current_theme();
     panel()
-        .theme(&*theme)
         .build(vec![
             vstack([
                 section(format!("Message {id}")).build(),
@@ -251,12 +244,12 @@ fn main() {
             let body = match section_idx {
                 1 => form_section(&fields),
                 2 => list_detail_section(&*theme, &ld_selection),
-                _ => page_section(&*theme),
+                _ => page_section(),
             }
-            .with_style(|s| s.flex_grow(1.0).min_height(0.0).width_percent(100.0));
+            .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
 
             let main = vstack([header, body])
-                .gap(Space::Px(0.0))
+                .gap(Space::None)
                 .build()
                 .with_style(|s| s.fill());
 

@@ -11,7 +11,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example form_demo
+//! cargo ex form_demo
 //! ```
 
 use lumina::{Key, Modifier, Shortcut};
@@ -24,7 +24,6 @@ fn main() {
     lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
         .min_size(360, 480)
-        .scroll(false)
         .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
             lumina_ui::request_close();
         })

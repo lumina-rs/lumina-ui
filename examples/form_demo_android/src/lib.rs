@@ -37,10 +37,6 @@ fn android_main(app: lumina_ui::AndroidApp) {
 
     let state = FormDemoState::new();
     let result = lumina_ui::app("Form Demo — lumina-ui")
-        // `form_demo::scene` wraps its content in a scrolling `page()`
-        // container with safe-area padding, so disable the outer runner
-        // wrapper to avoid nesting two vertical scrollers.
-        .scroll(false)
         .build(move |_cx| form_demo::scene(&state))
         .run_android(app);
 

@@ -1,6 +1,6 @@
 //! Form Demo — browser harness.
 //!
-//! The same responsive, scrollable scene as `cargo run --example form_demo`,
+//! The same responsive, scrollable scene as `cargo ex form_demo`,
 //! run through the app runner's wasm path. The runner creates the canvas,
 //! drives winit via `spawn_app`, and owns the web text-input driver (IME
 //! composition, soft keyboards, clipboard, keyboard avoidance, and touch
@@ -23,10 +23,6 @@ fn main() {
     let app = lumina_ui::app("Form Demo — lumina-ui")
         .size(640, 820)
         .min_size(360, 480)
-        // `form_demo::scene` wraps its content in a scrolling `page()` container
-        // with safe-area padding, so disable the outer runner wrapper to avoid
-        // nesting two vertical scrollers.
-        .scroll(false)
         // The wasm build only bundles Inter — no system font directory to
         // fall back to for CJK (or any other script), so typed hanzi/kana
         // would render as tofu boxes. On-demand fallback fetches the right

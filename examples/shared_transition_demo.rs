@@ -85,7 +85,6 @@ fn gallery(selected: &Signal<Option<usize>>) -> View {
     });
 
     vstack([label("Gallery").title().build()].into_iter().chain(cards))
-        .gap(Space::Md)
         .padding(Space::Lg)
         .build()
 }
@@ -128,13 +127,10 @@ fn detail(selected: &Signal<Option<usize>>, index: usize) -> View {
             );
         }),
     ])
-    .gap(Space::Md)
     .padding(Space::Lg)
     .build();
 
-    vstack([header, body])
-        .build()
-        .with_style(|s| s.gap(Space::Px(0.0)))
+    vstack([header, body]).gap(Space::None).build()
 }
 
 fn main() {

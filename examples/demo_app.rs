@@ -26,9 +26,11 @@ fn main() {
     lumina_ui::app("Lumina UI Demo")
         .size(800, 600)
         .min_size(400, 300)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
+        .global_shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
@@ -42,8 +44,7 @@ fn main() {
 
             move |_cx| {
                 let is_dark = lumina_ui::preferences().color_scheme.is_dark();
-                let theme = ThemeContext::current_theme();
-                let colors = theme.colors();
+                let background = ThemeContext::current_theme().colors().background;
 
                 // Title
                 let title = label("Lumina UI Demo").title().build();
@@ -51,7 +52,6 @@ fn main() {
                 // Button row
                 let btn_primary = button("Primary")
                     .variant(ButtonVariant::Primary)
-                    .theme(&*theme)
                     .build()
                     .on_click({
                         let count = click_count.clone();
@@ -59,7 +59,6 @@ fn main() {
                     });
                 let btn_secondary = button("Secondary")
                     .variant(ButtonVariant::Secondary)
-                    .theme(&*theme)
                     .build()
                     .on_click({
                         let count = click_count.clone();
@@ -67,7 +66,6 @@ fn main() {
                     });
                 let btn_ghost = button("Ghost")
                     .variant(ButtonVariant::Ghost)
-                    .theme(&*theme)
                     .build()
                     .on_click({
                         let count = click_count.clone();
@@ -75,7 +73,6 @@ fn main() {
                     });
                 let btn_danger = button("Danger")
                     .variant(ButtonVariant::Danger)
-                    .theme(&*theme)
                     .build()
                     .on_click({
                         let count = click_count.clone();
@@ -86,7 +83,6 @@ fn main() {
                 let theme_label = if is_dark { "Light Mode" } else { "Dark Mode" };
                 let theme_btn = button(theme_label)
                     .variant(ButtonVariant::Ghost)
-                    .theme(&*theme)
                     .build()
                     .on_click(lumina_ui::toggle_color_scheme);
 
@@ -110,7 +106,6 @@ fn main() {
                     slider(&slider_value)
                         .key("slider-main")
                         .range(0.0, 100.0)
-                        .theme(&*theme)
                         .build(),
                 ])
                 .gap(Space::Lg)
@@ -121,7 +116,6 @@ fn main() {
                     slider(&slider_disabled_value)
                         .key("slider-disabled")
                         .range(0.0, 100.0)
-                        .theme(&*theme)
                         .disabled(true)
                         .build(),
                 ])
@@ -133,7 +127,6 @@ fn main() {
                     slider(&slider_focused_value)
                         .key("slider-focused")
                         .range(0.0, 100.0)
-                        .theme(&*theme)
                         .focused(true)
                         .build(),
                 ])
@@ -141,9 +134,7 @@ fn main() {
                 .build();
 
                 let sliders_section =
-                    vstack([slider_heading, slider_row, disabled_row, focused_row])
-                        .gap(Space::Md)
-                        .build();
+                    vstack([slider_heading, slider_row, disabled_row, focused_row]).build();
 
                 // Click counter
                 let counter = label(format!("Clicks: {}", click_count.get()))
@@ -165,10 +156,9 @@ fn main() {
                     spacer().into(),
                     instructions,
                 ])
-                .gap(Space::Md)
                 .padding(Space::Xxl)
                 .build()
-                .with_style(|s| s.background(colors.background))
+                .with_style(move |s| s.background(background))
             }
         })
         .run()

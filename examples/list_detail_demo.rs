@@ -17,7 +17,7 @@ use lumina_ui::{
 };
 
 /// The detail pane for one item.
-fn detail_view(theme: &dyn Theme, id: u64, selection: &Signal<Option<u64>>) -> View {
+fn detail_view(id: u64, selection: &Signal<Option<u64>>) -> View {
     let mut children = Vec::new();
     if width_class() == SizeClass::Compact {
         let sel = selection.clone();
@@ -38,8 +38,7 @@ fn detail_view(theme: &dyn Theme, id: u64, selection: &Signal<Option<u64>>) -> V
     );
 
     panel()
-        .theme(theme)
-        .build(vec![vstack(children).gap(Space::Md).build()])
+        .build(vec![vstack(children).build()])
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }
 
@@ -61,7 +60,7 @@ fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
                 s.width_percent(100.0)
                     .padding(Space::Md)
                     .background(bg)
-                    .corner_radius(Radius::Px(6.0))
+                    .corner_radius(Radius::Md)
             })
             .on_click(move || selection.set(Some(id)))
     });
@@ -97,24 +96,21 @@ fn main() {
             .build()
             .with_style(|s| s.width_percent(100.0).flex_shrink(0.0));
 
-            let detail_theme = theme.clone();
             let detail_sel = selection.clone();
             let placeholder = label("Select a message")
                 .caption()
                 .build()
-                .with_style(|s| s.padding(Space::Px(24.0)));
+                .with_style(|s| s.padding(Space::Xl));
 
-            let content = list_detail(&selection, list, move |id| {
-                detail_view(&*detail_theme, id, &detail_sel)
-            })
-            .placeholder(placeholder)
-            .build()
-            .with_style(|s| s.flex_grow(1.0).min_height(0.0).width_percent(100.0));
+            let content = list_detail(&selection, list, move |id| detail_view(id, &detail_sel))
+                .placeholder(placeholder)
+                .build()
+                .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
 
             vstack([hint_bar, content])
-                .gap(Space::Px(0.0))
+                .gap(Space::None)
                 .build()
-                .with_style(move |s| s.fill().background(colors.background))
+                .with_style(move |s| s.background(colors.background))
         })
         .run()
         .expect("failed to run app");

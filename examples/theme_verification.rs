@@ -21,9 +21,9 @@ use lumina_ui::layout::{divider, hstack, label, section, vstack};
 use lumina_ui::theme::{DefaultTheme, Space, TextTier};
 use lumina_ui::{
     ButtonOrder, ButtonVariant, ControlShape, Density, ElevationStyle, FocusIndicatorStyle,
-    FrostedTheme, InteractionFeedback, ObsidianTheme, Radius, ScrollOverscroll, SeparatorStyle,
-    TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel, scroll_view,
-    text_input,
+    FrostedTheme, InteractionFeedback, ObsidianTheme, Radius, ScrollOverscroll, ScrollState,
+    SeparatorStyle, TextFieldState, TextFieldVariant, ThemeContext, button, confirm_dialog, panel,
+    scroll_view, text_input,
 };
 
 /// Persistent state for widgets that need it across rebuilds.
@@ -32,6 +32,9 @@ struct DemoState {
     tf_outlined: TextFieldState,
     tf_underlined: TextFieldState,
     tf_filled: TextFieldState,
+    scroll_bounce: Signal<ScrollState>,
+    scroll_glow: Signal<ScrollState>,
+    scroll_clamp: Signal<ScrollState>,
 }
 
 impl DemoState {
@@ -41,6 +44,9 @@ impl DemoState {
             tf_outlined: TextFieldState::new("Outlined"),
             tf_underlined: TextFieldState::new("Underlined"),
             tf_filled: TextFieldState::new("Filled"),
+            scroll_bounce: Signal::new(ScrollState::new()),
+            scroll_glow: Signal::new(ScrollState::new()),
+            scroll_clamp: Signal::new(ScrollState::new()),
         }
     }
 }
@@ -58,10 +64,12 @@ fn main() {
         .size(1100, 900)
         .min_size(900, 600)
         .scroll(true)
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let ti = state.theme_index.clone();
             move || {
@@ -71,9 +79,9 @@ fn main() {
         .build(move |_cx| {
             let idx = state.theme_index.get();
             let ctx = match idx {
-                1 => ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()),
-                2 => ThemeContext::new(ObsidianTheme::new(), FrostedTheme::new()),
-                _ => ThemeContext::new(DefaultTheme::new(), ObsidianTheme::new()),
+                1 => ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()),
+                2 => ThemeContext::new(ObsidianTheme::new(), ObsidianTheme::new()),
+                _ => ThemeContext::new(DefaultTheme::new(), DefaultTheme::new()),
             };
             ThemeContext::set_current(ctx);
 
@@ -145,7 +153,7 @@ fn scene(state: &DemoState) -> View {
         divider().build(),
         motion_profile_section(),
         divider().build(),
-        scroll_overscroll_section(),
+        scroll_overscroll_section(state),
         divider().build(),
         highlight_inset_section(),
         // Bottom padding
@@ -182,7 +190,6 @@ fn interaction_feedback_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -207,7 +214,6 @@ fn control_shape_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -248,7 +254,6 @@ fn elevation_style_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -289,7 +294,6 @@ fn text_field_variant_section(state: &DemoState) -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -325,7 +329,6 @@ fn focus_indicator_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -363,7 +366,6 @@ fn gradient_strength_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -402,7 +404,6 @@ fn density_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -450,7 +451,6 @@ fn button_order_section() -> View {
         .align(AlignItems::Start)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -496,7 +496,7 @@ fn separator_style_section() -> View {
                     .text(*item)
                     .text_tier(TextTier::Body)
                     .text_color(colors.text)
-                    .style(Style::new().padding(Space::Px(8.0))),
+                    .style(Style::new().padding(Space::Md)),
             );
         }
         labeled_widget(
@@ -507,7 +507,7 @@ fn separator_style_section() -> View {
                         .flex_direction(FlexDirection::Column)
                         .width(160.0)
                         .background(colors.surface)
-                        .corner_radius(Radius::Px(6.0))
+                        .corner_radius(Radius::Md)
                         .border(1.0, colors.border),
                 )
                 .children(rows),
@@ -524,7 +524,6 @@ fn separator_style_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -555,7 +554,6 @@ fn type_scale_section() -> View {
         .gap(Space::Xl)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -591,7 +589,6 @@ fn motion_profile_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -599,7 +596,7 @@ fn motion_profile_section() -> View {
 // Section: ScrollOverscroll
 // =============================================================================
 
-fn scroll_overscroll_section() -> View {
+fn scroll_overscroll_section(state: &DemoState) -> View {
     let colors = ThemeContext::current_theme().colors().clone();
 
     let make_scroll_content = || -> View {
@@ -610,11 +607,7 @@ fn scroll_overscroll_section() -> View {
                     .text(format!("Item {}", i + 1))
                     .text_tier(TextTier::Body)
                     .text_color(colors.text)
-                    .style(
-                        Style::new()
-                            .padding(Space::Px(8.0))
-                            .padding_left(Space::Px(12.0)),
-                    ),
+                    .style(Style::new().padding(Space::Md).padding_left(Space::Lg)),
             );
         }
         View::new()
@@ -622,12 +615,22 @@ fn scroll_overscroll_section() -> View {
             .children(items)
     };
 
-    let scroll_box_style = Style::new()
-        .width(180.0)
-        .height(150.0)
-        .background(colors.surface)
-        .corner_radius(Radius::Px(6.0))
-        .border(1.0, colors.border);
+    let make_scroll_box = |mode: ScrollOverscroll, sig: &Signal<ScrollState>, prefix: &str| {
+        let surface = colors.surface;
+        let border = colors.border;
+        scroll_view(make_scroll_content())
+            .scroll(sig)
+            .key_prefix(prefix)
+            .overscroll(mode)
+            .viewport_height(150.0)
+            .build()
+            .with_style(move |s| {
+                s.width(180.0)
+                    .background(surface)
+                    .corner_radius(Radius::Md)
+                    .border(1.0, border)
+            })
+    };
 
     vstack([
         section("ScrollOverscroll").build(),
@@ -637,37 +640,33 @@ fn scroll_overscroll_section() -> View {
         hstack([
             labeled_widget(
                 "Bounce (iOS)",
-                scroll_view(make_scroll_content())
-                    .overscroll(ScrollOverscroll::Bounce)
-                    .viewport_height(150.0)
-                    .content_height(600.0)
-                    .build()
-                    .style(scroll_box_style.clone()),
+                make_scroll_box(
+                    ScrollOverscroll::Bounce,
+                    &state.scroll_bounce,
+                    "overscroll-bounce",
+                ),
             ),
             labeled_widget(
                 "Glow (Android)",
-                scroll_view(make_scroll_content())
-                    .overscroll(ScrollOverscroll::Glow)
-                    .viewport_height(150.0)
-                    .content_height(600.0)
-                    .build()
-                    .style(scroll_box_style.clone()),
+                make_scroll_box(
+                    ScrollOverscroll::Glow,
+                    &state.scroll_glow,
+                    "overscroll-glow",
+                ),
             ),
             labeled_widget(
                 "Clamp (Windows)",
-                scroll_view(make_scroll_content())
-                    .overscroll(ScrollOverscroll::Clamp)
-                    .viewport_height(150.0)
-                    .content_height(600.0)
-                    .build()
-                    .style(scroll_box_style),
+                make_scroll_box(
+                    ScrollOverscroll::Clamp,
+                    &state.scroll_clamp,
+                    "overscroll-clamp",
+                ),
             ),
         ])
         .gap(Space::Lg)
         .align(AlignItems::Start)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -686,7 +685,7 @@ fn highlight_inset_section() -> View {
             let mut row_style = Style::new()
                 .flex_direction(FlexDirection::Row)
                 .align(AlignItems::Center)
-                .padding(Space::Px(8.0))
+                .padding(Space::Md)
                 .padding_left(Space::Px(12.0 - inset))
                 .margin_left(inset)
                 .margin_right(inset)
@@ -711,10 +710,10 @@ fn highlight_inset_section() -> View {
                     Style::new()
                         .flex_direction(FlexDirection::Column)
                         .width(180.0)
-                        .padding_top(Space::Px(4.0))
-                        .padding_bottom(Space::Px(4.0))
+                        .padding_top(Space::Sm)
+                        .padding_bottom(Space::Sm)
                         .background(colors.surface)
-                        .corner_radius(Radius::Px(6.0))
+                        .corner_radius(Radius::Md)
                         .border(1.0, colors.border),
                 )
                 .children(rows),
@@ -733,6 +732,5 @@ fn highlight_inset_section() -> View {
         .gap(Space::Lg)
         .build(),
     ])
-    .gap(Space::Md)
     .build()
 }

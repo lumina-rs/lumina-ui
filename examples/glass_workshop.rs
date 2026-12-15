@@ -9,7 +9,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example glass_workshop
+//! cargo ex glass_workshop
 //! ```
 //!
 //! # Controls
@@ -29,8 +29,6 @@
 use lumina::{FileDialog, Key, Modifier, Shortcut};
 use lumina_ui::FileDropEvent;
 use lumina_ui::example_scenes::glass_workshop::{WorkshopState, scene};
-#[cfg(feature = "svg")]
-use lumina_ui::{FrostedTheme, HighContrastTheme, ObsidianTheme, WidgetIcons, theme::ThemeContext};
 
 fn main() {
     let state = WorkshopState::default_scene();
@@ -38,45 +36,6 @@ fn main() {
     lumina_ui::app("Glass Workshop — lumina-ui")
         .size(1100, 720)
         .min_size(700, 500)
-        // The workshop manages its own scrolling inside the inspector pane;
-        // the canvas pane is fixed. Disable the app-level scroll wrapper to
-        // prevent the whole window from scrolling when the inspector tries
-        // to consume wheel events.
-        .scroll(false)
-        .on_setup(|_cx| {
-            // Install the built-in SVG chrome icons (select chevrons,
-            // number-input steppers, etc.) on the ambient theme so every
-            // widget the scene builds picks them up — no per-widget plumbing.
-            #[cfg(feature = "svg")]
-            {
-                let icons = WidgetIcons::builtin();
-                ThemeContext::set_current(
-                    ThemeContext::new(
-                        FrostedTheme::new().with_widget_icons(icons),
-                        ObsidianTheme::new().with_widget_icons(icons),
-                    )
-                    .with_high_contrast(
-                        HighContrastTheme::new().with_widget_icons(icons),
-                        HighContrastTheme::dark().with_widget_icons(icons),
-                    ),
-                );
-            }
-        })
-        .after_layout({
-            let state = state.clone();
-            move |tree| {
-                // Feed the measured canvas-pane size back to the scene so
-                // Zoom::Fit tracks the split ratio and window size.
-                // `Signal::set` dedupes on equality, so steady-state
-                // layouts don't retrigger a canvas rebuild.
-                if let Some(bounds) = tree
-                    .find_view_by_key("workshop-canvas")
-                    .and_then(|id| tree.get_bounds(id))
-                {
-                    state.canvas_pane.set([bounds.width, bounds.height]);
-                }
-            }
-        })
         // The whole window is the drop target, so a hover highlight has
         // nothing to communicate; only the drop itself matters.
         .on_file_drop({
@@ -104,7 +63,7 @@ fn main() {
         // Quit moves to the platform-standard chord since Escape belongs to
         // popover dismissal and selection clearing.
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
-            std::process::exit(0)
+            lumina_ui::request_close();
         })
         .build({
             let state = state.clone();

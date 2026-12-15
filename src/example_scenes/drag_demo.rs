@@ -2,7 +2,7 @@
 
 use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Radius, Signal, Style, View};
 
-use crate::layout::{hstack, label, section, vstack};
+use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
 use crate::widgets::{drag_preview, draggable, drop_zone};
 
@@ -58,7 +58,7 @@ fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardP
         .build()
 }
 
-fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: bool) -> View {
+fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
 
@@ -91,7 +91,7 @@ fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: b
         );
 
     let filled_sig = filled.clone();
-    let mut zone = drop_zone(content)
+    drop_zone(content)
         .accepts::<CardPayload>()
         .on_drop(move |data, _x, _y| {
             if let Some(card) = data.get::<CardPayload>() {
@@ -102,25 +102,17 @@ fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>, is_dark: b
                 });
             }
             EventResult::Consume
-        });
-
-    if is_dark {
-        zone = zone.dark();
-    }
-
-    zone.build()
+        })
+        .build()
 }
 
 fn make_preview(
     drag_pos: &Signal<Option<[f32; 2]>>,
     last_source: &Signal<Option<CardPayload>>,
-    is_dark: bool,
 ) -> View {
+    let fallback = ThemeContext::current_theme().colors().primary;
     let card = last_source.get();
-    let preview_color = card
-        .as_ref()
-        .map(|c| c.color)
-        .unwrap_or(Color::hex(0x6366F1));
+    let preview_color = card.as_ref().map(|c| c.color).unwrap_or(fallback);
     let preview_name = card.as_ref().map(|c| c.name).unwrap_or("?");
 
     let preview_content = View::new()
@@ -137,11 +129,7 @@ fn make_preview(
                 .shadow(12.0, Color::BLACK.with_alpha(0.35), [0.0, 6.0]),
         );
 
-    let mut preview = drag_preview(drag_pos).content(preview_content);
-    if is_dark {
-        preview = preview.dark();
-    }
-    preview.build()
+    drag_preview(drag_pos).content(preview_content).build()
 }
 
 /// Builds the drag demo view.
@@ -157,26 +145,19 @@ pub fn scene(
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let theme = ThemeContext::current_theme();
-    let bg = theme.colors().background;
+    let bg = ThemeContext::current_theme().colors().background;
 
     let cards: Vec<View> = CARDS
         .iter()
         .map(|(name, hex)| make_card(name, Color::hex(*hex), last_source))
         .collect();
 
-    let slot_views: Vec<View> = (0..5).map(|i| make_slot(i, slots, dark)).collect();
+    let slot_views: Vec<View> = (0..5).map(|i| make_slot(i, slots)).collect();
 
-    let preview = make_preview(drag_pos, last_source, dark);
+    let preview = make_preview(drag_pos, last_source);
 
     View::new()
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .background(bg)
-                .center(),
-        )
+        .style(Style::new().background(bg).center())
         .children([
             vstack([
                 label("Drag & Drop Demo").title().build(),
@@ -185,14 +166,13 @@ pub fn scene(
                 )
                 .caption()
                 .build(),
-                View::new().style(Style::new().height(20.0)),
+                spacer().min(20.0).into(),
                 section("Source Cards").build(),
                 hstack(cards).gap(Space::Lg).center().build(),
-                View::new().style(Style::new().height(24.0)),
+                spacer().min(24.0).into(),
                 section("Drop Slots").build(),
                 hstack(slot_views).gap(Space::Lg).center().build(),
             ])
-            .gap(Space::Md)
             .center()
             .padding(Space::Xxl)
             .build(),

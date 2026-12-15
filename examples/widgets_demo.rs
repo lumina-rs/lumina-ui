@@ -8,7 +8,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example widgets_demo
+//! cargo ex widgets_demo
 //! ```
 //!
 //! # Controls
@@ -44,12 +44,8 @@ fn main() {
     let mut app = lumina_ui::app("Lumina UI — Widget Gallery")
         .size(1024, 720)
         .min_size(420, 480)
-        // Each screen scrolls its own body under a pinned nav bar, so the
-        // runner's root-level scroll wrapper is off; the scroll views drive
-        // themselves through the runner.
-        .scroll(false)
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
-            std::process::exit(0)
+            lumina_ui::request_close();
         })
         .global_shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
             let state = state.clone();

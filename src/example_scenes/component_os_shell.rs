@@ -26,7 +26,7 @@
 //! no ticking signals — every per-component signal change goes through
 //! `patch_subtree` rather than re-running the parent build.
 
-use lumina::{AlignItems, Color, ColorScheme, Overflow, Position, Radius, Signal, Style, View};
+use lumina::{Color, ColorScheme, Overflow, Position, Radius, Signal, Style, View};
 
 use crate::component;
 use crate::layout::{columns, hstack, label, spacer, vstack};
@@ -204,7 +204,6 @@ pub fn scene(state: &OsShellState, dark: bool) -> View {
             .with_style(|s| s.flex_grow(1.0)),
         caption,
     ])
-    .gap(Space::Md)
     .padding(Space::Lg)
     .build()
     .with_style(|s| {
@@ -248,7 +247,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                     )
                 })
                 .collect();
-            hstack(pips).gap(Space::Md).build().with_style(|s| {
+            hstack(pips).build().with_style(|s| {
                 s.padding_edges(
                     Space::Px(8.0),
                     Space::Px(12.0),
@@ -310,8 +309,6 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
         system_tray,
         clock,
     ])
-    .gap(Space::Md)
-    .align(AlignItems::Center)
     .build()
     .with_style(|s| {
         s.padding_edges(
@@ -395,9 +392,9 @@ fn build_window_area(state: &OsShellState, colors: ShellColors) -> View {
                 .background(colors.surface)
                 .corner_radius(Radius::Px(8.0))
                 // Clip stray windows at the desktop edge, the way a
-                // real window manager would. Safe because the parent
-                // hstack is now `align: stretch`, so the window-area
-                // has the full hstack height and absolute children
+                // real window manager would. Safe because `columns(...)`
+                // stretches its children to the full row height, so the
+                // window-area has the full height and absolute children
                 // at (col×200, row×150) sit comfortably inside it.
                 .overflow(Overflow::Hidden),
         )
@@ -436,8 +433,6 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
             // Right-side spacer for symmetry with the dot cluster
             spacer().build(),
         ])
-        .gap(Space::Md)
-        .align(AlignItems::Center)
         .build()
         .with_style(|s| {
             s.padding_edges(
@@ -524,8 +519,6 @@ fn window_content_row(i: usize, colors: ShellColors) -> View {
         label("·").caption().color(colors.text_secondary).build(),
         spacer().build(),
     ])
-    .gap(Space::Md)
-    .align(AlignItems::Center)
     .build()
 }
 
@@ -630,7 +623,5 @@ fn sidebar_row(i: usize, colors: ShellColors) -> View {
             .build(),
         spacer().build(),
     ])
-    .gap(Space::Md)
-    .align(AlignItems::Center)
     .build()
 }

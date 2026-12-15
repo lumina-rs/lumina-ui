@@ -164,14 +164,7 @@ fn dialogs(state: &WidgetsDemoState) -> View {
         "Dialog",
         "Modal by definition: the backdrop blocks the page, focus is trapped, \
          and Escape cancels. Reserve them for decisions that cannot wait.",
-        vstack([
-            hstack([confirm, danger, alert, input])
-                .gap(Space::Md)
-                .build(),
-            status,
-        ])
-        .gap(Space::Md)
-        .build(),
+        vstack([hstack([confirm, danger, alert, input]).build(), status]).build(),
     )
 }
 
@@ -180,11 +173,7 @@ fn popover_specimen(state: &WidgetsDemoState) -> View {
         .trigger(
             button("Show details")
                 .variant(ButtonVariant::Secondary)
-                .build()
-                .on_click({
-                    let show = state.show_popover.clone();
-                    move || show.set(!show.get())
-                }),
+                .build(),
         )
         .placement(Alignment::BottomStart)
         .content(|| {
@@ -211,7 +200,6 @@ fn popover_specimen(state: &WidgetsDemoState) -> View {
             actions([popover]),
             note("The theme owns the panel chrome: background, radius, shadow."),
         ])
-        .gap(Space::Md)
         .build(),
     )
 }
@@ -265,7 +253,6 @@ fn sheet_specimen(state: &WidgetsDemoState) -> View {
              index, or swipe in from the leading edge.",
         ),
     ])
-    .gap(Space::Md)
     .build();
 
     specimen(

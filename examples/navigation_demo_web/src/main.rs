@@ -1,6 +1,6 @@
 //! Navigation Demo — browser harness.
 //!
-//! The same scene as `cargo run --example navigation_demo --features overlays`,
+//! The same scene as `cargo run --example navigation_demo`,
 //! run through the app runner's wasm path. On a phone this exercises the
 //! interactive gestures with real touch: edge back-swipe (drag from the left
 //! edge), sheet swipe-to-dismiss (drag the filters sheet down), and drawer

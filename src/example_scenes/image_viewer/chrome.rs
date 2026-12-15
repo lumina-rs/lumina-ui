@@ -274,11 +274,7 @@ fn sort_item(state: &ViewerState) -> ToolbarItem {
     })
 }
 
-/// Which theme the whole viewer wears.
-///
-/// On the library's bar only. The detail bar has no width to spare at the
-/// window's minimum, and a photograph is looked at, not restyled; ⌘/Ctrl-D
-/// cycles the theme from either pane.
+/// Which theme the whole viewer wears; ⌘/Ctrl-D cycles it from either pane.
 fn theme_item(state: &ViewerState) -> ToolbarItem {
     let current = state.theme().get();
     let entries = THEME_NAMES
@@ -314,7 +310,6 @@ fn theme_item(state: &ViewerState) -> ToolbarItem {
 pub fn info_panel(state: &ViewerState, described: Option<&Photo>, open: Option<&Photo>) -> View {
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
-    let gap = theme.tokens().space(Space::Sm);
     let inset = theme.tokens().space(Space::Lg);
 
     let mut sections = Vec::new();
@@ -344,7 +339,6 @@ pub fn info_panel(state: &ViewerState, described: Option<&Photo>, open: Option<&
                 },
             ),
         ])
-        .gap(Space::Md)
         .build(),
         None => label("No photograph selected")
             .tier(TextTier::Caption)
@@ -359,7 +353,6 @@ pub fn info_panel(state: &ViewerState, described: Option<&Photo>, open: Option<&
             s.width(PANEL_WIDTH)
                 .flex_shrink(0.0)
                 .padding(Space::Lg)
-                .gap(Space::Px(gap))
                 .background(colors.surface)
                 .border_left(1.0, colors.divider)
         })

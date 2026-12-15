@@ -7,6 +7,12 @@
 //! - Keyboard navigation (arrows, Page Up/Down, Home/End)
 //! - Dark/light theme support
 //!
+//! # Running
+//!
+//! ```bash
+//! cargo ex list_demo
+//! ```
+//!
 //! # Controls
 //!
 //! - **Mouse wheel**: Scroll the list
@@ -65,7 +71,7 @@ fn main() {
     lumina_ui::app("Lumina UI - Virtualized List Demo")
         .size(600, 700)
         .min_size(400, 400)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

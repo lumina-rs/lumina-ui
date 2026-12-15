@@ -14,7 +14,7 @@
 //!   raises a confirm **modal**, composing the guard with the presentation layer.
 //!
 //! ```bash
-//! cargo run --example navigation_demo --features overlays
+//! cargo run --example navigation_demo
 //! ```
 //!
 //! Cmd/Ctrl+D toggles light/dark. Escape and the mouse back button act as
@@ -285,7 +285,7 @@ fn library_screen(app: &App) -> View {
     };
 
     let filter_bar = hstack([
-        secondary(summary_text).caption().build(),
+        label(summary_text).caption().build(),
         spacer().build(),
         filters_button,
     ])
@@ -346,7 +346,7 @@ fn library_screen(app: &App) -> View {
     scaffold(
         Some(menu_button),
         "Library",
-        vstack([filter_bar, list_body]).gap(Space::Md).build(),
+        vstack([filter_bar, list_body]).build(),
     )
 }
 
@@ -393,7 +393,6 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
             .build(),
         toggle(&app.unsaved, "Unsaved changes (blocks back)").build(),
     ])
-    .gap(Space::Md)
     .build();
 
     scaffold(back_button(app), &route_title(&Route::Item(id)), body)
@@ -432,7 +431,6 @@ fn settings_screen(app: &App) -> View {
             .build(),
         ),
     ])
-    .gap(Space::Md)
     .build();
 
     scaffold(back_button(app), "Settings", body)
@@ -506,43 +504,29 @@ fn nav_drawer(app: &App) -> View {
 }
 
 fn discard_modal(app: &App) -> View {
-    let discard = button("Discard")
-        .variant(ButtonVariant::Danger)
-        .build()
-        .on_click({
-            let app = app.clone();
-            move || {
-                let attempt = app.pending_pop.borrow().clone();
-                if let Some(attempt) = attempt {
-                    app.unsaved.set(false);
-                    attempt.proceed();
-                }
-                *app.pending_pop.borrow_mut() = None;
-                app.show_discard.set(false);
-            }
-        });
-
-    let keep = button("Keep Editing")
-        .variant(ButtonVariant::Secondary)
-        .build()
-        .on_click({
-            let app = app.clone();
-            move || {
-                *app.pending_pop.borrow_mut() = None;
-                app.show_discard.set(false);
-            }
-        });
-
-    card(
-        vstack(vec![
-            label("Discard changes?").title().build(),
-            secondary("You have unsaved changes on this screen.").build(),
-            hstack(vec![keep, discard]).gap(Space::Sm).build(),
-        ])
-        .gap(Space::Md)
-        .build(),
+    let app_discard = app.clone();
+    let app_keep = app.clone();
+    confirm_dialog(
+        "Discard changes?",
+        "You have unsaved changes on this screen.",
     )
-    .with_style(|s| s.width(360.0))
+    .danger(true)
+    .confirm_label("Discard")
+    .cancel_label("Keep Editing")
+    .on_confirm(move || {
+        let attempt = app_discard.pending_pop.borrow().clone();
+        if let Some(attempt) = attempt {
+            app_discard.unsaved.set(false);
+            attempt.proceed();
+        }
+        *app_discard.pending_pop.borrow_mut() = None;
+        app_discard.show_discard.set(false);
+    })
+    .on_cancel(move || {
+        *app_keep.pending_pop.borrow_mut() = None;
+        app_keep.show_discard.set(false);
+    })
+    .build()
 }
 
 // =============================================================================
@@ -602,7 +586,7 @@ fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
                 .child(body)
                 .child(spacer().build())
                 .child(
-                    secondary("\u{2318}D: Toggle theme  ·  Esc: Back / close overlay")
+                    label("\u{2318}D: Toggle theme  ·  Esc: Back / close overlay")
                         .caption()
                         .build(),
                 ),
@@ -647,21 +631,16 @@ fn list_row(title: &str, action: &str) -> View {
                 .padding_right(Space::Md)
                 .height(48.0)
                 .background(colors().surface)
-                .corner_radius(Radius::Px(theme().radii().md)),
+                .corner_radius(Radius::Md),
         )
         .children(children)
 }
 
 /// A surface card wrapping content with padding and the theme's corner shape.
 fn card(content: View) -> View {
-    View::new()
-        .style(
-            Style::new()
-                .column()
-                .width_percent(100.0)
-                .padding(Space::Md)
-                .background(colors().surface)
-                .corner_radius(Radius::Px(theme().radii().lg)),
-        )
-        .child(content)
+    panel()
+        .padding(Space::Md)
+        .corner_radius(Radius::Lg)
+        .build(vec![content])
+        .with_style(|s| s.width_percent(100.0))
 }

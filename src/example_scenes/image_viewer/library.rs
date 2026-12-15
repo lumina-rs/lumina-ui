@@ -17,14 +17,14 @@ use super::state::{Photo, ViewerState};
 /// the focus ring, and what takes the keyboard back when a photograph closes.
 pub(super) const PANE_KEY: &str = "library";
 
-/// A tile is never narrower than this before the grid drops a column. Tuned
-/// as a multiple of the theme's largest spacing step so a dense theme packs
-/// more of them in, and floored at the theme's minimum target size because a
-/// tile is a click target.
 /// The grid's inset from the pane's edges. The toolbar lines its text up on
 /// it, so the bar and the first column share a left edge.
 pub(super) const PANE_PADDING: Space = Space::Lg;
 
+/// A tile is never narrower than this before the grid drops a column. Tuned
+/// as a multiple of the theme's largest spacing step so a dense theme packs
+/// more of them in, and floored at the theme's minimum target size because a
+/// tile is a click target.
 fn min_tile(theme: &dyn Theme) -> f32 {
     (theme.spacing().xxl * 5.0).max(theme.density().min_target_size)
 }
@@ -147,12 +147,7 @@ pub fn library(state: &ViewerState) -> View {
             // reads as the gap below the row rather than as half a gap above
             // and below it.
             View::new()
-                .style(
-                    Style::new()
-                        .row()
-                        .gap(Space::Px(gap))
-                        .align(AlignItems::Start),
-                )
+                .style(Style::new().row().gap(Space::Md).align(AlignItems::Start))
                 .children(cells)
         }
     })

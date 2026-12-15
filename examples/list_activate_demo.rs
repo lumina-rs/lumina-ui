@@ -10,7 +10,6 @@
 use std::rc::Rc;
 
 use lumina::Signal;
-use lumina_ui::theme::ThemeContext;
 use lumina_ui::{ListItem, ListState, Space, label, list_view, vstack};
 
 fn main() {
@@ -23,24 +22,21 @@ fn main() {
     lumina_ui::app("List Activate Demo")
         .size(400, 560)
         .build(move |_cx| {
-            let text = ThemeContext::current_theme().colors().text;
             let header = label(match activated.get() {
                 Some(id) => format!("Activated: Row {id}  (double-click or Enter)"),
                 None => "Activated: none  (double-click a row, or Tab + Enter)".to_string(),
             })
             .build()
-            .with_style(|s| s.padding(Space::Px(12.0)));
+            .with_style(|s| s.padding(Space::Md));
 
             let activated = activated.clone();
             let rows = list_view(&list, items.clone(), move |data: &String, _selected| {
-                label(data.clone()).color(text).build()
+                label(data.clone()).build()
             })
             .on_activate(move |id| activated.set(Some(id)))
             .build();
 
-            vstack([header, rows])
-                .build()
-                .with_style(|s| s.width_percent(100.0).height_percent(100.0))
+            vstack([header, rows]).build()
         })
         .run()
         .expect("failed to run app");

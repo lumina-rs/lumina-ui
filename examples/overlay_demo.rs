@@ -12,7 +12,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --example overlay_demo --features overlays
+//! cargo ex overlay_demo
 //! ```
 
 use lumina::{Key, Modifier, Shortcut, Signal};
@@ -24,7 +24,7 @@ fn main() {
     lumina_ui::app("High-Level Overlay Demo")
         .size(800, 600)
         .min_size(400, 300)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

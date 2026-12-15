@@ -3,8 +3,9 @@
 use lumina::{Color, ColorScheme, FlexDirection, Radius, Style, View};
 
 use crate::ScrollOverscroll;
+use crate::component::component;
 use crate::layout::{label, spacer, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::{ScrollController, scroll_view};
 
 // =============================================================================
@@ -53,11 +54,11 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
                 .width_percent(100.0)
                 .flex_direction(FlexDirection::Column)
                 .gap(Space::Px(QUADS_ITEM_GAP))
-                .padding(Space::Px(16.0)),
+                .padding(Space::Lg),
         )
         .children(items);
 
-    let scrollable = scroll_view(content).controller(scroll).dark().build();
+    let scrollable = scroll_view(content).controller(scroll).build();
 
     let scroll_container = View::new()
         .style(
@@ -74,9 +75,8 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
     View::new()
         .style(
             Style::new()
-                .width_percent(100.0)
                 .flex_direction(FlexDirection::Column)
-                .padding(Space::Px(32.0))
+                .padding(Space::Xxl)
                 .background(colors.background),
         )
         .child(scroll_container)
@@ -119,11 +119,11 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
                 .height_percent(100.0)
                 .flex_direction(FlexDirection::Row)
                 .gap(Space::Px(HORIZ_ITEM_GAP))
-                .padding(Space::Px(16.0)),
+                .padding(Space::Lg),
         )
         .children(items);
 
-    let scrollable = scroll_view(content).controller(scroll).dark().build();
+    let scrollable = scroll_view(content).controller(scroll).build();
 
     let scroll_container = View::new()
         .style(
@@ -141,11 +141,9 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
     View::new()
         .style(
             Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
                 .flex_direction(FlexDirection::Column)
-                .padding(Space::Px(32.0))
-                .gap(Space::Px(16.0))
+                .padding(Space::Xxl)
+                .gap(Space::Lg)
                 .background(colors.background),
         )
         .child(label("Horizontal Scroll Demo").title().build())
@@ -218,7 +216,7 @@ fn build_scroll_content() -> View {
         })
         .collect();
 
-    vstack(items).gap(Space::Md).padding(Space::Lg).build()
+    vstack(items).padding(Space::Lg).build()
 }
 
 fn overscroll_label(mode: ScrollOverscroll) -> &'static str {
@@ -236,51 +234,49 @@ pub fn scroll_scene(
     overscroll: ScrollOverscroll,
     rebuild_count: u32,
 ) -> View {
-    let theme: Box<dyn Theme> = if dark {
-        Box::new(ObsidianTheme::new())
-    } else {
-        Box::new(FrostedTheme::new())
-    };
-
     ThemeContext::set_current(if dark {
         ThemeContext::from_color_scheme(ColorScheme::Dark)
     } else {
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let colors = theme.colors();
+    let colors = ThemeContext::current_theme().colors().clone();
 
     let content = build_scroll_content();
 
     let scrollable = scroll_view(content)
         .controller(scroll)
-        .theme(&*theme)
         .overscroll(overscroll)
         .build();
 
-    // Stats — use measured dimensions from the controller
-    let content_h = scroll.content_height();
-    let viewport_h = scroll.viewport_height();
-    let max_scroll = (content_h - viewport_h).max(0.0);
-    let offset = scroll.offset();
-    let velocity = scroll.velocity();
-    let scroll_percent = if max_scroll > 0.0 {
-        (offset / max_scroll * 100.0).round()
-    } else {
-        0.0
-    };
-
     let title = label("ScrollView Demo").title().build();
 
-    let stats = label(format!(
-        "Scroll: {:5.0}px / {:5.0}px ({:3.0}%) | Velocity: {:6.1}",
-        offset.max(0.0),
-        max_scroll,
-        scroll_percent,
-        velocity
-    ))
-    .caption()
-    .build();
+    // Isolate scroll-signal reads inside a component so scrolling only patches
+    // this stats label instead of rebuilding the whole scene every frame.
+    let stats = component("scroll-stats", {
+        let scroll = scroll.clone();
+        move || {
+            let content_h = scroll.content_height();
+            let viewport_h = scroll.viewport_height();
+            let max_scroll = (content_h - viewport_h).max(0.0);
+            let offset = scroll.offset();
+            let velocity = scroll.velocity();
+            let scroll_percent = if max_scroll > 0.0 {
+                (offset / max_scroll * 100.0).round()
+            } else {
+                0.0
+            };
+            label(format!(
+                "Scroll: {:5.0}px / {:5.0}px ({:3.0}%) | Velocity: {:6.1}",
+                offset.max(0.0),
+                max_scroll,
+                scroll_percent,
+                velocity
+            ))
+            .caption()
+            .build()
+        }
+    });
 
     let overscroll_info = label(format!("Overscroll: {}", overscroll_label(overscroll)))
         .caption()
@@ -325,12 +321,7 @@ pub fn scroll_scene(
         scroll_container,
         instructions,
     ])
-    .gap(Space::Md)
     .padding(Space::Xxl)
     .build()
-    .with_style(|s| {
-        s.width_percent(100.0)
-            .height_percent(100.0)
-            .background(colors.background)
-    })
+    .with_style(move |s| s.background(colors.background))
 }

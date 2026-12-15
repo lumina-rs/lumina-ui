@@ -184,7 +184,6 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
             scroll_view(card_row)
                 .controller(cards)
                 .key_prefix("cards")
-                .theme(&*theme)
                 .show_scrollbar(false)
                 .build(),
         );
@@ -197,15 +196,12 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
         .padding(Space::Lg)
         .build();
 
-    // The dot navigation is the page's progress indicator. Scrollbars are off
-    // because their fade runs through a signal and would rebuild the tree
-    // while scrolling, hiding the zero-rebuild story in the build counter.
+    // The dot navigation is the page's progress indicator, so the standard
+    // scrollbar is hidden here.
     let page = scroll_view(content)
         .controller(page)
         .key_prefix(PAGE_KEY_PREFIX)
-        .theme(&*theme)
         .show_scrollbar(false)
-        .fill()
         .build();
 
     // Each dot owns a quarter of the page: a sub-range of one timeline.
@@ -264,8 +260,6 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
         .style(
             Style::new()
                 .column()
-                .width_percent(100.0)
-                .height_percent(100.0)
                 .position(Position::Relative)
                 .background(colors.background),
         )

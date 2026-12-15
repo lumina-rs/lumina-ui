@@ -3,7 +3,7 @@
 //! Isolated menu bar for debugging hover, submenu, and keyboard navigation.
 //!
 //! ```bash
-//! cargo run --example menu_demo --features overlays
+//! cargo ex menu_demo
 //! ```
 
 use lumina_ui::example_scenes::menu_demo::MenuDemoState;
@@ -15,7 +15,7 @@ fn main() {
     lumina_ui::app("Menu Demo")
         .size(700, 500)
         .min_size(400, 200)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

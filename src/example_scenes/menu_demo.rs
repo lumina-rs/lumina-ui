@@ -1,6 +1,6 @@
 //! Scene function for `examples/menu_demo.rs`.
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal, Style, View};
+use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal, View};
 
 use crate::layout::{label, vstack};
 use crate::theme::{Space, ThemeContext};
@@ -255,23 +255,14 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
     let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
     let on_off = |b: bool| if b { "On" } else { "Off" };
 
-    let status_banner = View::new()
-        .style(
-            Style::new()
-                .column()
-                .gap(Space::Xs)
-                .padding(Space::Md)
-                .background(colors.surface)
-                .corner_radius(lumina::Radius::Md)
-                .border(1.0, colors.border),
-        )
-        .child(
+    let status_banner = crate::widgets::panel()
+        .gap(Space::Xs)
+        .padding(Space::Md)
+        .corner_radius(lumina::Radius::Md)
+        .build(vec![
             label(format!("Last action: {}", state.last_action.get()))
                 .body()
-                .color(colors.text)
                 .build(),
-        )
-        .child(
             label(format!(
                 "Sidebar: {}  ·  Toolbar: {}  ·  Status Bar: {}  ·  Zoom: {}%",
                 on_off(sidebar_on),
@@ -281,23 +272,19 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
             ))
             .caption()
             .build(),
-        );
+        ]);
 
     vstack([
         label("Menu Demo").title().into(),
         label(mode_label).caption().into(),
         bar,
         status_banner,
-        View::new().style(Style::new().flex_grow(1.0)),
+        crate::layout::spacer().into(),
         label("\u{2318}D: toggle theme  |  Q: quit")
             .caption()
             .into(),
     ])
-    .gap(Space::Md)
     .padding(Space::Xl)
     .build()
-    .with_style(|s| {
-        let bg = ThemeContext::current_theme().colors().background;
-        s.width_percent(100.0).height_percent(100.0).background(bg)
-    })
+    .with_style(move |s| s.background(colors.background))
 }

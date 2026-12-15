@@ -1,4 +1,4 @@
-//! The library the viewer opens with: twelve plates it draws itself.
+//! The library the viewer opens with: thirteen plates it draws itself.
 //!
 //! A photo viewer with no photos in it is a poor demonstration, and a photo
 //! viewer that ships photographs is a licensing question, a megabyte of
@@ -209,7 +209,7 @@ struct Spec {
     height: u32,
 }
 
-/// Twelve plates across six compositions and two palettes, at aspect ratios
+/// Thirteen plates across compositions and palettes, at aspect ratios
 /// a camera produces — 3:2 and 2:3, 16:9, 4:3 and 3:4, 4:5, and square.
 const SPECS: &[Spec] = &[
     Spec {

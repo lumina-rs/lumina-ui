@@ -44,7 +44,7 @@ use std::time::Duration;
 
 use lumina::{ColorScheme, Key, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
-use lumina_ui::theme::{Space, ThemeContext, frosted_palette};
+use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::{Radius, component};
 
 fn main() {
@@ -65,9 +65,11 @@ fn main() {
     lumina_ui::app("component_clock")
         .size(720, 420)
         .min_size(520, 300)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
+        .global_shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
         .on_interval(Duration::from_millis(100), {
             // Advance the clock signal every 100 ms. `on_interval`
             // schedules a `ControlFlow::WaitUntil` so the runner
@@ -86,6 +88,7 @@ fn main() {
 
             move |_cx| {
                 parent_builds.set(parent_builds.get() + 1);
+                let colors = ThemeContext::current_theme().colors().clone();
 
                 // Static left panel — describes the demo. Reads no
                 // reactive state, so it doesn't pull the parent build
@@ -115,10 +118,9 @@ fn main() {
                 .gap(Space::Lg)
                 .padding(Space::Xl)
                 .build()
-                .with_style(|s| {
-                    s.width(320.0)
-                        .background(frosted_palette::SURFACE)
-                        .corner_radius(Radius::Px(12.0))
+                .with_style({
+                    let surface = colors.surface;
+                    move |s| s.width(320.0).background(surface).corner_radius(Radius::Lg)
                 });
 
                 // Clock panel. The `component("clock", ...)` wrapper
@@ -131,6 +133,7 @@ fn main() {
                     let time = time.clone();
                     let parent_builds = parent_builds.clone();
                     let clock_builds = clock_builds.clone();
+                    let surface_elevated = colors.surface_elevated;
                     move || {
                         clock_builds.set(clock_builds.get() + 1);
 
@@ -146,13 +149,12 @@ fn main() {
                                 .caption()
                                 .build(),
                         ])
-                        .gap(Space::Md)
                         .padding(Space::Xl)
                         .build()
-                        .with_style(|s| {
+                        .with_style(move |s| {
                             s.flex_grow(1.0)
-                                .background(frosted_palette::SURFACE_ELEVATED)
-                                .corner_radius(Radius::Px(12.0))
+                                .background(surface_elevated)
+                                .corner_radius(Radius::Lg)
                         })
                     }
                 });
@@ -161,7 +163,7 @@ fn main() {
                     .gap(Space::Lg)
                     .padding(Space::Xl)
                     .build()
-                    .with_style(|s| s.background(frosted_palette::BACKGROUND))
+                    .with_style(move |s| s.background(colors.background))
             }
         })
         .run()

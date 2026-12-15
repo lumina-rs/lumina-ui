@@ -51,7 +51,7 @@ fn tabs_specimen(state: &WidgetsDemoState) -> View {
         "Tabs",
         "Lateral movement inside one screen — peers, not a hierarchy. The \
          indicator animates between them.",
-        vstack([bar, body]).gap(Space::Md).build(),
+        vstack([bar, body]).build(),
     )
 }
 
@@ -230,7 +230,7 @@ fn menu_bar_specimen(state: &WidgetsDemoState) -> View {
         "Menu bar",
         "Click a title to open; while one is open, hovering another switches \
          to it. Submenus open on hover after a short delay.",
-        vstack([bar, status]).gap(Space::Md).build(),
+        vstack([bar, status]).build(),
     )
 }
 
@@ -380,8 +380,7 @@ fn tiers_specimen() -> View {
         .gap(Space::Xs)
         .build()
         .with_style(move |s| {
-            s.flex_grow(1.0)
-                .flex_basis_percent(0.0)
+            s.flex(1.0)
                 .padding(Space::Lg)
                 .background(background)
                 .corner_radius(Radius::Md)
@@ -398,9 +397,7 @@ fn tiers_specimen() -> View {
             colors.surface_elevated,
         ),
     ])
-    .gap(Space::Md)
-    .build()
-    .with_style(|s| s.width_percent(100.0));
+    .build();
 
     specimen(
         "Surface tiers",
@@ -548,7 +545,6 @@ fn disclosure_specimen(state: &WidgetsDemoState) -> View {
                  assistive technology.",
             ),
         ])
-        .gap(Space::Md)
         .build(),
     )
 }

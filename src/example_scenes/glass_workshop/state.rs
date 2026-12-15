@@ -355,12 +355,11 @@ pub struct WorkshopState {
     /// [`Self::split_ratio`] is never written, so expanding restores the
     /// exact previous layout.
     pub inspector_minified: Signal<bool>,
-    /// Measured size of the canvas pane in logical px, written by the
-    /// binary's `after_layout` callback (the pane is only knowable after
-    /// layout). Seeded with the default-window estimate so the first frame
-    /// fits approximately instead of flashing at 1:1; `Signal::set` dedupes
-    /// on equality, so steady-state layouts don't rebuild the canvas.
-    pub canvas_pane: Signal<[f32; 2]>,
+    /// Measured size of the canvas pane in logical px, populated by
+    /// `register_measured_size("workshop-canvas", ...)` after layout. Seeded
+    /// with the default-window estimate so the first frame fits approximately
+    /// instead of flashing at 1:1.
+    pub canvas_pane: Signal<crate::Viewport>,
     /// Split view ratio between canvas and inspector panes.
     pub split_ratio: Signal<f32>,
     /// Open/closed state for the inspector's shape `select` dropdown.
@@ -411,12 +410,8 @@ pub struct WorkshopState {
     /// Displacement tabs host content (3 color pickers, several sliders,
     /// shape-dependent fields) that overruns one viewport at the default
     /// 720px window height — `scroll_view(body).controller(...)` fills the
-    /// inspector pane automatically. Bounds are auto-measured each
-    /// frame by `update_bounds(tree)` in an `after_layout` callback wired
-    /// up in `examples/glass_workshop.rs`; physics tick by the same.
-    /// `ScrollController` clones share the underlying signal state, so
-    /// taking `&state.inspector_scroll` here and `state.clone()` into the
-    /// binary's callbacks all read/write the same scroll position.
+    /// inspector pane automatically, and the app runner drives its bounds,
+    /// physics, and offsets through the scroll registry.
     pub inspector_scroll: ScrollController,
     /// Persistent state for the inspector's color swatches. Each owns its
     /// popover's open signal and the picker's `Signal<Hsv>` — both must
@@ -514,8 +509,11 @@ impl WorkshopState {
             inspector_minified: Signal::new(false),
             zoom_select_open: Signal::new(false),
             // Default 1100×720 window at the 0.58 split → ~638×720 canvas
-            // pane. Corrected by the first after_layout measurement.
-            canvas_pane: Signal::new([638.0, 720.0]),
+            // pane. Updated by `register_measured_size` after the first layout.
+            canvas_pane: Signal::new(crate::Viewport {
+                width: 638.0,
+                height: 720.0,
+            }),
             // 0.58 gives the inspector ~460px at the default 1100px window
             // width — enough headroom for the four tab labels (through
             // Lighting) to fit without truncation, while the canvas pane
@@ -537,11 +535,8 @@ impl WorkshopState {
             inspector_advanced_expanded: Signal::new(false),
             active_tab: Signal::new(0),
             drag: Rc::new(Cell::new(MoveGesture::default())),
-            // Zero initial bounds — `update_bounds(tree)` in the binary's
-            // after_layout fills in actual viewport/content sizes on the
-            // first frame. `key_prefix("inspector")` namespaces the keyed
-            // scroll-content/viewport nodes so the binary can apply
-            // `set_scroll_offset_by_key("inspector-scroll-content", ...)`.
+            // Zero initial bounds — the app runner measures viewport/content
+            // sizes and drives offsets automatically through the scroll registry.
             inspector_scroll: ScrollController::new(0.0, 0.0).key_prefix("inspector"),
             // HSV signals start at black; inspector::reseed_color_pickers
             // sets real values on first selection.

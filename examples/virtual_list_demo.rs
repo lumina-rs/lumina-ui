@@ -52,8 +52,7 @@ fn main() {
     lumina_ui::app("Virtual List Demo")
         .size(520, 640)
         .min_size(360, 400)
-        .scroll(false)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(Shortcut::key_only(Key::T), "Top", {
             let (state, animated) = (state.clone(), animated.clone());
             move || jump(&state, &animated, 0)
@@ -81,12 +80,7 @@ fn main() {
             move || stats_tick.update(|t| *t += 1)
         })
         .build(move |_cx| {
-            let theme = ThemeContext::current_theme();
-            let colors = theme.colors();
-            let (sm, md) = {
-                let sp = theme.spacing();
-                (sp.sm, sp.md)
-            };
+            let colors = ThemeContext::current_theme().colors().clone();
 
             let header = label(format!(
                 "{ROWS} rows, every seventh {HEADING_ROW:.0}px, the rest {ROW:.0}px — \
@@ -134,7 +128,7 @@ fn main() {
                             .build()
                     };
                     text.with_style(move |s| {
-                        let s = s.padding_vh(Space::Px(sm), Space::Px(md));
+                        let s = s.padding_vh(Space::Sm, Space::Md);
                         if heading {
                             s.background(colors.surface)
                         } else {
@@ -154,17 +148,13 @@ fn main() {
             .build();
 
             vstack([
-                header.with_style(move |s| s.padding(Space::Px(md))),
-                stats.with_style(move |s| s.padding_vh(Space::Px(0.0), Space::Px(md))),
+                header.with_style(|s| s.padding(Space::Md)),
+                stats.with_style(|s| s.padding_vh(Space::None, Space::Md)),
                 list,
             ])
             .gap(Space::Xs)
             .build()
-            .with_style(move |s| {
-                s.width_percent(100.0)
-                    .height_percent(100.0)
-                    .background(colors.background)
-            })
+            .with_style(move |s| s.background(colors.background))
         })
         .run()
         .expect("failed to run app");

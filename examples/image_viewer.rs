@@ -1,13 +1,13 @@
 //! Image viewer — a photo library.
 //!
 //! A reflowing grid of every photograph in the library, virtualized so the
-//! pane holds a real folder, over twelve plates the example draws itself.
+//! pane holds a real folder, over thirteen plates the example draws itself.
 //! Opening one fills the window with it, pannable and zoomable.
 //!
 //! # Running
 //!
 //! ```bash
-//! cargo run --example image_viewer
+//! cargo ex image_viewer
 //! ```
 //!
 //! # Controls

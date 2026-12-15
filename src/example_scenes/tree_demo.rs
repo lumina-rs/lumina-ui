@@ -5,9 +5,9 @@ use std::collections::HashSet;
 use lumina::{ColorScheme, Radius, Signal, Style, View};
 
 use crate::ScrollController;
-use crate::icons::WidgetIcons;
+use crate::component::component;
 use crate::layout::{hstack, label, spacer, vstack};
-use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
+use crate::theme::{Space, ThemeContext};
 use crate::widgets::{TreeNode, tree_view};
 
 /// Generates a synthetic file system tree with the given depth and branching factor.
@@ -109,7 +109,6 @@ pub fn scene(
     expanded: &Signal<HashSet<u64>>,
     selected: &Signal<Option<u64>>,
     scroll: &ScrollController,
-    icons: Option<WidgetIcons>,
 ) -> View {
     ThemeContext::set_current(if dark {
         ThemeContext::from_color_scheme(ColorScheme::Dark)
@@ -117,15 +116,9 @@ pub fn scene(
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let mut theme: Box<dyn Theme> = if dark {
-        Box::new(ObsidianTheme::new())
-    } else {
-        Box::new(FrostedTheme::new())
-    };
-    if let Some(icons) = icons {
-        theme.set_widget_icons(icons);
-    }
-    let colors = theme.colors();
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors().clone();
+    let item_height = theme.list().item_height;
 
     // Tree view
     let selected_val = selected.get();
@@ -136,7 +129,6 @@ pub fn scene(
     })
     .expanded_signal(expanded.clone())
     .controller(scroll)
-    .theme(&*theme)
     .on_select({
         let selected = selected.clone();
         move |id| selected.set(Some(id))
@@ -149,17 +141,8 @@ pub fn scene(
 
     let tree_view = tree.build();
 
-    // Stats
     let total_nodes = count_nodes(nodes);
     let visible_nodes = count_visible(nodes, &expanded_snapshot);
-    let scroll_offset = scroll.offset();
-    let viewport_height = scroll.viewport_height();
-    let item_height = theme.list().item_height;
-    let rendered = {
-        let first = (scroll_offset / item_height).floor() as usize;
-        let last = ((scroll_offset + viewport_height) / item_height).ceil() as usize;
-        last.saturating_sub(first).min(visible_nodes)
-    };
 
     let title = label("Virtualized Tree View").title().build();
 
@@ -167,27 +150,42 @@ pub fn scene(
         .caption()
         .build();
 
-    let stats = hstack([
-        label(format!("Total: {total_nodes}")).caption().build(),
-        label(format!("Expanded: {visible_nodes}"))
-            .caption()
-            .build(),
-        {
-            let mut l = label(format!("Rendered: {rendered}")).caption();
-            if rendered < visible_nodes {
-                l = l.color(colors.success);
-            }
-            l.build()
-        },
-        label(format!(
-            "Selected: {}",
-            selected_val.map_or("-".into(), |id| id.to_string())
-        ))
-        .caption()
-        .build(),
-    ])
-    .gap(Space::Lg)
-    .build();
+    // Isolate scroll-signal reads inside a component so scrolling only patches
+    // the stats strip instead of rebuilding the whole tree every frame.
+    let stats = component("tree-stats", {
+        let scroll = scroll.clone();
+        let success = colors.success;
+        move || {
+            let scroll_offset = scroll.offset();
+            let viewport_height = scroll.viewport_height();
+            let rendered = {
+                let first = (scroll_offset / item_height).floor() as usize;
+                let last = ((scroll_offset + viewport_height) / item_height).ceil() as usize;
+                last.saturating_sub(first).min(visible_nodes)
+            };
+            hstack([
+                label(format!("Total: {total_nodes}")).caption().build(),
+                label(format!("Expanded: {visible_nodes}"))
+                    .caption()
+                    .build(),
+                {
+                    let mut l = label(format!("Rendered: {rendered}")).caption();
+                    if rendered < visible_nodes {
+                        l = l.color(success);
+                    }
+                    l.build()
+                },
+                label(format!(
+                    "Selected: {}",
+                    selected_val.map_or("-".into(), |id| id.to_string())
+                ))
+                .caption()
+                .build(),
+            ])
+            .gap(Space::Lg)
+            .build()
+        }
+    });
 
     let tree_container = View::new()
         .style(
@@ -208,7 +206,7 @@ pub fn scene(
         ])
         .build();
 
-    let content = vstack([
+    vstack([
         title,
         subtitle,
         stats,
@@ -217,16 +215,7 @@ pub fn scene(
         spacer().min(4.0).into(),
         instructions,
     ])
-    .gap(Space::Md)
     .padding(Space::Xxl)
-    .build();
-
-    View::new()
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .background(colors.background),
-        )
-        .child(content)
+    .build()
+    .with_style(move |s| s.background(colors.background))
 }

@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use lumina::{AlignItems, Color, Modifier, Overflow, Radius, Style, View};
+use lumina::{Color, Modifier, Overflow, Radius, Style, View};
 
 use super::chrome::{actions, cell, colors, note, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
@@ -70,7 +70,7 @@ fn toasts(state: &WidgetsDemoState) -> View {
     if visible_cards.is_empty() {
         card_section.push(note("All sample toasts dismissed."));
     } else {
-        card_section.push(vstack(visible_cards).gap(Space::Md).build());
+        card_section.push(vstack(visible_cards).build());
     }
     if any_dismissed {
         let reset = button("Reset sample toasts")
@@ -82,7 +82,7 @@ fn toasts(state: &WidgetsDemoState) -> View {
             });
         card_section.push(actions([reset]));
     }
-    let cards = vstack(card_section).gap(Space::Md).build();
+    let cards = vstack(card_section).build();
 
     let triggers = hstack(TOAST_SAMPLES.iter().map(|(variant, name, message)| {
         button(*name)
@@ -137,15 +137,13 @@ fn progress(state: &WidgetsDemoState) -> View {
                 "Not started",
                 progress_bar(0.0).label("Not started").build(),
             )
-            .with_style(|s| s.flex_grow(1.0).flex_basis_percent(0.0)),
+            .with_style(|s| s.flex(1.0)),
             cell("Complete", progress_bar(1.0).label("Complete").build())
-                .with_style(|s| s.flex_grow(1.0).flex_basis_percent(0.0)),
+                .with_style(|s| s.flex(1.0)),
         ])
         .gap(Space::Lg)
-        .build()
-        .with_style(|s| s.width_percent(100.0)),
+        .build(),
     ])
-    .gap(Space::Md)
     .build();
 
     let controls = hstack([
@@ -155,8 +153,6 @@ fn progress(state: &WidgetsDemoState) -> View {
         step("−10%", -0.1),
         step("+10%", 0.1),
     ])
-    .align(AlignItems::Center)
-    .gap(Space::Md)
     .build();
 
     specimen(
@@ -185,7 +181,6 @@ fn badges(state: &WidgetsDemoState) -> View {
         badge("Deprecated").variant(BadgeVariant::Warning).build(),
         badge("Failing").variant(BadgeVariant::Error).build(),
     ])
-    .gap(Space::Md)
     .build();
 
     let filters = hstack(
@@ -202,7 +197,6 @@ fn badges(state: &WidgetsDemoState) -> View {
                     .build()
             }),
     )
-    .gap(Space::Md)
     .build();
 
     specimen(
@@ -229,15 +223,12 @@ fn placeholders(state: &WidgetsDemoState) -> View {
     } else {
         vstack([
             hstack([skeleton_circle(40.0), skeleton().lines(2).build()])
-                .align(AlignItems::Center)
                 .gap(Space::Lg)
                 .build(),
             skeleton_line().width_percent(90.0).build(),
             skeleton_line().width_percent(60.0).build(),
         ])
-        .gap(Space::Md)
         .build()
-        .with_style(|s| s.width_percent(100.0))
     };
 
     let swap = button(if loaded {
@@ -369,7 +360,7 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
         "Table",
         "Sorting, multi-select, resizable columns, and striped rows — all \
          driven by signals the app owns.",
-        vstack([framed, note(hint)]).gap(Space::Md).build(),
+        vstack([framed, note(hint)]).build(),
     )
 }
 
@@ -414,7 +405,7 @@ fn tree_specimen(state: &WidgetsDemoState) -> View {
         "Tree view",
         "Hierarchy with independent expansion and selection — the expanded set \
          is a signal, so an app can restore it.",
-        vstack([builder.build(), note(hint)]).gap(Space::Md).build(),
+        vstack([builder.build(), note(hint)]).build(),
     )
 }
 

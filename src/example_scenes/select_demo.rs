@@ -257,9 +257,7 @@ pub fn scene(
     .theme(&demo)
     .build();
 
-    let select_section = vstack([label("Dropdown").body().into(), select_widget])
-        .gap(Space::Md)
-        .build();
+    let select_section = vstack([label("Dropdown").body().into(), select_widget]).build();
 
     // Slider controls
     let mr_val = menu_radius.get();
@@ -344,7 +342,6 @@ pub fn scene(
                 highlight_inset,
             ),
         ])
-        .gap(Space::Md)
         .build(),
         label(format!(
             "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
@@ -362,15 +359,13 @@ pub fn scene(
     let content = vstack([header, select_section, controls, spacer().into(), footer])
         .gap(Space::Xl)
         .build()
-        .with_style(|s| s.width_percent(100.0).flex_grow(1.0));
+        .with_style(|s| s.flex_grow(1.0));
 
     View::new()
         .style(
             Style::new()
                 .column()
-                .width_percent(100.0)
-                .height_percent(100.0)
-                .padding(Space::Px(32.0))
+                .padding(Space::Xxl)
                 .background(tc.background),
         )
         .children(vec![content])

@@ -6,8 +6,7 @@
 //! ([`THEME_NAMES`](super::themes::THEME_NAMES)).
 
 use lumina::{
-    AlignItems, ImeAction, ImeContentKind, ImeContentType, JustifyContent, RichText, Signal, Space,
-    SpanStyle, Style, TextSpan, View,
+    ImeAction, ImeContentKind, ImeContentType, RichText, Signal, Space, SpanStyle, TextSpan, View,
 };
 
 use super::themes::{self, THEME_NAMES};
@@ -154,16 +153,9 @@ pub fn scene(state: &FormDemoState) -> View {
         .build()
         .with_style(|s| s.width(160.0));
 
-    let header_row = View::new()
-        .style(
-            Style::new()
-                .row()
-                .align(AlignItems::Center)
-                .justify(JustifyContent::SpaceBetween)
-                .gap(Space::Sm)
-                .width_percent(100.0),
-        )
-        .children(vec![title, theme_picker]);
+    let header_row = hstack([title, crate::layout::spacer().into(), theme_picker])
+        .gap(Space::Sm)
+        .build();
 
     let subtitle = rich_label(
         RichText::new()
@@ -206,23 +198,19 @@ pub fn scene(state: &FormDemoState) -> View {
             .content_type(ImeContentType::new(ImeContentKind::Password))
             .reveal(revealed)
             .build()
-            .with_style(|s| s.flex_grow(1.0).flex_basis(0.0).min_width(0.0));
+            .with_style(|s| s.flex(1.0).min_width(0.0));
         let toggle_btn = button(if revealed { "Hide" } else { "Show" })
             .key("password-reveal")
             .variant(ButtonVariant::Secondary)
             .build()
             .on_click(move || reveal_sig.update(|r| *r = !*r));
-        hstack([input, toggle_btn])
-            .gap(Space::Sm)
-            .build()
-            .with_style(|s| s.width_percent(100.0))
+        hstack([input, toggle_btn]).gap(Space::Sm).build()
     };
 
     let seats_input = number_input(&state.seats)
         .key("seats")
         .range(1.0, 99.0)
         .step(1.0)
-        .precision(0)
         .build();
 
     let notes_input = text_area(&state.notes)
@@ -367,33 +355,27 @@ pub fn scene(state: &FormDemoState) -> View {
     };
     let touch_hint = format!("{theme_name}: {handle_desc} + {loupe_desc} — {gesture_desc}.");
 
-    let hints_card = panel()
-        .gap(Space::Sm)
-        .build(vec![
-            label("Touch & Keyboard Tips").subheading().build(),
-            label(touch_hint).caption().build(),
-            rich_label(
-                RichText::new()
-                    .push(TextSpan::new("Tab").style(SpanStyle::new().bold()))
-                    .text(": Next field  ·  ")
-                    .push(TextSpan::new("⌘D / Ctrl+D").style(SpanStyle::new().bold()))
-                    .text(": Cycle theme  ·  ")
-                    .push(TextSpan::new("Esc").style(SpanStyle::new().bold()))
-                    .text(": Quit"),
-            )
-            .caption()
-            .build(),
-        ])
-        .with_style(|s| s.width_percent(100.0));
+    let hints_card = panel().gap(Space::Sm).build(vec![
+        label("Touch & Keyboard Tips").subheading().build(),
+        label(touch_hint).caption().build(),
+        rich_label(
+            RichText::new()
+                .bold("Tab")
+                .text(": Next field  ·  ")
+                .bold("⌘D / Ctrl+D")
+                .text(": Cycle theme  ·  ")
+                .bold("Esc")
+                .text(": Quit"),
+        )
+        .caption()
+        .build(),
+    ]);
 
     // =========================================================================
     // Responsive Scrollable Page
     // =========================================================================
 
-    let body = vstack([header_row, subtitle, form_card, preview_card, hints_card])
-        .gap(Space::Md)
-        .build()
-        .with_style(|s| s.width_percent(100.0));
+    let body = vstack([header_row, subtitle, form_card, preview_card, hints_card]).build();
 
     let bg = colors.background;
     page(body)

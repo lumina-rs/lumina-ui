@@ -1,6 +1,6 @@
 //! Typography section: the theme's type ramp, tier by tier.
 
-use lumina::{Style, View};
+use lumina::View;
 
 use super::WidgetsDemoState;
 use super::chrome::{colors, note, specimen, specimens};
@@ -39,9 +39,7 @@ fn ramp_specimen() -> View {
                 .build()
                 .with_style(|s| s.flex_grow(1.0)),
         ])
-        .gap(Space::Md)
         .build()
-        .with_style(|s| s.width_percent(100.0))
     });
 
     specimen(
@@ -49,10 +47,7 @@ fn ramp_specimen() -> View {
         "Ten role tiers, each a unit of size, weight, leading, and tracking. \
          Widgets and Label presets ask for a tier; the theme decides what it \
          looks like.",
-        vstack(rows)
-            .gap(Space::Sm)
-            .build()
-            .with_style(|s| s.width_percent(100.0)),
+        vstack(rows).gap(Space::Sm).build(),
     )
 }
 
@@ -74,8 +69,7 @@ fn presets_specimen() -> View {
             .build(),
     ])
     .gap(Space::Sm)
-    .build()
-    .with_style(|s| s.width_percent(100.0));
+    .build();
 
     specimen(
         "Presets in copy",
@@ -86,7 +80,6 @@ fn presets_specimen() -> View {
             note("Density steps heading through caption by a pixel; display, title, subtitle, and footnote hold."),
         ])
         .gap(Space::Lg)
-        .build()
-        .with_style(|s: Style| s.width_percent(100.0)),
+        .build(),
     )
 }

@@ -137,7 +137,7 @@ fn element_inspector(element: &Element, state: &WorkshopState) -> View {
     if let Element::Lens(lens) = element {
         header_block.push(preset_rows(lens, state));
     }
-    let header = vstack(header_block).gap(Space::Md).build();
+    let header = vstack(header_block).build();
 
     let tab_bar = tabs(
         &["Transform", "Composite", "Displacement", "Lighting"],
@@ -272,7 +272,6 @@ fn transform_tab(transform: &Transform, state: &WorkshopState) -> View {
         rotation_row,
         shape_row,
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -475,7 +474,6 @@ fn composite_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         adaptive_vibrancy_group(lens, state),
         advanced_group(lens, state),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -561,7 +559,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             |c| c.displacement_edge_width,
             |c, v| c.displacement_edge_width = v,
         );
-        vstack([pull, width]).gap(Space::Md).build()
+        vstack([pull, width]).build()
     } else if shape_labels::displacement_visible(shape) {
         let strength = backdrop_f32_field(
             state,
@@ -603,7 +601,7 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         } else {
             disabled_note("Edge refraction", "Only applies to lens shapes.")
         };
-        vstack([strength, ior, edge]).gap(Space::Md).build()
+        vstack([strength, ior, edge]).build()
     } else {
         label("No displacement — pick a shape above to enable refraction.")
             .caption()
@@ -616,7 +614,6 @@ fn displacement_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         corner_smoothing_row,
         shape_specific,
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -848,7 +845,6 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         bevel_spread,
         surface_effect_group(lens, state),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -903,9 +899,7 @@ fn light_position_field(
             .tier(TextTier::Caption)
             .color(colors.text_tertiary)
             .build(),
-        hstack([pad, vstack([x_field, y_field]).gap(Space::Sm).build()])
-            .gap(Space::Md)
-            .build(),
+        hstack([pad, vstack([x_field, y_field]).gap(Space::Sm).build()]).build(),
     ])
     .gap(Space::Xs)
     .build()
@@ -1120,10 +1114,10 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                         move |v| update_material(&sig, |m| m.surface_effect_speed(v))
                     },
                 );
-                vstack([intensity, chromatic, speed]).gap(Space::Md).build()
+                vstack([intensity, chromatic, speed]).build()
             };
 
-            vstack([effect_row, animated_fields]).gap(Space::Md).build()
+            vstack([effect_row, animated_fields]).build()
         },
     )
     .build()
@@ -1349,7 +1343,7 @@ fn rim_group(lens: &LensSpec, state: &WorkshopState) -> View {
             |c| c.rim_brightness,
             |c, v| c.rim_brightness = v,
         );
-        vstack([width, fill, brightness]).gap(Space::Md).build()
+        vstack([width, fill, brightness]).build()
     })
     .build()
 }
@@ -1381,7 +1375,7 @@ fn noise_group(lens: &LensSpec, state: &WorkshopState) -> View {
             move || update_backdrop(&sig, |c| c.blue_noise = !c.blue_noise)
         });
 
-        vstack([intensity, stable, blue]).gap(Space::Md).build()
+        vstack([intensity, stable, blue]).build()
     })
     .build()
 }
@@ -1413,7 +1407,7 @@ fn adaptive_vibrancy_group(lens: &LensSpec, state: &WorkshopState) -> View {
             });
 
             let Some(adaptive) = cfg.adaptive.as_ref() else {
-                return vstack([enable]).gap(Space::Md).build();
+                return vstack([enable]).build();
             };
 
             let sample_radius = backdrop_f32_field(
@@ -1587,7 +1581,7 @@ fn advanced_group(lens: &LensSpec, state: &WorkshopState) -> View {
             .build()
         };
 
-        vstack([layer, reduced, fallback]).gap(Space::Md).build()
+        vstack([layer, reduced, fallback]).build()
     })
     .build()
 }
@@ -1746,7 +1740,7 @@ fn find_element(elements: &[Element], id: ElementId) -> Option<Element> {
     elements.iter().find(|e| e.id() == id).cloned()
 }
 
-/// Reseed the three Composite-tab swatch states from the selected
+/// Reseed the inspector's swatch states from the selected
 /// element's material — but only when the selected element changed since
 /// the last seed. Reseeding every rebuild would defeat the picker (round-
 /// trip through `Hsv::from_color` loses hue at `s=0`/`v=0` — see

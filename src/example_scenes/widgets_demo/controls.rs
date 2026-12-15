@@ -1,7 +1,7 @@
 //! The four input sections: Buttons & Actions, Selection, Text & Numbers, and
 //! Pickers.
 
-use lumina::{AlignItems, Color, ImeContentKind, ImeContentType, Radius, Signal, Style, View};
+use lumina::{Color, ImeContentKind, ImeContentType, Radius, Signal, Style, View};
 
 use super::WidgetsDemoState;
 use super::chrome::{cell, colors, note, specimen, specimens, widget_icon};
@@ -43,14 +43,13 @@ fn variants(state: &WidgetsDemoState) -> View {
         variant("Danger", ButtonVariant::Danger),
         button("Disabled").disabled(true).build(),
     ])
-    .gap(Space::Md)
     .build();
 
     specimen(
         "Variants",
         "One primary action per view; secondary and ghost carry everything else. \
          Danger is reserved for destructive work.",
-        vstack([row, last_action(state)]).gap(Space::Md).build(),
+        vstack([row, last_action(state)]).build(),
     )
 }
 
@@ -184,7 +183,6 @@ fn toggles(state: &WidgetsDemoState) -> View {
         toggle(&state.toggle_notifications, "Notifications").build(),
         toggle(&off, "Location Services").disabled(true).build(),
     ])
-    .gap(Space::Md)
     .build();
 
     specimen(
@@ -209,7 +207,6 @@ fn checkboxes(state: &WidgetsDemoState) -> View {
         box_for(&state.check_remember, "Stay signed in"),
         checkbox(false, "Unavailable option").disabled(true).build(),
     ])
-    .gap(Space::Md)
     .build();
 
     specimen(
@@ -260,9 +257,7 @@ fn slider_specimen(state: &WidgetsDemoState) -> View {
         "Slider",
         "Direct manipulation over a continuous range. Arrow keys step it once \
          focused.",
-        vstack([track, note(format!("Volume: {value:.0}%"))])
-            .gap(Space::Md)
-            .build(),
+        vstack([track, note(format!("Volume: {value:.0}%"))]).build(),
     )
 }
 
@@ -361,7 +356,6 @@ fn text_area_specimen(state: &WidgetsDemoState) -> View {
             area,
             note(format!("{} characters, {lines} lines", text.len())),
         ])
-        .gap(Space::Md)
         .build(),
     )
 }
@@ -491,7 +485,6 @@ fn color_specimen(state: &WidgetsDemoState) -> View {
             hsv.v * 100.0,
         )),
     ])
-    .align(AlignItems::Center)
     .gap(Space::Sm)
     .build();
 
@@ -523,7 +516,6 @@ fn preset(state: &WidgetsDemoState, name: &str, color: Color) -> View {
     );
 
     hstack([swatch, label(name).caption().build()])
-        .align(AlignItems::Center)
         .gap(Space::Sm)
         .build()
         .on_click({

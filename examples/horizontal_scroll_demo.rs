@@ -6,6 +6,12 @@
 //! - Auto-hiding horizontal scrollbar with fade animation
 //! - Keyboard navigation (Left/Right, Home/End)
 //!
+//! # Running
+//!
+//! ```bash
+//! cargo ex horizontal_scroll_demo
+//! ```
+//!
 //! # Controls
 //!
 //! - **Mouse wheel / Shift + wheel**: Scroll horizontally
@@ -25,7 +31,7 @@ fn main() {
     lumina_ui::app("Horizontal Scroll Demo")
         .size(600, 350)
         .min_size(400, 300)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .build({
             let scroll = scroll.clone();
 

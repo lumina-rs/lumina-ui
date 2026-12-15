@@ -22,31 +22,20 @@ fn main() {
     lumina_ui::app("List View Fill Demo")
         .size(400, 600)
         .build(move |_cx| {
-            let theme = ThemeContext::current_theme();
-            let colors = theme.colors();
+            let background = ThemeContext::current_theme().colors().background;
 
             let header = label("A list_view with no viewport_height — it fills below:")
                 .build()
-                .with_style(|s| s.padding(Space::Px(12.0)));
+                .with_style(|s| s.padding(Space::Md));
 
-            let rows = list_view(&list, items.clone(), {
-                let colors = colors.clone();
-                move |data: &String, selected: bool| {
-                    let color = if selected {
-                        colors.primary
-                    } else {
-                        colors.text
-                    };
-                    label(data.clone()).color(color).build()
-                }
+            let rows = list_view(&list, items.clone(), move |data: &String, _selected| {
+                label(data.clone()).build()
             })
             .build(); // fill is the default — no viewport_height
 
-            vstack([header, rows]).build().with_style(move |s| {
-                s.width_percent(100.0)
-                    .height_percent(100.0)
-                    .background(colors.background)
-            })
+            vstack([header, rows])
+                .build()
+                .with_style(move |s| s.background(background))
         })
         .run()
         .expect("failed to run app");

@@ -8,6 +8,12 @@
 //! - Dark/light theme support
 //! - **Overscroll modes**: Bounce (rubber-band), Clamp (hard stop), Glow (edge glow)
 //!
+//! # Running
+//!
+//! ```bash
+//! cargo ex scroll_demo
+//! ```
+//!
 //! # Controls
 //!
 //! - **Mouse wheel**: Scroll the content
@@ -38,7 +44,7 @@ fn main() {
     lumina_ui::app("Lumina UI - ScrollView Demo")
         .size(600, 600)
         .min_size(400, 400)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

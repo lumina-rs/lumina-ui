@@ -25,7 +25,7 @@
 //! # Running
 //!
 //! ```bash
-//! cargo run --release --example component_os_shell
+//! cargo ex component_os_shell --release
 //! ```
 //!
 //! Press `Esc` to quit.
@@ -49,9 +49,11 @@ fn main() {
     lumina_ui::app("component_os_shell")
         .size(1100, 720)
         .min_size(900, 560)
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
+        .global_shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
         // Clock tick — fires the `taskbar.clock` component's signal
         // once per second. Only that subtree is patched into the tree;
         // the parent build closure does not re-run.

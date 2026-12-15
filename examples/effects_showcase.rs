@@ -3,6 +3,12 @@
 //! Each page shows one material effect applied to a variety of shapes:
 //! circles, pills, hexagons, stars, rounded rects, and more.
 //!
+//! # Running
+//!
+//! ```bash
+//! cargo ex effects_showcase
+//! ```
+//!
 //! # Controls
 //!
 //! - **Left/Right** — Page through effects
@@ -24,10 +30,12 @@ fn main() {
     lumina_ui::app("Effects Showcase — Lumina UI")
         .size(900, 700)
         .min_size(700, 550)
-        .shortcut(Shortcut::key_only(Key::Escape), "Quit", || {
-            std::process::exit(0)
-        })
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(
+            Shortcut::key_only(Key::Escape),
+            "Quit",
+            lumina_ui::request_close,
+        )
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",

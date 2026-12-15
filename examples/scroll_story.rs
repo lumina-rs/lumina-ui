@@ -5,6 +5,12 @@
 //! timeline, and a dot navigation that fills with page progress. The build
 //! counter in the corner does not move while the page scrolls.
 //!
+//! # Running
+//!
+//! ```bash
+//! cargo ex scroll_story
+//! ```
+//!
 //! # Controls
 //!
 //! - **Mouse wheel / arrows / Page Up/Down**: scroll the page
@@ -16,15 +22,15 @@ use lumina_ui::ScrollController;
 use lumina_ui::example_scenes::scroll_story;
 
 fn main() {
-    // Content extents start at 0 and are measured after layout.
-    let page = ScrollController::new(720.0, 0.0);
+    // Both viewport and content extents start at 0 and are measured after layout.
+    let page = ScrollController::new(0.0, 0.0);
     let cards = ScrollController::horizontal(scroll_story::CAROUSEL_WIDTH, 0.0);
     let builds = Signal::new(0u32);
 
     lumina_ui::app("Lumina UI - Scroll Story")
         .size(480, 720)
         .min_size(360, 480)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .after_build({
             let builds = builds.clone();
             move |_tree| builds.update(|c| *c += 1)

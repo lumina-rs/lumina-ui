@@ -28,10 +28,8 @@ fn main() {
     lumina_ui::app("Number Input Demo")
         .size(480, 400)
         .min_size(320, 300)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
-        .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
-            std::process::exit(0)
-        })
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
+        .global_shortcut(Shortcut::quit(), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
@@ -43,8 +41,7 @@ fn main() {
             let percentage = percentage.clone();
 
             move |_cx| {
-                let theme = ThemeContext::current_theme();
-                let colors = theme.colors();
+                let background = ThemeContext::current_theme().colors().background;
 
                 let title = label("Number Input").title().build();
 
@@ -60,7 +57,6 @@ fn main() {
                     .key("temperature")
                     .range(-40.0, 120.0)
                     .step(0.5)
-                    .theme(&*theme)
                     .build();
                 let temp_row = hstack([temp_label, temp_input]).gap(Space::Lg).build();
 
@@ -70,7 +66,6 @@ fn main() {
                     .key("quantity")
                     .range(1.0, 99.0)
                     .step(1.0)
-                    .theme(&*theme)
                     .build();
                 let qty_row = hstack([qty_label, qty_input]).gap(Space::Lg).build();
 
@@ -81,7 +76,6 @@ fn main() {
                     .range(0.0, 100.0)
                     .step(5.0)
                     .scroll_to_step(ScrollToStep::Always)
-                    .theme(&*theme)
                     .build();
                 let pct_row = hstack([pct_label, pct_input]).gap(Space::Lg).build();
 
@@ -90,7 +84,6 @@ fn main() {
                 let dis_input = number_input(&NumberInputState::new(42.0))
                     .key("disabled")
                     .disabled(true)
-                    .theme(&*theme)
                     .build();
                 let dis_row = hstack([dis_label, dis_input]).gap(Space::Lg).build();
 
@@ -111,10 +104,10 @@ fn main() {
                 vstack([
                     title, hint, temp_row, qty_row, pct_row, dis_row, readout, footer,
                 ])
-                    .gap(Space::Lg)
-                    .padding(Space::Xxl)
-                    .build()
-                    .with_style(|s| s.background(colors.background))
+                .gap(Space::Lg)
+                .padding(Space::Xxl)
+                .build()
+                .with_style(move |s| s.background(background))
             }
         })
         .run().expect("failed to run app");

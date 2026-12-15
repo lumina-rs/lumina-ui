@@ -136,8 +136,6 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
         spacer().build(),
         theme_picker(state),
     ])
-    .align(AlignItems::Center)
-    .gap(Space::Md)
     .build()
     .key("gallery-nav-bar-row")
     .with_style(move |s| {
@@ -201,7 +199,6 @@ fn hero(state: &WidgetsDemoState) -> View {
         stat(badge("30+ widgets").variant(BadgeVariant::Info)),
         stat(badge(format!("{} themes", THEME_NAMES.len())).variant(BadgeVariant::Success)),
     ])
-    .gap(Space::Md)
     .build();
 
     vstack([
@@ -216,7 +213,6 @@ fn hero(state: &WidgetsDemoState) -> View {
         counts,
         theme_hint(state),
     ])
-    .gap(Space::Md)
     .build()
 }
 
@@ -335,9 +331,7 @@ fn pager(state: &WidgetsDemoState, index: usize) -> View {
         spacer().build(),
         step(next, format!("{}  ›", route_title(&Route::Section(next)))),
     ])
-    .gap(Space::Md)
     .build()
-    .with_style(|s| s.width_percent(100.0))
 }
 
 // =============================================================================
@@ -402,16 +396,17 @@ fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
             .build(),
         label(meta.title).body().build(),
     ])
-    .align(AlignItems::Center)
-    .gap(Space::Md)
     .build()
     .with_style(move |s| {
-        s.width_percent(100.0)
-            .padding_vh(Space::Md, Space::Md)
+        s.padding(Space::Md)
             .background(background)
             .corner_radius(Radius::Md)
     })
-    .hover_style(StyleOverride::new().background(colors.hover_overlay))
+    .hover_style(StyleOverride::new().background(colors.hover_on(if current {
+        colors.selection
+    } else {
+        colors.surface
+    })))
     .role(Role::Button)
     .label(meta.title)
     .on_click({
@@ -474,11 +469,7 @@ pub(super) fn cell(caption: &str, content: View) -> View {
 pub(super) fn actions(controls: impl IntoIterator<Item = View>) -> View {
     let mut children: Vec<View> = controls.into_iter().collect();
     children.push(spacer().build());
-    hstack(children)
-        .align(AlignItems::Center)
-        .gap(Space::Md)
-        .build()
-        .with_style(|s| s.width_percent(100.0))
+    hstack(children).build()
 }
 
 /// A flat content block one surface tier up — for the inner surfaces inside a

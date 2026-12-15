@@ -11,7 +11,7 @@
 //! pixels. A viewer that decoded eagerly, or held what it decoded, would be
 //! the same program and would not survive a real folder.
 //!
-//! It opens on twelve plates it draws itself — see [`samples`] for why it
+//! It opens on thirteen plates it draws itself — see [`samples`] for why it
 //! ships no photographs.
 
 mod chrome;

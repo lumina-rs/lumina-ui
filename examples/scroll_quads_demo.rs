@@ -5,6 +5,12 @@
 //! - Scroll physics/interpolation
 //! - Text rendering/layout
 //!
+//! # Running
+//!
+//! ```bash
+//! cargo ex scroll_quads_demo
+//! ```
+//!
 //! # Controls
 //!
 //! - **Mouse wheel**: Scroll the content
@@ -22,7 +28,7 @@ fn main() {
     lumina_ui::app("Scroll Demo (Quads Only)")
         .size(500, 500)
         .min_size(300, 300)
-        .shortcut(Shortcut::key_only(Key::Q), "Quit", || std::process::exit(0))
+        .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .build({
             let scroll = scroll.clone();
 

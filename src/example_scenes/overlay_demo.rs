@@ -1,21 +1,16 @@
 //! Scene function for `examples/overlay_demo.rs`.
 
-use lumina::{Color, ColorScheme, Radius, Signal, Style, View};
+use lumina::{Color, ColorScheme, Radius, Signal, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
-use crate::theme::{FrostedTheme, ObsidianTheme, Space, Theme, ThemeContext};
-use crate::widgets::{ButtonVariant, button, dialog_shell};
+use crate::theme::{Space, ThemeContext};
+use crate::widgets::{ButtonVariant, button, dialog_shell, panel};
 use crate::{Alignment, ModalBackdrop};
 
 /// Builds modal content using `dialog_shell`.
-fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>, status: Signal<String>) -> View {
-    let theme: Box<dyn Theme> = if dark_mode {
-        Box::new(ObsidianTheme::new())
-    } else {
-        Box::new(FrostedTheme::new())
-    };
-    let text_secondary = theme.colors().text_secondary;
+fn build_modal_content(show_modal: Signal<bool>, status: Signal<String>) -> View {
+    let text_secondary = ThemeContext::current_theme().colors().text_secondary;
 
     let body = label("Are you sure you want to proceed?\nThis action cannot be undone.")
         .body()
@@ -28,7 +23,6 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>, status: Signal
     let status_delete = status;
 
     dialog_shell("Confirm Action", body)
-        .theme(&*theme)
         .width(360.0)
         .body_padding(Space::Lg)
         .danger(true)
@@ -48,33 +42,22 @@ fn build_modal_content(dark_mode: bool, show_modal: Signal<bool>, status: Signal
 
 /// Builds the overlay demo view.
 pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> View {
-    let theme: Box<dyn Theme> = if dark {
-        Box::new(ObsidianTheme::new())
-    } else {
-        Box::new(FrostedTheme::new())
-    };
-
     ThemeContext::set_current(if dark {
         ThemeContext::from_color_scheme(ColorScheme::Dark)
     } else {
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let colors = theme.colors();
+    let colors = ThemeContext::current_theme().colors().clone();
     let text_secondary = colors.text_secondary;
 
     let modal = Modal::new(show_modal)
         .key("settings-modal")
-        .trigger(
-            button("Open Modal")
-                .variant(ButtonVariant::Primary)
-                .theme(&*theme)
-                .build(),
-        )
+        .trigger(button("Open Modal").variant(ButtonVariant::Primary).build())
         .content({
             let show_modal = show_modal.clone();
             let status = status.clone();
-            move || build_modal_content(dark, show_modal.clone(), status.clone())
+            move || build_modal_content(show_modal.clone(), status.clone())
         })
         .backdrop(ModalBackdrop::Blur {
             radius: 4.0,
@@ -89,7 +72,6 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
         .trigger(
             button("Save")
                 .variant(ButtonVariant::Secondary)
-                .theme(&*theme)
                 .build()
                 .on_click({
                     let status = status.clone();
@@ -104,7 +86,6 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
         .trigger(
             button("Help")
                 .variant(ButtonVariant::Ghost)
-                .theme(&*theme)
                 .build()
                 .on_click({
                     let status = status.clone();
@@ -130,14 +111,11 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
             .gap(Space::Lg)
             .build(),
         spacer().min(24.0).into(),
-        View::new()
-            .style(
-                Style::new()
-                    .background(colors.surface)
-                    .corner_radius(Radius::Xl)
-                    .padding(Space::Px(24.0)),
-            )
-            .children([vstack([
+        panel()
+            .padding(Space::Xl)
+            .corner_radius(Radius::Xl)
+            .gap(Space::Xs)
+            .build(vec![
                 label("Background Content").heading().build(),
                 label("This content will be dimmed when the modal opens.")
                     .caption()
@@ -145,13 +123,8 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
                 label("Hover over buttons to see tooltips.")
                     .caption()
                     .build(),
-                label(format!("Status: {}", status.get()))
-                    .body()
-                    .color(colors.text)
-                    .build(),
-            ])
-            .gap(Space::Xs)
-            .build()]),
+                label(format!("Status: {}", status.get())).body().build(),
+            ]),
         spacer().into(),
         vstack([
             label("Keyboard Controls:").body().build(),
@@ -163,12 +136,7 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
         .gap(Space::Sm)
         .build(),
     ])
-    .gap(Space::Md)
     .padding(Space::Xxl)
     .build()
-    .with_style(|s| {
-        s.width_percent(100.0)
-            .height_percent(100.0)
-            .background(colors.background)
-    })
+    .with_style(move |s| s.background(colors.background))
 }
