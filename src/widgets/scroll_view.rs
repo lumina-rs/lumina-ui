@@ -239,7 +239,9 @@ impl ScrollViewBuilder {
         self.scrollbar = Some(controller.scrollbar_signal().clone());
         self.scrollbar_h = Some(controller.scrollbar_h_signal().clone());
         self.axis = controller.axis();
-        self.key_prefix = controller.get_key_prefix().map(String::from);
+        self.key_prefix = self
+            .key_prefix
+            .or_else(|| controller.get_key_prefix().map(String::from));
         let configured = |px: f32| (px > 0.0).then_some(px);
         self.viewport_width = self
             .viewport_width
@@ -2057,5 +2059,25 @@ mod tests {
             .stick_to_bottom(true)
             .build();
         assert_eq!(fixed_scroll.get().offset(), 550.0);
+    }
+
+    #[test]
+    fn key_prefix_before_controller_is_preserved() {
+        let controller = ScrollController::new(0.0, 0.0);
+        let view = scroll_view(View::new())
+            .key_prefix("sidebar")
+            .controller(&controller)
+            .fill()
+            .build();
+        let mut tree = lumina::ViewTree::new(view).expect("build scroll view tree");
+        tree.compute_layout(300.0, 400.0).expect("layout");
+        assert!(
+            tree.view_by_key("sidebar-scroll-viewport").is_some(),
+            "builder key_prefix must not be overwritten by a controller with no prefix"
+        );
+        assert!(
+            tree.view_by_key("scroll-viewport").is_none(),
+            "default unprefixed viewport key must not appear when builder set key_prefix"
+        );
     }
 }
