@@ -39,7 +39,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextMetrics, TextTier,
     Theme, ThemeContext,
 };
-use crate::widgets::ControlSize;
+use crate::theme::{ControlSize, ControlSizeSet, current_control_size};
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::TextFieldState;
@@ -449,8 +449,7 @@ struct NumberInputThemeData {
     focus_border_color: Color,
     text_color: Color,
     placeholder_color: Color,
-    font: TextMetrics,
-    small_font: TextMetrics,
+    sizes: ControlSizeSet,
     focus_ring_width: f32,
     focus_ring_color: Color,
     error_color: Color,
@@ -499,8 +498,7 @@ impl NumberInputThemeData {
             focus_border_color: ti.focus_border_color.unwrap_or(colors.primary),
             text_color: ti.text_color.unwrap_or(colors.text),
             placeholder_color: ti.placeholder_color.unwrap_or(colors.text_tertiary),
-            font: theme.text_style(ti.text),
-            small_font: theme.text_style(TextTier::Caption),
+            sizes: ControlSizeSet::from_theme(theme, ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             error_color: colors.error,
@@ -559,7 +557,7 @@ pub struct NumberInput {
     theme_data: Option<NumberInputThemeData>,
     widget_icons: Option<crate::icons::WidgetIcons>,
     key: String,
-    size: ControlSize,
+    size: Option<ControlSize>,
 }
 
 impl NumberInput {
@@ -588,13 +586,13 @@ impl NumberInput {
             theme_data: None,
             widget_icons: default_theme.widget_icons(),
             key: generate_widget_key("number-input"),
-            size: ControlSize::Regular,
+            size: None,
         }
     }
 
-    /// Sets the input size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    /// Overrides the ambient [`ControlSize`] for this number input.
     pub fn size(mut self, size: ControlSize) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -749,19 +747,17 @@ impl NumberInput {
 
         // --- Dimensions ---
         let density = td.density_scale;
-        let (height, pad_h, font, stepper_col_w) = match self.size {
-            ControlSize::Regular => (
-                td.height * density,
-                td.padding_h * density,
-                td.font,
-                (td.stepper_width * 0.75 * density).round(),
-            ),
-            ControlSize::Small => (
-                (td.height * 0.78).round().max(td.small_font.size + 10.0) * density,
-                (td.padding_h * 0.75).round().max(8.0) * density,
-                td.small_font,
-                (td.stepper_width * 0.65 * density).round(),
-            ),
+        let size = self.size.unwrap_or_else(current_control_size);
+        let resolved = td.sizes.get(size);
+        let font = resolved.font;
+        let height = resolved
+            .metrics
+            .resolve_row_height(td.height, font, density);
+        let pad_h = resolved.metrics.resolve_padding(td.padding_h, 8.0, density);
+        let stepper_col_w = match size {
+            ControlSize::Regular => (td.stepper_width * 0.75 * density).round(),
+            ControlSize::Small => (td.stepper_width * 0.65 * density).round(),
+            ControlSize::Large => (td.stepper_width * 0.90 * density).round(),
         };
         let chevron_size = font.size;
 

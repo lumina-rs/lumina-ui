@@ -339,7 +339,14 @@ impl StandardResolver {
         };
 
         let (vw, vh) = viewport;
-        let content = imply_role(build_in_scope(key, || (reg.content)()), Role::Dialog);
+        let content = imply_role(
+            build_in_scope(key, || {
+                crate::theme::with_control_size(crate::theme::ControlSize::Regular, || {
+                    (reg.content)()
+                })
+            }),
+            Role::Dialog,
+        );
 
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with, and the
@@ -978,7 +985,9 @@ impl StandardResolver {
         }
         let anchor_bounds = anchor_bounds();
 
-        let content = build_in_scope(key, || (reg.content)());
+        let content = build_in_scope(key, || {
+            crate::theme::with_control_size(reg.control_size, || (reg.content)())
+        });
         let content = match reg.surface {
             PopoverSurface::Themed => super::popover_panel(content),
             PopoverSurface::Bare => content,

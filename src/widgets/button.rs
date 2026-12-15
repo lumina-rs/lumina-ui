@@ -43,9 +43,9 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    ButtonSurface, ControlShape, FocusIndicatorStyle, HighlightAnchor, InteractionFeedback,
-    StyledText, SurfaceHighlight, TextMetrics, TextTier, Theme, ThemeContext, brighten, scale_srgb,
-    vertical_gradient,
+    ButtonSurface, ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, HighlightAnchor,
+    InteractionFeedback, StyledText, SurfaceHighlight, Theme, ThemeContext, brighten,
+    current_control_size, scale_srgb, vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -65,19 +65,6 @@ pub enum ButtonVariant {
     Ghost,
     /// Danger/destructive action - red, warns user of destructive action.
     Danger,
-}
-
-/// Size tier for interactive controls such as [`Button`],
-/// [`Select`](crate::widgets::Select), [`TextInput`](crate::widgets::TextInput),
-/// [`NumberInput`](crate::widgets::NumberInput), and
-/// [`SegmentedControl`](crate::widgets::SegmentedControl).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum ControlSize {
-    /// Standard form and dialog control size from the active theme.
-    #[default]
-    Regular,
-    /// Compact chrome size for panel headers, toolbars, and dense action bars.
-    Small,
 }
 
 // =============================================================================
@@ -150,8 +137,7 @@ pub(crate) struct ButtonThemeColors {
     padding_h: f32,
     padding_v: f32,
     border_width: f32,
-    font: TextMetrics,
-    small_font: TextMetrics,
+    sizes: ControlSizeSet,
     gradient_strength: f32,
 
     // Decorated (gel) surfaces per variant
@@ -240,8 +226,7 @@ impl ButtonThemeColors {
             padding_h: button.padding_horizontal,
             padding_v: button.padding_vertical,
             border_width: button.border_width,
-            font: theme.text_style(button.text),
-            small_font: theme.text_style(TextTier::Callout),
+            sizes: ControlSizeSet::from_theme(theme, button.text),
             gradient_strength: button.gradient_strength,
             primary_surface: button.primary_surface.clone(),
             secondary_surface: button.secondary_surface.clone(),
@@ -303,7 +288,7 @@ pub struct ButtonTextInfo {
 pub struct Button {
     label: String,
     variant: ButtonVariant,
-    size: ControlSize,
+    size: Option<ControlSize>,
     disabled: bool,
     hovered: bool,
     pressed: bool,
@@ -324,7 +309,7 @@ impl Button {
         Self {
             label: label.into(),
             variant: ButtonVariant::Primary,
-            size: ControlSize::Regular,
+            size: None,
             disabled: false,
             hovered: false,
             pressed: false,
@@ -401,9 +386,9 @@ impl Button {
         self
     }
 
-    /// Sets the button size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    /// Overrides the ambient [`ControlSize`] for this button.
     pub fn size(mut self, size: ControlSize) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -522,10 +507,8 @@ impl Button {
     pub fn text_info(&self) -> ButtonTextInfo {
         let colors = self.resolve_colors();
         let (_, text_color, _, _) = self.compute_colors(&colors);
-        let base_font = match self.size {
-            ControlSize::Regular => colors.font,
-            ControlSize::Small => colors.small_font,
-        };
+        let size = self.size.unwrap_or_else(current_control_size);
+        let base_font = colors.sizes.get(size).font;
         ButtonTextInfo {
             text: self.label.clone(),
             color: text_color,
@@ -583,23 +566,18 @@ impl Button {
 
         // Theme-driven dimensions with density scaling
         let density = colors.density_scale;
-        let (height, pad_h, pad_v, base_font) = match self.size {
-            ControlSize::Regular => (
-                colors.height * density,
-                colors.padding_h * density,
-                colors.padding_v * density,
-                colors.font,
-            ),
-            ControlSize::Small => (
-                (colors.height * 0.78)
-                    .round()
-                    .max(colors.small_font.size + 10.0)
-                    * density,
-                (colors.padding_h * 0.625).round().max(8.0) * density,
-                (colors.padding_v * 0.5).round().max(2.0) * density,
-                colors.small_font,
-            ),
-        };
+        let size = self.size.unwrap_or_else(current_control_size);
+        let resolved = colors.sizes.get(size);
+        let base_font = resolved.font;
+        let height = resolved
+            .metrics
+            .resolve_row_height(colors.height, base_font, density);
+        let pad_h = resolved
+            .metrics
+            .resolve_padding(colors.padding_h, 8.0, density);
+        let pad_v = resolved
+            .metrics
+            .resolve_padding(colors.padding_v, 2.0, density);
         let font = self
             .font_size_override
             .map_or(base_font, |size| base_font.with_size(size));
@@ -743,7 +721,11 @@ impl Button {
 
             if let Some(sc_text) = shortcut_text {
                 let badge_radius = (corner_radius * 0.5).clamp(3.0, 6.0);
-                let sc_font = colors.small_font.with_size((font_size * 0.85).max(10.0));
+                let sc_font = colors
+                    .sizes
+                    .get(ControlSize::Small)
+                    .font
+                    .with_size((font_size * 0.85).max(10.0));
                 children.push(
                     View::new()
                         .text(sc_text)

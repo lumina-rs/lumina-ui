@@ -27,7 +27,8 @@ use lumina::Role;
 use std::rc::Rc;
 
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextMetrics, Theme, ThemeContext,
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText,
+    Theme, ThemeContext, current_control_size,
 };
 
 // =============================================================================
@@ -55,7 +56,7 @@ struct RadioThemeColors {
     border_width: f32,
     label_gap: f32,
     group_gap: f32,
-    font: TextMetrics,
+    sizes: ControlSizeSet,
     font_family: String,
     corner_radius: Option<f32>,
     dot_corner_radius: Option<f32>,
@@ -95,7 +96,7 @@ impl RadioThemeColors {
             border_width: radio.border_width,
             label_gap: radio.label_gap,
             group_gap: radio.group_gap,
-            font: theme.text_style(radio.text),
+            sizes: ControlSizeSet::from_theme(theme, radio.text),
             font_family: theme.font_family().to_string(),
             corner_radius: radio.corner_radius,
             dot_corner_radius: radio.dot_corner_radius,
@@ -125,6 +126,7 @@ pub struct RadioButton {
     selected: bool,
     disabled: bool,
     focused: bool,
+    size: Option<ControlSize>,
     colors: Option<RadioThemeColors>,
 }
 
@@ -135,8 +137,15 @@ impl RadioButton {
             selected,
             disabled: false,
             focused: false,
+            size: None,
             colors: None,
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this radio button.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets the theme for this radio button.
@@ -169,11 +178,13 @@ impl RadioButton {
             .colors
             .take()
             .unwrap_or_else(|| RadioThemeColors::from_theme(&*ThemeContext::current_theme()));
+        let control_size = self.size.unwrap_or_else(current_control_size);
         build_radio_view(
             &self.label,
             self.selected,
             self.disabled,
             self.focused,
+            control_size,
             &colors,
             None,
         )
@@ -199,6 +210,7 @@ pub struct RadioGroup {
     selected: Signal<usize>,
     disabled: bool,
     horizontal: bool,
+    size: Option<ControlSize>,
     colors: Option<RadioThemeColors>,
     on_change: Option<Rc<dyn Fn(usize)>>,
 }
@@ -210,9 +222,16 @@ impl RadioGroup {
             selected,
             disabled: false,
             horizontal: false,
+            size: None,
             colors: None,
             on_change: None,
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this radio group.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets the theme for this radio group.
@@ -258,6 +277,12 @@ impl RadioGroup {
             .unwrap_or_else(|| RadioThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
+        let control_size = self.size.unwrap_or_else(current_control_size);
+        let group_gap =
+            tc.sizes
+                .get(control_size)
+                .metrics
+                .resolve_padding(tc.group_gap, 4.0, density);
         let current = self.selected.get();
 
         let children: Vec<View> = self
@@ -277,7 +302,15 @@ impl RadioGroup {
                 } else {
                     None
                 };
-                build_radio_view(label, i == current, self.disabled, false, tc, on_click)
+                build_radio_view(
+                    label,
+                    i == current,
+                    self.disabled,
+                    false,
+                    control_size,
+                    tc,
+                    on_click,
+                )
             })
             .collect();
 
@@ -285,9 +318,9 @@ impl RadioGroup {
             Style::new()
                 .row()
                 .align(AlignItems::Center)
-                .gap(Space::Px(tc.group_gap * density))
+                .gap(Space::Px(group_gap))
         } else {
-            Style::new().column().gap(Space::Px(tc.group_gap * density))
+            Style::new().column().gap(Space::Px(group_gap))
         };
 
         if !self.disabled {
@@ -321,11 +354,14 @@ fn build_radio_view(
     selected: bool,
     disabled: bool,
     focused: bool,
+    control_size: ControlSize,
     tc: &RadioThemeColors,
     on_click: Option<std::rc::Rc<dyn Fn()>>,
 ) -> View {
     let density = tc.density_scale;
-    let circle_size = tc.circle_size * density;
+    let resolved = tc.sizes.get(control_size);
+    let circle_size = resolved.metrics.resolve_dimension(tc.circle_size, density);
+    let label_gap = resolved.metrics.resolve_padding(tc.label_gap, 4.0, density);
 
     // Outer shape radius: None = fully round, Some(r) = custom (e.g. sharp/geometric)
     let circle_radius = tc.corner_radius.unwrap_or(circle_size / 2.0);
@@ -383,7 +419,7 @@ fn build_radio_view(
 
     // Inner dot stays mounted so it springs in and out via `selected_style`,
     // matching the checkbox check mark.
-    let dot_size = tc.dot_size * density;
+    let dot_size = resolved.metrics.resolve_dimension(tc.dot_size, density);
     let dot_radius = tc.dot_corner_radius.unwrap_or(dot_size / 2.0);
     // Absolute children position against the padding box (inside the circle border).
     let dot_offset = (circle_size - dot_size) / 2.0 - circle_border_width;
@@ -452,7 +488,7 @@ fn build_radio_view(
 
     let label_view = View::new()
         .text(label)
-        .typography(tc.font)
+        .typography(resolved.font)
         .font_family(&tc.font_family)
         .text_color(label_color);
 
@@ -463,7 +499,7 @@ fn build_radio_view(
     let mut row_style = Style::new()
         .row()
         .align(AlignItems::Center)
-        .gap(Space::Px(tc.label_gap * density))
+        .gap(Space::Px(label_gap))
         .min_width(tc.min_target)
         .min_height(tc.min_target);
 

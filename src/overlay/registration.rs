@@ -262,6 +262,10 @@ pub struct PopoverRegistration {
 
     /// Surface treatment: theme-provided panel chrome, or bare content.
     pub surface: PopoverSurface,
+
+    /// Ambient [`ControlSize`](crate::theme::ControlSize) active where the
+    /// popover was registered, restored when the popover content builds.
+    pub control_size: crate::theme::ControlSize,
 }
 
 impl Default for PopoverRegistration {
@@ -276,6 +280,7 @@ impl Default for PopoverRegistration {
             dismiss_on_escape: true,
             trap_focus: false,
             surface: PopoverSurface::Themed,
+            control_size: crate::theme::ControlSize::Regular,
         }
     }
 }

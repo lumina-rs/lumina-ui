@@ -777,6 +777,7 @@ impl Popover {
             dismiss_on_escape: self.dismiss_on_escape,
             trap_focus: self.trap_focus,
             surface: self.surface,
+            control_size: crate::theme::current_control_size(),
         });
 
         let visible = self.visible;

@@ -23,8 +23,8 @@ use lumina::{
 use lumina::Role;
 
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle, StyledText, TextMetrics,
-    Theme, ThemeContext,
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, InteractionFeedback, SeparatorStyle,
+    StyledText, Theme, ThemeContext, current_control_size,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -53,7 +53,7 @@ struct TabsThemeColors {
     inactive_gloss: Option<Gloss>,
     active_border: Option<(f32, Color)>,
     tab_corner_radii: [f32; 4],
-    font: TextMetrics,
+    sizes: ControlSizeSet,
     font_family: String,
 
     // Platform abstractions
@@ -96,7 +96,7 @@ impl TabsThemeColors {
             inactive_gloss: t.inactive_gloss.clone(),
             active_border: t.active_border,
             tab_corner_radii: t.tab_corner_radii,
-            font: theme.text_style(t.text),
+            sizes: ControlSizeSet::from_theme(theme, t.text),
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
@@ -127,6 +127,7 @@ pub struct Tabs {
     on_tab_change: Option<Box<dyn Fn(usize) + 'static>>,
     disabled: bool,
     focused_tab: Option<usize>,
+    size: Option<ControlSize>,
     colors: Option<TabsThemeColors>,
 }
 
@@ -140,8 +141,15 @@ impl Tabs {
             on_tab_change: None,
             disabled: false,
             focused_tab: None,
+            size: None,
             colors: None,
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this tab bar.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets the theme for this tab bar.
@@ -202,6 +210,15 @@ impl Tabs {
             .unwrap_or_else(|| TabsThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
+        let control_size = self.size.unwrap_or_else(current_control_size);
+        let resolved = tc.sizes.get(control_size);
+        let tab_font = resolved.font;
+        let tab_height = resolved
+            .metrics
+            .resolve_row_height(tc.height, tab_font, density);
+        let tab_pad_h = resolved
+            .metrics
+            .resolve_padding(tc.padding_horizontal, 8.0, density);
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
             self.on_tab_change.map(std::rc::Rc::from);
         let tab_count = self.labels.len();
@@ -244,11 +261,11 @@ impl Tabs {
                 .map(|g| g.scaled(density));
             let body_gloss = active_body_gloss.as_ref().or(inactive_body_gloss.as_ref());
 
-            // Tab container style with density scaling
+            // Tab container style with control-size and density scaling
             let mut tab_style = Style::new()
-                .height(tc.height * density)
-                .padding_left(Space::Px(tc.padding_horizontal * density))
-                .padding_right(Space::Px(tc.padding_horizontal * density))
+                .height(tab_height)
+                .padding_left(Space::Px(tab_pad_h))
+                .padding_right(Space::Px(tab_pad_h))
                 .align(AlignItems::Center)
                 .center();
 
@@ -272,7 +289,7 @@ impl Tabs {
                     && rule_w > 0.0
                 {
                     tab_style = tab_style
-                        .height(tc.height * density + rule_w)
+                        .height(tab_height + rule_w)
                         .padding_bottom(Space::Px(rule_w))
                         .margin_bottom(-rule_w);
                 }
@@ -286,7 +303,7 @@ impl Tabs {
             let text_view = View::new()
                 .text(label_text)
                 .truncate()
-                .typography(tc.font)
+                .typography(tab_font)
                 .font_family(&tc.font_family)
                 .text_color(text_color)
                 .style(Style::new().pointer_events(false));
@@ -296,7 +313,7 @@ impl Tabs {
             let content_view = if let Some(source) = tab_icon {
                 // Icon + text row
                 let icon_view = icon(*source)
-                    .size(tc.font.size)
+                    .size(tab_font.size)
                     .color(text_color)
                     .build()
                     .with_style(|s| s.pointer_events(false).flex_shrink(0.0));

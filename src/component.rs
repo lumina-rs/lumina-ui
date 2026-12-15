@@ -159,10 +159,12 @@ where
         let pending_view = pending_view.clone();
         let dirty = dirty.clone();
         let scope_key = key.clone();
+        let inherited_control_size = crate::theme::current_control_size();
         let first_run = Cell::new(true);
         Effect::new(move || {
             let view = {
                 let _scope = crate::widgets::enter_component_scope(scope_key.clone());
+                let _control_size = crate::theme::enter_control_size(inherited_control_size);
                 build_fn()
             };
             // Apply the component key so partial-update Views carry the

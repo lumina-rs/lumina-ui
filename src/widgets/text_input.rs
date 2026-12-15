@@ -43,7 +43,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, Gloss, StyledText, TextFieldVariant, TextMetrics, TextTier,
     Theme, ThemeContext,
 };
-use crate::widgets::ControlSize;
+use crate::theme::{ControlSize, ControlSizeSet, current_control_size};
 use crate::widgets::generate_widget_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::masked_text::MaskedText;
@@ -539,8 +539,7 @@ pub(crate) struct TextInputThemeData {
     cursor_blink_ms: u64,
     selection_color: Color,
     password_mask: char,
-    font: TextMetrics,
-    small_font: TextMetrics,
+    sizes: ControlSizeSet,
     focus_ring_width: f32,
     focus_ring_color: Color,
     font_family: String,
@@ -580,8 +579,7 @@ impl TextInputThemeData {
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
             password_mask: ti.password_mask,
-            font: theme.text_style(ti.text),
-            small_font: theme.text_style(TextTier::Caption),
+            sizes: ControlSizeSet::from_theme(theme, ti.text),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             font_family: theme.font_family().to_string(),
@@ -629,7 +627,7 @@ pub struct TextInput {
     revealed: bool,
     spans: Vec<StyledSpan>,
     consume_vertical_arrows: bool,
-    size: ControlSize,
+    size: Option<ControlSize>,
 }
 
 impl TextInput {
@@ -655,13 +653,13 @@ impl TextInput {
             revealed: false,
             spans: Vec::new(),
             consume_vertical_arrows: true,
-            size: ControlSize::Regular,
+            size: None,
         }
     }
 
-    /// Sets the input size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    /// Overrides the ambient [`ControlSize`] for this text input.
     pub fn size(mut self, size: ControlSize) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -989,14 +987,13 @@ impl TextInput {
 
         // Resolve dimensions and corner radius from ControlSize + ControlShape
         let density = td.density_scale;
-        let (height, pad_h, font) = match self.size {
-            ControlSize::Regular => (td.height * density, td.padding_h * density, td.font),
-            ControlSize::Small => (
-                (td.height * 0.78).round().max(td.small_font.size + 10.0) * density,
-                (td.padding_h * 0.75).round().max(8.0) * density,
-                td.small_font,
-            ),
-        };
+        let size = self.size.unwrap_or_else(current_control_size);
+        let resolved = td.sizes.get(size);
+        let font = resolved.font;
+        let height = resolved
+            .metrics
+            .resolve_row_height(td.height, font, density);
+        let pad_h = resolved.metrics.resolve_padding(td.padding_h, 8.0, density);
         let corner_radius = match td.control_shape {
             ControlShape::Rounded { radius } => radius,
             ControlShape::Pill => (td.corner_radius * density).min(height / 2.0),

@@ -58,9 +58,9 @@ use super::focus::mark_focused;
 use crate::icons::WidgetIcons;
 use crate::overlay::Dropdown;
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, StyledText, TextMetrics, TextTier, Theme, ThemeContext,
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, StyledText, TextMetrics, TextTier,
+    Theme, ThemeContext, current_control_size,
 };
-use crate::widgets::ControlSize;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::validation::ValidationResult;
 
@@ -162,7 +162,8 @@ struct SelectTriggerColors {
     /// is the whole distance.
     label_gap: f32,
     font: TextMetrics,
-    small_font: TextMetrics,
+    sizes: ControlSizeSet,
+    density_scale: f32,
     font_family: String,
 
     // Platform abstractions
@@ -203,7 +204,8 @@ impl SelectTriggerColors {
             padding_horizontal: ti.padding_horizontal,
             label_gap: FIELD_LABEL_GAP,
             font: theme.text_style(ti.text),
-            small_font: theme.text_style(TextTier::Callout),
+            sizes: ControlSizeSet::from_theme(theme, ti.text),
+            density_scale: theme.density().scale,
             font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
@@ -249,7 +251,8 @@ impl SelectTriggerColors {
             padding_horizontal: tb.item_padding,
             label_gap: TOOLBAR_LABEL_GAP,
             font: theme.text_style(tb.text),
-            small_font: theme.text_style(TextTier::Callout),
+            sizes: ControlSizeSet::from_theme(theme, tb.text),
+            density_scale: theme.density().scale,
             font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
@@ -291,7 +294,8 @@ impl SelectTriggerColors {
             padding_horizontal: (sb.padding_horizontal * 0.75).max(4.0),
             label_gap: TOOLBAR_LABEL_GAP,
             font: theme.text_style(sb.text),
-            small_font: theme.text_style(TextTier::Callout),
+            sizes: ControlSizeSet::from_theme(theme, sb.text),
+            density_scale: theme.density().scale,
             font_family: theme.font_family().to_string(),
 
             focus_style: focus.style,
@@ -345,7 +349,7 @@ pub struct Select {
     widget_icons: Option<WidgetIcons>,
     leading_icon: Option<IconSource>,
     dress: TriggerDress,
-    size: ControlSize,
+    size: Option<ControlSize>,
 }
 
 /// Which chrome dress a select trigger wears.
@@ -401,16 +405,16 @@ impl Select {
             widget_icons: default_theme.widget_icons(),
             leading_icon: None,
             dress: TriggerDress::Field,
-            size: ControlSize::Regular,
+            size: None,
         }
     }
 
-    /// Sets the trigger size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    /// Overrides the ambient [`ControlSize`] for this trigger.
     ///
     /// Applies to the default field dress; [`in_toolbar`](Self::in_toolbar) and
     /// [`in_status_bar`](Self::in_status_bar) size directly to their bars.
     pub fn size(mut self, size: ControlSize) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -584,11 +588,21 @@ impl Select {
             size,
         } = self;
         let mut tc = trigger_colors;
-        if size == ControlSize::Small && dress == TriggerDress::Field {
-            tc.font = tc.small_font;
-            tc.height = (tc.height * 0.78).round().max(tc.font.size + 10.0);
-            tc.padding_horizontal = (tc.padding_horizontal * 0.75).round().max(8.0);
-            tc.min_width = (tc.min_width * 0.75).round();
+        if dress == TriggerDress::Field {
+            let size = size.unwrap_or_else(current_control_size);
+            let resolved = tc.sizes.get(size);
+            let density = tc.density_scale;
+            tc.font = resolved.font;
+            tc.height = resolved
+                .metrics
+                .resolve_row_height(tc.height, tc.font, density);
+            tc.padding_horizontal =
+                resolved
+                    .metrics
+                    .resolve_padding(tc.padding_horizontal, 8.0, density);
+            if size != ControlSize::Regular {
+                tc.min_width = (tc.min_width * resolved.metrics.height_scale).round() * density;
+            }
         }
 
         if on_change.is_some() && open_signal.is_none() {

@@ -475,9 +475,10 @@ pub mod validation;
 mod virtual_list;
 mod xy_pad;
 
+pub use crate::theme::{ControlSize, ControlSizeMetrics, current_control_size, with_control_size};
 pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
-pub use button::{Button, ButtonTextInfo, ButtonVariant, ControlSize, button};
+pub use button::{Button, ButtonTextInfo, ButtonVariant, button};
 pub use canvas::{Canvas, canvas};
 pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};

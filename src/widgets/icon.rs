@@ -55,7 +55,7 @@ use std::collections::HashMap;
 
 use lumina::{Color, Radius, TextureId, View};
 
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{ControlSize, ControlSizeSet, Theme, ThemeContext, current_control_size};
 
 // =============================================================================
 // Icon Source
@@ -234,6 +234,8 @@ pub struct IconButton {
     suppress_tooltip: bool,
     active: bool,
     has_explicit_color: bool,
+    has_explicit_size: bool,
+    control_size: Option<ControlSize>,
     theme_colors: Option<IconButtonThemeColors>,
 }
 
@@ -245,12 +247,16 @@ struct IconButtonThemeColors {
     focus_ring: Color,
     focus_width: f32,
     focus_offset: f32,
+    button_height: f32,
+    density_scale: f32,
+    sizes: ControlSizeSet,
 }
 
 impl IconButtonThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let focus = theme.focus_ring();
+        let button = theme.button();
         Self {
             primary: colors.primary,
             hover_overlay: colors.hover_overlay,
@@ -258,6 +264,9 @@ impl IconButtonThemeColors {
             focus_ring: colors.focus_ring,
             focus_width: focus.width,
             focus_offset: focus.offset,
+            button_height: button.height,
+            density_scale: theme.density().scale,
+            sizes: ControlSizeSet::from_theme(theme, button.text),
         }
     }
 }
@@ -284,6 +293,8 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
         suppress_tooltip: false,
         active: false,
         has_explicit_color: false,
+        has_explicit_size: false,
+        control_size: None,
         theme_colors: None,
     }
 }
@@ -304,9 +315,20 @@ impl IconButton {
         self
     }
 
-    /// Sets the icon size.
+    /// Sets an explicit icon size in logical pixels, overriding [`ControlSize`].
     pub fn size(mut self, size: f32) -> Self {
         self.icon = self.icon.size(size);
+        self.has_explicit_size = true;
+        self
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this icon button.
+    ///
+    /// When no explicit pixel [`size`](Self::size) is set, the square button
+    /// matches the row height of sibling [`Button`](super::Button) and
+    /// [`Select`](super::Select) controls at the same tier.
+    pub fn control_size(mut self, size: ControlSize) -> Self {
+        self.control_size = Some(size);
         self
     }
 
@@ -337,8 +359,25 @@ impl IconButton {
         let theme_colors = self
             .theme_colors
             .unwrap_or_else(|| IconButtonThemeColors::from_theme(&*ThemeContext::current_theme()));
-        let padding = (self.icon.size * 0.25).max(4.0);
-        let total_size = self.icon.size + padding * 2.0;
+        let total_size = if self.has_explicit_size {
+            let padding = (self.icon.size * 0.25).max(4.0);
+            self.icon.size + padding * 2.0
+        } else {
+            let cs = self.control_size.unwrap_or_else(current_control_size);
+            if cs == ControlSize::Regular {
+                let padding = (self.icon.size * 0.25).max(4.0);
+                self.icon.size + padding * 2.0
+            } else {
+                let resolved = theme_colors.sizes.get(cs);
+                let box_size = resolved.metrics.resolve_row_height(
+                    theme_colors.button_height,
+                    resolved.font,
+                    theme_colors.density_scale,
+                );
+                self.icon = self.icon.size((box_size * 0.55).round().max(12.0));
+                box_size
+            }
+        };
 
         if self.active && !self.has_explicit_color {
             self.icon = self.icon.color(theme_colors.primary);

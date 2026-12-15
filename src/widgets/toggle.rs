@@ -42,7 +42,8 @@ use lumina::Role;
 use std::rc::Rc;
 
 use crate::theme::{
-    FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextMetrics, Theme, ThemeContext,
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText,
+    Theme, ThemeContext, current_control_size,
 };
 
 // =============================================================================
@@ -84,7 +85,7 @@ struct ToggleThemeColors {
     knob_height: f32,
     knob_inset: f32,
     label_gap: f32,
-    font: TextMetrics,
+    sizes: ControlSizeSet,
     font_family: String,
 
     // Platform abstractions
@@ -135,7 +136,7 @@ impl ToggleThemeColors {
             knob_height: tg.knob_height,
             knob_inset: tg.knob_inset,
             label_gap: tg.label_gap,
-            font: theme.text_style(tg.text),
+            sizes: ControlSizeSet::from_theme(theme, tg.text),
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
@@ -163,6 +164,7 @@ pub struct Toggle {
     label: String,
     disabled: bool,
     focused: bool,
+    size: Option<ControlSize>,
     colors: Option<ToggleThemeColors>,
     on_change: Option<Rc<dyn Fn(bool)>>,
 }
@@ -174,9 +176,16 @@ impl Toggle {
             label: label.into(),
             disabled: false,
             focused: false,
+            size: None,
             colors: None,
             on_change: None,
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this toggle.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets the theme for this toggle.
@@ -221,14 +230,18 @@ impl Toggle {
             .unwrap_or_else(|| ToggleThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
+        let control_size = self.size.unwrap_or_else(current_control_size);
+        let resolved = tc.sizes.get(control_size);
+        let geom = resolved.metrics.geometry_scale;
         let enabled = self.enabled.get();
 
-        // Track dimensions (scaled by density)
-        let tw = tc.track_width * density;
-        let th = tc.track_height * density;
-        let kw = tc.knob_width * density;
-        let kh = tc.knob_height * density;
-        let inset = tc.knob_inset * density;
+        // Track dimensions (scaled by control size and density)
+        let tw = tc.track_width * geom * density;
+        let th = tc.track_height * geom * density;
+        let kw = tc.knob_width * geom * density;
+        let kh = tc.knob_height * geom * density;
+        let inset = tc.knob_inset * geom * density;
+        let label_gap = resolved.metrics.resolve_padding(tc.label_gap, 4.0, density);
 
         // A disabled toggle is the enabled one at half strength. Scaling the
         // alpha, not setting it, keeps a translucent track translucent.
@@ -420,7 +433,7 @@ impl Toggle {
 
         let label_view = View::new()
             .text(&self.label)
-            .typography(tc.font)
+            .typography(resolved.font)
             .font_family(&tc.font_family)
             .text_color(label_color);
 
@@ -432,7 +445,7 @@ impl Toggle {
             .row()
             .align(AlignItems::Center)
             .flex_shrink(0.0)
-            .gap(Space::Px(tc.label_gap * density))
+            .gap(Space::Px(label_gap))
             .min_width(tc.min_target)
             .min_height(tc.min_target);
 

@@ -26,10 +26,9 @@ use lumina::{
 };
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, InteractionFeedback, StyledText, TextMetrics, TextTier,
-    Theme, ThemeContext,
+    ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, InteractionFeedback,
+    StyledText, Theme, ThemeContext, current_control_size,
 };
-use crate::widgets::ControlSize;
 
 // =============================================================================
 // Theme Snapshot
@@ -50,8 +49,7 @@ struct SegmentedThemeColors {
     height: f32,
     padding_h: f32,
     border_width: f32,
-    font: TextMetrics,
-    small_font: TextMetrics,
+    sizes: ControlSizeSet,
     font_family: String,
 
     control_shape: ControlShape,
@@ -85,8 +83,7 @@ impl SegmentedThemeColors {
             height: button.height,
             padding_h: button.padding_horizontal,
             border_width: button.border_width,
-            font: theme.text_style(button.text),
-            small_font: theme.text_style(TextTier::Caption),
+            sizes: ControlSizeSet::from_theme(theme, button.text),
             font_family: theme.font_family().to_string(),
 
             control_shape: theme.control_shape(),
@@ -113,7 +110,7 @@ pub struct SegmentedControl {
     options: Vec<String>,
     selected_signal: Option<Signal<usize>>,
     selected: Option<usize>,
-    size: ControlSize,
+    size: Option<ControlSize>,
     full_width: bool,
     disabled: bool,
     label: String,
@@ -128,7 +125,7 @@ impl SegmentedControl {
             options: options.iter().map(|s| s.as_ref().to_string()).collect(),
             selected_signal: None,
             selected,
-            size: ControlSize::Regular,
+            size: None,
             full_width: false,
             disabled: false,
             label: "Segmented control".to_string(),
@@ -144,9 +141,9 @@ impl SegmentedControl {
         self
     }
 
-    /// Sets the control size tier ([`ControlSize::Regular`] or [`ControlSize::Small`]).
+    /// Overrides the ambient [`ControlSize`] for this segmented control.
     pub fn size(mut self, size: ControlSize) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -196,18 +193,14 @@ impl SegmentedControl {
             .unwrap_or_else(|| SegmentedThemeColors::from_theme(&*ThemeContext::current_theme()));
         let density = tc.density_scale;
 
-        let (height, pad_h, font) = match self.size {
-            ControlSize::Regular => (
-                tc.height * density,
-                (tc.padding_h * 0.75).round().max(8.0) * density,
-                tc.font,
-            ),
-            ControlSize::Small => (
-                (tc.height * 0.78).round().max(tc.small_font.size + 10.0) * density,
-                (tc.padding_h * 0.55).round().max(6.0) * density,
-                tc.small_font,
-            ),
-        };
+        let size = self.size.unwrap_or_else(current_control_size);
+        let resolved = tc.sizes.get(size);
+        let font = resolved.font;
+        let height = resolved
+            .metrics
+            .resolve_row_height(tc.height, font, density);
+        let base_pad_h = (tc.padding_h * 0.75).round().max(8.0);
+        let pad_h = resolved.metrics.resolve_padding(base_pad_h, 6.0, density);
 
         let track_pad = (2.0 * density).round();
         let track_radius = match tc.control_shape {

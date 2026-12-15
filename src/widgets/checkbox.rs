@@ -27,8 +27,8 @@ use super::focus::{focus_with_row, pointer_with_row};
 use lumina::Role;
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, Gloss, InteractionFeedback, StyledText, TextMetrics, Theme,
-    ThemeContext,
+    ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, InteractionFeedback,
+    StyledText, Theme, ThemeContext, current_control_size,
 };
 
 // =============================================================================
@@ -55,7 +55,7 @@ struct CheckboxThemeColors {
     corner_radius: f32,
     border_width: f32,
     label_gap: f32,
-    font: TextMetrics,
+    sizes: ControlSizeSet,
     font_family: String,
 
     // Platform abstractions
@@ -93,7 +93,7 @@ impl CheckboxThemeColors {
             corner_radius: cb.corner_radius,
             border_width: cb.border_width,
             label_gap: cb.label_gap,
-            font: theme.text_style(cb.text),
+            sizes: ControlSizeSet::from_theme(theme, cb.text),
             font_family: theme.font_family().to_string(),
 
             interaction_feedback: theme.interaction_feedback(),
@@ -122,6 +122,7 @@ pub struct Checkbox {
     label: String,
     disabled: bool,
     focused: bool,
+    size: Option<ControlSize>,
     colors: Option<CheckboxThemeColors>,
 }
 
@@ -132,8 +133,15 @@ impl Checkbox {
             label: label.into(),
             disabled: false,
             focused: false,
+            size: None,
             colors: None,
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this checkbox.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets the theme for this checkbox.
@@ -170,17 +178,19 @@ impl Checkbox {
             .unwrap_or_else(|| CheckboxThemeColors::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
         let density = tc.density_scale;
+        let control_size = self.size.unwrap_or_else(current_control_size);
+        let resolved = tc.sizes.get(control_size);
+        let size = resolved.metrics.resolve_dimension(tc.size, density);
+        let label_gap = resolved.metrics.resolve_padding(tc.label_gap, 4.0, density);
 
         // Honor `CheckboxTheme::corner_radius` under rounded, squircle, and
         // pill shapes — a pill button theme (e.g. Aqua) still draws rounded-
         // square checkboxes rather than circles.
         let box_radius = match tc.control_shape {
             ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => {
-                (tc.corner_radius * density)
-                    .min(radius)
-                    .min(tc.size * density / 2.0)
+                (tc.corner_radius * density).min(radius).min(size / 2.0)
             }
-            ControlShape::Pill => (tc.corner_radius * density).min(tc.size * density / 2.0),
+            ControlShape::Pill => (tc.corner_radius * density).min(size / 2.0),
             ControlShape::Sharp => 0.0,
         };
 
@@ -226,7 +236,6 @@ impl Checkbox {
         let checked_gloss = prep_gloss(tc.checked_gloss.as_ref());
         let has_gloss = unchecked_gloss.is_some() || checked_gloss.is_some();
 
-        let size = tc.size * density;
         let mut box_style = Style::new()
             .size(size, size)
             .flex_shrink(0.0)
@@ -336,7 +345,7 @@ impl Checkbox {
 
         let label_view = View::new()
             .text(&self.label)
-            .typography(tc.font)
+            .typography(resolved.font)
             .font_family(&tc.font_family)
             .text_color(label_color);
 
@@ -348,7 +357,7 @@ impl Checkbox {
             .row()
             .align(AlignItems::Center)
             .flex_shrink(0.0)
-            .gap(Space::Px(tc.label_gap * density))
+            .gap(Space::Px(label_gap))
             .min_width(tc.min_target)
             .min_height(tc.min_target);
 

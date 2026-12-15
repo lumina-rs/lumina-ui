@@ -61,6 +61,7 @@ mod breeze;
 pub mod color_math;
 #[cfg(feature = "serde")]
 mod config;
+mod control_size;
 mod ember;
 mod frosted;
 mod glass;
@@ -83,6 +84,8 @@ pub use config::{
     BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, ThemeSeed,
     resolve_builtin_theme,
 };
+pub use control_size::{ControlSize, ControlSizeMetrics, current_control_size, with_control_size};
+pub(crate) use control_size::{ControlSizeSet, enter_control_size};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
 pub use glass::{GlassTheme, palette as glass_palette};
@@ -5453,6 +5456,11 @@ pub trait Theme {
     /// Spacing density and minimum target sizing.
     fn density(&self) -> Density {
         Density::default()
+    }
+
+    /// Sizing and typography parameters for one [`ControlSize`] tier.
+    fn control_size_metrics(&self, size: ControlSize) -> ControlSizeMetrics {
+        ControlSizeMetrics::default_for(size)
     }
 
     /// Shape language for controls (rounded, pill, sharp, squircle).

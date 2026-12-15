@@ -20,7 +20,8 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Radius, Space, Style, V
 use lumina::Role;
 
 use crate::theme::{
-    StyledText, TextMetrics, Theme, ThemeContext, accessible_ink, best_ink, composite_over_srgb,
+    ControlSize, ControlSizeSet, StyledText, TextMetrics, Theme, ThemeContext, accessible_ink,
+    best_ink, composite_over_srgb, current_control_size,
 };
 
 // =============================================================================
@@ -69,7 +70,7 @@ struct BadgeThemeData {
     chip_height: f32,
     chip_padding_h: f32,
     chip_corner_radius: f32,
-    chip_font: TextMetrics,
+    chip_sizes: ControlSizeSet,
     chip_border_width: f32,
     chip_bg: Color,
     chip_text: Color,
@@ -137,7 +138,7 @@ impl BadgeThemeData {
             chip_height: bt.chip_height,
             chip_padding_h: bt.chip_padding_horizontal,
             chip_corner_radius: bt.chip_corner_radius.unwrap_or(bt.chip_height / 2.0),
-            chip_font: theme.text_style(bt.chip_text),
+            chip_sizes: ControlSizeSet::from_theme(theme, bt.chip_text),
             chip_border_width: bt.chip_border_width,
             chip_bg: colors.surface,
             chip_text: colors.text,
@@ -265,6 +266,7 @@ impl Badge {
 pub struct Chip {
     label: String,
     selected: bool,
+    size: Option<ControlSize>,
     on_click: Option<Box<dyn Fn() + 'static>>,
     on_remove: Option<Box<dyn Fn() + 'static>>,
     colors: Option<BadgeThemeData>,
@@ -277,12 +279,19 @@ impl Chip {
         Self {
             label: label.into(),
             selected: false,
+            size: None,
             on_click: None,
             on_remove: None,
             colors: None,
             font_size_override: None,
             font_weight_override: None,
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this chip.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets whether this chip is in the selected state.
@@ -346,24 +355,37 @@ impl Chip {
             (tc.chip_bg, tc.chip_text, tc.chip_border)
         };
 
-        let h = tc.chip_height * tc.density_scale;
+        let control_size = self.size.unwrap_or_else(current_control_size);
+        let resolved = tc.chip_sizes.get(control_size);
+        let h =
+            resolved
+                .metrics
+                .resolve_row_height(tc.chip_height, resolved.font, tc.density_scale);
+        let pad_h = resolved
+            .metrics
+            .resolve_padding(tc.chip_padding_h, 6.0, tc.density_scale);
+        let corner_radius = if control_size == ControlSize::Regular {
+            tc.chip_corner_radius
+        } else {
+            tc.chip_corner_radius.min(h / 2.0)
+        };
 
         let base_style = Style::new()
             .height(h)
             .row()
             .align(AlignItems::Center)
             .gap(Space::Px(4.0))
-            .padding_left(Space::Px(tc.chip_padding_h * tc.density_scale))
-            .padding_right(Space::Px(tc.chip_padding_h * tc.density_scale))
+            .padding_left(Space::Px(pad_h))
+            .padding_right(Space::Px(pad_h))
             .background(bg)
             .border(tc.chip_border_width, border_color)
-            .corner_radius(Radius::Px(tc.chip_corner_radius))
+            .corner_radius(Radius::Px(corner_radius))
             .cursor(CursorStyle::Pointer);
 
         let chip_key = super::generate_widget_key("chip");
         let font = self
             .font_size_override
-            .map_or(tc.chip_font, |size| tc.chip_font.with_size(size));
+            .map_or(resolved.font, |size| resolved.font.with_size(size));
         let mut label_view = View::new()
             .key(format!("{chip_key}-label"))
             .text(&self.label)

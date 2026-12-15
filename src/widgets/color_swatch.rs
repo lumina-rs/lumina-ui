@@ -43,7 +43,7 @@ use lumina::{
 use lumina::Role;
 
 use crate::overlay::Popover;
-use crate::theme::ThemeContext;
+use crate::theme::{ControlSize, ThemeContext, current_control_size};
 
 use super::color_picker::{CHECKER_SIZE, Hsv, build_checkerboard, color_picker};
 
@@ -113,7 +113,8 @@ pub fn color_swatch(state: &ColorSwatchState) -> ColorSwatch {
 /// Builder for [`color_swatch`].
 pub struct ColorSwatch {
     state: ColorSwatchState,
-    size: f32,
+    size: Option<f32>,
+    control_size: Option<ControlSize>,
     show_alpha: bool,
     show_hex: bool,
     on_change: Option<Rc<dyn Fn(Color)>>,
@@ -126,7 +127,8 @@ impl ColorSwatch {
     fn new(state: &ColorSwatchState) -> Self {
         Self {
             state: state.clone(),
-            size: DEFAULT_SIZE,
+            size: None,
+            control_size: None,
             show_alpha: true,
             show_hex: true,
             on_change: None,
@@ -136,9 +138,17 @@ impl ColorSwatch {
         }
     }
 
-    /// Sets the swatch diameter (default: 22).
+    /// Sets an explicit swatch diameter in logical pixels, overriding
+    /// [`ControlSize`].
     pub fn size(mut self, px: f32) -> Self {
-        self.size = px;
+        self.size = Some(px);
+        self
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this swatch when no explicit
+    /// pixel [`size`](Self::size) is set.
+    pub fn control_size(mut self, size: ControlSize) -> Self {
+        self.control_size = Some(size);
         self
     }
 
@@ -193,7 +203,12 @@ impl ColorSwatch {
         // repaints live while the user drags inside the picker.
         let hsv = self.state.hsv.get();
         let current = hsv.to_color();
-        let size = self.size;
+        let size = self.size.unwrap_or_else(|| {
+            let cs = self.control_size.unwrap_or_else(current_control_size);
+            theme
+                .control_size_metrics(cs)
+                .resolve_dimension(DEFAULT_SIZE, 1.0)
+        });
         let radius = size / 2.0;
 
         // A hairline in the theme's border color keeps near-surface-colored
@@ -333,7 +348,8 @@ mod tests {
     fn builder_defaults() {
         let state = ColorSwatchState::new(Color::WHITE);
         let swatch = color_swatch(&state);
-        assert_eq!(swatch.size, DEFAULT_SIZE);
+        assert!(swatch.size.is_none());
+        assert!(swatch.control_size.is_none());
         assert!(swatch.show_alpha);
         assert!(swatch.show_hex);
         assert!(!swatch.disabled);

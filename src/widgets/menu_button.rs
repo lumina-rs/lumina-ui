@@ -14,7 +14,7 @@ use lumina::{Radius, Role};
 
 use crate::icons::WidgetIcons;
 use crate::overlay::{Dropdown, Tooltip};
-use crate::theme::{Theme, ThemeContext};
+use crate::theme::{ControlSize, ControlSizeSet, Theme, ThemeContext, current_control_size};
 use crate::widgets::icon::{IconSource, icon};
 
 use super::menu::{
@@ -69,12 +69,16 @@ struct ButtonFace {
     focus_width: f32,
     focus_offset: f32,
     focus_color: Color,
+    button_height: f32,
+    density_scale: f32,
+    sizes: ControlSizeSet,
 }
 
 impl ButtonFace {
     fn standalone(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
         let focus = theme.focus_ring();
+        let button = theme.button();
         // The proportions of an `icon_button`: an icon in a square padded by
         // a quarter of its size.
         let icon_size = DEFAULT_ICON_SIZE;
@@ -91,6 +95,9 @@ impl ButtonFace {
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
+            button_height: button.height,
+            density_scale: theme.density().scale,
+            sizes: ControlSizeSet::from_theme(theme, button.text),
         }
     }
 
@@ -98,6 +105,7 @@ impl ButtonFace {
         let colors = theme.colors();
         let tb = theme.toolbar();
         let focus = theme.focus_ring();
+        let button = theme.button();
         Self {
             size: tb.height - super::toolbar::ITEM_INSET * 2.0,
             radius: tb.item_radius,
@@ -110,6 +118,9 @@ impl ButtonFace {
             focus_width: focus.width,
             focus_offset: focus.offset,
             focus_color: focus.color,
+            button_height: button.height,
+            density_scale: theme.density().scale,
+            sizes: ControlSizeSet::from_theme(theme, button.text),
         }
     }
 }
@@ -122,6 +133,7 @@ pub struct MenuButton {
     tooltip: Option<String>,
     disabled: bool,
     in_toolbar: bool,
+    size: Option<ControlSize>,
     dresses: Option<ButtonDresses>,
     menu_colors: Option<MenuThemeColors>,
     widget_icons: Option<WidgetIcons>,
@@ -152,6 +164,7 @@ pub fn menu_button(source: IconSource, label: impl Into<String>) -> MenuButton {
         tooltip: None,
         disabled: false,
         in_toolbar: false,
+        size: None,
         dresses: None,
         menu_colors: None,
         widget_icons: ThemeContext::current_theme().widget_icons(),
@@ -179,6 +192,15 @@ impl MenuButton {
     /// and icon size, so it sits in the same rhythm as the bar's icons.
     pub fn in_toolbar(mut self) -> Self {
         self.in_toolbar = true;
+        self
+    }
+
+    /// Overrides the ambient [`ControlSize`] for standalone menu buttons.
+    ///
+    /// [`in_toolbar`](Self::in_toolbar) menu buttons size directly to the
+    /// toolbar height.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
         self
     }
 
@@ -211,10 +233,24 @@ impl MenuButton {
     /// has no tooltip or opens nothing.
     pub fn build(self) -> View {
         let theme = ThemeContext::current_theme();
-        let face = self
+        let mut face = self
             .dresses
             .unwrap_or_else(|| ButtonDresses::from_theme(&*theme))
             .wear(self.in_toolbar);
+        if !self.in_toolbar {
+            let cs = self.size.unwrap_or_else(current_control_size);
+            if cs != ControlSize::Regular {
+                let resolved = face.sizes.get(cs);
+                let box_size = resolved.metrics.resolve_row_height(
+                    face.button_height,
+                    resolved.font,
+                    face.density_scale,
+                );
+                face.size = box_size;
+                face.radius = box_size * 0.25;
+                face.icon_size = (box_size * 0.55).round().max(12.0);
+            }
+        }
         let menu_colors = self
             .menu_colors
             .unwrap_or_else(|| MenuThemeColors::from_theme(&*theme));

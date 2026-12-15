@@ -170,7 +170,10 @@ pub use widgets::validation::{
 };
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
-pub use widgets::{Button, ButtonTextInfo, ButtonVariant, ControlSize, button};
+pub use widgets::{
+    Button, ButtonTextInfo, ButtonVariant, ControlSize, ControlSizeMetrics, button,
+    current_control_size, with_control_size,
+};
 pub use widgets::{Canvas, canvas};
 pub use widgets::{Checkbox, checkbox};
 pub use widgets::{Collapsible, collapsible};
@@ -848,6 +851,7 @@ pub mod prelude {
         Chip,
         ColorPicker,
         ControlSize,
+        ControlSizeMetrics,
         Dialog,
         DialogShell,
         Divider,
@@ -959,6 +963,7 @@ pub mod prelude {
         // Component primitive
         component,
         confirm_dialog,
+        current_control_size,
         dialog_shell,
         divider,
         drag_preview,
@@ -1012,6 +1017,7 @@ pub mod prelude {
         // Layout helpers
         vstack,
         width_class,
+        with_control_size,
         zstack,
     };
 

@@ -36,7 +36,10 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{FocusIndicatorStyle, Gloss, Theme, ThemeContext, ThumbMaterial, ThumbVisuals};
+use crate::theme::{
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, TextTier, Theme, ThemeContext,
+    ThumbMaterial, ThumbVisuals, current_control_size,
+};
 
 use super::focus::focus_with_row;
 use super::generate_widget_key;
@@ -69,6 +72,7 @@ struct SliderThemeData {
     focus_ring_color: Color,
     focus_ring_width: f32,
     focus_offset: f32,
+    sizes: ControlSizeSet,
 }
 
 impl SliderThemeData {
@@ -95,6 +99,7 @@ impl SliderThemeData {
             focus_ring_color: focus.color,
             focus_ring_width: focus.width,
             focus_offset: focus.offset,
+            sizes: ControlSizeSet::from_theme(theme, TextTier::Control),
         }
     }
 }
@@ -220,6 +225,7 @@ pub struct Slider {
     step: f32,
     disabled: bool,
     focused: bool,
+    size: Option<ControlSize>,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
     theme_data: Option<SliderThemeData>,
     key: String,
@@ -234,10 +240,17 @@ impl Slider {
             step: 0.0,
             disabled: false,
             focused: false,
+            size: None,
             on_change: None,
             theme_data: None,
             key: generate_widget_key("slider"),
         }
+    }
+
+    /// Overrides the ambient [`ControlSize`] for this slider.
+    pub fn size(mut self, size: ControlSize) -> Self {
+        self.size = Some(size);
+        self
     }
 
     /// Sets the theme for this slider.
@@ -302,10 +315,26 @@ impl Slider {
     /// system handles all visual interpolation via spring physics. The
     /// container is the interaction group whose press and hover it follows.
     pub fn build(mut self) -> View {
-        let td = self
+        let mut td = self
             .theme_data
             .take()
             .unwrap_or_else(|| SliderThemeData::from_theme(&*ThemeContext::current_theme()));
+        let control_size = self.size.unwrap_or_else(current_control_size);
+        let geom = td.sizes.get(control_size).metrics.geometry_scale;
+        if (geom - 1.0).abs() > f32::EPSILON {
+            td.track_height = (td.track_height * geom).max(2.0);
+            td.track_radius *= geom;
+            td.idle_thumb.size = (td.idle_thumb.size * geom).round().max(10.0);
+            if let Some(t) = td.pressed_thumb.as_mut() {
+                t.size = (t.size * geom).round().max(10.0);
+            }
+            if let Some(t) = td.hover_thumb.as_mut() {
+                t.size = (t.size * geom).round().max(10.0);
+            }
+            if let Some(t) = td.disabled_thumb.as_mut() {
+                t.size = (t.size * geom).round().max(10.0);
+            }
+        }
         let value_signal = self.value;
         let min = self.min;
         let max = self.max;
