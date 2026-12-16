@@ -745,8 +745,8 @@ let colors = theme.colors();
 | `from_color_scheme(scheme)` | the system context held at `scheme`: a scene that must look one way (a test, a screenshot) |
 
 `ctx.set(theme)` shows one theme whatever the preferences say (a theme picked
-by name); the pair stays for widget `.light()` / `.dark()`, which resolve to
-the high-contrast pair too while the user asks for more contrast.
+by name); the pair stays for `with_light_theme` / `with_dark_theme`, which
+resolve to the high-contrast pair too while the user asks for more contrast.
 
 **Choosing for the user.** An appearance menu or an accessibility screen sets
 the preference, not the theme, and an axis it leaves alone keeps following
