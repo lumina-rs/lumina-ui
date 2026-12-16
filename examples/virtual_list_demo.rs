@@ -114,7 +114,6 @@ fn main() {
             });
 
             let list = virtual_list(&state, items.clone(), {
-                let colors = colors.clone();
                 let rows_built = rows_built.clone();
                 move |_, item| {
                     rows_built.set(rows_built.get() + 1);
@@ -154,7 +153,6 @@ fn main() {
             ])
             .gap(Space::Xs)
             .build()
-            .with_style(move |s| s.background(colors.background))
         })
         .run()
         .expect("failed to run app");

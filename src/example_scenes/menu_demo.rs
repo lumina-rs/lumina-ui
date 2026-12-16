@@ -251,7 +251,6 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
     ])
     .build();
 
-    let colors = ThemeContext::current_theme().colors().clone();
     let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
     let on_off = |b: bool| if b { "On" } else { "Off" };
 
@@ -286,5 +285,4 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
     ])
     .padding(Space::Xl)
     .build()
-    .with_style(move |s| s.background(colors.background))
 }

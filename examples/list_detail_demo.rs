@@ -79,7 +79,6 @@ fn main() {
         .min_size(360, 400)
         .build(move |_cx| {
             let theme = ThemeContext::current_theme();
-            let colors = theme.colors();
             let list = message_list(&*theme, &selection);
 
             let class_label = match width_class() {
@@ -107,10 +106,7 @@ fn main() {
                 .build()
                 .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
 
-            vstack([hint_bar, content])
-                .gap(Space::None)
-                .build()
-                .with_style(move |s| s.background(colors.background))
+            vstack([hint_bar, content]).gap(Space::None).build()
         })
         .run()
         .expect("failed to run app");

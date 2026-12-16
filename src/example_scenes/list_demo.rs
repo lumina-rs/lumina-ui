@@ -90,5 +90,4 @@ pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animat
     ])
     .padding(Space::Xxl)
     .build()
-    .with_style(move |s| s.background(colors.background))
 }

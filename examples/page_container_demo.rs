@@ -10,7 +10,7 @@
 //! ```
 
 use lumina_ui::layout::{label, section, vstack};
-use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::theme::Space;
 use lumina_ui::{page, panel};
 
 fn main() {
@@ -18,8 +18,6 @@ fn main() {
         .size(1200, 640)
         .min_size(360, 400)
         .build(|_cx| {
-            let theme = ThemeContext::current_theme();
-
             // A visible surface so the content's capped, centered bounds are
             // obvious against the window background.
             let card = panel().build(vec![
@@ -36,11 +34,7 @@ fn main() {
                 .build(),
             ]);
 
-            let background = theme.colors().background;
-            page(card)
-                .max_width(720.0)
-                .build()
-                .with_style(move |s| s.background(background))
+            page(card).max_width(720.0).build()
         })
         .run()
         .expect("failed to run app");

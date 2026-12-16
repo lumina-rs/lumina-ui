@@ -142,8 +142,6 @@ fn main() {
         .size(720, 560)
         .min_size(360, 420)
         .build(move |_cx| {
-            let background = ThemeContext::current_theme().colors().background;
-
             let region = panel()
                 .flush()
                 .corner_radius(Radius::Lg)
@@ -154,7 +152,6 @@ fn main() {
                 .gap(Space::Lg)
                 .padding(Space::Xl)
                 .build()
-                .with_style(move |s| s.background(background))
         })
         .run()
         .expect("failed to run app");

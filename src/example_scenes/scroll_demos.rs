@@ -76,8 +76,7 @@ pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
         .style(
             Style::new()
                 .flex_direction(FlexDirection::Column)
-                .padding(Space::Xxl)
-                .background(colors.background),
+                .padding(Space::Xxl),
         )
         .child(scroll_container)
 }
@@ -143,8 +142,7 @@ pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
             Style::new()
                 .flex_direction(FlexDirection::Column)
                 .padding(Space::Xxl)
-                .gap(Space::Lg)
-                .background(colors.background),
+                .gap(Space::Lg),
         )
         .child(label("Horizontal Scroll Demo").title().build())
         .child(scroll_container)
@@ -323,5 +321,4 @@ pub fn scroll_scene(
     ])
     .padding(Space::Xxl)
     .build()
-    .with_style(move |s| s.background(colors.background))
 }

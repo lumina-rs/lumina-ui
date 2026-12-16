@@ -17,7 +17,7 @@
 
 use lumina::View;
 use lumina_ui::layout::{columns, label, section, vstack};
-use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::theme::Space;
 use lumina_ui::{SizeClass, adaptive, component, panel, viewport, width_class};
 
 /// Navigation rail — a fixed-width column of destinations.
@@ -109,11 +109,7 @@ fn main() {
                 })
                 .build();
 
-            let background = ThemeContext::current_theme().colors().background;
-            vstack([header, body])
-                .padding(Space::Lg)
-                .build()
-                .with_style(move |s| s.background(background))
+            vstack([header, body]).padding(Space::Lg).build()
         })
         .run()
         .expect("failed to run app");

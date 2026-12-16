@@ -48,8 +48,7 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let colors = ThemeContext::current_theme().colors().clone();
-    let text_secondary = colors.text_secondary;
+    let text_secondary = ThemeContext::current_theme().colors().text_secondary;
 
     let modal = Modal::new(show_modal)
         .key("settings-modal")
@@ -138,5 +137,4 @@ pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> 
     ])
     .padding(Space::Xxl)
     .build()
-    .with_style(move |s| s.background(colors.background))
 }

@@ -21,7 +21,6 @@ use std::collections::HashSet;
 use lumina::{Color, Signal, Style, View};
 
 use super::themes::{THEME_COUNT, install_theme, next_theme_index, system_theme_index};
-use crate::theme::ThemeContext;
 use crate::widgets::{
     ListState, NumberInputState, ScrollState, SelectionState, SortDirection, TextFieldState,
     TreeNode,
@@ -402,7 +401,6 @@ impl WidgetsDemoState {
 /// it, and the toast layer over both.
 pub fn scene(state: &WidgetsDemoState, theme_index: usize) -> View {
     install_theme(theme_index);
-    let background = ThemeContext::current_theme().colors().background;
 
     let stack = NavigationStack::new(&state.nav)
         // Wider than the 20 px default so the back-swipe clears the OS gesture
@@ -437,13 +435,7 @@ pub fn scene(state: &WidgetsDemoState, theme_index: usize) -> View {
     // The Glass wallpaper belongs to each screen, not to the root: screens
     // are opaque so a navigation transition can slide one over the other.
     View::new()
-        .style(
-            Style::new()
-                .column()
-                .width_percent(100.0)
-                .flex_grow(1.0)
-                .background(background),
-        )
+        .style(Style::new().column().width_percent(100.0).flex_grow(1.0))
         .child(shell)
 }
 

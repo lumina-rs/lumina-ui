@@ -154,11 +154,7 @@ fn scene(
     ])
     .gap(Space::Lg)
     .padding(Space::Xl)
-    .build()
-    .with_style(|s| {
-        let bg = ThemeContext::current_theme().colors().background;
-        s.background(bg)
-    });
+    .build();
 
     // The single root attach — the host renders its stack above everything.
     content.toasts(toasts)

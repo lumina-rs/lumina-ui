@@ -231,7 +231,6 @@ pub fn scene(
         item_radius.get(),
         highlight_inset.get(),
     );
-    let tc = demo.colors().clone();
 
     // Title + theme toggle
     let theme_btn_label = if dark { "Light Mode" } else { "Dark Mode" };
@@ -362,11 +361,6 @@ pub fn scene(
         .with_style(|s| s.flex_grow(1.0));
 
     View::new()
-        .style(
-            Style::new()
-                .column()
-                .padding(Space::Xxl)
-                .background(tc.background),
-        )
+        .style(Style::new().column().padding(Space::Xxl))
         .children(vec![content])
 }

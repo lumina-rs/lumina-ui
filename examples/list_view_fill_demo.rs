@@ -10,7 +10,6 @@
 
 use std::rc::Rc;
 
-use lumina_ui::theme::ThemeContext;
 use lumina_ui::{ListItem, ListState, Space, label, list_view, vstack};
 
 fn main() {
@@ -22,8 +21,6 @@ fn main() {
     lumina_ui::app("List View Fill Demo")
         .size(400, 600)
         .build(move |_cx| {
-            let background = ThemeContext::current_theme().colors().background;
-
             let header = label("A list_view with no viewport_height — it fills below:")
                 .build()
                 .with_style(|s| s.padding(Space::Md));
@@ -33,9 +30,7 @@ fn main() {
             })
             .build(); // fill is the default — no viewport_height
 
-            vstack([header, rows])
-                .build()
-                .with_style(move |s| s.background(background))
+            vstack([header, rows]).build()
         })
         .run()
         .expect("failed to run app");

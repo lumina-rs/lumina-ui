@@ -217,5 +217,4 @@ pub fn scene(
     ])
     .padding(Space::Xxl)
     .build()
-    .with_style(move |s| s.background(colors.background))
 }

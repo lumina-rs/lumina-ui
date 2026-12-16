@@ -9,7 +9,7 @@
 //! cargo run --example form_layout_demo
 //! ```
 
-use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::theme::Space;
 use lumina_ui::widgets::text_input;
 use lumina_ui::{SizeClass, TextFieldState, form, label, page, vstack, width_class};
 
@@ -26,9 +26,6 @@ fn main() {
         .size(1100, 640)
         .min_size(360, 400)
         .build(move |_cx| {
-            let theme = ThemeContext::current_theme();
-            let background = theme.colors().background;
-
             let layout_mode = match width_class() {
                 SizeClass::Compact => "Compact (<600 px · stacked)",
                 SizeClass::Regular => "Regular (600–1024 px · shared gutter)",
@@ -59,10 +56,7 @@ fn main() {
 
             let body = vstack([header, fields]).gap(Space::Lg).build();
 
-            page(body)
-                .max_width(880.0)
-                .build()
-                .with_style(move |s| s.background(background))
+            page(body).max_width(880.0).build()
         })
         .run()
         .expect("failed to run app");

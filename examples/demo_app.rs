@@ -14,7 +14,7 @@
 
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
-use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::theme::Space;
 use lumina_ui::widgets::{ButtonVariant, button, slider};
 
 fn main() {
@@ -44,7 +44,6 @@ fn main() {
 
             move |_cx| {
                 let is_dark = lumina_ui::preferences().color_scheme.is_dark();
-                let background = ThemeContext::current_theme().colors().background;
 
                 // Title
                 let title = label("Lumina UI Demo").title().build();
@@ -158,7 +157,6 @@ fn main() {
                 ])
                 .padding(Space::Xxl)
                 .build()
-                .with_style(move |s| s.background(background))
             }
         })
         .run()

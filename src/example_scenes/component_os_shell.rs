@@ -138,7 +138,6 @@ impl OsShellState {
 /// theme dependency on every component, defeating tracking isolation.
 #[derive(Clone, Copy)]
 struct ShellColors {
-    background: Color,
     surface: Color,
     surface_elevated: Color,
     text: Color,
@@ -152,7 +151,6 @@ impl ShellColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let c = theme.colors();
         Self {
-            background: c.background,
             surface: c.surface,
             surface_elevated: c.surface_elevated,
             text: c.text,
@@ -206,11 +204,7 @@ pub fn scene(state: &OsShellState, dark: bool) -> View {
     ])
     .padding(Space::Lg)
     .build()
-    .with_style(|s| {
-        s.background(colors.background)
-            .width_percent(100.0)
-            .height_percent(100.0)
-    })
+    .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }
 
 // =============================================================================

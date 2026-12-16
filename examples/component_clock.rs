@@ -163,7 +163,6 @@ fn main() {
                     .gap(Space::Lg)
                     .padding(Space::Xl)
                     .build()
-                    .with_style(move |s| s.background(colors.background))
             }
         })
         .run()

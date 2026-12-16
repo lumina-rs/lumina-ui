@@ -377,11 +377,7 @@ pub fn scene(state: &FormDemoState) -> View {
 
     let body = vstack([header_row, subtitle, form_card, preview_card, hints_card]).build();
 
-    let bg = colors.background;
-    page(body)
-        .max_width(580.0)
-        .build()
-        .with_style(move |s| s.background(bg))
+    page(body).max_width(580.0).build()
 }
 
 #[cfg(test)]

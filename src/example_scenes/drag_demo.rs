@@ -145,8 +145,6 @@ pub fn scene(
         ThemeContext::from_color_scheme(ColorScheme::Light)
     });
 
-    let bg = ThemeContext::current_theme().colors().background;
-
     let cards: Vec<View> = CARDS
         .iter()
         .map(|(name, hex)| make_card(name, Color::hex(*hex), last_source))
@@ -157,7 +155,7 @@ pub fn scene(
     let preview = make_preview(drag_pos, last_source);
 
     View::new()
-        .style(Style::new().background(bg).center())
+        .style(Style::new().center())
         .children([
             vstack([
                 label("Drag & Drop Demo").title().build(),

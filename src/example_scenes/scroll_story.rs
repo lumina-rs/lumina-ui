@@ -257,11 +257,6 @@ pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> 
         });
 
     View::new()
-        .style(
-            Style::new()
-                .column()
-                .position(Position::Relative)
-                .background(colors.background),
-        )
+        .style(Style::new().column().position(Position::Relative))
         .children([page, dot_nav, stats, hint])
 }

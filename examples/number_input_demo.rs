@@ -17,7 +17,7 @@
 
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::layout::{hstack, label, vstack};
-use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::theme::Space;
 use lumina_ui::{NumberInputState, ScrollToStep, number_input};
 
 fn main() {
@@ -41,8 +41,6 @@ fn main() {
             let percentage = percentage.clone();
 
             move |_cx| {
-                let background = ThemeContext::current_theme().colors().background;
-
                 let title = label("Number Input").title().build();
 
                 let hint = label(
@@ -107,7 +105,6 @@ fn main() {
                 .gap(Space::Lg)
                 .padding(Space::Xxl)
                 .build()
-                .with_style(move |s| s.background(background))
             }
         })
         .run().expect("failed to run app");
