@@ -12,7 +12,7 @@
 #
 #   cargo ex image_viewer
 #   cargo ex image_viewer --features devtools    (repeated --features unions)
-ex = "run --features example-scenes --example"
+ex = "run --features example-scenes,headless --example"
 
 # A version published less than a week ago is not resolved to. Cargo.lock is
 # not tracked here, so a fresh checkout (every CI run among them) resolves the

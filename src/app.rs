@@ -46,9 +46,9 @@ use crate::theme::ThemeContext;
 
 #[cfg(feature = "devtools")]
 mod devtools_highlight;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
 mod headless;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
 pub use headless::{ScriptAction, SnapConfig, SnapError};
 #[cfg(target_os = "macos")]
 mod macos_menu;
@@ -71,10 +71,10 @@ pub enum AppRunError {
     /// The renderer could not be initialized (window or GPU surface).
     Renderer(RenderError),
     /// Headless GPU rendering or PNG output failed.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     Headless(lumina::HeadlessError),
     /// Headless snapshot configuration or layout failed.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     Snap(SnapError),
     /// [`run`](AppBuilder::run) was called without a preceding
     /// [`build`](AppBuilder::build) — there is no view to render.
@@ -86,9 +86,9 @@ impl std::fmt::Display for AppRunError {
         match self {
             Self::EventLoop(e) => write!(f, "event loop error: {e}"),
             Self::Renderer(e) => write!(f, "renderer initialization failed: {e}"),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             Self::Headless(e) => write!(f, "headless rendering failed: {e}"),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             Self::Snap(e) => write!(f, "headless snapshot failed: {e}"),
             Self::NotBuilt => write!(f, "run() called before build()"),
         }
@@ -100,9 +100,9 @@ impl std::error::Error for AppRunError {
         match self {
             Self::EventLoop(e) => Some(e),
             Self::Renderer(e) => Some(e),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             Self::Headless(e) => Some(e),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             Self::Snap(e) => Some(e),
             Self::NotBuilt => None,
         }
@@ -121,14 +121,14 @@ impl From<RenderError> for AppRunError {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
 impl From<lumina::HeadlessError> for AppRunError {
     fn from(e: lumina::HeadlessError) -> Self {
         Self::Headless(e)
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
 impl From<SnapError> for AppRunError {
     fn from(e: SnapError) -> Self {
         Self::Snap(e)
@@ -151,6 +151,7 @@ pub struct MainThreadSender {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl MainThreadSender {
+    #[cfg(feature = "headless")]
     pub(crate) fn headless(tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>) -> Self {
         Self { tx, proxy: None }
     }
@@ -748,7 +749,7 @@ enum SetupBackend<'a> {
         renderer: &'a mut Renderer<'static>,
         window: &'a Arc<Window>,
     },
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     Headless(&'a mut lumina::HeadlessContext),
 }
 
@@ -765,7 +766,7 @@ impl<'a> SetupContext<'a> {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     pub(crate) fn headless(context: &'a mut lumina::HeadlessContext) -> Self {
         Self {
             backend: SetupBackend::Headless(context),
@@ -780,7 +781,7 @@ impl<'a> SetupContext<'a> {
                 let scale = window.scale_factor() as f32;
                 (size.width as f32 / scale, size.height as f32 / scale)
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.logical_size(),
         }
     }
@@ -789,7 +790,7 @@ impl<'a> SetupContext<'a> {
     pub fn scale_factor(&self) -> f32 {
         match &self.backend {
             SetupBackend::Windowed { window, .. } => window.scale_factor() as f32,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.scale_factor(),
         }
     }
@@ -798,7 +799,7 @@ impl<'a> SetupContext<'a> {
     pub fn is_headless(&self) -> bool {
         match &self.backend {
             SetupBackend::Windowed { .. } => false,
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(_) => true,
         }
     }
@@ -807,7 +808,7 @@ impl<'a> SetupContext<'a> {
     pub fn compositor(&self) -> &lumina::Compositor {
         match &self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.compositor(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.compositor(),
         }
     }
@@ -818,7 +819,7 @@ impl<'a> SetupContext<'a> {
     pub fn device(&self) -> &wgpu::Device {
         match &self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.device(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.device(),
         }
     }
@@ -828,7 +829,7 @@ impl<'a> SetupContext<'a> {
     pub fn queue(&self) -> &wgpu::Queue {
         match &self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.queue(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.queue(),
         }
     }
@@ -837,7 +838,7 @@ impl<'a> SetupContext<'a> {
     pub fn compositor_mut(&mut self) -> &mut lumina::Compositor {
         match &mut self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.compositor_mut(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.compositor_mut(),
         }
     }
@@ -853,7 +854,7 @@ impl<'a> SetupContext<'a> {
             SetupBackend::Windowed { renderer, .. } => {
                 renderer.set_family_default_features(family, features)
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.set_family_default_features(family, features),
         }
     }
@@ -862,7 +863,7 @@ impl<'a> SetupContext<'a> {
     pub fn set_preference_overrides(&mut self, overrides: lumina::PreferenceOverrides) {
         match &mut self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.set_preference_overrides(overrides),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(ctx) => ctx.set_preference_overrides(overrides),
         }
     }
@@ -871,7 +872,7 @@ impl<'a> SetupContext<'a> {
     pub fn renderer(&mut self) -> Option<&mut Renderer<'static>> {
         match &mut self.backend {
             SetupBackend::Windowed { renderer, .. } => Some(renderer),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(_) => None,
         }
     }
@@ -880,7 +881,7 @@ impl<'a> SetupContext<'a> {
     pub fn window(&self) -> Option<&Arc<Window>> {
         match &self.backend {
             SetupBackend::Windowed { window, .. } => Some(window),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             SetupBackend::Headless(_) => None,
         }
     }
@@ -1658,17 +1659,26 @@ impl AppBuilder {
             not(target_os = "android")
         ))]
         {
-            use tracing_subscriber::EnvFilter;
-            let _ = tracing_subscriber::fmt()
-                .with_env_filter(
-                    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("warn")),
-                )
+            use std::str::FromStr;
+            use tracing_subscriber::filter::{LevelFilter, Targets};
+            use tracing_subscriber::prelude::*;
+
+            let filter = std::env::var("RUST_LOG")
+                .ok()
+                .and_then(|s| Targets::from_str(&s).ok())
+                .unwrap_or_else(|| Targets::new().with_default(LevelFilter::WARN));
+            let _ = tracing_subscriber::registry()
+                .with(tracing_subscriber::fmt::layer())
+                .with(filter)
                 .try_init();
         }
         #[cfg(target_arch = "wasm32")]
         console_error_panic_hook::set_once();
 
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android")))]
+        #[cfg(all(
+            feature = "headless",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ))]
         if let Some(snap) = headless::SnapConfig::from_args_and_env()? {
             return self.run_headless(snap);
         }
@@ -1876,7 +1886,7 @@ impl AppBuilder {
     /// Executes any configured `after` delay and scripted actions (`--script`),
     /// optionally writing `--video` frames, `--tree` JSON, `--trace` JSONL, and
     /// a final `--snap` PNG when `config.path` is set.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     pub fn run_headless(self, config: SnapConfig) -> Result<(), AppRunError> {
         headless::run_headless(self, config)
     }
@@ -1889,14 +1899,14 @@ impl AppBuilder {
     /// and any scripted actions, renders via
     /// [`HeadlessContext`](lumina::HeadlessContext), and writes the PNG
     /// atomically to `config.path`.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     pub fn render_to_png(self, config: SnapConfig) -> Result<(), AppRunError> {
         headless::render_to_png(self, config)
     }
 
     /// Renders the application headlessly and returns the encoded PNG bytes in
     /// memory without touching the filesystem or creating a window.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     pub fn render_to_png_bytes(self, config: SnapConfig) -> Result<Vec<u8>, AppRunError> {
         headless::render_to_png_bytes(self, config)
     }

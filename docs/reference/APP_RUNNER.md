@@ -160,7 +160,7 @@ The Escape guard is Escape-scoped on purpose. For every other key, global shortc
 
 ## Headless PNG rendering & scripted CLI
 
-On desktop (`not(target_arch = "wasm32")`), `AppBuilder` can run headlessly through `lumina::HeadlessContext` without opening an OS window or event loop:
+On desktop (`not(target_arch = "wasm32")`) with the opt-in `headless` feature enabled (included in `testing` and `cargo ex`), `AppBuilder` can run headlessly through `lumina::HeadlessContext` without opening an OS window or event loop:
 
 - **Programmatic:** `builder.run_headless(config)`, `builder.render_to_png(SnapConfig::new(path))`, or `builder.render_to_png_bytes(config)` (with optional `ScriptAction`s on `SnapConfig::script`).
 - **CLI / env auto-dispatch inside `run()`:** activated whenever any headless trigger flag is present — `--snap <path>`, `--script <file.json>`, `--tree <path>`, `--trace <path>`, or `--video <dir>` — together with optional `--scale <f32>`, `--size <W>x<H>`, `--after-ms <u64>`, and `--fps <u32>` (and `LUMINA_CAPTURE_*` env fallbacks). Explicit CLI flags override env vars; when no trigger flag or env var is present, `run()` leaves all arguments untouched for the app.

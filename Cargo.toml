@@ -59,9 +59,11 @@ pollster = { version = "1.0.1", optional = true }
 wgpu = { version = "30.0.1", optional = true }
 
 # Desktop-only stdout tracing subscriber (wasm logs to browser console; Android
-# logs to logcat via the app's logger).
+# logs to logcat via the app's logger). Uses `Targets` rather than `EnvFilter`
+# so every app avoids pulling `regex-automata` + `regex-syntax` + `nu-ansi-term`
+# (~400 KiB) just to parse `RUST_LOG`.
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
-tracing-subscriber = { version = "0.3", optional = true, features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "tracing-log"] }
 
 # DevTools WebSocket server for remote inspection (feature-gated)
 lumina-devtools = { version = "0.1", path = "../lumina-devtools", optional = true, default-features = false, features = [
@@ -111,6 +113,7 @@ default = [
   "toast",
   "a11y",
   "svg",
+  "raster-images",
   "app-runner",
   "clipboard",
   "default-fonts",
@@ -146,6 +149,15 @@ toast = ["overlays"]
 
 # SVG icon rasterization (adds resvg dependency via lumina)
 svg = ["lumina/svg"]
+
+# Raster image decoding (PNG, JPEG, WebP, GIF, TIFF, etc. via lumina's `image` crate)
+raster-images = ["lumina/raster-images"]
+
+# Headless PNG / video / scripted snapshot runner (`AppBuilder::run_headless`,
+# `render_to_png`, `--snap` / `--script` / `--video` CLI auto-dispatch).
+# Opt-in so shipped desktop binaries don't embed the headless capture harness
+# or hijack `--snap`/`--size`/`--tree`/`--video` CLI flags.
+headless = ["app-runner", "lumina/png"]
 
 # Accessibility: this crate's role/label plumbing AND the engine's AccessKit
 # backend — one switch, so widgets are never "accessible" atop a deaf engine
@@ -185,6 +197,7 @@ desktop = [
   "a11y",
   "ime",
   "svg",
+  "raster-images",
   "app-runner",
   "clipboard",
   "default-fonts",
@@ -220,7 +233,7 @@ profiler = ["lumina/profiler"]
 
 # The visual tests: lumina's testing module for headless rendering,
 # reftests and review captures, and the tools and scenes they draw
-testing = ["lumina/testing", "inspector", "profiler", "example-scenes"]
+testing = ["lumina/testing", "inspector", "profiler", "example-scenes", "headless"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example.
@@ -231,7 +244,7 @@ testing = ["lumina/testing", "inspector", "profiler", "example-scenes"]
 # the code, not the compile. `testing` pulls it in because the visual tests
 # draw some of these scenes, and the examples that use one ask for it
 # through `required-features` below.
-example-scenes = ["overlays", "toast"]
+example-scenes = ["overlays", "toast", "raster-images"]
 
 # The examples that build on `example_scenes`. The rest are discovered and
 # need no entry; these are here only to carry the feature they read.
@@ -307,7 +320,7 @@ required-features = ["testing"]
 
 [[test]]
 name = "headless_png"
-required-features = ["app-runner"]
+required-features = ["app-runner", "headless"]
 
 [[bench]]
 name = "tree_view_bench"
