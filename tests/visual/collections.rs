@@ -361,6 +361,165 @@ fn tree_with_selection() {
     }
 }
 
+/// Expanding and collapsing a tree branch must smoothly rotate the rendered
+/// GPU disclosure chevron from the very next frame rather than holding at 0°
+/// until the spring settles (guards `Rotation3D::slerp` preserving `None` and
+/// `Quad::to_instance` deferring to 2D `style.rotation` on identity `rotation_3d`).
+#[test]
+fn tree_chevron_rotates_smoothly_on_gpu_during_expand_and_collapse() {
+    use lumina::{PointerEvent, PointerEventKind, Signal, Style, View};
+    use lumina_ui::WidgetIcons;
+    use lumina_ui::component::{component, process_partial_updates, sync_components};
+    use lumina_ui::widgets::{ScrollAxis, ScrollController, TreeNode, scroll_view, tree_view};
+    use std::collections::HashSet;
+
+    const DT: f32 = 1.0 / 60.0;
+    const W: u32 = 300;
+    const H: u32 = 400;
+    let clear = wgpu::Color {
+        r: 1.0,
+        g: 1.0,
+        b: 1.0,
+        a: 1.0,
+    };
+
+    let nodes = vec![TreeNode::new(10, "Root").children(vec![
+        TreeNode::new(11, "Parent").children(vec![TreeNode::leaf(12, "Child")]),
+        TreeNode::leaf(20, "Sibling"),
+    ])];
+    let expanded = Signal::new([10u64].into_iter().collect::<HashSet<_>>());
+    let selected = Signal::new(Some(10u64));
+    let scroll = ScrollController::both(0.0, 0.0, 0.0, 0.0).key_prefix("layers");
+    let chevron_key = format!("layers::tree-{:?}-chevron-11", expanded.id());
+    let toggle_key = format!("layers::tree-{:?}-toggle-11", expanded.id());
+
+    let mut h = harness(W, H);
+    let root_view = h.app_root(
+        View::new()
+            .style(Style::new().width(W as f32).height(H as f32))
+            .child(component("layers", {
+                let nodes = nodes.clone();
+                let expanded = expanded.clone();
+                let selected = selected.clone();
+                let scroll = scroll.clone();
+                move || {
+                    let sel = selected.get();
+                    let mut tv = tree_view(&nodes, |name, _, _| lumina_ui::label(*name).build())
+                        .expanded_signal(expanded.clone())
+                        .on_select({
+                            let selected = selected.clone();
+                            move |id| selected.set(Some(id))
+                        })
+                        .icons(WidgetIcons::builtin());
+                    if let Some(id) = sel {
+                        tv = tv.selected(id);
+                    }
+                    scroll_view(tv.build())
+                        .axis(ScrollAxis::Both)
+                        .controller(&scroll)
+                        .fill()
+                        .build()
+                }
+            })),
+    );
+
+    let mut tree = ViewTree::new(root_view).expect("tree");
+    sync_components(&tree);
+    let ctx = h.context_mut();
+    ctx.set_design_tokens(theme().tokens());
+
+    let render_one = |ctx: &mut lumina::HeadlessContext, tree: &mut ViewTree| -> Vec<u8> {
+        ctx.layout_view_tree(tree, W as f32, H as f32, DT)
+            .expect("layout");
+        ctx.resolve_images(tree, 1.0);
+        lumina_ui::apply_measured_sizes(tree);
+        ctx.frame(clear)
+            .animated_clipped_view_tree(tree, 1.0)
+            .render()
+            .expect("render")
+    };
+
+    let collapsed_rest = render_one(ctx, &mut tree);
+    let (_, cb) = tree.view_by_key(&chevron_key).expect("chevron");
+    let (_, tb) = tree.view_by_key(&toggle_key).expect("toggle");
+    let (tx, ty) = (tb.x + tb.width / 2.0, tb.y + tb.height / 2.0);
+
+    let diff_chevron = |a: &[u8], b: &[u8]| -> usize {
+        let x0 = (cb.x as u32).saturating_sub(2);
+        let y0 = (cb.y as u32).saturating_sub(2);
+        let x1 = ((cb.x + cb.width) as u32 + 2).min(W);
+        let y1 = ((cb.y + cb.height) as u32 + 2).min(H);
+        let mut diffs = 0;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                let i = ((y * W + x) * 4) as usize;
+                if (a[i] as i32 - b[i] as i32).abs() > 4
+                    || (a[i + 1] as i32 - b[i + 1] as i32).abs() > 4
+                    || (a[i + 2] as i32 - b[i + 2] as i32).abs() > 4
+                {
+                    diffs += 1;
+                }
+            }
+        }
+        diffs
+    };
+
+    let click_chevron = |ctx: &mut lumina::HeadlessContext, tree: &mut ViewTree| {
+        tree.handle_pointer_event(
+            ctx.interaction_state_mut(),
+            PointerEvent::new(tx, ty),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            ctx.interaction_state_mut(),
+            PointerEvent::new(tx, ty),
+            PointerEventKind::Up,
+        );
+    };
+
+    // Expand (0° -> 90°): mid-flight frame must visually differ from both endpoints.
+    click_chevron(ctx, &mut tree);
+    let mut expand_mid = None;
+    for frame in 0..35 {
+        ctx.interaction_state_mut().update_animations(DT);
+        process_partial_updates(&mut tree, |k, e| panic!("patch {k}: {e}"));
+        let px = render_one(ctx, &mut tree);
+        if frame == 4 {
+            expand_mid = Some(px);
+        }
+    }
+    let expanded_rest = render_one(ctx, &mut tree);
+    let expand_mid = expand_mid.expect("expand mid frame");
+    assert!(
+        diff_chevron(&collapsed_rest, &expanded_rest) > 10,
+        "collapsed (0°) and expanded (90°) chevrons must visibly differ"
+    );
+    assert!(
+        diff_chevron(&expand_mid, &collapsed_rest) > 10
+            && diff_chevron(&expand_mid, &expanded_rest) > 10,
+        "expanding chevron must render mid-rotation (~45°) rather than freezing at 0° until settle"
+    );
+
+    // Collapse (90° -> 0°): mid-flight frame must visually differ from both endpoints.
+    click_chevron(ctx, &mut tree);
+    let mut collapse_mid = None;
+    for frame in 0..35 {
+        ctx.interaction_state_mut().update_animations(DT);
+        process_partial_updates(&mut tree, |k, e| panic!("patch {k}: {e}"));
+        let px = render_one(ctx, &mut tree);
+        if frame == 4 {
+            collapse_mid = Some(px);
+        }
+    }
+    let collapsed_again = render_one(ctx, &mut tree);
+    let collapse_mid = collapse_mid.expect("collapse mid frame");
+    assert!(
+        diff_chevron(&collapse_mid, &expanded_rest) > 10
+            && diff_chevron(&collapse_mid, &collapsed_again) > 10,
+        "collapsing chevron must render mid-rotation (~45°) rather than snapping to 0° on frame 0"
+    );
+}
+
 // =============================================================================
 // Tables
 // =============================================================================
