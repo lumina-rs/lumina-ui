@@ -2329,7 +2329,7 @@ pub(crate) fn register_root_scroller(scrollable: bool) -> Option<Signal<crate::S
         crate::ScrollController::from_signals(&signal, None, None, crate::ScrollAxis::Vertical);
     crate::register_scroll_container(
         crate::ScrollContainer::new("app-scroll-viewport", &controller)
-            .content_key("app-scroll-content"),
+            .content_key("app-scroll-viewport"),
     );
     Some(signal)
 }

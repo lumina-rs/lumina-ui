@@ -766,8 +766,32 @@ impl ScrollViewBuilder {
         }
 
         // Add glow overlays for Glow overscroll mode inside an isolated
-        // component so overscroll glow ticks never rebuild the scrolled content.
-        if overscroll_mode == ScrollOverscroll::Glow
+        // component positioned over the viewport as a sibling of `outer`, so
+        // overscroll glow stays pinned to the viewport when `outer`'s scroll
+        // offset moves its children and glow ticks never invalidate `outer`'s
+        // content-layer cache.
+        let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
+        let (gutter_top, gutter_right, gutter_bottom, gutter_left) = if self.show_scrollbar {
+            match (self.scrollbar_gutter, axis) {
+                (ScrollbarGutter::Stable, ScrollAxis::Vertical) => (0.0, gutter_px, 0.0, 0.0),
+                (ScrollbarGutter::Stable, ScrollAxis::Horizontal) => (0.0, 0.0, gutter_px, 0.0),
+                (ScrollbarGutter::Stable, ScrollAxis::Both) => (0.0, gutter_px, gutter_px, 0.0),
+                (ScrollbarGutter::StableBothEdges, ScrollAxis::Vertical) => {
+                    (0.0, gutter_px, 0.0, gutter_px)
+                }
+                (ScrollbarGutter::StableBothEdges, ScrollAxis::Horizontal) => {
+                    (gutter_px, 0.0, gutter_px, 0.0)
+                }
+                (ScrollbarGutter::StableBothEdges, ScrollAxis::Both) => {
+                    (gutter_px, gutter_px, gutter_px, gutter_px)
+                }
+                (ScrollbarGutter::Overlay, _) => (0.0, 0.0, 0.0, 0.0),
+            }
+        } else {
+            (0.0, 0.0, 0.0, 0.0)
+        };
+
+        let glow_overlay = if overscroll_mode == ScrollOverscroll::Glow
             && let Some(scroll_signal) = self.scroll.clone()
         {
             let glow_color = self.glow_color;
@@ -775,7 +799,7 @@ impl ScrollViewBuilder {
                 Some(prefix) => format!("{prefix}-scroll-glow").into(),
                 None => crate::widgets::claim_scoped_key("scroll-glow", None).into(),
             };
-            let glow_overlay = crate::component(glow_key, move || {
+            Some(crate::component(glow_key, move || {
                 let glow = Computed::new({
                     let scroll = scroll_signal.clone();
                     move || {
@@ -873,41 +897,26 @@ impl ScrollViewBuilder {
                     .style(
                         Style::new()
                             .position(Position::Absolute)
-                            .top(0.0)
-                            .left(0.0)
-                            .right(0.0)
-                            .bottom(0.0)
+                            .top(gutter_top)
+                            .left(gutter_left)
+                            .right(gutter_right)
+                            .bottom(gutter_bottom)
                             .pointer_events(false),
                     )
                     .children(glow_children)
-            });
-            outer = outer.child(glow_overlay);
-        }
-
-        let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
-        let (gutter_top, gutter_right, gutter_bottom, gutter_left) = if self.show_scrollbar {
-            match (self.scrollbar_gutter, axis) {
-                (ScrollbarGutter::Stable, ScrollAxis::Vertical) => (0.0, gutter_px, 0.0, 0.0),
-                (ScrollbarGutter::Stable, ScrollAxis::Horizontal) => (0.0, 0.0, gutter_px, 0.0),
-                (ScrollbarGutter::Stable, ScrollAxis::Both) => (0.0, gutter_px, gutter_px, 0.0),
-                (ScrollbarGutter::StableBothEdges, ScrollAxis::Vertical) => {
-                    (0.0, gutter_px, 0.0, gutter_px)
-                }
-                (ScrollbarGutter::StableBothEdges, ScrollAxis::Horizontal) => {
-                    (gutter_px, 0.0, gutter_px, 0.0)
-                }
-                (ScrollbarGutter::StableBothEdges, ScrollAxis::Both) => {
-                    (gutter_px, gutter_px, gutter_px, gutter_px)
-                }
-                (ScrollbarGutter::Overlay, _) => (0.0, 0.0, 0.0, 0.0),
-            }
+            }))
         } else {
-            (0.0, 0.0, 0.0, 0.0)
+            None
         };
 
         // Register for the runner BEFORE mounting the isolated scrollbar
         // component so the component's initial synchronous run attaches its
         // thumbs and fades directly onto this container entry.
+        // Drive the scroll offset on `viewport_key` (the `Overflow::Scroll` +
+        // `cache_scroll_content` node) rather than `content_key`: the engine's
+        // `ContentLayerCache` reads the offset on the `Overflow::Scroll` view
+        // itself and invalidates the cache whenever a strict descendant has an
+        // unbaked scroll offset.
         if let Some(controller) = self.controller.clone() {
             let extent = if external_bounds
                 || (self.content_width.is_none() && self.content_height.is_none())
@@ -920,16 +929,19 @@ impl ScrollViewBuilder {
                 )
             };
             let container = ScrollContainer::new(viewport_key.to_string(), &controller)
-                .content_key(content_key.to_string())
+                .content_key(viewport_key.to_string())
                 .extent(Some(extent))
                 .stick_to_bottom(self.stick_to_bottom);
             crate::scroll_registry::register_scroll_container(container);
         }
 
-        // Add scrollbar(s) inside an isolated child component so layout-driven
-        // bounds updates and fade transitions patch only the scrollbar overlay
-        // instead of rebuilding the entire calling panel and its content.
+        // Add glow overlay and scrollbar(s) inside isolated child components so
+        // layout-driven bounds updates and fade transitions patch only the
+        // chrome overlays instead of rebuilding the calling panel or content.
         let mut children = vec![outer];
+        if let Some(glow) = glow_overlay {
+            children.push(glow);
+        }
         if self.show_scrollbar {
             let bars_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
                 Some(prefix) => format!("{prefix}-scroll-bars").into(),
@@ -2105,10 +2117,10 @@ mod tests {
         let mut tree = build_measured(600.0);
         crate::scroll_registry::drive_bounds_and_sync(&mut tree);
         assert_eq!(scroll.get().offset(), 400.0);
-        let content_id = tree
-            .id_for_key("sv-sticky-scroll-content")
-            .expect("content");
-        assert_eq!(tree.scroll_offset(content_id), Some((0.0, -400.0)));
+        let viewport_id = tree
+            .id_for_key("sv-sticky-scroll-viewport")
+            .expect("viewport");
+        assert_eq!(tree.scroll_offset(viewport_id), Some((0.0, -400.0)));
 
         // Scroll up -> unpinned while more content arrives.
         scroll.update(|s| s.scroll_to(100.0, false));

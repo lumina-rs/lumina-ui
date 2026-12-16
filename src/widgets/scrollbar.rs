@@ -444,7 +444,7 @@ pub fn scrollbar_view(
             0.0..=max_scroll as f64,
         )
         .a11y_scroll_position(
-            part_key(key_prefix, "scroll-content"),
+            part_key(key_prefix, "scroll-viewport"),
             A11yScrollAxis::Vertical,
         );
 
@@ -715,7 +715,7 @@ pub fn scrollbar_view_horizontal(
             0.0..=max_scroll as f64,
         )
         .a11y_scroll_position(
-            part_key(key_prefix, "scroll-content"),
+            part_key(key_prefix, "scroll-viewport"),
             A11yScrollAxis::Horizontal,
         );
 
