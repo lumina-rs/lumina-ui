@@ -291,12 +291,15 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
     /// Sets which nodes are expanded via a Signal (enables interactive collapse/expand).
     ///
+    /// Clicking a parent row's disclosure chevron toggles expansion without
+    /// changing selection. When [`on_select`](Self::on_select) is wired,
+    /// clicking the rest of the row only selects the node so navigating between
+    /// parent and child layers does not collapse open branches; without
+    /// `on_select`, clicking the row body toggles expansion as well.
+    ///
     /// This subscribes the surrounding build [`Effect`](lumina::Effect) to the
-    /// signal so that mutations made by row click handlers (`update` of the
-    /// expanded set) trigger a rebuild. Without that subscription, clicking the
-    /// same row twice would be invisible: the click handler also calls
-    /// `on_select`, which only triggers a rebuild on the *first* click (when
-    /// the selection changes); the toggle on subsequent clicks would be lost.
+    /// signal so that toggle mutations trigger a rebuild even when selection
+    /// does not change.
     pub fn expanded_signal(mut self, signal: Signal<HashSet<u64>>) -> Self {
         self.expanded = signal.get();
         self.expanded_signal = Some(signal);
@@ -935,23 +938,66 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         } else {
             tc.text
         };
+        let a11y_label = if let Some(lf) = label_fn {
+            lf(&node.data)
+        } else {
+            format!("Tree item {}", node.id)
+        };
 
-        // Chevron/expand toggle — rotates a single right-pointing arrow 90°
-        // when expanded via cross-rebuild base-style transition.
+        // Disclosure chevron slot — owns its own full-row-height hit target so
+        // clicking the arrow toggles expansion independently of row selection,
+        // while the inner icon rotates 0° <-> 90° without rotating the hit box.
         let chevron = if has_children {
             let source = WidgetIcons::resolve(widget_icons, |i| i.disclosure_right, '\u{25B8}');
-            icon(source)
+            let glyph = icon(source)
                 .size(tc.font.size)
                 .color(tc.chevron_color)
                 .build()
                 .key(format!("{key_prefix}chevron-{}", node.id))
                 .with_style(|s| {
-                    s.width(16.0)
-                        .flex_shrink(0.0)
+                    s.flex_shrink(0.0)
                         .pointer_events(false)
                         .rotate_degrees(if is_expanded { 90.0 } else { 0.0 })
                 })
-                .animate_style_changes()
+                .animate_style_changes();
+
+            let mut slot = View::new()
+                .key(format!("{key_prefix}toggle-{}", node.id))
+                .style(
+                    Style::new()
+                        .width(16.0)
+                        .height(tc.item_height)
+                        .center()
+                        .flex_shrink(0.0),
+                )
+                .child(glyph);
+
+            if let Some(sig) = expanded_signal {
+                let sig = sig.clone();
+                let node_id = node.id;
+                let action_label = if is_expanded {
+                    format!("Collapse {a11y_label}")
+                } else {
+                    format!("Expand {a11y_label}")
+                };
+                slot = slot
+                    .with_style(|s| s.cursor(CursorStyle::Pointer))
+                    .role(Role::Button)
+                    .label(action_label)
+                    .on_click_event(move |_| {
+                        sig.update(|set| {
+                            if set.contains(&node_id) {
+                                set.remove(&node_id);
+                            } else {
+                                set.insert(node_id);
+                            }
+                        });
+                        EventResult::Consume
+                    });
+            } else {
+                slot = slot.with_style(|s| s.pointer_events(false));
+            }
+            slot
         } else {
             View::new().style(
                 Style::new()
@@ -1064,24 +1110,26 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             row = row.hover_style(StyleOverride::new().background(tc.hover_bg));
         }
 
-        // Click handler: toggle expand and/or select
+        // Row click handler: when selection is wired, clicking the row body only
+        // selects (expansion belongs to the disclosure chevron). Without
+        // `on_select`, clicking a branch row still toggles expansion so
+        // non-selectable category trees remain clickable across the full row.
         let node_id = node.id;
-        let exp_sig = expanded_signal.clone();
-        let sel_handler = on_select.clone();
-        if exp_sig.is_some() || sel_handler.is_some() {
+        if let Some(sel_handler) = on_select {
+            let sel_handler = sel_handler.clone();
             row = row.on_click(move || {
-                if has_children && let Some(ref sig) = exp_sig {
-                    sig.update(|set| {
-                        if set.contains(&node_id) {
-                            set.remove(&node_id);
-                        } else {
-                            set.insert(node_id);
-                        }
-                    });
-                }
-                if let Some(ref handler) = sel_handler {
-                    handler(node_id);
-                }
+                sel_handler(node_id);
+            });
+        } else if has_children && let Some(exp_sig) = expanded_signal {
+            let exp_sig = exp_sig.clone();
+            row = row.on_click(move || {
+                exp_sig.update(|set| {
+                    if set.contains(&node_id) {
+                        set.remove(&node_id);
+                    } else {
+                        set.insert(node_id);
+                    }
+                });
             });
         }
 
@@ -1095,20 +1143,13 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         }
 
         // Accessibility — use label_fn for meaningful labels, fall back to id
-        {
-            let a11y_label = if let Some(lf) = label_fn {
-                lf(&node.data)
-            } else {
-                format!("Tree item {}", node.id)
-            };
-            row = row
-                .role(Role::TreeItem)
-                .label(&a11y_label)
-                .a11y_selected(is_selected);
-            // Only a row with children has an expanded state to report.
-            if has_children {
-                row = row.a11y_expanded(is_expanded);
-            }
+        row = row
+            .role(Role::TreeItem)
+            .label(&a11y_label)
+            .a11y_selected(is_selected);
+        // Only a row with children has an expanded state to report.
+        if has_children {
+            row = row.a11y_expanded(is_expanded);
         }
 
         row
@@ -2094,5 +2135,132 @@ mod tests {
             tree.view_by_key(&child_key).is_none(),
             "settled collapsed drawer must not keep mounting hidden children"
         );
+    }
+
+    #[test]
+    fn clicking_selectable_parent_row_selects_without_toggling_expansion() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let nodes = sample_tree();
+        // Root (0) and Child B (2) start expanded; Child B has a Grandchild (3).
+        let expanded = Signal::new([0u64, 2u64].into_iter().collect::<HashSet<_>>());
+        let selected = Rc::new(Cell::new(None::<u64>));
+        let row_key = format!("tree-{:?}-row-2", expanded.id());
+        let toggle_key = format!("tree-{:?}-toggle-2", expanded.id());
+
+        let build = || {
+            let selected = selected.clone();
+            tree_view(&nodes, render_label)
+                .expanded_signal(expanded.clone())
+                .on_select(move |id| selected.set(Some(id)))
+                .build()
+        };
+
+        let mut tree = laid_out(build(), 300.0, 400.0);
+        let (row_id, _) = tree.view_by_key(&row_key).expect("Child B row");
+
+        // Clicking the row body selects the open parent without collapsing it.
+        click_center(&mut tree, row_id);
+        assert_eq!(selected.get(), Some(2));
+        assert!(
+            expanded.get_untracked().contains(&2),
+            "selecting an open parent row must keep it expanded"
+        );
+
+        // Clicking the disclosure chevron collapses it without firing on_select.
+        selected.set(None);
+        let (toggle_id, _) = tree.view_by_key(&toggle_key).expect("Child B chevron");
+        click_center(&mut tree, toggle_id);
+        assert_eq!(
+            selected.get(),
+            None,
+            "clicking the disclosure chevron must not change selection"
+        );
+        assert!(
+            !expanded.get_untracked().contains(&2),
+            "clicking the disclosure chevron must collapse an open parent"
+        );
+
+        // Clicking the collapsed parent's row body selects it without re-opening it.
+        let mut tree = laid_out(build(), 300.0, 400.0);
+        let (row_id, _) = tree.view_by_key(&row_key).expect("Child B row");
+        click_center(&mut tree, row_id);
+        assert_eq!(selected.get(), Some(2));
+        assert!(
+            !expanded.get_untracked().contains(&2),
+            "selecting a collapsed parent row must leave it collapsed"
+        );
+
+        // Clicking the chevron again re-expands it without firing on_select.
+        selected.set(None);
+        let (toggle_id, _) = tree.view_by_key(&toggle_key).expect("Child B chevron");
+        click_center(&mut tree, toggle_id);
+        assert_eq!(selected.get(), None);
+        assert!(
+            expanded.get_untracked().contains(&2),
+            "clicking the disclosure chevron must re-expand a collapsed parent"
+        );
+    }
+
+    #[test]
+    fn non_selectable_tree_row_and_chevron_each_toggle_once() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let nodes = sample_tree();
+        let expanded = Signal::new([0u64, 2u64].into_iter().collect::<HashSet<_>>());
+        let row_key = format!("tree-{:?}-row-2", expanded.id());
+        let toggle_key = format!("tree-{:?}-toggle-2", expanded.id());
+
+        let build = || {
+            tree_view(&nodes, render_label)
+                .expanded_signal(expanded.clone())
+                .build()
+        };
+
+        // Without on_select, clicking the row body collapses the branch.
+        let mut tree = laid_out(build(), 300.0, 400.0);
+        let (row_id, _) = tree.view_by_key(&row_key).expect("Child B row");
+        click_center(&mut tree, row_id);
+        assert!(!expanded.get_untracked().contains(&2));
+
+        // Clicking the chevron toggles once (must not bubble and double-toggle).
+        let mut tree = laid_out(build(), 300.0, 400.0);
+        let (toggle_id, _) = tree.view_by_key(&toggle_key).expect("Child B chevron");
+        click_center(&mut tree, toggle_id);
+        assert!(expanded.get_untracked().contains(&2));
+    }
+
+    #[test]
+    fn virtualized_selectable_parent_row_selects_without_collapsing() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let nodes = sample_tree();
+        let expanded = Signal::new([0u64, 2u64].into_iter().collect::<HashSet<_>>());
+        let scroll = Signal::new(ScrollState::new());
+        let selected = Rc::new(Cell::new(None::<u64>));
+
+        let view = {
+            let selected = selected.clone();
+            tree_view(&nodes, render_label)
+                .viewport_height(300.0)
+                .scroll(&scroll)
+                .expanded_signal(expanded.clone())
+                .on_select(move |id| selected.set(Some(id)))
+                .build()
+        };
+
+        let mut tree = laid_out(view, 300.0, 300.0);
+        let (row_id, _) = tree.view_by_key("tree-2").expect("virtualized Child B row");
+        click_center(&mut tree, row_id);
+        assert_eq!(selected.get(), Some(2));
+        assert!(expanded.get_untracked().contains(&2));
+
+        selected.set(None);
+        let (toggle_id, _) = tree
+            .view_by_key("tree-toggle-2")
+            .expect("virtualized Child B chevron");
+        click_center(&mut tree, toggle_id);
+        assert_eq!(selected.get(), None);
+        assert!(!expanded.get_untracked().contains(&2));
     }
 }

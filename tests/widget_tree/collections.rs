@@ -99,12 +99,13 @@ fn assert_tree_rows(tree: &ViewTree, selected: Option<&str>) {
         };
         match disclosure {
             Some(source) => {
+                let disclosure_icon = children(tree, chevron)[0];
                 assert!(
-                    svg_of(tree, chevron) == icon_svg(source),
+                    svg_of(tree, disclosure_icon) == icon_svg(source),
                     "{text}'s disclosure"
                 );
                 assert!(
-                    (style(tree, chevron).rotation.to_degrees() - expected_deg).abs() < 0.1,
+                    (style(tree, disclosure_icon).rotation.to_degrees() - expected_deg).abs() < 0.1,
                     "{text}'s disclosure rotation"
                 );
             }
