@@ -669,7 +669,7 @@ pub(crate) struct ShortcutEntry {
 #[derive(Clone)]
 pub(crate) enum AppClock {
     Real(Instant),
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
     Virtual(Rc<Cell<Duration>>),
 }
 
@@ -677,7 +677,7 @@ impl AppClock {
     fn elapsed(&self) -> Duration {
         match self {
             Self::Real(start) => start.elapsed(),
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
             Self::Virtual(elapsed) => elapsed.get(),
         }
     }
