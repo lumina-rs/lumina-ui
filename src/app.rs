@@ -2453,6 +2453,7 @@ pub(crate) fn run_post_layout(
         interaction_state.init_animations_from_tree(&st.incoming, ambient);
     }
     active |= interaction_state.is_animating();
+    crate::component::sync_overlay_components(tree);
     crate::scroll_registry::drive_bounds_and_sync(tree);
     crate::scroll_registry::drive_overlays(tree);
     interaction_state.drive_scroll_timelines(tree);

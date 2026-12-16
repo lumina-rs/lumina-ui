@@ -24,17 +24,18 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 use std::time::Duration;
 use web_time::Instant;
 
 use lumina::a11y::Role;
 use lumina::layout::{
     Backdrop, InteractiveDismiss, OverlayFocus, OverlayLayer, OverlayResolver, RenderTransform,
-    ScreenTransition, ScreenTransitionResolution, TextMeasurer,
+    ResolvedOverlay, ScreenTransition, ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
-    AlignItems, CalloutConfig, Color, Edge, EventResult, PanAxis, PanGesture, PanPhase, Radius,
-    Rect, Space, Style, Transition, View, ViewId, ViewTransition, ViewTree,
+    AlignItems, CalloutConfig, Color, Edge, Effect, EventResult, PanAxis, PanGesture, PanPhase,
+    Radius, Rect, Space, Style, Transition, View, ViewId, ViewTransition, ViewTree,
 };
 
 #[cfg(feature = "toast")]
@@ -57,6 +58,30 @@ struct TooltipState {
     is_showing: bool,
     /// When the cursor left the trigger (for interactive tooltip grace period).
     leave_time: Option<Instant>,
+}
+
+/// Reactive cache record for a live presentation overlay (modal / sheet /
+/// drawer / fullscreen).
+///
+/// The [`Effect`] subscribes to every [`Signal`](lumina::Signal) read inside
+/// `reg.content` on the build pass and flips `dirty` on the next signal change
+/// without re-running the closure eagerly. While `dirty` stays false and the
+/// non-signal inputs (viewport, theme, tokens, motion preference, font
+/// generation, registration identity) match, `StandardResolver::resolve_entries`
+/// returns [`ResolvedOverlay::Keep`] so the existing laid-out overlay `ViewTree`
+/// and its scene cache stay in place across frames.
+struct CachedPresentation {
+    _effect: Effect,
+    dirty: Rc<Cell<bool>>,
+    viewport_bits: (u32, u32),
+    design_tokens: lumina::DesignTokens,
+    reduces_motion: bool,
+    font_generation: u64,
+    content: Rc<dyn Fn() -> View>,
+    theme: Rc<dyn Theme>,
+    presentation: Presentation,
+    backdrop: ModalBackdrop,
+    trap_focus: bool,
 }
 
 /// Grace period for interactive tooltips — how long the tooltip stays
@@ -176,6 +201,8 @@ pub struct StandardResolver {
     design_tokens: Cell<lumina::DesignTokens>,
     /// Cached registration view IDs for the most recent main-tree generation.
     registration_cache: RefCell<Option<RegistrationCache>>,
+    /// Reactive cache of live presentation overlays, keyed by overlay key.
+    presentation_cache: RefCell<HashMap<String, CachedPresentation>>,
 }
 
 /// Builds an overlay's content inside a key scope named after the overlay.
@@ -202,6 +229,7 @@ impl StandardResolver {
             swipe_drag_base: RefCell::new(HashMap::new()),
             design_tokens: Cell::new(lumina::DesignTokens::default()),
             registration_cache: RefCell::new(None),
+            presentation_cache: RefCell::new(HashMap::new()),
         }
     }
 
@@ -288,6 +316,155 @@ impl StandardResolver {
         *self.hovered_view.borrow_mut() = view_id;
     }
 
+    /// Observes a previously released swipe gesture on `key` and returns `true`
+    /// if the engine decided to dismiss it (finalizing the dismiss in place).
+    fn check_pending_swipe_dismiss(
+        &self,
+        tree: &ViewTree,
+        key: &str,
+        reg: &PresentationRegistration,
+    ) -> bool {
+        if self.pending_swipe_decisions.borrow().contains(key) {
+            match tree.overlay(key) {
+                Some(layer) if layer.is_closing => {
+                    self.pending_swipe_decisions.borrow_mut().remove(key);
+                    self.finalize_swipe_dismiss(reg);
+                    return true;
+                }
+                Some(layer) if layer.interactive_dismiss.is_none() => {
+                    // The engine consumed the release and chose reopen.
+                    self.pending_swipe_decisions.borrow_mut().remove(key);
+                }
+                Some(_) => {} // release not yet ticked — keep waiting
+                None => {
+                    // Removed before we observed (an instant exit under
+                    // reduced motion settles within a frame): dismissed.
+                    self.pending_swipe_decisions.borrow_mut().remove(key);
+                    self.finalize_swipe_dismiss(reg);
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// Resolves a presentation registration into a [`ResolvedOverlay`], keeping
+    /// the live overlay tree in place when neither its tracked signals nor its
+    /// layout/theme/registration inputs changed since the last build.
+    fn resolve_presentation_entry(
+        &self,
+        tree: &ViewTree,
+        key: &str,
+        reg: &PresentationRegistration,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<ResolvedOverlay> {
+        if !reg.visible.get() {
+            self.presentation_cache.borrow_mut().remove(key);
+            self.pending_swipe_decisions.borrow_mut().remove(key);
+            self.swipe_drag_base.borrow_mut().remove(key);
+            return None;
+        }
+        if self.check_pending_swipe_dismiss(tree, key, reg) {
+            self.presentation_cache.borrow_mut().remove(key);
+            return None;
+        }
+
+        let swipe_axis = if reg.dismiss_on_swipe {
+            swipe_dismiss_axis(&reg.presentation)
+        } else {
+            None
+        };
+        let swipe_active = swipe_axis.is_some()
+            && (reg.drag.get_untracked().is_some()
+                || reg.drag_release.get_untracked().is_some()
+                || self.pending_swipe_decisions.borrow().contains(key));
+
+        let viewport_bits = (viewport.0.to_bits(), viewport.1.to_bits());
+        let design_tokens = self.design_tokens.get();
+        let reduces_motion = crate::preferences::reduces_motion();
+        let font_generation = measurer.font_generation();
+
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
+        let current_theme = ThemeContext::current_theme();
+
+        if !swipe_active && tree.overlay(key).is_some_and(|o| !o.is_closing) {
+            let cache_hit = self.presentation_cache.borrow().get(key).is_some_and(|c| {
+                !c.dirty.get()
+                    && c.viewport_bits == viewport_bits
+                    && c.design_tokens == design_tokens
+                    && c.reduces_motion == reduces_motion
+                    && c.font_generation == font_generation
+                    && Rc::ptr_eq(&c.content, &reg.content)
+                    && Rc::ptr_eq(&c.theme, &current_theme)
+                    && c.presentation == reg.presentation
+                    && c.backdrop == reg.backdrop
+                    && c.trap_focus == reg.trap_focus
+            });
+            if cache_hit {
+                return Some(ResolvedOverlay::Keep(key.to_string()));
+            }
+        }
+
+        // Drop any prior subscription before building the fresh content tree.
+        self.presentation_cache.borrow_mut().remove(key);
+
+        let built: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+        let dirty = Rc::new(Cell::new(false));
+        let initial = Cell::new(true);
+        let effect = {
+            let built = Rc::clone(&built);
+            let dirty = Rc::clone(&dirty);
+            let reg_content = Rc::clone(&reg.content);
+            let key_owned = key.to_string();
+            let theme_scope = reg.theme_scope.clone();
+            Effect::new(move || {
+                if initial.replace(false) {
+                    let _ts = theme_scope
+                        .as_ref()
+                        .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
+                    let view = imply_role(
+                        build_in_scope(&key_owned, || {
+                            crate::theme::with_control_size(
+                                crate::theme::ControlSize::Regular,
+                                || (reg_content)(),
+                            )
+                        }),
+                        Role::Dialog,
+                    );
+                    *built.borrow_mut() = Some(view);
+                } else if !dirty.replace(true) {
+                    crate::component::request_redraw();
+                }
+            })
+        };
+        let content = built.borrow_mut().take()?;
+
+        let layer = self.resolve_presentation_with_content(
+            tree, key, reg, content, swipe_axis, measurer, viewport,
+        )?;
+        self.presentation_cache.borrow_mut().insert(
+            key.to_string(),
+            CachedPresentation {
+                _effect: effect,
+                dirty,
+                viewport_bits,
+                design_tokens,
+                reduces_motion,
+                font_generation,
+                content: Rc::clone(&reg.content),
+                theme: current_theme,
+                presentation: reg.presentation.clone(),
+                backdrop: reg.backdrop,
+                trap_focus: reg.trap_focus,
+            },
+        );
+        Some(ResolvedOverlay::replace(layer))
+    }
+
     /// Resolves a presentation registration (modal / sheet / drawer /
     /// fullscreen) into a single overlay layer.
     ///
@@ -306,32 +483,8 @@ impl StandardResolver {
             self.swipe_drag_base.borrow_mut().remove(key);
             return None;
         }
-
-        // A swipe release handed to the engine on an earlier frame: observe
-        // which way `update_overlay_animations` decided. Closing while still
-        // declared can only mean the swipe dismissed (every other close path
-        // flips `visible` first); stopping the declaration here lets the exit
-        // reconciliation finish the already-running spring seamlessly.
-        if self.pending_swipe_decisions.borrow().contains(key) {
-            match tree.overlay(key) {
-                Some(layer) if layer.is_closing => {
-                    self.pending_swipe_decisions.borrow_mut().remove(key);
-                    self.finalize_swipe_dismiss(reg);
-                    return None;
-                }
-                Some(layer) if layer.interactive_dismiss.is_none() => {
-                    // The engine consumed the release and chose reopen.
-                    self.pending_swipe_decisions.borrow_mut().remove(key);
-                }
-                Some(_) => {} // release not yet ticked — keep waiting
-                None => {
-                    // Removed before we observed (an instant exit under
-                    // reduced motion settles within a frame): dismissed.
-                    self.pending_swipe_decisions.borrow_mut().remove(key);
-                    self.finalize_swipe_dismiss(reg);
-                    return None;
-                }
-            }
+        if self.check_pending_swipe_dismiss(tree, key, reg) {
+            return None;
         }
 
         let swipe_axis = if reg.dismiss_on_swipe {
@@ -339,12 +492,10 @@ impl StandardResolver {
         } else {
             None
         };
-
-        let (vw, vh) = viewport;
         let _theme_scope = reg
             .theme_scope
             .as_ref()
-            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
+            .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
         let content = imply_role(
             build_in_scope(key, || {
                 crate::theme::with_control_size(crate::theme::ControlSize::Regular, || {
@@ -353,6 +504,23 @@ impl StandardResolver {
             }),
             Role::Dialog,
         );
+        self.resolve_presentation_with_content(
+            tree, key, reg, content, swipe_axis, measurer, viewport,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn resolve_presentation_with_content(
+        &self,
+        tree: &ViewTree,
+        key: &str,
+        reg: &PresentationRegistration,
+        content: View,
+        swipe_axis: Option<(PanAxis, f32)>,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
+        let (vw, vh) = viewport;
 
         // Per-style: build the content tree at its layout box, then compute the
         // screen offset and the slide/fade the layer animates in with, and the
@@ -1332,6 +1500,212 @@ impl OverlayResolver for StandardResolver {
         }
 
         layers
+    }
+
+    fn resolve_entries(
+        &self,
+        tree: &ViewTree,
+        text_measurer: &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Vec<ResolvedOverlay> {
+        self.design_tokens.set(*tree.design_tokens());
+        let mut entries = Vec::new();
+        let mut measurer = text_measurer;
+        crate::reset_build_counters();
+
+        let hovered_ancestors: Vec<ViewId> = {
+            let hovered = *self.hovered_view.borrow();
+            let mut chain = Vec::new();
+            if let Some(mut current) = hovered {
+                chain.push(current);
+                while let Some(parent) = tree.find_parent(current) {
+                    chain.push(parent);
+                    current = parent;
+                }
+            }
+            chain
+        };
+
+        let cache_refreshed = self.ensure_registration_cache(tree);
+
+        {
+            let cache_ref = self.registration_cache.borrow();
+            let overlay_views = cache_ref
+                .as_ref()
+                .map(|c| c.overlay_views.as_slice())
+                .unwrap_or(&[]);
+
+            for &view_id in overlay_views {
+                let Some(view) = tree.view_at(view_id) else {
+                    continue;
+                };
+                let Some(key) = view.get_key() else {
+                    continue;
+                };
+                let Some(registration) = view.get_user_data::<OverlayRegistration>() else {
+                    continue;
+                };
+                let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
+
+                let entry = match registration {
+                    OverlayRegistration::Presentation(reg) => {
+                        self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Tooltip(reg) => self
+                        .resolve_tooltip(
+                            key,
+                            reg,
+                            anchor_bounds,
+                            view_id,
+                            &hovered_ancestors,
+                            &mut measurer,
+                            viewport,
+                        )
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Dropdown(reg) => self
+                        .resolve_dropdown(key, reg, anchor_bounds, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Popover(reg) => self
+                        .resolve_popover(key, reg, anchor_bounds, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::ContextMenu(reg) => self
+                        .resolve_context_menu(key, reg, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Floating(reg) => self
+                        .resolve_floating(key, reg, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    #[cfg(feature = "toast")]
+                    OverlayRegistration::ToastStack(reg) => self
+                        .resolve_toast_stack(key, reg, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                };
+
+                if let Some(entry) = entry {
+                    entries.push(entry);
+                }
+            }
+
+            if cache_refreshed && !self.tooltip_states.borrow().is_empty() {
+                let active_keys: HashSet<&str> = overlay_views
+                    .iter()
+                    .filter_map(|&id| tree.view_at(id).and_then(View::get_key))
+                    .collect();
+                self.tooltip_states
+                    .borrow_mut()
+                    .retain(|k, _| active_keys.contains(k.as_str()));
+            }
+        }
+
+        let phase1_count = entries.len();
+
+        // Phase 2: Scan overlay trees (both freshly built and kept live layers)
+        // for nested registrations (e.g., dropdowns/tooltips inside modals).
+        let mut nested_entries = Vec::new();
+        for parent_entry in &entries {
+            let Some(parent_layer) = (match parent_entry {
+                ResolvedOverlay::Replace(layer) => Some(layer.as_ref()),
+                ResolvedOverlay::Keep(key) => tree.overlay(key),
+                _ => None,
+            }) else {
+                continue;
+            };
+            let parent_offset = parent_layer
+                .tree
+                .transform()
+                .map(|t| t.offset)
+                .unwrap_or((0.0, 0.0));
+
+            for (view_id, stable_key, registration) in parent_layer
+                .tree
+                .query_user_data_views::<OverlayRegistration>()
+            {
+                let Some(key) = stable_key else {
+                    continue;
+                };
+
+                let screen_bounds = || {
+                    let local_bounds = parent_layer.tree.get_bounds(view_id).unwrap_or_default();
+                    Rect {
+                        x: local_bounds.x + parent_offset.0,
+                        y: local_bounds.y + parent_offset.1,
+                        width: local_bounds.width,
+                        height: local_bounds.height,
+                    }
+                };
+
+                let entry = match registration {
+                    OverlayRegistration::Presentation(reg) => {
+                        self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
+                    }
+                    OverlayRegistration::Tooltip(reg) => self
+                        .resolve_tooltip(
+                            key,
+                            reg,
+                            screen_bounds,
+                            view_id,
+                            &hovered_ancestors,
+                            &mut measurer,
+                            viewport,
+                        )
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Dropdown(reg) => self
+                        .resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Popover(reg) => self
+                        .resolve_popover(key, reg, screen_bounds, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::ContextMenu(reg) => self
+                        .resolve_context_menu(key, reg, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Floating(reg) => self
+                        .resolve_floating(key, reg, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                    #[cfg(feature = "toast")]
+                    OverlayRegistration::ToastStack(reg) => self
+                        .resolve_toast_stack(key, reg, &mut measurer, viewport)
+                        .map(ResolvedOverlay::replace),
+                };
+
+                if let Some(entry) = entry {
+                    let linked = match entry {
+                        ResolvedOverlay::Replace(layer) => {
+                            ResolvedOverlay::replace(layer.parent(parent_layer.key.clone()))
+                        }
+                        other => other,
+                    };
+                    nested_entries.push(linked);
+                }
+            }
+        }
+        let nested_count = nested_entries.len();
+        entries.extend(nested_entries);
+
+        // Evict cached presentation entries that were not declared this frame
+        // (e.g., their host view unmounted without flipping `visible`).
+        if !self.presentation_cache.borrow().is_empty() {
+            let live_keys: HashSet<&str> = entries
+                .iter()
+                .filter_map(|e| match e {
+                    ResolvedOverlay::Replace(l) => Some(l.key.as_str()),
+                    ResolvedOverlay::Keep(k) => Some(k.as_str()),
+                    _ => None,
+                })
+                .collect();
+            self.presentation_cache
+                .borrow_mut()
+                .retain(|k, _| live_keys.contains(k.as_str()));
+        }
+
+        if !entries.is_empty() {
+            tracing::debug!(
+                phase1 = phase1_count,
+                nested = nested_count,
+                total = entries.len(),
+                "overlay resolve",
+            );
+        }
+
+        entries
     }
 
     fn handle_backdrop_click(&self, tree: &ViewTree, overlay_key: &str) -> bool {
@@ -4727,6 +5101,152 @@ mod tests {
                 OverlayResolver::resolve(&resolver, &other_tree, &mut measurer, (400.0, 300.0));
             assert_eq!(layers.len(), 1);
             assert_eq!(layers[0].key, "other-dd");
+        }
+
+        #[test]
+        fn modal_content_is_cached_across_frames_and_invalidates_on_signal_resize_and_reopen() {
+            let visible = lumina::Signal::new(true);
+            let label_sig = lumina::Signal::new("v1".to_string());
+            let builds = Rc::new(Cell::new(0usize));
+
+            let modal = crate::overlay::Modal::new(&visible)
+                .key("cached-modal")
+                .content({
+                    let label_sig = label_sig.clone();
+                    let builds = Rc::clone(&builds);
+                    move || {
+                        builds.set(builds.get() + 1);
+                        View::new()
+                            .key("modal-body")
+                            .style(Style::new().width(300.0).height(200.0))
+                            .text(label_sig.get())
+                    }
+                })
+                .build();
+
+            let mut tree = ViewTree::new(
+                View::new()
+                    .style(Style::new().width(800.0).height(600.0))
+                    .child(modal),
+            )
+            .unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut measurer = MockMeasurer;
+            let mut ctx = lumina::InteractionContext::new();
+
+            // First layout builds once.
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut measurer)
+                .unwrap();
+            assert_eq!(builds.get(), 1);
+            let first_root_id = tree.overlay("cached-modal").unwrap().tree.root().id();
+
+            // Subsequent frames keep the live overlay tree without re-running content().
+            for _ in 0..5 {
+                tree.update_overlay_animations(0.016);
+                ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut measurer)
+                    .unwrap();
+            }
+            assert_eq!(builds.get(), 1);
+            assert_eq!(
+                tree.overlay("cached-modal").unwrap().tree.root().id(),
+                first_root_id
+            );
+
+            // Mutating a tracked signal invalidates the cache on the next layout.
+            label_sig.set("v2".to_string());
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut measurer)
+                .unwrap();
+            assert_eq!(builds.get(), 2);
+
+            // Viewport resize invalidates so the modal re-centers.
+            ctx.layout_frame(&mut tree, 1000.0, 700.0, 0.016, &mut measurer)
+                .unwrap();
+            assert_eq!(builds.get(), 3);
+
+            // Closing and reopening rebuilds fresh.
+            visible.set(false);
+            ctx.layout_frame(&mut tree, 1000.0, 700.0, 0.016, &mut measurer)
+                .unwrap();
+            assert_eq!(builds.get(), 3);
+            assert!(tree.overlay("cached-modal").unwrap().is_closing);
+
+            visible.set(true);
+            ctx.layout_frame(&mut tree, 1000.0, 700.0, 0.016, &mut measurer)
+                .unwrap();
+            assert_eq!(builds.get(), 4);
+            assert!(!tree.overlay("cached-modal").unwrap().is_closing);
+        }
+
+        #[test]
+        fn child_component_inside_kept_modal_patches_without_rebuilding_modal() {
+            let visible = lumina::Signal::new(true);
+            let inner_sig = lumina::Signal::new(1usize);
+            let modal_builds = Rc::new(Cell::new(0usize));
+            let inner_builds = Rc::new(Cell::new(0usize));
+
+            let modal = crate::overlay::Modal::new(&visible)
+                .key("comp-modal")
+                .content({
+                    let inner_sig = inner_sig.clone();
+                    let modal_builds = Rc::clone(&modal_builds);
+                    let inner_builds = Rc::clone(&inner_builds);
+                    move || {
+                        modal_builds.set(modal_builds.get() + 1);
+                        let child = crate::component("comp-modal-inner", {
+                            let inner_sig = inner_sig.clone();
+                            let inner_builds = Rc::clone(&inner_builds);
+                            move || {
+                                inner_builds.set(inner_builds.get() + 1);
+                                View::new()
+                                    .style(Style::new().width(100.0).height(40.0))
+                                    .text(format!("count={}", inner_sig.get()))
+                            }
+                        });
+                        View::new()
+                            .style(Style::new().width(300.0).height(200.0))
+                            .child(child)
+                    }
+                })
+                .build();
+
+            let mut tree = ViewTree::new(
+                View::new()
+                    .style(Style::new().width(800.0).height(600.0))
+                    .child(modal),
+            )
+            .unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut measurer = MockMeasurer;
+            let mut ctx = lumina::InteractionContext::new();
+
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut measurer)
+                .unwrap();
+            crate::component::sync_overlay_components(&tree);
+            assert_eq!(modal_builds.get(), 1);
+            assert_eq!(inner_builds.get(), 1);
+
+            // Updating the inner component's signal patches only the inner subtree
+            // inside the kept modal without rebuilding the modal itself.
+            inner_sig.set(2);
+            let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+                panic!("unexpected patch failure for {k}: {e}");
+            });
+            assert_eq!(patched, 1);
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut measurer)
+                .unwrap();
+            assert_eq!(modal_builds.get(), 1);
+            assert_eq!(inner_builds.get(), 2);
+
+            let ov_tree = &tree.overlay("comp-modal").unwrap().tree;
+            let inner_id = ov_tree.id_for_key("comp-modal-inner").unwrap();
+            assert_eq!(
+                ov_tree
+                    .view_at(inner_id)
+                    .unwrap()
+                    .text_content()
+                    .map(|t| t.text.as_str()),
+                Some("count=2")
+            );
         }
     }
 }

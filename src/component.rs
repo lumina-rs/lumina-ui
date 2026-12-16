@@ -103,7 +103,7 @@ pub(crate) fn set_redraw_requester(f: Rc<dyn Fn()>) {
     REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = Some(f));
 }
 
-fn request_redraw() {
+pub(crate) fn request_redraw() {
     REDRAW_REQUESTER.with(|cell| {
         if let Some(f) = cell.borrow().as_ref() {
             f();
@@ -129,6 +129,10 @@ struct ComponentState {
     /// pending view is kept and picked up on the first frame after
     /// installation instead.
     installed: Cell<bool>,
+    /// True once the component was observed inside an overlay tree rather than
+    /// the main tree, so [`sync_overlay_components`] can evict it when its
+    /// overlay unmounts without disturbing main-tree pending components.
+    in_overlay: Cell<bool>,
 }
 
 #[derive(Default)]
@@ -252,6 +256,7 @@ where
                 pending_view: pending_view.clone(),
                 dirty: dirty.clone(),
                 installed: Cell::new(false),
+                in_overlay: Cell::new(false),
             },
         );
     });
@@ -335,7 +340,39 @@ pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
     });
 }
 
-/// Drains all pending partial component updates and applies them to `tree`.
+fn tree_or_overlay_has_key(tree: &ViewTree, key: &str) -> bool {
+    if tree.id_for_key(key).is_some() {
+        return true;
+    }
+    overlay_has_key(tree, key)
+}
+
+fn overlay_has_key(tree: &ViewTree, key: &str) -> bool {
+    tree.overlays()
+        .any(|o| tree_or_overlay_has_key(&o.tree, key))
+}
+
+fn patch_tree_or_overlay(
+    tree: &mut ViewTree,
+    key: &str,
+    new_view: View,
+) -> Result<(), LayoutError> {
+    if tree.id_for_key(key).is_some() {
+        return tree.patch_subtree(key, new_view).map(|_| ());
+    }
+    let overlay_keys: Vec<String> = tree.overlays().map(|o| o.key.clone()).collect();
+    for ov_key in overlay_keys {
+        if let Some(ov_tree) = tree.overlay_mut(&ov_key)
+            && tree_or_overlay_has_key(ov_tree, key)
+        {
+            return patch_tree_or_overlay(ov_tree, key, new_view);
+        }
+    }
+    tree.patch_subtree(key, new_view).map(|_| ())
+}
+
+/// Drains all pending partial component updates and applies them to `tree`
+/// (including active overlay trees).
 ///
 /// This is the public form of the partial-update half of the frame loop.
 /// `AppRunner` calls this every frame just before the rebuild check; user
@@ -382,7 +419,7 @@ where
         let Some(new_view) = take_pending_view(key.as_ref()) else {
             continue;
         };
-        match tree.patch_subtree(key.as_ref(), new_view) {
+        match patch_tree_or_overlay(tree, key.as_ref(), new_view) {
             Ok(_) => patched += 1,
             Err(e) => on_failure(key.as_ref(), &e),
         }
@@ -397,7 +434,8 @@ where
     patched
 }
 
-/// Synchronises the component registry with `tree`'s current keys.
+/// Synchronises the component registry with `tree`'s current keys (main tree
+/// and active overlay trees).
 ///
 /// Marks every still-present component as `installed` (so its dirty
 /// events become actionable on the next [`process_partial_updates`])
@@ -413,7 +451,31 @@ where
 /// off (the `installed` flag stays false), and the partial-update
 /// queue silently no-ops.
 pub fn sync_components(tree: &ViewTree) {
-    sync_with_tree(|k| tree.id_for_key(k).is_some());
+    sync_with_tree(|k| tree_or_overlay_has_key(tree, k));
+}
+
+/// Synchronises components mounted inside overlay trees after overlay layout.
+///
+/// Marks newly mounted overlay components as installed so their reactive
+/// effects can drive partial updates into kept overlay trees (e.g.
+/// `virtual_list` and `scroll_view` inside a cached modal), and evicts
+/// previously-overlay components once their overlay unmounts, without touching
+/// main-tree components awaiting `set_root`.
+pub(crate) fn sync_overlay_components(tree: &ViewTree) {
+    REGISTRY.with(|reg| {
+        let mut reg_guard = reg.borrow_mut();
+        let reg = &mut *reg_guard;
+        reg.components.retain(|k, s| {
+            if overlay_has_key(tree, k.as_ref()) {
+                s.installed.set(true);
+                s.in_overlay.set(true);
+                true
+            } else {
+                !s.in_overlay.get()
+            }
+        });
+        reg.stores.retain(|k, _| reg.components.contains_key(k));
+    });
 }
 
 /// Returns the number of live components. Test-only.
