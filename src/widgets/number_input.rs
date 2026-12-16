@@ -172,9 +172,16 @@ impl NumberInputState {
     }
 
     /// Synchronizes the numeric value with an external source, doing nothing
-    /// when both the stored value and `value` are finite and differ by at most
-    /// `1e-4`.
+    /// while the user is actively typing or drag-scrubbing, or when both the
+    /// stored value and `value` are finite and differ by at most `1e-4`.
+    ///
+    /// Uses [`is_editing_untracked`](Self::is_editing_untracked) so calling
+    /// `sync` inside a build closure does not subscribe that closure to edit
+    /// mode transitions.
     pub fn sync(&self, value: f32) {
+        if self.is_editing_untracked() || self.is_scrubbing() {
+            return;
+        }
         let current = self.get_untracked();
         if current.is_finite() && value.is_finite() && (current - value).abs() <= 1e-4 {
             return;
@@ -2610,5 +2617,49 @@ mod tests {
         state.set(f32::NAN);
         state.sync(42.0);
         approx(state.get_untracked(), 42.0);
+    }
+
+    #[test]
+    fn sync_skips_while_editing_or_scrubbing_without_tracking_edit_state() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        let state = NumberInputState::new(10.0);
+
+        // Calling `sync` inside an Effect must NOT subscribe the Effect to `editing`.
+        let effect_runs = Rc::new(Cell::new(0usize));
+        let _effect = lumina::Effect::new({
+            let state = state.clone();
+            let effect_runs = effect_runs.clone();
+            move || {
+                state.sync(10.0);
+                effect_runs.set(effect_runs.get() + 1);
+            }
+        });
+        assert_eq!(effect_runs.get(), 1);
+
+        // While editing: sync is ignored, and entering/leaving edit mode does not re-run the Effect.
+        state.start_editing(1);
+        assert_eq!(effect_runs.get(), 1);
+        state.sync(99.0);
+        approx(state.get_untracked(), 10.0);
+
+        state.cancel_edit();
+        assert_eq!(effect_runs.get(), 1);
+        state.sync(99.0);
+        approx(state.get_untracked(), 99.0);
+
+        // While scrubbing: sync is ignored until scrubbing ends.
+        state.scrub.set(ScrubPhase::Active {
+            last_x: 0.0,
+            start_value: 99.0,
+            accumulator: 0.0,
+        });
+        state.sync(5.0);
+        approx(state.get_untracked(), 99.0);
+
+        state.scrub.set(ScrubPhase::Idle);
+        state.sync(5.0);
+        approx(state.get_untracked(), 5.0);
     }
 }

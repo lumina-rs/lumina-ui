@@ -194,12 +194,9 @@ impl StateStore {
     }
 
     /// Returns the cached [`NumberInputState`] for `key`, creating it on first
-    /// access and synchronizing it to `value` when the user is neither actively
-    /// typing nor scrubbing.
-    ///
-    /// Checking edit state uses [`NumberInputState::is_editing_untracked`] so
-    /// looking up the handle does not establish an extra reactive dependency on
-    /// the surrounding build scope.
+    /// access and synchronizing it to `value` via [`NumberInputState::sync`]
+    /// (which skips syncing while actively typing or scrubbing without
+    /// subscribing the caller to edit state).
     pub fn number(&self, key: &str, value: f32) -> NumberInputState {
         let (state, existed) = {
             let mut inner = self.inner.borrow_mut();
@@ -211,7 +208,7 @@ impl StateStore {
                 (created, false)
             }
         };
-        if existed && !state.is_editing_untracked() && !state.is_scrubbing() {
+        if existed {
             state.sync(value);
         }
         state

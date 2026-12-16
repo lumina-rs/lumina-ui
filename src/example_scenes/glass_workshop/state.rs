@@ -562,9 +562,7 @@ impl WorkshopState {
             .or_insert_with(|| NumberInputState::new(current))
             .clone();
         drop(map);
-        if !entry.is_editing() && (entry.get_untracked() - current).abs() > 1e-5 {
-            entry.set(current);
-        }
+        entry.sync(current);
         entry
     }
 
