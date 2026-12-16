@@ -116,6 +116,8 @@ impl<T: Clone> TreeNode<T> {
 struct TreeThemeColors {
     text: Color,
     hover_bg: Color,
+    hover_overlay: Color,
+    press_overlay: Color,
     selected_bg: Color,
     selected_text: Color,
     chevron_color: Color,
@@ -139,6 +141,8 @@ impl TreeThemeColors {
         Self {
             text: colors.text,
             hover_bg: list.hover_background.unwrap_or(colors.hover_overlay),
+            hover_overlay: colors.hover_overlay,
+            press_overlay: colors.press_overlay,
             selected_bg: list.selected_background.unwrap_or(colors.primary),
             selected_text: list.selected_text.unwrap_or(Color::WHITE),
             chevron_color: colors.text_secondary,
@@ -964,12 +968,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 })
                 .animate_style_changes();
 
+            let slot_height = DISCLOSURE_SLOT_WIDTH.min(tc.item_height);
             let mut slot = View::new()
                 .key(format!("{key_prefix}toggle-{}", node.id))
                 .style(
                     Style::new()
                         .width(DISCLOSURE_SLOT_WIDTH)
-                        .height(tc.item_height)
+                        .height(slot_height)
+                        .corner_radius(Radius::Px(tc.item_radius))
                         .center()
                         .flex_shrink(0.0),
                 )
@@ -997,6 +1003,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                         });
                         EventResult::Consume
                     });
+                // When the row itself selects, give the chevron its own subtle
+                // hover/press pill so the independent toggle boundary is clear.
+                if on_select.is_some() {
+                    slot = slot
+                        .hover_style(StyleOverride::new().background(tc.hover_overlay))
+                        .pressed_style(StyleOverride::new().background(tc.press_overlay))
+                        .animate_style_changes();
+                }
             } else {
                 slot = slot.with_style(|s| s.pointer_events(false));
             }
@@ -2179,6 +2193,18 @@ mod tests {
             toggle_bounds.width,
             toggle_bounds.height
         );
+        let mut has_hover_and_pressed = false;
+        tree.for_each_view(|v| {
+            if v.id() == toggle_id
+                && let Some(is) = v.interactive_styles()
+            {
+                has_hover_and_pressed = is.hover().is_some() && is.pressed().is_some();
+            }
+        });
+        assert!(
+            has_hover_and_pressed,
+            "selectable tree chevron must show its own hover/press pill"
+        );
         click_center(&mut tree, toggle_id);
         assert_eq!(
             selected.get(),
@@ -2232,9 +2258,22 @@ mod tests {
         click_center(&mut tree, row_id);
         assert!(!expanded.get_untracked().contains(&2));
 
-        // Clicking the chevron toggles once (must not bubble and double-toggle).
+        // Clicking the chevron toggles once (must not bubble and double-toggle),
+        // and carries no separate nested hover pill since the whole row toggles.
         let mut tree = laid_out(build(), 300.0, 400.0);
         let (toggle_id, _) = tree.view_by_key(&toggle_key).expect("Child B chevron");
+        let mut has_hover = false;
+        tree.for_each_view(|v| {
+            if v.id() == toggle_id
+                && let Some(is) = v.interactive_styles()
+            {
+                has_hover = is.hover().is_some();
+            }
+        });
+        assert!(
+            !has_hover,
+            "non-selectable tree chevron must not draw a nested hover pill"
+        );
         click_center(&mut tree, toggle_id);
         assert!(expanded.get_untracked().contains(&2));
     }
