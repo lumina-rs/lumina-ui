@@ -496,8 +496,12 @@ pub use disclosure_group::{
 pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use empty_state::{EmptyState, empty_state};
 pub use error_state::{ErrorState, error_state};
-pub use icon::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
-pub use image::{IMAGE_EXTENSIONS, Image, image, image_bytes};
+#[cfg(feature = "svg")]
+pub use icon::EmbeddedIconSet;
+pub use icon::{Icon, IconButton, IconSet, IconSource, icon, icon_button};
+#[cfg(feature = "raster-images")]
+pub use image::{IMAGE_EXTENSIONS, image_bytes};
+pub use image::{Image, image};
 pub use interactive_surface::{InteractiveSurface, interactive_surface};
 pub use list::{ListItem, ListState, ListView, SelectionState, list_view};
 #[cfg(feature = "overlays")]

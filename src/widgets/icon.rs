@@ -51,6 +51,7 @@
 //! project (e.g., `src/icons/`), and register each with `include_bytes!`.
 //! Template rendering tints the icons to match your theme automatically.
 
+#[cfg(feature = "svg")]
 use std::collections::HashMap;
 
 use lumina::{Color, Radius, TextureId, View};
@@ -83,7 +84,8 @@ pub enum IconSource {
     ///
     /// Requires the `svg` feature. The SVG rasterizes after layout at the
     /// displayed size × DPI and is cached by content and size, so it is
-    /// crisp at any size. Without the feature it renders a placeholder.
+    /// crisp at any size.
+    #[cfg(feature = "svg")]
     Svg(&'static [u8]),
 }
 
@@ -193,12 +195,6 @@ impl Icon {
             IconSource::Svg(svg_bytes) => View::new()
                 .svg_image(white_filled(svg_bytes), true)
                 .with_style(|s| s.width(self.size).height(self.size).background(color)),
-            #[cfg(not(feature = "svg"))]
-            IconSource::Svg(_) => View::new().with_style(|s| {
-                s.width(self.size)
-                    .height(self.size)
-                    .background(color.with_alpha(0.2))
-            }),
         }
     }
 }
@@ -534,11 +530,13 @@ pub trait IconSet {
 ///     let view = icon(src).size(20.0).build();
 /// }
 /// ```
+#[cfg(feature = "svg")]
 #[derive(Default)]
 pub struct EmbeddedIconSet {
     icons: HashMap<&'static str, &'static [u8]>,
 }
 
+#[cfg(feature = "svg")]
 impl EmbeddedIconSet {
     /// Creates an empty icon set.
     pub fn new() -> Self {
@@ -562,6 +560,7 @@ impl EmbeddedIconSet {
     }
 }
 
+#[cfg(feature = "svg")]
 impl IconSet for EmbeddedIconSet {
     fn get(&self, name: &str) -> Option<IconSource> {
         self.icons.get(name).map(|bytes| IconSource::Svg(bytes))
@@ -628,6 +627,7 @@ mod tests {
 
     // IconSet / EmbeddedIconSet tests
 
+    #[cfg(feature = "svg")]
     #[test]
     fn embedded_icon_set_get_returns_registered_bytes() {
         const SAVE: &[u8] = b"<svg>save</svg>";
@@ -638,6 +638,7 @@ mod tests {
         assert!(matches!(set.get("save"), Some(IconSource::Svg(bytes)) if bytes == SAVE));
     }
 
+    #[cfg(feature = "svg")]
     #[test]
     fn embedded_icon_set_unknown_name_is_none() {
         let set = EmbeddedIconSet::new();
@@ -645,6 +646,7 @@ mod tests {
         assert!(set.get("missing").is_none());
     }
 
+    #[cfg(feature = "svg")]
     #[test]
     fn icon_set_trait_object() {
         let mut set = EmbeddedIconSet::new();

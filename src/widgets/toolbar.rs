@@ -528,11 +528,11 @@ fn build_children(
         // The ⋯ is the bar's own chrome, so it is drawn from the crate's icon
         // rather than from the app's set: a theme that installs no icons
         // still has to be able to show what it folded away.
-        let source = ThemeContext::current_theme()
-            .widget_icons()
-            .map_or(IconSource::Svg(crate::icons::MORE_HORIZONTAL_SVG), |set| {
-                set.more_horizontal
-            });
+        let source = crate::icons::WidgetIcons::resolve(
+            ThemeContext::current_theme().widget_icons(),
+            |set| set.more_horizontal,
+            '\u{22EF}',
+        );
         bar.push(build_item(
             ToolbarItem::menu(source, "More", collapse_menu_separators(entries)),
             tc,

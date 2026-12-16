@@ -175,6 +175,8 @@ pub use icons::WidgetIcons;
 
 // Widget implementations
 pub mod widgets;
+#[cfg(feature = "svg")]
+pub use widgets::EmbeddedIconSet;
 pub use widgets::validation::{
     self, Email, FieldRule, MaxLength, MinLength, Pattern, Range, RegexPattern, Required, Url,
     ValidationResult, ValidationRule, ValidationState, ValidationTrigger, evaluate_rules,
@@ -201,9 +203,9 @@ pub use widgets::{
 };
 pub use widgets::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shell, input_dialog};
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
-pub use widgets::{EmbeddedIconSet, Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use widgets::{EmptyState, empty_state};
 pub use widgets::{ErrorState, error_state};
+pub use widgets::{Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use widgets::{Image, image};
 pub use widgets::{InteractiveSurface, interactive_surface};
 #[cfg(feature = "toast")]
@@ -878,7 +880,6 @@ pub mod prelude {
         Draggable,
         DropZone,
         Email,
-        EmbeddedIconSet,
         // Navigation runtime
         EntryScope,
         FieldRule,
@@ -1074,6 +1075,8 @@ pub mod prelude {
     };
 
     // Toast host (system around the toast card)
+    #[cfg(feature = "svg")]
+    pub use crate::EmbeddedIconSet;
     #[cfg(all(feature = "overlays", feature = "toast"))]
     pub use crate::ToastLayerExt;
     #[cfg(feature = "toast")]

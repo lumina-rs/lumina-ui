@@ -34,6 +34,7 @@
 //!     .build();
 //! ```
 
+#[cfg(feature = "raster-images")]
 use std::sync::Arc;
 
 use lumina::{Color, ImageFit, Radius, Style, TextureId, View};
@@ -44,10 +45,17 @@ use lumina::{Color, ImageFit, Radius, Style, TextureId, View};
 /// One list for every application that opens image files, so a file dialog's
 /// filter and the check behind it cannot drift from each other or from what
 /// the engine actually supports.
+#[cfg(feature = "raster-images-extra")]
 pub const IMAGE_EXTENSIONS: &[&str] = &[
     "png", "jpg", "jpeg", "webp", "gif", "bmp", "tif", "tiff", "ico", "tga", "qoi", "pnm", "pbm",
     "pgm", "ppm", "dds", "ff",
 ];
+
+/// File extensions [`image_bytes`] can decode: the decoders the engine
+/// enables (`png`, `jpeg`, `webp`). Enable `raster-images-extra` for GIF,
+/// BMP, TIFF, ICO, TGA, QOI, PNM, DDS, and Farbfeld.
+#[cfg(all(feature = "raster-images", not(feature = "raster-images-extra")))]
+pub const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
 
 // Theme integration reserved for future tint/opacity theme defaults.
 
@@ -60,6 +68,7 @@ enum Source {
     /// A texture the caller minted, which the widget blends itself.
     Texture(TextureId),
     /// Encoded bytes the engine decodes, sizes, and owns.
+    #[cfg(feature = "raster-images")]
     Bytes(Arc<[u8]>),
 }
 
@@ -123,6 +132,7 @@ pub fn image(texture: TextureId) -> Image {
 ///     .corner_radius(Radius::Lg)
 ///     .build();
 /// ```
+#[cfg(feature = "raster-images")]
 pub fn image_bytes(data: impl Into<Arc<[u8]>>) -> Image {
     Image::with_source(Source::Bytes(data.into()))
 }
@@ -207,19 +217,19 @@ impl Image {
             style = style.height(h);
         }
 
-        if let Source::Texture(texture) = self.source {
-            style = style.texture(texture, 1.0);
-            if let Some(tint) = self.tint {
-                style = style.background(tint);
-                // Leaving room in the mix is what lets the tint show through.
-                style.texture_mix = 0.85;
+        let mut view = match self.source {
+            Source::Texture(texture) => {
+                style = style.texture(texture, 1.0);
+                if let Some(tint) = self.tint {
+                    style = style.background(tint);
+                    // Leaving room in the mix is what lets the tint show through.
+                    style.texture_mix = 0.85;
+                }
+                View::new().style(style)
             }
-        }
-
-        let mut view = View::new().style(style);
-        if let Source::Bytes(data) = self.source {
-            view = view.raster_image(data);
-        }
+            #[cfg(feature = "raster-images")]
+            Source::Bytes(data) => View::new().style(style).raster_image(data),
+        };
 
         view = view.role(lumina::Role::Image);
         if let Some(alt) = self.alt {
@@ -240,6 +250,7 @@ mod tests {
     use super::*;
 
     /// The smallest valid PNG: one opaque pixel.
+    #[cfg(feature = "raster-images")]
     const PIXEL_PNG: &[u8] = &[
         0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, // signature
         0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, // IHDR length + type
@@ -307,6 +318,7 @@ mod tests {
         assert!(view.child_views().is_empty());
     }
 
+    #[cfg(feature = "raster-images")]
     #[test]
     fn image_bytes_defaults_match_image() {
         let img = image_bytes(PIXEL_PNG);
@@ -318,6 +330,7 @@ mod tests {
         assert!(matches!(img.source, Source::Bytes(_)));
     }
 
+    #[cfg(feature = "raster-images")]
     #[test]
     fn image_bytes_takes_the_whole_builder() {
         let img = image_bytes(PIXEL_PNG)
@@ -336,6 +349,7 @@ mod tests {
 
     /// The point of the widget over a bare `View`: a gallery card is labelled
     /// and typed for a screen reader without the caller remembering to.
+    #[cfg(feature = "raster-images")]
     #[test]
     fn image_bytes_builds_an_accessible_leaf() {
         let view = image_bytes(PIXEL_PNG).alt("Sunset over the bay").build();
@@ -349,9 +363,12 @@ mod tests {
     /// image rather than as an unlabelled group.
     #[test]
     fn an_unlabelled_image_still_carries_its_role() {
-        let view = image_bytes(PIXEL_PNG).build();
-        assert_eq!(view.a11y().role, lumina::Role::Image);
-        assert!(view.a11y().label.is_none());
+        #[cfg(feature = "raster-images")]
+        {
+            let view = image_bytes(PIXEL_PNG).build();
+            assert_eq!(view.a11y().role, lumina::Role::Image);
+            assert!(view.a11y().label.is_none());
+        }
 
         let view = image(TextureId(1)).build();
         assert_eq!(view.a11y().role, lumina::Role::Image);
@@ -359,6 +376,7 @@ mod tests {
 
     /// A cloned `Arc` is what a rebuilt view carries, so rebuilding costs a
     /// refcount rather than a copy of the file.
+    #[cfg(feature = "raster-images")]
     #[test]
     fn image_bytes_shares_its_data() {
         let data: Arc<[u8]> = PIXEL_PNG.into();

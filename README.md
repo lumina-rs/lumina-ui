@@ -451,6 +451,17 @@ Lumina handles the hard parts—GPU rendering, text shaping, accessibility tree,
 [dependencies]
 lumina-engine = "0.1"   # the library is still `use lumina::…`
 lumina-ui = "0.1"
+
+# Cargo ignores [profile.release] in dependency crates, so add this to your
+# app's Cargo.toml for lean binaries. Lumina renders on the GPU, so
+# opt-level = "z" cuts native binary size nearly in half with negligible
+# frame-time impact.
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"
 ```
 
 ```rust
@@ -525,17 +536,15 @@ lumina-ui = { version = "0.1", default-features = false, features = ["embedded"]
 
 ```
 
-### Feature Profiles
+### Feature Profiles & Lean Binaries
 
 | Profile | Engine footprint | Accessibility backend | Use Case |
 |---------|------------------|-----------------------|----------|
-| `default` | Desktop (dialogs, tray, clipboard) | Yes | Desktop apps |
+| `default` | Desktop (clipboard, SVG, PNG/JPEG/WebP, bundled Inter) | Yes | Desktop apps |
+| `desktop` | `default` + `ime` + `file-dialogs` (rfd/tray) | Yes | Apps using native file dialogs |
 | `embedded` | DRM/KMS + text, no desktop deps | No | Pi, kiosks, HMIs |
 
-Every profile compiles the full widget set — the linker strips what an app
-doesn't use. Text-free extreme-constraint builds (icon-only displays,
-pre-rendered assets) compose lumina directly with its `embedded-minimal`
-profile; a widget toolkit without text isn't a meaningful product.
+To trim a text-only app even further, set `default-features = false` and opt into only the capabilities you use (omitting `svg`, `raster-images`, or `default-fonts` when unused; add `raster-images-extra` for GIF/BMP/TIFF/ICO/TGA/QOI/PNM/DDS/Farbfeld). Every profile compiles the full widget set — the linker strips what an app doesn't use. Text-free extreme-constraint builds (icon-only displays, pre-rendered assets) compose lumina directly with its `embedded-minimal` profile; a widget toolkit without text isn't a meaningful product.
 
 ### Memory-Efficient Rendering
 

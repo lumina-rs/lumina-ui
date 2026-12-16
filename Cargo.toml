@@ -117,7 +117,6 @@ default = [
   "app-runner",
   "clipboard",
   "default-fonts",
-  "file-dialogs",
 ]
 
 # Resolution-independent MTSDF text — enables label(...).scalable() to
@@ -150,8 +149,11 @@ toast = ["overlays"]
 # SVG icon rasterization (adds resvg dependency via lumina)
 svg = ["lumina/svg"]
 
-# Raster image decoding (PNG, JPEG, WebP, GIF, TIFF, etc. via lumina's `image` crate)
+# Common web raster image decoding (PNG, JPEG, WebP via lumina's `image` crate)
 raster-images = ["lumina/raster-images"]
+
+# Additional raster image formats (GIF, BMP, TIFF, ICO, TGA, QOI, PNM, DDS, Farbfeld)
+raster-images-extra = ["raster-images", "lumina/raster-images-extra"]
 
 # Headless PNG / video / scripted snapshot runner (`AppBuilder::run_headless`,
 # `render_to_png`, `--snap` / `--script` / `--video` CLI auto-dispatch).
@@ -244,7 +246,7 @@ testing = ["lumina/testing", "inspector", "profiler", "example-scenes", "headles
 # the code, not the compile. `testing` pulls it in because the visual tests
 # draw some of these scenes, and the examples that use one ask for it
 # through `required-features` below.
-example-scenes = ["overlays", "toast", "raster-images"]
+example-scenes = ["overlays", "toast", "svg", "raster-images-extra", "file-dialogs"]
 
 # The examples that build on `example_scenes`. The rest are discovered and
 # need no entry; these are here only to carry the feature they read.
