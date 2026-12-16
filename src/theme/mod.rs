@@ -6024,6 +6024,8 @@ fn apply_accent_to(
     toggle: &mut ToggleTheme,
     radio: &mut RadioTheme,
     progress: &mut ProgressTheme,
+    split_view: &mut SplitViewTheme,
+    table: &mut TableTheme,
 ) {
     let polarity = if is_dark {
         ThemePolarity::Dark
@@ -6032,6 +6034,7 @@ fn apply_accent_to(
     };
     let hover = derive_hover(accent, polarity);
     let pressed = derive_pressed(accent, polarity);
+    let on_accent = best_ink(accent);
     let focus_color = accent.with_alpha(focus_ring.color.a);
     let selection_color = accent.with_alpha(colors.selection.a);
 
@@ -6043,6 +6046,7 @@ fn apply_accent_to(
     button.primary_background = Some(accent);
     button.primary_hover = Some(hover);
     button.primary_pressed = Some(pressed);
+    button.primary_text = Some(on_accent);
     button.secondary_text = Some(accent);
 
     text_input.focus_border_color = Some(accent);
@@ -6050,20 +6054,30 @@ fn apply_accent_to(
     text_input.selection_color = Some(selection_color);
 
     checkbox.checked_background = Some(accent);
+    checkbox.check_color = Some(on_accent);
     slider.track_fill = Some(accent);
 
     list.selected_background = Some(accent);
+    list.selected_text = Some(on_accent);
     tabs.indicator_color = Some(accent);
     tabs.active_text = Some(accent);
     menu.hover_background = Some(accent);
     menu.selected_background = Some(accent);
+    menu.selected_text = Some(on_accent);
+    menu.selected_shortcut_color = Some(on_accent.with_alpha(0.75));
+    menu.selected_chevron_color = Some(on_accent);
 
     toggle.on_color = Some(accent);
     toggle.on_hover_color = Some(hover);
+    toggle.on_knob_color = Some(on_accent);
     radio.checked_border = Some(accent);
     radio.dot_color = Some(accent);
     progress.fill_color = Some(accent);
     progress.spinner_color = Some(accent);
+
+    split_view.divider_hover_color = Some(accent.with_alpha(0.30));
+    split_view.divider_drag_color = Some(accent);
+    table.resize_handle_color = Some(accent.with_alpha(0.40));
 }
 
 impl ThemeFields {
@@ -6085,6 +6099,8 @@ impl ThemeFields {
             &mut self.toggle,
             &mut self.radio,
             &mut self.progress,
+            &mut self.split_view,
+            &mut self.table,
         );
     }
 }
@@ -6274,6 +6290,31 @@ pub struct DefaultTheme {
     pub split_view: SplitViewTheme,
     /// Table / data grid widget configuration.
     pub table: TableTheme,
+    /// Touch text-selection handle configuration.
+    pub selection_handles: HandleTheme,
+    /// Touch text-selection magnifier configuration.
+    pub selection_magnifier: MagnifierTheme,
+    /// Badge and chip widget configuration.
+    pub badge: BadgeTheme,
+    /// Toolbar widget configuration.
+    pub toolbar: ToolbarTheme,
+    /// Breadcrumb navigation configuration.
+    pub breadcrumb: BreadcrumbTheme,
+    /// Status bar widget configuration.
+    pub status_bar: StatusBarTheme,
+    /// Tooltip widget configuration.
+    pub tooltip: TooltipTheme,
+    /// Popover panel configuration.
+    pub popover: PopoverTheme,
+    /// Keyboard shortcut display configuration.
+    pub shortcut: ShortcutTheme,
+    /// Drag-and-drop configuration.
+    pub drag: DragTheme,
+    /// Dialog widget configuration.
+    pub dialog: DialogTheme,
+    /// Context menu positioning and behavior configuration.
+    #[cfg(feature = "overlays")]
+    pub context_menu: ContextMenuTheme,
     /// Icon button metrics (close, clear, disclosure).
     pub icon_button: IconButtonMetrics,
     /// Interaction feedback style.
@@ -6525,6 +6566,19 @@ impl DefaultTheme {
                 sort_indicator_color: Some(text_secondary),
                 ..Default::default()
             },
+            selection_handles: HandleTheme::default(),
+            selection_magnifier: MagnifierTheme::default(),
+            badge: BadgeTheme::default(),
+            toolbar: ToolbarTheme::default(),
+            breadcrumb: BreadcrumbTheme::default(),
+            status_bar: StatusBarTheme::default(),
+            tooltip: TooltipTheme::default(),
+            popover: PopoverTheme::default(),
+            shortcut: ShortcutTheme::default(),
+            drag: DragTheme::default(),
+            dialog: DialogTheme::default(),
+            #[cfg(feature = "overlays")]
+            context_menu: ContextMenuTheme::default(),
             icon_button: IconButtonMetrics::default(),
             interaction_feedback: InteractionFeedback::default(),
             density: Density::default(),
@@ -6570,6 +6624,8 @@ impl DefaultTheme {
             &mut theme.toggle,
             &mut theme.radio,
             &mut theme.progress,
+            &mut theme.split_view,
+            &mut theme.table,
         );
         theme
     }
@@ -6577,6 +6633,55 @@ impl DefaultTheme {
 
 impl Theme for DefaultTheme {
     delegate_theme_fields!(self);
+
+    fn selection_handles(&self) -> HandleTheme {
+        self.selection_handles.clone()
+    }
+
+    fn selection_magnifier(&self) -> MagnifierTheme {
+        self.selection_magnifier.clone()
+    }
+
+    #[cfg(feature = "overlays")]
+    fn context_menu(&self) -> ContextMenuTheme {
+        self.context_menu.clone()
+    }
+
+    fn badge(&self) -> BadgeTheme {
+        self.badge.clone()
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        self.toolbar.clone()
+    }
+
+    fn breadcrumb(&self) -> BreadcrumbTheme {
+        self.breadcrumb.clone()
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        self.status_bar.clone()
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        self.tooltip.clone()
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        self.popover.clone()
+    }
+
+    fn shortcut(&self) -> ShortcutTheme {
+        self.shortcut.clone()
+    }
+
+    fn drag(&self) -> DragTheme {
+        self.drag.clone()
+    }
+
+    fn dialog(&self) -> DialogTheme {
+        self.dialog.clone()
+    }
 
     fn interaction_feedback(&self) -> InteractionFeedback {
         self.interaction_feedback
@@ -6628,7 +6733,8 @@ pub(crate) fn every_theme() -> Vec<(&'static str, Box<dyn Theme>)> {
         ("Obsidian", Box::new(ObsidianTheme::new())),
         ("Aqua", Box::new(AquaTheme::new())),
         ("Aqua Graphite", Box::new(AquaTheme::graphite())),
-        ("Glass", Box::new(GlassTheme::new())),
+        ("Glass", Box::new(GlassTheme::dark())),
+        ("Glass Light", Box::new(GlassTheme::light())),
         ("Ember", Box::new(EmberTheme::new())),
         ("Solstice", Box::new(SolsticeTheme::new())),
         ("Breeze", Box::new(BreezeTheme::new())),
@@ -8105,6 +8211,59 @@ mod tests {
                 Some(accent),
                 "{name}: tabs.active_text must match accent"
             );
+            let btn_fg = theme
+                .button()
+                .primary_text
+                .expect("primary_text must be set");
+            assert_eq!(
+                btn_fg,
+                best_ink(accent),
+                "{name}: primary_text should follow best_ink(accent)"
+            );
         }
+
+        // Bright accent (amber/yellow) must flip filled-control ink to dark.
+        let bright = Color::hex(0xFACC15);
+        for (name, theme) in [
+            (
+                "Default",
+                Box::new(DefaultTheme::with_accent(bright)) as Box<dyn Theme>,
+            ),
+            ("Frosted", Box::new(FrostedTheme::with_accent(bright))),
+            ("Obsidian", Box::new(ObsidianTheme::with_accent(bright))),
+            ("Ember", Box::new(EmberTheme::with_accent(bright))),
+            ("Solstice", Box::new(SolsticeTheme::with_accent(bright))),
+            ("Glass-Dark", Box::new(GlassTheme::with_accent(bright))),
+            (
+                "Glass-Light",
+                Box::new(GlassTheme::light_with_accent(bright)),
+            ),
+        ] {
+            let fg = theme.button().primary_text.expect("primary_text");
+            assert!(
+                contrast_ratio(fg, bright) >= 4.5,
+                "{name}: bright accent primary_text contrast {:.2} < 4.5",
+                contrast_ratio(fg, bright)
+            );
+        }
+    }
+
+    #[test]
+    fn default_theme_exposes_subtheme_fields() {
+        let mut theme = DefaultTheme::new();
+        theme.dialog.width = 512.0;
+        theme.popover.corner_radius = 12.0;
+        theme.tooltip.border_width = 1.0;
+        theme.toolbar.height = 44.0;
+        theme.status_bar.height = 28.0;
+        theme.badge.corner_radius = Some(4.0);
+
+        let dyn_theme: &dyn Theme = &theme;
+        assert_eq!(dyn_theme.dialog().width, 512.0);
+        assert_eq!(dyn_theme.popover_theme().corner_radius, 12.0);
+        assert_eq!(dyn_theme.tooltip_theme().border_width, 1.0);
+        assert_eq!(dyn_theme.toolbar().height, 44.0);
+        assert_eq!(dyn_theme.status_bar().height, 28.0);
+        assert_eq!(dyn_theme.badge().corner_radius, Some(4.0));
     }
 }

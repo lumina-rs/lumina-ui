@@ -35,7 +35,9 @@ use lumina::{AlignItems, Color, JustifyContent, Material, Overflow, Radius, Spac
 use lumina::Role;
 
 use crate::layout::{divider, spacer};
-use crate::theme::{ButtonOrder, ControlShape, StyledText, TextMetrics, Theme, ThemeContext};
+use crate::theme::{
+    ButtonOrder, ControlShape, ShadowLevel, StyledText, TextMetrics, Theme, ThemeContext,
+};
 use crate::widgets::button::{Button, ButtonThemeColors, ButtonVariant, button};
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::text_input::{TextFieldState, TextInputThemeData, text_input};
@@ -102,7 +104,11 @@ impl DialogThemeColors {
             title_color: dialog.title_color.unwrap_or(colors.text),
             body_color: dialog.body_color.unwrap_or(colors.text_secondary),
             border_color: dialog.border_color.unwrap_or(colors.border),
-            shadow_color: Color::BLACK.with_alpha(0.15),
+            shadow_color: if dialog.shadow > 0.0 {
+                theme.shadow_preset(ShadowLevel::Xl).color
+            } else {
+                Color::TRANSPARENT
+            },
             material: dialog.material.clone(),
 
             button_order: theme.button_order(),

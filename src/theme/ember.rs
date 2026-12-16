@@ -2,7 +2,7 @@
 //!
 //! A dark theme built on warm charcoal tones rather than the cool blue-grays
 //! typical of dark interfaces. Surfaces shift from deep walnut to warm stone
-//! as they rise in elevation, using tonal variation instead of shadows or glass.
+//! as they rise in elevation, paired with soft warm shadows instead of glass.
 //! The amber accent feels like firelight — distinctive without being loud.
 //!
 //! # Design Language
@@ -37,13 +37,14 @@ use std::time::Duration;
 use lumina::Color;
 
 use super::{
-    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle,
-    FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
-    LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, ProgressTheme,
-    RadioTheme, RadiusScale, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle,
-    ShadowLevel, ShadowPreset, SliderTheme, SpacingScale, SpinnerStyle, SplitViewTheme, TableTheme,
-    TabsTheme, TextDensity, TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors,
-    ThemeTiming, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
+    BadgeTheme, ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, DialogTheme,
+    ElevationStyle, FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback,
+    InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme,
+    PopoverTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollOverscroll, ScrollViewTheme,
+    SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme, SpacingScale,
+    SpinnerStyle, SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextDensity,
+    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming, ThumbVisuals,
+    ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeRamp, TypeScale, best_ink,
 };
 
 /// Ember theme color palette.
@@ -553,13 +554,22 @@ impl EmberTheme {
     /// The accent propagates to buttons, focus rings, selections, tabs,
     /// menus, toggles, sliders, and all other accent-derived values.
     pub fn with_accent(accent: Color) -> Self {
-        let on_text = Color::hex(0x1A1614); // Dark text on accent
+        let on_text = if best_ink(accent) == Color::WHITE {
+            Color::WHITE
+        } else {
+            palette::BACKGROUND
+        };
         let mut theme = Self::new();
         theme.fields.apply_accent(accent, true);
         if let Some(ref mut p) = theme.fields.slider.thumb.pressed {
             p.color = accent;
         }
+        theme.fields.button.primary_text = Some(on_text);
+        theme.fields.checkbox.check_color = Some(on_text);
+        theme.fields.toggle.on_knob_color = Some(on_text);
         theme.fields.menu.selected_text = Some(on_text);
+        theme.fields.menu.selected_shortcut_color = Some(on_text.with_alpha(0.70));
+        theme.fields.menu.selected_chevron_color = Some(on_text);
         theme.fields.list.selected_text = Some(on_text);
         theme.fields.menu_bar.active_background = Some(accent.with_alpha(0.15));
         theme.fields.menu_bar.active_text = Some(accent);
@@ -586,6 +596,70 @@ impl Theme for EmberTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::bar(10.0)
+    }
+
+    fn dialog(&self) -> DialogTheme {
+        DialogTheme {
+            corner_radius: 14.0,
+            background: Some(palette::SURFACE_ELEVATED),
+            border_color: Some(palette::BORDER),
+            border_width: 1.0,
+            shadow: 12.0,
+            ..DialogTheme::default()
+        }
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        PopoverTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            corner_radius: 10.0,
+            shadow_level: ShadowLevel::Md,
+            padding: 10.0,
+            ..PopoverTheme::default()
+        }
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            text_color: Some(palette::TEXT_PRIMARY),
+            corner_radius: 8.0,
+            shadow_level: ShadowLevel::Md,
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            ..TooltipTheme::default()
+        }
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        ToolbarTheme {
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            item_radius: 8.0,
+            ..ToolbarTheme::default()
+        }
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        StatusBarTheme {
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            text_color: Some(palette::TEXT_SECONDARY),
+            ..StatusBarTheme::default()
+        }
+    }
+
+    /// Rounded badges and chips matching Ember's generous corner language.
+    fn badge(&self) -> BadgeTheme {
+        BadgeTheme {
+            corner_radius: Some(8.0),
+            chip_corner_radius: Some(10.0),
+            ..BadgeTheme::default()
+        }
     }
 
     // =========================================================================
@@ -785,6 +859,21 @@ mod tests {
             theme.separator_style(),
             SeparatorStyle::Inset { .. }
         ));
+
+        // Rounded overlays, bars, and badges match Ember's generous corner language
+        assert_eq!(theme.dialog().corner_radius, 14.0);
+        assert_eq!(theme.popover_theme().corner_radius, 10.0);
+        assert_eq!(theme.tooltip_theme().corner_radius, 8.0);
+        assert_eq!(theme.tooltip_theme().border_width, 1.0);
+        assert_eq!(theme.toolbar().item_radius, 8.0);
+        assert_eq!(theme.badge().corner_radius, Some(8.0));
+        assert_eq!(theme.badge().chip_corner_radius, Some(10.0));
+
+        // Custom dark accent picks light foreground ink instead of hardcoded dark
+        let deep_navy = Color::hex(0x1E3A8A);
+        let dark_accented = EmberTheme::with_accent(deep_navy);
+        assert_eq!(dark_accented.button().primary_text, Some(Color::WHITE));
+        assert_eq!(dark_accented.list().selected_text, Some(Color::WHITE));
     }
 
     #[test]

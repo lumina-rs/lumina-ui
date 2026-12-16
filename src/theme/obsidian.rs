@@ -16,14 +16,18 @@
 //! | Background | #121214 | App background |
 //! | Surface | #1C1C1E | Cards, panels |
 
+use std::time::Duration;
+
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
-    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale,
-    ScrollViewTheme, SelectTheme, SliderTheme, SpacingScale, SplitViewTheme, TableTheme, TabsTheme,
+    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, DialogTheme, FocusRingTheme,
+    IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
+    MotionProfile, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
+    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, SliderTheme,
+    SpacingScale, SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextFieldVariant,
     TextInputTheme, Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
-    ToggleTheme,
+    ToggleTheme, ToolbarTheme, TooltipTheme,
 };
 
 /// Obsidian theme color palette.
@@ -145,8 +149,8 @@ impl ObsidianTheme {
                     ..Default::default()
                 },
                 text_input: TextInputTheme {
-                    // One step above card surface (#3A3A3C, linearized)
-                    background: Some(Color::srgb(0.0421, 0.0421, 0.0451)),
+                    // One step above card surface (#1C1C1E) so fields lift cleanly
+                    background: Some(Color::hex(0x262629)),
                     border_color: Some(palette::BORDER),
                     focus_border_color: Some(palette::ACCENT),
                     text_color: Some(palette::TEXT_PRIMARY),
@@ -195,9 +199,9 @@ impl ObsidianTheme {
                         }),
                         disabled: Some(ThumbVisuals {
                             size: 20.0,
-                            color: Color::srgba(0.0732, 0.0732, 0.0732, 1.0),
+                            color: Color::hex(0x4C4C4E),
                             border_width: 0.5,
-                            border_color: Color::srgba(1.0, 1.0, 1.0, 0.05),
+                            border_color: Color::srgba(1.0, 1.0, 1.0, 0.06),
                             shadow_softness: 2.0,
                             shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.15),
                             shadow_offset: [0.0, 0.5],
@@ -212,13 +216,16 @@ impl ObsidianTheme {
                     secondary_color: Some(palette::TEXT_SECONDARY),
                 },
                 panel: PanelTheme {
-                    background: Some(Color::srgba(0.0196, 0.0196, 0.0196, 0.85)),
+                    background: Some(Color::hex(0x222225).with_alpha(0.88)),
+                    content_background: Some(palette::SURFACE),
                     border_color: Some(palette::BORDER),
                     shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.3)),
                     glass_blur: 12.0,
                     ..Default::default()
                 },
                 list: ListTheme {
+                    item_radius: 6.0,
+                    highlight_inset: 4.0,
                     hover_background: Some(palette::HOVER_OVERLAY),
                     selected_background: Some(palette::ACCENT),
                     selected_text: Some(Color::WHITE),
@@ -226,7 +233,7 @@ impl ObsidianTheme {
                 },
                 menu: MenuTheme {
                     shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.35),
-                    background: Some(palette::SURFACE),
+                    background: Some(palette::SURFACE_ELEVATED),
                     border_color: Some(palette::BORDER),
                     hover_background: Some(palette::ACCENT),
                     selected_background: Some(palette::ACCENT),
@@ -240,7 +247,7 @@ impl ObsidianTheme {
                     ..Default::default()
                 },
                 menu_bar: MenuBarTheme {
-                    background: Some(Color::srgba(0.0134, 0.0134, 0.0174, 0.9)),
+                    background: Some(Color::hex(0x1E1E21).with_alpha(0.92)),
                     border_color: Some(palette::BORDER),
                     title_color: Some(palette::TEXT_PRIMARY),
                     active_background: Some(Color::srgba(1.0, 1.0, 1.0, 0.12)),
@@ -283,7 +290,7 @@ impl ObsidianTheme {
                 radio: RadioTheme {
                     unchecked_border: Some(Color::srgba(1.0, 1.0, 1.0, 0.25)),
                     checked_border: Some(palette::ACCENT),
-                    dot_color: Some(Color::WHITE),
+                    dot_color: Some(palette::ACCENT),
                     ..Default::default()
                 },
                 progress: ProgressTheme {
@@ -339,6 +346,92 @@ impl Theme for ObsidianTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::round()
+    }
+
+    fn dialog(&self) -> DialogTheme {
+        DialogTheme {
+            corner_radius: 14.0,
+            background: Some(palette::SURFACE_ELEVATED),
+            border_color: Some(palette::BORDER),
+            border_width: 1.0,
+            shadow: 20.0,
+            ..DialogTheme::default()
+        }
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        PopoverTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            corner_radius: 10.0,
+            shadow_level: ShadowLevel::Md,
+            padding: 10.0,
+            ..PopoverTheme::default()
+        }
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            text_color: Some(palette::TEXT_PRIMARY),
+            corner_radius: 6.0,
+            shadow_level: ShadowLevel::Md,
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            ..TooltipTheme::default()
+        }
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        ToolbarTheme {
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            item_radius: 6.0,
+            ..ToolbarTheme::default()
+        }
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        StatusBarTheme {
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            text_color: Some(palette::TEXT_SECONDARY),
+            ..StatusBarTheme::default()
+        }
+    }
+
+    /// Continuous-curvature superellipse corners paired with Frosted.
+    fn control_shape(&self) -> ControlShape {
+        ControlShape::Squircle {
+            radius: self.fields.radii.lg,
+        }
+    }
+
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        ScrollOverscroll::Bounce
+    }
+
+    fn button_order(&self) -> ButtonOrder {
+        ButtonOrder::ConfirmTrailing
+    }
+
+    fn separator_style(&self) -> SeparatorStyle {
+        SeparatorStyle::Inset { leading: 12.0 }
+    }
+
+    fn text_field_variant(&self) -> TextFieldVariant {
+        TextFieldVariant::Outlined
+    }
+
+    /// Crisp, lightly buoyant spring shared by the Frosted/Obsidian pair.
+    fn motion_profile(&self) -> MotionProfile {
+        MotionProfile {
+            spring_duration: Duration::from_millis(260),
+            spring_bounce: 0.08,
+        }
     }
 
     fn shadow_preset(&self, level: super::ShadowLevel) -> super::ShadowPreset {
@@ -486,5 +579,35 @@ mod tests {
             ) >= 4.5
         );
         assert!(contrast_ratio(theme.focus_ring().color, c.surface) >= 3.0);
+    }
+
+    /// Regression test: Obsidian's input, panel, and menu bar surfaces must
+    /// sit above the page background (never double-linearized to near-black).
+    #[test]
+    fn obsidian_surfaces_stay_above_background_and_share_frosted_personality() {
+        let theme = ObsidianTheme::new();
+        let frosted = crate::theme::FrostedTheme::new();
+        let bg = theme.colors().background.luminance();
+        let surf = theme.colors().surface.luminance();
+
+        let input_bg = theme.text_input().background.expect("input bg");
+        assert!(
+            input_bg.luminance() > surf,
+            "input background ({input_bg:?}) should sit above surface"
+        );
+        let panel_bg = theme.panel().background.expect("panel bg");
+        assert!(
+            panel_bg.luminance() > bg,
+            "panel background ({panel_bg:?}) should sit above page background"
+        );
+        let bar_bg = theme.menu_bar().background.expect("menu bar bg");
+        assert!(
+            bar_bg.luminance() > bg,
+            "menu bar background ({bar_bg:?}) should sit above page background"
+        );
+        assert_eq!(theme.menu().background, Some(palette::SURFACE_ELEVATED));
+        assert!(theme.tooltip_theme().border_width >= 1.0);
+        assert_eq!(theme.control_shape(), frosted.control_shape());
+        assert_eq!(theme.motion_profile(), frosted.motion_profile());
     }
 }

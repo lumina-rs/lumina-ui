@@ -4,7 +4,7 @@
 use lumina::layout::{Rect, ViewTree};
 use lumina::{Color, Key, KeyEvent, Modifiers, Shadow, Signal, View, ViewId};
 use lumina_ui::overlay::Popover;
-use lumina_ui::theme::{ButtonOrder, ControlShape, Theme, ThemeContext};
+use lumina_ui::theme::{ButtonOrder, ControlShape, ShadowLevel, Theme, ThemeContext};
 use lumina_ui::widgets::button;
 
 use crate::common::inspect::{
@@ -83,7 +83,7 @@ fn assert_panel(tree: &ViewTree, theme: &dyn Theme, title: &str, message: &str) 
             offset: [0.0, d.shadow / 4.0],
             blur: d.shadow,
             spread: 0.0,
-            color: Color::BLACK.with_alpha(0.15),
+            color: theme.shadow_preset(ShadowLevel::Xl).color,
             inset: false,
         })
         .into_iter()

@@ -38,13 +38,14 @@ use std::time::Duration;
 use lumina::Color;
 
 use super::{
-    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, ElevationStyle, FocusRingTheme,
-    IconButtonMetrics, InteractionFeedback, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
-    MenuTheme, MotionProfile, PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollOverscroll,
-    ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme,
-    SpacingScale, SpinnerStyle, SplitViewTheme, TableTheme, TabsTheme, TextDensity,
-    TextFieldVariant, TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming, ThumbVisuals,
-    ToastTheme, ToggleTheme, TypeRamp, TypeScale,
+    BadgeTheme, ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, Density, DialogTheme,
+    ElevationStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
+    LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, PopoverTheme,
+    ProgressTheme, RadioTheme, RadiusScale, ScrollOverscroll, ScrollViewTheme, SelectTheme,
+    SeparatorStyle, ShadowLevel, ShadowPreset, SliderTheme, SpacingScale, SpinnerStyle,
+    SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextDensity, TextFieldVariant,
+    TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming, ThumbVisuals, ToastTheme,
+    ToggleTheme, ToolbarTheme, TooltipTheme, TypeRamp, TypeScale,
 };
 
 /// Solstice theme color palette.
@@ -593,6 +594,73 @@ impl Theme for SolsticeTheme {
         super::MagnifierTheme::bar(2.0)
     }
 
+    fn dialog(&self) -> DialogTheme {
+        DialogTheme {
+            corner_radius: 2.0,
+            background: Some(palette::SURFACE_ELEVATED),
+            border_color: Some(palette::BORDER),
+            border_width: 1.0,
+            shadow: 6.0,
+            ..DialogTheme::default()
+        }
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        PopoverTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            corner_radius: 2.0,
+            shadow_level: ShadowLevel::Sm,
+            padding: 8.0,
+            ..PopoverTheme::default()
+        }
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            text_color: Some(palette::TEXT_PRIMARY),
+            corner_radius: 2.0,
+            shadow_level: ShadowLevel::Sm,
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            ..TooltipTheme::default()
+        }
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        ToolbarTheme {
+            height: 34.0,
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            item_radius: 2.0,
+            ..ToolbarTheme::default()
+        }
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        StatusBarTheme {
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            text_color: Some(palette::TEXT_SECONDARY),
+            ..StatusBarTheme::default()
+        }
+    }
+
+    /// Sharp 2px badges and chips matching Solstice's geometric vocabulary.
+    fn badge(&self) -> BadgeTheme {
+        BadgeTheme {
+            corner_radius: Some(2.0),
+            border_width: 1.0,
+            chip_corner_radius: Some(2.0),
+            chip_border_width: 1.0,
+            ..BadgeTheme::default()
+        }
+    }
+
     // =========================================================================
     // Platform Abstractions — Solstice's design personality
     // =========================================================================
@@ -795,6 +863,16 @@ mod tests {
 
         // Decisive timing
         assert!(theme.timing().fast < Duration::from_millis(100));
+
+        // Sharp geometric geometry carries through overlays, bars, and badges
+        assert_eq!(theme.dialog().corner_radius, 2.0);
+        assert_eq!(theme.dialog().shadow, 6.0);
+        assert_eq!(theme.popover_theme().corner_radius, 2.0);
+        assert_eq!(theme.tooltip_theme().corner_radius, 2.0);
+        assert_eq!(theme.tooltip_theme().border_width, 1.0);
+        assert_eq!(theme.toolbar().item_radius, 2.0);
+        assert_eq!(theme.badge().corner_radius, Some(2.0));
+        assert_eq!(theme.badge().chip_corner_radius, Some(2.0));
     }
 
     #[test]

@@ -16,14 +16,18 @@
 //! | Background | #E4E4E7 | App background |
 //! | Surface | #F2F2F7 | Cards, panels |
 
+use std::time::Duration;
+
 use lumina::Color;
 
 use super::{
-    ButtonTheme, CheckboxTheme, FocusRingTheme, IconButtonMetrics, InteractionStates, LabelTheme,
-    ListTheme, MenuBarTheme, MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale,
-    ScrollViewTheme, SelectTheme, SliderTheme, SpacingScale, SplitViewTheme, TableTheme, TabsTheme,
+    ButtonOrder, ButtonTheme, CheckboxTheme, ControlShape, DialogTheme, FocusRingTheme,
+    IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme, MenuTheme,
+    MotionProfile, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
+    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, SliderTheme,
+    SpacingScale, SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextFieldVariant,
     TextInputTheme, Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
-    ToggleTheme,
+    ToggleTheme, ToolbarTheme, TooltipTheme,
 };
 
 /// Frosted theme color palette.
@@ -193,9 +197,9 @@ impl FrostedTheme {
                         }),
                         disabled: Some(ThumbVisuals {
                             size: 20.0,
-                            color: Color::srgba(0.6921, 0.6921, 0.6921, 1.0),
+                            color: Color::hex(0xD8D8D8),
                             border_width: 0.5,
-                            border_color: Color::srgba(0.0, 0.0, 0.0, 0.04),
+                            border_color: Color::srgba(0.0, 0.0, 0.0, 0.06),
                             shadow_softness: 2.0,
                             shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.08),
                             shadow_offset: [0.0, 0.5],
@@ -210,19 +214,22 @@ impl FrostedTheme {
                     secondary_color: Some(palette::TEXT_SECONDARY),
                 },
                 panel: PanelTheme {
-                    background: Some(Color::srgba(1.0, 1.0, 1.0, 0.72)),
+                    background: Some(Color::WHITE.with_alpha(0.76)),
+                    content_background: Some(palette::SURFACE),
                     border_color: Some(palette::BORDER),
                     glass_blur: 12.0,
                     ..Default::default()
                 },
                 list: ListTheme {
+                    item_radius: 6.0,
+                    highlight_inset: 4.0,
                     hover_background: Some(palette::HOVER_OVERLAY),
                     selected_background: Some(palette::ACCENT),
                     selected_text: Some(Color::WHITE),
                     ..Default::default()
                 },
                 menu: MenuTheme {
-                    background: Some(palette::SURFACE),
+                    background: Some(palette::SURFACE_ELEVATED),
                     border_color: Some(palette::BORDER),
                     hover_background: Some(palette::ACCENT),
                     selected_background: Some(palette::ACCENT),
@@ -236,7 +243,7 @@ impl FrostedTheme {
                     ..Default::default()
                 },
                 menu_bar: MenuBarTheme {
-                    background: Some(Color::srgba(0.9114, 0.9114, 0.9551, 0.9)),
+                    background: Some(Color::hex(0xF5F5FA).with_alpha(0.90)),
                     border_color: Some(palette::BORDER),
                     title_color: Some(palette::TEXT_PRIMARY),
                     active_background: Some(Color::srgba(0.0, 0.0, 0.0, 0.1)),
@@ -332,6 +339,91 @@ impl Theme for FrostedTheme {
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::round()
     }
+
+    fn dialog(&self) -> DialogTheme {
+        DialogTheme {
+            corner_radius: 14.0,
+            background: Some(palette::SURFACE_ELEVATED),
+            border_color: Some(palette::BORDER),
+            border_width: 1.0,
+            shadow: 20.0,
+            ..DialogTheme::default()
+        }
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        PopoverTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            border_width: 1.0,
+            border_color: Some(palette::BORDER),
+            corner_radius: 10.0,
+            shadow_level: ShadowLevel::Md,
+            padding: 10.0,
+            ..PopoverTheme::default()
+        }
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        TooltipTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            text_color: Some(palette::TEXT_PRIMARY),
+            corner_radius: 6.0,
+            shadow_level: ShadowLevel::Md,
+            border_width: 0.0,
+            ..TooltipTheme::default()
+        }
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        ToolbarTheme {
+            background: Some(palette::SURFACE_ELEVATED),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            item_radius: 6.0,
+            ..ToolbarTheme::default()
+        }
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        StatusBarTheme {
+            background: Some(palette::SURFACE),
+            border_width: 1.0,
+            border_color: Some(palette::DIVIDER),
+            text_color: Some(palette::TEXT_SECONDARY),
+            ..StatusBarTheme::default()
+        }
+    }
+
+    /// Continuous-curvature superellipse corners paired with Obsidian.
+    fn control_shape(&self) -> ControlShape {
+        ControlShape::Squircle {
+            radius: self.fields.radii.lg,
+        }
+    }
+
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        ScrollOverscroll::Bounce
+    }
+
+    fn button_order(&self) -> ButtonOrder {
+        ButtonOrder::ConfirmTrailing
+    }
+
+    fn separator_style(&self) -> SeparatorStyle {
+        SeparatorStyle::Inset { leading: 12.0 }
+    }
+
+    fn text_field_variant(&self) -> TextFieldVariant {
+        TextFieldVariant::Outlined
+    }
+
+    /// Crisp, lightly buoyant spring shared by the Frosted/Obsidian pair.
+    fn motion_profile(&self) -> MotionProfile {
+        MotionProfile {
+            spring_duration: Duration::from_millis(260),
+            spring_bounce: 0.08,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -426,5 +518,22 @@ mod tests {
             ) >= 4.5
         );
         assert!(contrast_ratio(theme.focus_ring().color, c.surface) >= 3.0);
+    }
+
+    #[test]
+    fn frosted_personality_and_surfaces_are_consistent() {
+        let theme = FrostedTheme::new();
+        assert_eq!(
+            theme.control_shape(),
+            ControlShape::Squircle {
+                radius: theme.radii().lg
+            }
+        );
+        assert_eq!(theme.motion_profile().spring_bounce, 0.08);
+        assert_eq!(theme.menu().background, Some(palette::SURFACE_ELEVATED));
+        assert_eq!(theme.panel().content_background, Some(palette::SURFACE));
+        assert_eq!(theme.popover_theme().corner_radius, 10.0);
+        assert_eq!(theme.dialog().corner_radius, 14.0);
+        assert_eq!(theme.toolbar().item_radius, 6.0);
     }
 }

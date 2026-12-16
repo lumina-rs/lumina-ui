@@ -23,15 +23,18 @@
 //! | Disabled Text | #555555 | 7.5:1 | #AAAAAA | 9.0:1 | Disabled content |
 //! | Background | #FFFFFF | — | #000000 | — | App background |
 
+use std::time::Duration;
+
 use lumina::Color;
 
 use super::{
     BadgeTheme, ButtonTheme, CheckboxTheme, ControlShape, DialogTheme, ElevationStyle,
     FocusIndicatorStyle, FocusRingTheme, IconButtonMetrics, InteractionFeedback, InteractionStates,
-    LabelTheme, ListTheme, MenuBarTheme, MenuTheme, PanelTheme, PopoverTheme, ProgressTheme,
-    RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme, SliderTheme, SpacingScale, SpinnerStyle,
-    SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextInputTheme, Theme, ThemeColors,
-    ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme,
+    LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile, PanelTheme, PopoverTheme,
+    ProgressTheme, RadioTheme, RadiusScale, ScrollOverscroll, ScrollViewTheme, SelectTheme,
+    SliderTheme, SpacingScale, SpinnerStyle, SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme,
+    TextInputTheme, Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals, ToastTheme,
+    ToggleTheme, ToolbarTheme, TooltipTheme,
 };
 
 /// Every border this theme draws, wherever a widget's default would be thinner.
@@ -433,6 +436,7 @@ impl HighContrastTheme {
                     text_color: Some(p.text),
                     shadow: 0.0,
                     shadow_color: None,
+                    border_width: BORDER_WIDTH,
                     ..Default::default()
                 },
                 toggle: ToggleTheme {
@@ -480,7 +484,7 @@ impl HighContrastTheme {
                     header_background: Some(p.hover),
                     header_text_color: Some(p.text),
                     border_color: Some(p.border),
-                    border_width: 1.0,
+                    border_width: BORDER_WIDTH,
                     striped: true,
                     resize_handle_color: Some(p.accent),
                     sort_indicator_color: Some(p.text),
@@ -554,6 +558,7 @@ impl Theme for HighContrastTheme {
     fn toolbar(&self) -> ToolbarTheme {
         ToolbarTheme {
             border_width: BORDER_WIDTH,
+            separator_width: BORDER_WIDTH,
             ..ToolbarTheme::default()
         }
     }
@@ -567,6 +572,7 @@ impl Theme for HighContrastTheme {
 
     fn badge(&self) -> BadgeTheme {
         BadgeTheme {
+            border_width: BORDER_WIDTH,
             chip_border_width: BORDER_WIDTH,
             ..BadgeTheme::default()
         }
@@ -583,6 +589,18 @@ impl Theme for HighContrastTheme {
 
     fn elevation_style(&self) -> ElevationStyle {
         ElevationStyle::Flat // Borders only, no shadows
+    }
+
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        ScrollOverscroll::Clamp
+    }
+
+    /// Critically damped, fast transitions with zero bounce for accessibility.
+    fn motion_profile(&self) -> MotionProfile {
+        MotionProfile {
+            spring_duration: Duration::from_millis(150),
+            spring_bounce: 0.0,
+        }
     }
 
     fn shadow_preset(&self, _level: super::ShadowLevel) -> super::ShadowPreset {
@@ -746,12 +764,16 @@ mod tests {
                 ("checkbox", theme.checkbox().border_width),
                 ("panel", theme.panel().border_width),
                 ("menu", theme.menu().border_width),
+                ("toast", theme.toast().border_width),
+                ("table", theme.table().border_width),
                 ("tabs", tabs_bottom.0),
                 ("dialog", theme.dialog().border_width),
                 ("tooltip", theme.tooltip_theme().border_width),
                 ("popover", theme.popover_theme().border_width),
                 ("toolbar", theme.toolbar().border_width),
+                ("toolbar separator", theme.toolbar().separator_width),
                 ("status bar", theme.status_bar().border_width),
+                ("badge", theme.badge().border_width),
                 ("chip", theme.badge().chip_border_width),
             ] {
                 assert!(
