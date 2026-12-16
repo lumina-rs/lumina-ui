@@ -97,9 +97,9 @@ pub use theme::{
     ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface, TypeRamp, TypeScale, VistaTheme,
     Win11Theme, accessible_ink, aqua_palette, best_ink, breeze_palette, composite_over,
     contrast_ratio, derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
-    derive_surface_ramp, ember_palette, frosted_palette, glass_palette, high_contrast_palette,
-    nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette, retint_hue,
-    solstice_palette, system_font_family, tinted_surface, tonal_surface, vista_palette,
+    derive_surface_ramp, ember_palette, frosted_palette, glass_light_palette, glass_palette,
+    high_contrast_palette, nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette,
+    retint_hue, solstice_palette, system_font_family, tinted_surface, tonal_surface, vista_palette,
     win11_palette, with_dark_theme, with_light_theme, with_theme,
 };
 #[cfg(feature = "serde")]
@@ -217,7 +217,7 @@ pub use widgets::{
 #[cfg(feature = "overlays")]
 pub use widgets::{MenuButton, menu_button};
 pub use widgets::{NumberInput, NumberInputState, ScrollToStep, number_input};
-pub use widgets::{Panel, panel};
+pub use widgets::{Panel, PanelVariant, panel};
 pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
 pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use widgets::{RichLabel, rich_label};
@@ -915,6 +915,7 @@ pub mod prelude {
         ObsidianTheme,
         PageContainer,
         Panel,
+        PanelVariant,
         Pattern,
         PopAttempt,
         PopSource,
@@ -999,6 +1000,7 @@ pub mod prelude {
         form,
         // Theming
         frosted_palette,
+        glass_light_palette,
         glass_palette,
         high_contrast_palette,
         hstack,

@@ -4349,3 +4349,93 @@ pub fn typography_in(theme: impl Theme + Clone + 'static) -> View {
     ThemeContext::set_current(ThemeContext::new(theme.clone(), theme));
     typography_ramp()
 }
+
+/// Full GlassTheme surface hierarchy over a split high-contrast backdrop:
+/// Clear toolbar, Chrome (`Regular`) card with a flat `Content` nested panel
+/// inside it, Clear floating panel, Elevated (`Menu`) panel, and a themed
+/// popover + toast.
+pub fn glass_hierarchy(scheme: lumina::ColorScheme) -> View {
+    use lumina_ui::overlay::popover_panel;
+    use lumina_ui::theme::GlassTheme;
+    use lumina_ui::widgets::{PanelVariant, ToolbarItem, panel, toast, toolbar};
+
+    let theme = match scheme {
+        lumina::ColorScheme::Dark => GlassTheme::dark(),
+        lumina::ColorScheme::Light => GlassTheme::light(),
+    };
+    ThemeContext::set_current(ThemeContext::new(theme.clone(), theme.clone()));
+
+    let left_half = View::new().style(
+        Style::new()
+            .absolute()
+            .left(0.0)
+            .top(0.0)
+            .width_percent(50.0)
+            .height_percent(100.0)
+            .background(Color::hex(0xEA580C)),
+    );
+    let right_half = View::new().style(
+        Style::new()
+            .absolute()
+            .left_percent(50.0)
+            .top(0.0)
+            .width_percent(50.0)
+            .height_percent(100.0)
+            .background(Color::hex(0x1E3A8A)),
+    );
+
+    let bar = toolbar(vec![
+        ToolbarItem::text("Files", || {}),
+        ToolbarItem::text("Inspector", || {}),
+    ])
+    .build()
+    .key("glass-toolbar");
+
+    let nested_content = panel()
+        .variant(PanelVariant::Content)
+        .padding(Space::Sm)
+        .build(vec![label("Nested Content").caption().build()])
+        .key("glass-content");
+
+    let chrome_card = panel()
+        .variant(PanelVariant::Chrome)
+        .padding(Space::Md)
+        .gap(Space::Sm)
+        .build(vec![
+            label("Chrome (Regular)").subheading().build(),
+            nested_content,
+        ])
+        .with_style(|s| s.width(260.0))
+        .key("glass-chrome");
+
+    let clear_card = panel()
+        .variant(PanelVariant::Clear)
+        .padding(Space::Md)
+        .build(vec![label("Clear Glass").subheading().build()])
+        .with_style(|s| s.width(260.0))
+        .key("glass-clear");
+
+    let elevated_card = panel()
+        .variant(PanelVariant::Elevated)
+        .padding(Space::Md)
+        .build(vec![label("Elevated (Menu)").subheading().build()])
+        .with_style(|s| s.width(260.0))
+        .key("glass-elevated");
+
+    let pop = popover_panel(label("Glass Popover").build())
+        .with_style(|s| s.width(260.0))
+        .key("glass-popover");
+
+    let banner = toast("Glass Toast").build().key("glass-toast");
+
+    let content = vstack([bar, chrome_card, clear_card, elevated_card, pop, banner])
+        .gap(Space::Sm)
+        .padding(Space::Md)
+        .align(lumina::AlignItems::Center)
+        .build()
+        .with_style(|s| s.width_percent(100.0).height_percent(100.0));
+
+    View::new()
+        .style(Style::new().width_percent(100.0).height_percent(100.0))
+        .children(vec![left_half, right_half, content])
+}

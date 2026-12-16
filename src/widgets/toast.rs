@@ -17,8 +17,8 @@ use std::rc::Rc;
 
 use lumina::api::shortcuts::Key;
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, Position, Radius, Space,
-    Style, StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, KeyEvent, Material, Position,
+    Radius, Space, Style, StyleOverride, View,
 };
 
 use lumina::{Live, Role};
@@ -60,6 +60,8 @@ struct ToastThemeColors {
     shadow: f32,
     shadow_color: Color,
     border: Color,
+    border_width: f32,
+    material: Option<Material>,
 
     // Semantic colors for variants
     info_accent: Color,
@@ -104,6 +106,8 @@ impl ToastThemeColors {
             shadow: t.shadow,
             shadow_color: t.shadow_color.unwrap_or(Color::srgba(0.0, 0.0, 0.0, 0.15)),
             border: colors.border,
+            border_width: t.border_width,
+            material: t.material.clone(),
 
             info_accent: colors.primary,
             success_accent: colors.success,
@@ -507,7 +511,7 @@ impl Toast {
         }
 
         // Toast container
-        let toast_style = Style::new()
+        let base_style = Style::new()
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::Start)
@@ -518,10 +522,29 @@ impl Toast {
             .padding_right(Space::Px(tc.padding_horizontal))
             .padding_top(Space::Px(tc.padding_vertical))
             .padding_bottom(Space::Px(tc.padding_vertical))
-            .background(background)
-            .border(1.0, tc.border)
-            .corner_radius(Radius::Px(tc.corner_radius))
-            .shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+            .corner_radius(Radius::Px(tc.corner_radius));
+
+        let toast_style = if let Some(mut material) = tc.material.clone() {
+            if tc.border_width > 0.0 {
+                material = material.border(tc.border_width, tc.border);
+            }
+            if tc.shadow > 0.0 {
+                material = material.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 3.0]);
+            }
+            base_style
+                .background(Color::TRANSPARENT)
+                .with_material(material)
+        } else {
+            let mut s = base_style.background(background).shadow(
+                tc.shadow,
+                tc.shadow_color,
+                [0.0, tc.shadow / 3.0],
+            );
+            if tc.border_width > 0.0 {
+                s = s.border(tc.border_width, tc.border);
+            }
+            s
+        };
 
         let mut card = View::new().style(toast_style).children(children);
         if let Some(dismiss) = spec.on_dismiss {

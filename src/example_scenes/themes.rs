@@ -16,13 +16,14 @@ use crate::theme::{
 /// High Contrast is absent on purpose: it is an accessibility setting the
 /// user asks the system for, which [`ThemeContext::system`] follows, not a
 /// design language to browse.
-pub const THEME_NAMES: [&str; 12] = [
+pub const THEME_NAMES: [&str; 13] = [
     "Default",
     "Frosted",
     "Obsidian",
     "Ember",
     "Solstice",
     "Glass",
+    "Glass Light",
     "Aqua",
     "Vista",
     "Windows 11",
@@ -40,11 +41,14 @@ const FROSTED_THEME_INDEX: usize = 1;
 /// Index of Obsidian, the dark theme the system scheme resolves to.
 const OBSIDIAN_THEME_INDEX: usize = 2;
 
-/// Index of the Glass theme.
+/// Index of the dark Glass theme.
 ///
 /// Backdrop blur over a flat background blurs to itself, so an example that
 /// wants the effect visible paints a wallpaper behind this one.
 pub const GLASS_THEME_INDEX: usize = 5;
+
+/// Index of the light Glass theme.
+pub const GLASS_LIGHT_THEME_INDEX: usize = 6;
 
 /// The theme an app starts on: the one [`ThemeContext::system`] would have
 /// chosen for the operating system's color scheme.
@@ -69,13 +73,14 @@ pub fn make_theme(index: usize) -> Box<dyn Theme> {
         2 => Box::new(ObsidianTheme::new()),
         3 => Box::new(EmberTheme::new()),
         4 => Box::new(SolsticeTheme::new()),
-        5 => Box::new(GlassTheme::new()),
-        6 => Box::new(AquaTheme::new()),
-        7 => Box::new(VistaTheme::new()),
-        8 => Box::new(Win11Theme::new()),
-        9 => Box::new(Win11Theme::dark()),
-        10 => Box::new(BreezeTheme::new()),
-        11 => Box::new(BreezeTheme::dark()),
+        5 => Box::new(GlassTheme::dark()),
+        6 => Box::new(GlassTheme::light()),
+        7 => Box::new(AquaTheme::new()),
+        8 => Box::new(VistaTheme::new()),
+        9 => Box::new(Win11Theme::new()),
+        10 => Box::new(Win11Theme::dark()),
+        11 => Box::new(BreezeTheme::new()),
+        12 => Box::new(BreezeTheme::dark()),
         _ => Box::new(FrostedTheme::new()),
     }
 }
@@ -101,6 +106,7 @@ mod tests {
         assert_eq!(THEME_NAMES[FROSTED_THEME_INDEX], "Frosted");
         assert_eq!(THEME_NAMES[OBSIDIAN_THEME_INDEX], "Obsidian");
         assert_eq!(THEME_NAMES[GLASS_THEME_INDEX], "Glass");
+        assert_eq!(THEME_NAMES[GLASS_LIGHT_THEME_INDEX], "Glass Light");
     }
 
     /// `make_theme` matches on the index, so a name added to the list without

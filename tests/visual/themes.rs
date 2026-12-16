@@ -1643,3 +1643,105 @@ fn breeze_buttons() {
         b.disabled_text.expect("Breeze names it"),
     );
 }
+
+// =============================================================================
+// Glass (light & dark surface hierarchy)
+// =============================================================================
+
+fn assert_glass_hierarchy(name: &str, scheme: lumina::ColorScheme) {
+    use lumina::{GlassVariant, Material};
+
+    let mut harness = harness(420, 440);
+    let scene = harness
+        .render(name, scenes::glass_hierarchy(scheme))
+        .expect("render");
+    let tree = &scene.tree;
+
+    // Nested Content panel must never carry a backdrop-blur material.
+    let content_id = keyed(tree, "glass-content");
+    let content_style = style(tree, content_id);
+    assert!(
+        !content_style.backdrop,
+        "{name}: nested Content panel must not blur"
+    );
+    assert!(
+        content_style
+            .inline_material
+            .as_ref()
+            .is_none_or(|m| m.quad().backdrop_blur_enabled == 0),
+        "{name}: nested Content panel must not attach a glass material"
+    );
+
+    // Every glass tier carries the exact measured GlassVariant for its scheme,
+    // and samples both halves of the orange/navy split backdrop.
+    let expected = [
+        ("glass-toolbar", GlassVariant::Clear),
+        ("glass-chrome", GlassVariant::Regular),
+        ("glass-clear", GlassVariant::Clear),
+        ("glass-elevated", GlassVariant::Menu),
+        ("glass-popover", GlassVariant::Menu),
+        ("glass-toast", GlassVariant::Menu),
+    ];
+
+    let split_delta = |key: &str| -> u8 {
+        let b = bounds(tree, keyed(tree, key));
+        let row = (b.y + b.height - 6.0) as u32;
+        let left = scene.pixel((b.x + 14.0) as u32, row);
+        let right = scene.pixel((b.x + b.width - 14.0) as u32, row);
+        (0..3)
+            .map(|c| left[c].abs_diff(right[c]))
+            .max()
+            .unwrap_or(0)
+    };
+
+    for (key, variant) in expected {
+        let mat = style(tree, keyed(tree, key))
+            .inline_material
+            .as_ref()
+            .unwrap_or_else(|| panic!("{name}: {key} must carry a material"));
+        let expected_mat = Material::glass(variant, scheme);
+        assert_eq!(
+            mat.quad().backdrop_blur_radius,
+            expected_mat.quad().backdrop_blur_radius,
+            "{name}: {key} blur radius"
+        );
+        assert_eq!(
+            mat.quad().backdrop_vibrancy,
+            expected_mat.quad().backdrop_vibrancy,
+            "{name}: {key} vibrancy"
+        );
+        assert_eq!(
+            mat.quad().backdrop_brightness,
+            expected_mat.quad().backdrop_brightness,
+            "{name}: {key} brightness"
+        );
+        assert_eq!(
+            mat.quad().backdrop_rim_fill_color,
+            expected_mat.quad().backdrop_rim_fill_color,
+            "{name}: {key} rim fill color"
+        );
+        let apart = split_delta(key);
+        assert!(
+            apart >= 16,
+            "{name}: {key} must sample orange vs navy halves (max channel diff {apart})"
+        );
+    }
+
+    // Clear glass transmits noticeably more backdrop contrast than Regular glass.
+    let clear_diff = split_delta("glass-clear");
+    let regular_diff = split_delta("glass-chrome");
+    assert!(
+        clear_diff > regular_diff,
+        "{name}: Clear ({clear_diff}) should transmit more backdrop color than Regular ({regular_diff})"
+    );
+}
+
+#[test]
+fn glass_hierarchy_dark() {
+    assert_glass_hierarchy("glass_hierarchy_dark", lumina::ColorScheme::Dark);
+}
+
+#[test]
+fn glass_hierarchy_light() {
+    assert_glass_hierarchy("glass_hierarchy_light", lumina::ColorScheme::Light);
+}

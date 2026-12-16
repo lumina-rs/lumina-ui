@@ -30,7 +30,7 @@
 
 use std::sync::Arc;
 
-use lumina::{AlignItems, Color, JustifyContent, Overflow, Radius, Space, Style, View};
+use lumina::{AlignItems, Color, JustifyContent, Material, Overflow, Radius, Space, Style, View};
 
 use lumina::Role;
 
@@ -73,6 +73,7 @@ struct DialogThemeColors {
     body_color: Color,
     border_color: Color,
     shadow_color: Color,
+    material: Option<Material>,
 
     button_order: ButtonOrder,
     control_shape: ControlShape,
@@ -102,6 +103,7 @@ impl DialogThemeColors {
             body_color: dialog.body_color.unwrap_or(colors.text_secondary),
             border_color: dialog.border_color.unwrap_or(colors.border),
             shadow_color: Color::BLACK.with_alpha(0.15),
+            material: dialog.material.clone(),
 
             button_order: theme.button_order(),
             control_shape: theme.control_shape(),
@@ -278,21 +280,39 @@ impl Dialog {
                 .max(tc.corner_radius)
         };
 
-        let mut style = Style::new()
-            .column()
-            .width(tc.width * density)
-            .background(tc.background)
-            .corner_radius(Radius::Px(radius))
-            .padding(Space::Px(padding))
-            .gap(Space::Px(section_gap));
+        let style = if let Some(mut material) = tc.material.clone() {
+            if tc.border_width > 0.0 {
+                material = material.border(tc.border_width, tc.border_color);
+            }
+            if tc.shadow > 0.0 {
+                material = material.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
+            }
+            Style::new()
+                .column()
+                .width(tc.width * density)
+                .background(Color::TRANSPARENT)
+                .corner_radius(Radius::Px(radius))
+                .padding(Space::Px(padding))
+                .gap(Space::Px(section_gap))
+                .with_material(material)
+        } else {
+            let mut style = Style::new()
+                .column()
+                .width(tc.width * density)
+                .background(tc.background)
+                .corner_radius(Radius::Px(radius))
+                .padding(Space::Px(padding))
+                .gap(Space::Px(section_gap));
 
-        if tc.border_width > 0.0 {
-            style = style.border(tc.border_width, tc.border_color);
-        }
+            if tc.border_width > 0.0 {
+                style = style.border(tc.border_width, tc.border_color);
+            }
 
-        if tc.shadow > 0.0 {
-            style = style.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
-        }
+            if tc.shadow > 0.0 {
+                style = style.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
+            }
+            style
+        };
 
         let mut children = vec![title_view];
         children.extend(body_views);
@@ -759,22 +779,41 @@ impl DialogShell {
         };
 
         let width = (self.width.unwrap_or(tc.width) * density).round();
-        let mut style = Style::new()
-            .column()
-            .align(AlignItems::Stretch)
-            .width(width)
-            .background(tc.background)
-            .corner_radius(Radius::Px(radius))
-            .overflow(Overflow::Hidden);
+        let mut style = if let Some(mut material) = tc.material.clone() {
+            if tc.border_width > 0.0 {
+                material = material.border(tc.border_width, tc.border_color);
+            }
+            if tc.shadow > 0.0 {
+                material = material.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
+            }
+            Style::new()
+                .column()
+                .align(AlignItems::Stretch)
+                .width(width)
+                .background(Color::TRANSPARENT)
+                .corner_radius(Radius::Px(radius))
+                .overflow(Overflow::Hidden)
+                .with_material(material)
+        } else {
+            let mut style = Style::new()
+                .column()
+                .align(AlignItems::Stretch)
+                .width(width)
+                .background(tc.background)
+                .corner_radius(Radius::Px(radius))
+                .overflow(Overflow::Hidden);
+
+            if tc.border_width > 0.0 {
+                style = style.border(tc.border_width, tc.border_color);
+            }
+            if tc.shadow > 0.0 {
+                style = style.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
+            }
+            style
+        };
 
         if let Some(h) = self.height {
             style = style.height((h * density).round());
-        }
-        if tc.border_width > 0.0 {
-            style = style.border(tc.border_width, tc.border_color);
-        }
-        if tc.shadow > 0.0 {
-            style = style.shadow(tc.shadow, tc.shadow_color, [0.0, tc.shadow / 4.0]);
         }
 
         View::new()

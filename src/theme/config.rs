@@ -109,6 +109,7 @@ pub const BUILTIN_THEME_NAMES: &[&str] = &[
     "frosted",
     "obsidian",
     "glass",
+    "glass_light",
     "default",
     "ember",
     "solstice",
@@ -138,7 +139,8 @@ pub fn resolve_builtin_theme(name: &str) -> Option<Box<dyn Theme>> {
     match normalized.as_str() {
         "frosted" => Some(Box::new(FrostedTheme::new())),
         "obsidian" => Some(Box::new(ObsidianTheme::new())),
-        "glass" => Some(Box::new(GlassTheme::new())),
+        "glass" | "glass_dark" => Some(Box::new(GlassTheme::dark())),
+        "glass_light" => Some(Box::new(GlassTheme::light())),
         "default" => Some(Box::new(DefaultTheme::new())),
         "ember" => Some(Box::new(EmberTheme::new())),
         "solstice" => Some(Box::new(SolsticeTheme::new())),
@@ -1971,7 +1973,7 @@ fn resolve_value_tree(
         }
         serde_json::Value::String(s) => {
             if let Some(ref_name) = s.strip_prefix('$') {
-                if parent_key == Some("material") {
+                if parent_key.is_some_and(|k| k == "material" || k.ends_with("_material")) {
                     let mat = materials
                         .get(ref_name)
                         .ok_or_else(|| ThemeError::UnknownMaterial(ref_name.to_string()))?;
@@ -2225,9 +2227,44 @@ mod tests {
                     "{name}: panel material presence"
                 );
                 assert_eq!(
+                    loaded.panel().clear_material.is_some(),
+                    orig.panel().clear_material.is_some(),
+                    "{name}: panel clear_material presence"
+                );
+                assert_eq!(
+                    loaded.panel().elevated_material.is_some(),
+                    orig.panel().elevated_material.is_some(),
+                    "{name}: panel elevated_material presence"
+                );
+                assert_eq!(
                     loaded.menu().material.is_some(),
                     orig.menu().material.is_some(),
                     "{name}: menu material presence"
+                );
+                assert_eq!(
+                    loaded.popover_theme().material.is_some(),
+                    orig.popover_theme().material.is_some(),
+                    "{name}: popover material presence"
+                );
+                assert_eq!(
+                    loaded.dialog().material.is_some(),
+                    orig.dialog().material.is_some(),
+                    "{name}: dialog material presence"
+                );
+                assert_eq!(
+                    loaded.toast().material.is_some(),
+                    orig.toast().material.is_some(),
+                    "{name}: toast material presence"
+                );
+                assert_eq!(
+                    loaded.toolbar().material.is_some(),
+                    orig.toolbar().material.is_some(),
+                    "{name}: toolbar material presence"
+                );
+                assert_eq!(
+                    loaded.status_bar().material.is_some(),
+                    orig.status_bar().material.is_some(),
+                    "{name}: status_bar material presence"
                 );
                 assert_eq!(
                     loaded.tooltip_theme().material.is_some(),

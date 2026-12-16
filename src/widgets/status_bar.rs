@@ -13,7 +13,7 @@
 //!     .build();
 //! ```
 
-use lumina::{AlignItems, Color, JustifyContent, Space, Style, View};
+use lumina::{AlignItems, Color, JustifyContent, Material, Space, Style, View};
 
 use lumina::Role;
 
@@ -39,6 +39,7 @@ struct StatusBarThemeData {
     padding_horizontal: f32,
     font: TextMetrics,
     item_gap: f32,
+    material: Option<Material>,
 }
 
 impl StatusBarThemeData {
@@ -56,6 +57,7 @@ impl StatusBarThemeData {
             padding_horizontal: sb.padding_horizontal,
             font: theme.text_style(sb.text),
             item_gap: sb.item_gap,
+            material: sb.material.clone(),
         }
     }
 }
@@ -157,16 +159,27 @@ impl StatusBar {
             )
             .children(style_children(self.right));
 
-        let bar_style = Style::new()
+        let base_bar = Style::new()
             .row()
             .align(AlignItems::Center)
             .height(tc.height)
             .flex_shrink(0.0)
             .padding_left(Space::Px(tc.padding_horizontal))
             .padding_right(Space::Px(tc.padding_horizontal))
-            .gap(Space::Px(tc.item_gap))
-            .background(tc.background)
-            .border_top(tc.border_width, tc.border_color);
+            .gap(Space::Px(tc.item_gap));
+
+        let bar_style = if let Some(mut material) = tc.material.clone() {
+            if tc.border_width > 0.0 {
+                material = material.border_top(tc.border_width, tc.border_color);
+            }
+            base_bar
+                .background(Color::TRANSPARENT)
+                .with_material(material)
+        } else {
+            base_bar
+                .background(tc.background)
+                .border_top(tc.border_width, tc.border_color)
+        };
 
         let mut bar = View::new().style(bar_style).children(vec![
             left_section,

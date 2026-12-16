@@ -19,7 +19,8 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, Overflow, Position, Radius, Signal, Space, Style, View,
+    AlignItems, Color, CursorStyle, Material, Overflow, Position, Radius, Signal, Space, Style,
+    View,
 };
 use std::rc::Rc;
 
@@ -404,6 +405,7 @@ struct ToolbarThemeData {
     item_radius: f32,
     active_bg: Color,
     active_text: Color,
+    material: Option<Material>,
 }
 
 impl ToolbarThemeData {
@@ -433,6 +435,7 @@ impl ToolbarThemeData {
             item_radius: tb.item_radius,
             active_bg: tb.active_background.unwrap_or(colors.selection),
             active_text: tb.active_text.unwrap_or(colors.text),
+            material: tb.material.clone(),
         }
     }
 }
@@ -931,16 +934,27 @@ impl Toolbar {
             let inset = ThemeContext::current_theme().tokens().space(inset);
             (inset - tc.item_padding).max(0.0)
         });
-        let bar_style = Style::new()
+        let base_bar = Style::new()
             .row()
             .align(AlignItems::Center)
             .height(tc.height)
             .flex_shrink(0.0)
             .padding_left(Space::Px(padding_horizontal))
             .padding_right(Space::Px(padding_horizontal))
-            .gap(Space::Px(tc.item_gap))
-            .background(tc.background)
-            .border_bottom(tc.border_width, tc.border_color);
+            .gap(Space::Px(tc.item_gap));
+
+        let bar_style = if let Some(mut material) = tc.material.clone() {
+            if tc.border_width > 0.0 {
+                material = material.border_bottom(tc.border_width, tc.border_color);
+            }
+            base_bar
+                .background(Color::TRANSPARENT)
+                .with_material(material)
+        } else {
+            base_bar
+                .background(tc.background)
+                .border_bottom(tc.border_width, tc.border_color)
+        };
 
         let children = build_children(self.items, self.overflow.as_ref(), padding_horizontal, tc);
 

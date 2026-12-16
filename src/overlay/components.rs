@@ -814,16 +814,33 @@ pub fn popover_panel(content: View) -> View {
     pt.debug_validate();
     let colors = theme.colors();
     let shadow = theme.shadow_preset(pt.shadow_level);
+    let border_color = pt.border_color.unwrap_or(colors.border);
 
-    let mut style = Style::new()
-        .background(pt.background.unwrap_or(colors.surface_elevated))
-        .corner_radius(Radius::Px(pt.corner_radius))
-        .padding(Space::Px(pt.padding))
-        .shadow(shadow.softness, shadow.color, shadow.offset);
+    let mut style = if let Some(mut material) = pt.material.clone() {
+        if pt.border_width > 0.0 {
+            material = material.border(pt.border_width, border_color);
+        }
+        if shadow.softness > 0.0 {
+            material = material.shadow(shadow.softness, shadow.color, shadow.offset);
+        }
+        Style::new()
+            .background(lumina::Color::TRANSPARENT)
+            .corner_radius(Radius::Px(pt.corner_radius))
+            .padding(Space::Px(pt.padding))
+            .with_material(material)
+    } else {
+        let mut style = Style::new()
+            .background(pt.background.unwrap_or(colors.surface_elevated))
+            .corner_radius(Radius::Px(pt.corner_radius))
+            .padding(Space::Px(pt.padding))
+            .shadow(shadow.softness, shadow.color, shadow.offset);
 
-    if pt.border_width > 0.0 {
-        style = style.border(pt.border_width, pt.border_color.unwrap_or(colors.border));
-    }
+        if pt.border_width > 0.0 {
+            style = style.border(pt.border_width, border_color);
+        }
+        style
+    };
+
     if pt.min_width > 0.0 {
         style = style.min_width(pt.min_width);
     }

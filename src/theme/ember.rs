@@ -312,6 +312,7 @@ impl EmberTheme {
                     shadow_color: Some(Color::srgba(0.05, 0.02, 0.0, 0.35)),
                     glass_blur: 0.0,
                     material: None,
+                    ..Default::default()
                 },
 
                 // ─── List ───────────────────────────────────────────────
@@ -445,6 +446,7 @@ impl EmberTheme {
                     success_background: None,
                     warning_background: None,
                     error_background: None,
+                    ..Default::default()
                 },
 
                 // ─── Toggle ─────────────────────────────────────────────

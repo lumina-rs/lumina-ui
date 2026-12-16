@@ -313,6 +313,7 @@ impl SolsticeTheme {
                     shadow_color: Some(Color::srgba(0.0, 0.0, 0.08, 0.50)),
                     glass_blur: 0.0,
                     material: None,
+                    ..Default::default()
                 },
 
                 // ─── List ───────────────────────────────────────────────
@@ -446,6 +447,7 @@ impl SolsticeTheme {
                     success_background: None,
                     warning_background: None,
                     error_background: None,
+                    ..Default::default()
                 },
 
                 // ─── Toggle ─────────────────────────────────────────────

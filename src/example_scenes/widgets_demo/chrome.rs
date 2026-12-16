@@ -7,7 +7,7 @@ use lumina::{
 };
 
 use super::{Route, SECTIONS, WidgetsDemoState, route_title, section_body};
-use crate::example_scenes::themes::{GLASS_THEME_INDEX, THEME_NAMES};
+use crate::example_scenes::themes::{GLASS_LIGHT_THEME_INDEX, GLASS_THEME_INDEX, THEME_NAMES};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
 use crate::theme::{Space, SpacingScale, ThemeColors, ThemeContext};
 use crate::widgets::{
@@ -556,11 +556,12 @@ fn section_icon(index: usize) -> IconSource {
 pub(super) fn wallpaper(theme_index: usize) -> Option<View> {
     match theme_index {
         GLASS_THEME_INDEX => Some(glass_wallpaper()),
+        GLASS_LIGHT_THEME_INDEX => Some(glass_light_wallpaper()),
         _ => None,
     }
 }
 
-/// The gradient wallpaper behind the Glass theme.
+/// The gradient wallpaper behind the dark Glass theme.
 ///
 /// Absolute and `pointer_events(false)`, so it never intercepts a click.
 fn glass_wallpaper() -> View {
@@ -573,6 +574,23 @@ fn glass_wallpaper() -> View {
             .left(0.0)
             .fill()
             .gradient(Color::hex(0x1E1B4B), Color::hex(0xC2410C))
+            .gradient_angle_degrees(135.0)
+            .pointer_events(false),
+    )
+}
+
+/// The gradient wallpaper behind the light Glass theme.
+///
+/// Bright enough that light frosted glass and dark ink keep crisp contrast,
+/// while saturated enough that refraction and blur read clearly at the edges.
+fn glass_light_wallpaper() -> View {
+    View::new().style(
+        Style::new()
+            .absolute()
+            .top(0.0)
+            .left(0.0)
+            .fill()
+            .gradient(Color::hex(0x7DD3FC), Color::hex(0xFDBA74))
             .gradient_angle_degrees(135.0)
             .pointer_events(false),
     )

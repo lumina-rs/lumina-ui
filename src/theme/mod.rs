@@ -89,7 +89,7 @@ pub use control_size::{ControlSize, ControlSizeMetrics, current_control_size, wi
 pub(crate) use control_size::{ControlSizeSet, enter_control_size};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
-pub use glass::{GlassTheme, palette as glass_palette};
+pub use glass::{GlassTheme, light_palette as glass_light_palette, palette as glass_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
@@ -244,6 +244,23 @@ impl ThemeContext {
     /// ```
     pub fn system() -> Self {
         Self::new(FrostedTheme::new(), ObsidianTheme::new())
+            .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark())
+    }
+
+    /// Measured glass theme pair: [`GlassTheme::light`] and
+    /// [`GlassTheme::dark`], switching to [`HighContrastTheme`] under
+    /// increased contrast (while the engine swaps glass materials to their
+    /// solid fallbacks under reduced transparency).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// use lumina_ui::theme::ThemeContext;
+    ///
+    /// ThemeContext::set_current(ThemeContext::glass());
+    /// ```
+    pub fn glass() -> Self {
+        Self::new(GlassTheme::light(), GlassTheme::dark())
             .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark())
     }
 
@@ -3235,6 +3252,54 @@ pub struct PanelTheme {
         )
     )]
     pub material: Option<Material>,
+    /// Optional lighter, more transparent surface material for
+    /// [`PanelVariant::Clear`](crate::widgets::PanelVariant::Clear) panels
+    /// (floating palettes, media overlays, translucent chrome). Falls back to
+    /// [`material`](Self::material) when `None`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub clear_material: Option<Material>,
+    /// Optional dense transient surface material for
+    /// [`PanelVariant::Elevated`](crate::widgets::PanelVariant::Elevated)
+    /// panels (command palettes, floating sheets, detached popovers). Falls
+    /// back to [`material`](Self::material) when `None`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub elevated_material: Option<Material>,
+    /// Optional flat background for nested/content-layer panels
+    /// ([`PanelVariant::Content`](crate::widgets::PanelVariant::Content) or
+    /// `ShadowLevel::None`/`ShadowLevel::Xs`) so they stay flat instead of
+    /// stacking glass on glass. Falls back to `background` /
+    /// `ThemeColors::surface`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub content_background: Option<Color>,
+    /// Optional border width for flat content-layer panels when
+    /// `border_width` is `0.0` (because the glass material draws its own edge).
+    /// Falls back to `border_width`.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub content_border_width: Option<f32>,
 }
 
 impl Default for PanelTheme {
@@ -3250,6 +3315,10 @@ impl Default for PanelTheme {
             shadow_color: Some(Color::srgba(0.0, 0.0, 0.0, 0.1)),
             glass_blur: 0.0,
             material: None,
+            clear_material: None,
+            elevated_material: None,
+            content_background: None,
+            content_border_width: None,
         }
     }
 }
@@ -4100,6 +4169,19 @@ pub struct ToastTheme {
         )
     )]
     pub error_background: Option<Color>,
+    /// Border width around the toast card (`0.0` for material-only rims).
+    pub border_width: f32,
+    /// Optional surface material for the toast card. When `Some`, replaces the
+    /// flat background fill and layers `border_width` and `shadow` onto it.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub material: Option<Material>,
 }
 
 impl Default for ToastTheme {
@@ -4121,6 +4203,8 @@ impl Default for ToastTheme {
             success_background: None,
             warning_background: None,
             error_background: None,
+            border_width: 1.0,
+            material: None,
         }
     }
 }
@@ -4535,6 +4619,17 @@ pub struct DialogTheme {
     pub border_color: Option<Color>,
     /// Border width.
     pub border_width: f32,
+    /// Optional surface material for the dialog panel. When `Some`, replaces
+    /// the flat background fill and layers `border_width` and `shadow` onto it.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub material: Option<Material>,
 }
 
 impl Default for DialogTheme {
@@ -4553,6 +4648,7 @@ impl Default for DialogTheme {
             body_color: None,
             border_color: None,
             border_width: 1.0,
+            material: None,
         }
     }
 }
@@ -4693,6 +4789,18 @@ pub struct ToolbarTheme {
         )
     )]
     pub active_text: Option<Color>,
+    /// Optional surface material for the toolbar strip. When `Some`, replaces
+    /// the flat background fill and layers `border_width` as a bottom border
+    /// onto the material.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub material: Option<Material>,
 }
 
 impl Default for ToolbarTheme {
@@ -4713,6 +4821,7 @@ impl Default for ToolbarTheme {
             item_radius: 4.0,
             active_background: None,
             active_text: None,
+            material: None,
         }
     }
 }
@@ -4762,6 +4871,18 @@ pub struct StatusBarTheme {
     pub text: TextTier,
     /// Gap between items in a section.
     pub item_gap: f32,
+    /// Optional surface material for the status bar strip. When `Some`,
+    /// replaces the flat background fill and layers `border_width` as a top
+    /// border onto the material.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub material: Option<Material>,
 }
 
 impl Default for StatusBarTheme {
@@ -4775,6 +4896,7 @@ impl Default for StatusBarTheme {
             padding_horizontal: 8.0,
             text: TextTier::Caption,
             item_gap: 12.0,
+            material: None,
         }
     }
 }
@@ -4916,6 +5038,18 @@ pub struct PopoverTheme {
     pub padding: f32,
     /// Minimum panel width. `0.0` = intrinsic content width.
     pub min_width: f32,
+    /// Optional surface material for the popover panel. When `Some`, replaces
+    /// the flat background fill and layers `border_width` and `shadow_level`
+    /// onto it.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::serde_material::opt"
+        )
+    )]
+    pub material: Option<Material>,
 }
 
 impl Default for PopoverTheme {
@@ -4928,6 +5062,7 @@ impl Default for PopoverTheme {
             shadow_level: ShadowLevel::Md,
             padding: 8.0,
             min_width: 0.0,
+            material: None,
         }
     }
 }
@@ -5231,6 +5366,7 @@ impl PanelTheme {
             self.border_width,
             self.shadow,
             self.glass_blur,
+            self.content_border_width.unwrap_or(0.0),
         );
     }
 }
@@ -5333,6 +5469,7 @@ impl ToastTheme {
             self.shadow,
             self.max_width,
             self.dismiss_inset,
+            self.border_width,
         );
     }
 }
@@ -7034,7 +7171,8 @@ mod tests {
             ("Default", Box::new(DefaultTheme::new())),
             ("Frosted", Box::new(FrostedTheme::new())),
             ("Obsidian", Box::new(ObsidianTheme::new())),
-            ("Glass", Box::new(GlassTheme::new())),
+            ("Glass", Box::new(GlassTheme::dark())),
+            ("Glass-Light", Box::new(GlassTheme::light())),
             ("Ember", Box::new(EmberTheme::new())),
             ("Solstice", Box::new(SolsticeTheme::new())),
         ];
@@ -7250,7 +7388,8 @@ mod tests {
             ("default", Box::new(DefaultTheme::new())),
             ("frosted", Box::new(FrostedTheme::new())),
             ("obsidian", Box::new(ObsidianTheme::new())),
-            ("glass", Box::new(GlassTheme::new())),
+            ("glass", Box::new(GlassTheme::dark())),
+            ("glass-light", Box::new(GlassTheme::light())),
             ("high-contrast", Box::new(HighContrastTheme::new())),
             ("high-contrast-dark", Box::new(HighContrastTheme::dark())),
             ("aqua", Box::new(AquaTheme::new())),
@@ -7926,10 +8065,15 @@ mod tests {
     #[test]
     fn all_with_accent_themes_propagate_consistently() {
         let accent = Color::srgb(0.85, 0.25, 0.55);
-        let themes: [(&str, Box<dyn Theme>); 5] = [
+        let themes: [(&str, Box<dyn Theme>); 7] = [
             ("Default", Box::new(DefaultTheme::with_accent(accent))),
             ("Frosted", Box::new(FrostedTheme::with_accent(accent))),
             ("Obsidian", Box::new(ObsidianTheme::with_accent(accent))),
+            ("Glass-Dark", Box::new(GlassTheme::with_accent(accent))),
+            (
+                "Glass-Light",
+                Box::new(GlassTheme::light_with_accent(accent)),
+            ),
             ("Solstice", Box::new(SolsticeTheme::with_accent(accent))),
             ("Ember", Box::new(EmberTheme::with_accent(accent))),
         ];

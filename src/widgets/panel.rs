@@ -37,6 +37,46 @@ use lumina::{BackdropConfig, Color, Material, Radius, Space, Style, View};
 use crate::theme::{ControlShape, ElevationStyle, ShadowLevel, Theme, ThemeContext, tonal_surface};
 
 // =============================================================================
+// Panel Hierarchy
+// =============================================================================
+
+/// Semantic role of a [`Panel`] in a window's surface hierarchy.
+///
+/// Themes with translucent or glass materials use this role to assign distinct
+/// surfaces across layers and to keep nested panels from stacking glass on top
+/// of glass:
+///
+/// - [`Content`](Self::Content) — recessed or base-layer group inside a view
+///   or inside another panel (flat surface, never blurs).
+/// - [`Chrome`](Self::Chrome) — primary floating structural surface (sidebars,
+///   inspectors, floating cards; uses `PanelTheme::material`).
+/// - [`Clear`](Self::Clear) — lighter, more transparent floating surface for
+///   palettes or overlays over rich media (`PanelTheme::clear_material`,
+///   falling back to `PanelTheme::material`).
+/// - [`Elevated`](Self::Elevated) — denser transient surface for command
+///   palettes, detached popovers, or floating sheets
+///   (`PanelTheme::elevated_material`, falling back to `PanelTheme::material`).
+/// - [`Default`](Self::Default) — follows [`Panel::elevation`]:
+///   `ShadowLevel::None` and `ShadowLevel::Xs` behave as `Content`, while
+///   `ShadowLevel::Sm` and above take the theme's panel treatment.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum PanelVariant {
+    /// Follows [`Panel::elevation`] (`None`/`Xs` stay flat like `Content`;
+    /// `Sm`+ use the theme's panel surface).
+    #[default]
+    Default,
+    /// Flat/recessed content group; never applies a theme glass material.
+    Content,
+    /// Floating structural chrome (sidebars, inspectors, elevated cards).
+    Chrome,
+    /// Lighter transparent glass over rich media, canvases, or wallpapers.
+    Clear,
+    /// Dense transient floating surface (command palettes, floating sheets).
+    Elevated,
+}
+
+// =============================================================================
 // Panel Builder
 // =============================================================================
 
@@ -57,6 +97,7 @@ pub struct Panel {
     material: Option<Material>,
     gap: Option<Space>,
     elevation: ShadowLevel,
+    variant: PanelVariant,
     colors: Option<PanelThemeColors>,
 }
 
@@ -64,12 +105,14 @@ pub struct Panel {
 #[derive(Debug, Clone)]
 struct PanelThemeColors {
     surface: Color,
+    content_surface: Color,
     primary: Color,
     border: Color,
     /// The theme's own border width. A panel that does not call
     /// [`Panel::border`] draws this, so a theme whose language is borders
     /// rather than shadows gets them without every call site asking.
     border_width: f32,
+    content_border_width: f32,
     shadow_color: Color,
     corner_radius: f32,
     padding: f32,
@@ -77,6 +120,8 @@ struct PanelThemeColors {
     shadow_softness: f32,
     glass_blur: f32,
     material: Option<Material>,
+    clear_material: Option<Material>,
+    elevated_material: Option<Material>,
 
     // Platform abstractions
     elevation_style: ElevationStyle,
@@ -90,11 +135,14 @@ impl PanelThemeColors {
         let colors = theme.colors();
         let panel = theme.panel();
         let density = theme.density();
+        let surface = panel.background.unwrap_or(colors.surface);
         Self {
-            surface: panel.background.unwrap_or(colors.surface),
+            surface,
+            content_surface: panel.content_background.unwrap_or(surface),
             primary: colors.primary,
             border: panel.border_color.unwrap_or(colors.border),
             border_width: panel.border_width,
+            content_border_width: panel.content_border_width.unwrap_or(panel.border_width),
             shadow_color: panel
                 .shadow_color
                 .unwrap_or(Color::srgba(0.0, 0.0, 0.0, 0.15)),
@@ -104,6 +152,8 @@ impl PanelThemeColors {
             shadow_softness: panel.shadow,
             glass_blur: panel.glass_blur,
             material: panel.material.clone(),
+            clear_material: panel.clear_material.clone(),
+            elevated_material: panel.elevated_material.clone(),
 
             elevation_style: theme.elevation_style(),
             control_shape: theme.control_shape(),
@@ -128,8 +178,21 @@ impl Panel {
             material: None,
             gap: None,
             elevation: ShadowLevel::Sm,
+            variant: PanelVariant::Default,
             colors: None,
         }
+    }
+
+    /// Sets the panel's semantic role in the surface hierarchy.
+    ///
+    /// Use [`PanelVariant::Content`] for nested or base-layer groups so they
+    /// stay flat on glass themes instead of stacking glass on glass,
+    /// [`PanelVariant::Chrome`] for sidebars and floating cards,
+    /// [`PanelVariant::Clear`] for lighter glass over rich media, and
+    /// [`PanelVariant::Elevated`] for dense transient surfaces.
+    pub fn variant(mut self, variant: PanelVariant) -> Self {
+        self.variant = variant;
+        self
     }
 
     /// Sets how far the panel sits above its surroundings.
@@ -139,19 +202,52 @@ impl Panel {
     /// them stays within the frame's blur budget. Raise it to
     /// [`ShadowLevel::Md`] or above for a surface that floats over content —
     /// a sidebar, an inspector, a popover body — and the theme's glass
-    /// treatment applies.
+    /// treatment applies. Lowering to [`ShadowLevel::None`] or
+    /// [`ShadowLevel::Xs`] keeps the panel on the flat content tier even when
+    /// the theme carries a panel material.
     pub fn elevation(mut self, level: ShadowLevel) -> Self {
         self.elevation = level;
         self
     }
 
+    /// Whether this panel sits on the flat content tier (never takes a theme
+    /// glass material or implicit backdrop blur).
+    fn is_content_tier(&self) -> bool {
+        match self.variant {
+            PanelVariant::Content => true,
+            PanelVariant::Default => matches!(self.elevation, ShadowLevel::None | ShadowLevel::Xs),
+            PanelVariant::Chrome | PanelVariant::Clear | PanelVariant::Elevated => false,
+        }
+    }
+
     /// Whether this panel floats over other content rather than sitting on
-    /// the base layer.
+    /// the base layer (used by Path B blur synthesis).
     fn is_raised(&self) -> bool {
-        matches!(
-            self.elevation,
-            ShadowLevel::Md | ShadowLevel::Lg | ShadowLevel::Xl
-        )
+        match self.variant {
+            PanelVariant::Content => false,
+            PanelVariant::Chrome | PanelVariant::Clear | PanelVariant::Elevated => true,
+            PanelVariant::Default => matches!(
+                self.elevation,
+                ShadowLevel::Md | ShadowLevel::Lg | ShadowLevel::Xl
+            ),
+        }
+    }
+
+    /// Picks the theme material for this panel's variant and elevation, if any.
+    fn resolve_theme_material(&self, tc: &PanelThemeColors) -> Option<Material> {
+        match self.variant {
+            PanelVariant::Content => None,
+            PanelVariant::Default => {
+                if matches!(self.elevation, ShadowLevel::None | ShadowLevel::Xs) {
+                    None
+                } else {
+                    tc.material.clone()
+                }
+            }
+            PanelVariant::Chrome => tc.material.clone(),
+            PanelVariant::Clear => tc.clear_material.clone().or_else(|| tc.material.clone()),
+            PanelVariant::Elevated => tc.elevated_material.clone().or_else(|| tc.material.clone()),
+        }
     }
 
     /// Sets the theme for this panel.
@@ -253,9 +349,15 @@ impl Panel {
             tc.control_shape.container_radius(tc.corner_radius),
         ));
 
+        let content_tier = self.is_content_tier();
         let pad = self.padding.unwrap_or(Space::Px(tc.padding * density));
         let gap = self.gap.unwrap_or(Space::Px(tc.gap * density));
-        let border_w = self.border_width.unwrap_or(tc.border_width);
+        let default_border_w = if content_tier {
+            tc.content_border_width
+        } else {
+            tc.border_width
+        };
+        let border_w = self.border_width.unwrap_or(default_border_w);
         let border_c = self.border_color.unwrap_or(tc.border);
         let shadow_s = self.shadow_softness.unwrap_or(tc.shadow_softness);
         let shadow_c = self.shadow_color.unwrap_or(tc.shadow_color);
@@ -298,14 +400,13 @@ impl Panel {
             return View::new().style(style).children(children);
         }
 
-        // Path A — the theme provides the surface material. Its blur, fill
-        // and displacement replace the style-level synthesis, so the
-        // background goes transparent. The border and shadow resolved above
-        // still apply, layered onto the material, since a style border or
-        // shadow is ignored once an inline material is set; a theme whose
+        // Path A — the theme provides a surface material for this tier. Its
+        // blur, fill and displacement replace the style-level synthesis, so
+        // the background goes transparent. The border and shadow resolved
+        // above still apply, layered onto the material, since a style border
+        // or shadow is ignored once an inline material is set; a theme whose
         // material carries its own chrome declares them as zero.
-        if let Some(theme_material) = tc.material.clone() {
-            let mut material = theme_material;
+        if let Some(mut material) = self.resolve_theme_material(tc) {
             if border_w > 0.0 {
                 material = material.border(border_w, border_c);
             }
@@ -326,12 +427,13 @@ impl Panel {
             return View::new().style(style).children(children);
         }
 
-        // Path B — synthesize from style fields (default themes). Here the
-        // theme's `glass_blur` and the `ElevationStyle::Blur` fallback still
-        // matter: there's no material to own the treatment. Both are glass
-        // for a *raised* surface; a base-layer card takes neither, so it
-        // spends none of the frame's backdrop budget. An explicit
-        // `.glass(..)` is honoured at any elevation.
+        // Path B — synthesize from style fields (default themes, and flat
+        // content-tier panels on glass themes). Here the theme's `glass_blur`
+        // and the `ElevationStyle::Blur` fallback still matter: there's no
+        // material to own the treatment. Both are glass for a *raised*
+        // surface; a base-layer or content-tier card takes neither, so it
+        // spends none of the frame's backdrop budget. An explicit `.glass(..)`
+        // is honoured at any elevation.
         let raised = self.is_raised();
         let blur = match self.glass_blur {
             Some(explicit) => explicit,
@@ -341,13 +443,18 @@ impl Panel {
             None => 0.0,
         };
 
-        // Resolve background based on ElevationStyle
+        // Resolve background based on ElevationStyle and tier
+        let base_surface = if content_tier {
+            tc.content_surface
+        } else {
+            tc.surface
+        };
         let bg = self.background.unwrap_or_else(|| match tc.elevation_style {
             ElevationStyle::Tonal => {
                 // Material 3 tonal elevation: tint the surface at ~1dp for cards
-                tonal_surface(tc.surface, tc.primary, 1.0)
+                tonal_surface(base_surface, tc.primary, 1.0)
             }
-            _ => tc.surface,
+            _ => base_surface,
         });
 
         let mut style = crate::theme::apply_scoped_theme_defaults(
