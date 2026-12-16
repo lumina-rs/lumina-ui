@@ -148,6 +148,9 @@ pub struct ScrollViewBuilder {
     keyboard_scroll: bool,
     /// Whether the vertical offset stays pinned to the bottom as content grows.
     stick_to_bottom: bool,
+    /// Padding applied to the inner `scroll-content` box inside the clipping
+    /// viewport (`[top, right, bottom, left]`).
+    content_padding: Option<[Space; 4]>,
 }
 
 impl ScrollViewBuilder {
@@ -175,6 +178,7 @@ impl ScrollViewBuilder {
             cache_content: true,
             keyboard_scroll: true,
             stick_to_bottom: false,
+            content_padding: None,
         }
     }
 
@@ -414,6 +418,37 @@ impl ScrollViewBuilder {
         self
     }
 
+    /// Sets uniform padding inside the scrolling viewport around the content.
+    ///
+    /// Unlike `.with_style(|s| s.padding(...))` on the built view — which pads
+    /// the outer wrapper outside the clip rect and overwrites any reserved
+    /// scrollbar gutter — content padding lives inside the clipping viewport so
+    /// child drop shadows and focus rings have room on all four sides while the
+    /// scrollbar stays flush against the outer edge.
+    pub fn content_padding(mut self, padding: Space) -> Self {
+        self.content_padding = Some([padding; 4]);
+        self
+    }
+
+    /// Sets vertical and horizontal padding inside the scrolling viewport.
+    pub fn content_padding_vh(mut self, vertical: Space, horizontal: Space) -> Self {
+        self.content_padding = Some([vertical, horizontal, vertical, horizontal]);
+        self
+    }
+
+    /// Sets per-edge padding (`top`, `right`, `bottom`, `left`) inside the
+    /// scrolling viewport.
+    pub fn content_padding_edges(
+        mut self,
+        top: Space,
+        right: Space,
+        bottom: Space,
+        left: Space,
+    ) -> Self {
+        self.content_padding = Some([top, right, bottom, left]);
+        self
+    }
+
     /// Builds the scroll view.
     ///
     /// # Scroll offset application
@@ -591,6 +626,9 @@ impl ScrollViewBuilder {
             .flex_shrink(0.0); // Content must overflow, not shrink to viewport
         if axis == ScrollAxis::Vertical {
             content_style.min_height = lumina::Dimension::Percent(100.0);
+        }
+        if let Some([top, right, bottom, left]) = self.content_padding {
+            content_style = content_style.padding_edges(top, right, bottom, left);
         }
         let inner = View::new()
             .key(content_key.clone())
@@ -2069,6 +2107,92 @@ mod tests {
         assert!(
             tree.view_by_key("scroll-viewport").is_none(),
             "default unprefixed viewport key must not appear when builder set key_prefix"
+        );
+    }
+
+    #[test]
+    fn content_padding_insets_content_inside_viewport_and_preserves_gutter() {
+        let controller = ScrollController::new(0.0, 0.0);
+        let cfg = ScrollbarConfig::default();
+        let gutter = cfg.width + cfg.padding * 2.0;
+
+        // Short content: padding insets the child inside the full-bleed viewport
+        // without creating false vertical or horizontal scroll overflow.
+        let short_child = View::new()
+            .key("short-child")
+            .style(Style::new().width_percent(100.0).height(100.0));
+        let short_view = scroll_view(short_child)
+            .key_prefix("pad-short")
+            .controller(&controller)
+            .scrollbar_config(cfg.clone())
+            .scrollbar_gutter(ScrollbarGutter::Stable)
+            .content_padding_edges(
+                Space::Px(8.0),
+                Space::Px(24.0),
+                Space::Px(16.0),
+                Space::Px(20.0),
+            )
+            .fill()
+            .build();
+        let mut tree = lumina::ViewTree::new(short_view).expect("short tree");
+        tree.compute_layout(400.0, 300.0).expect("short layout");
+
+        let (vp_id, vp_bounds) = tree.view_by_key("pad-short-scroll-viewport").expect("vp");
+        let (_, child_bounds) = tree.view_by_key("short-child").expect("child");
+
+        assert!(
+            vp_bounds.x.abs() < 0.5 && vp_bounds.y.abs() < 0.5,
+            "viewport clip stays flush at outer origin: {vp_bounds:?}"
+        );
+        assert!(
+            (vp_bounds.width - (400.0 - gutter)).abs() < 0.5,
+            "Stable gutter reservation must remain intact: vp={vp_bounds:?}, gutter={gutter}"
+        );
+        assert!(
+            (child_bounds.x - 20.0).abs() < 0.5 && (child_bounds.y - 8.0).abs() < 0.5,
+            "child must be inset by content_padding left/top: {child_bounds:?}"
+        );
+        assert!(
+            (child_bounds.width - (vp_bounds.width - 20.0 - 24.0)).abs() < 0.5,
+            "child width must respect horizontal content_padding: child={child_bounds:?}, vp={vp_bounds:?}"
+        );
+        let (_, short_content_h) = tree.content_size(vp_id).expect("short content_size");
+        assert!(
+            short_content_h <= 300.5,
+            "short content + padding must not cause false vertical overflow: {short_content_h}"
+        );
+
+        // Tall content: measured vertical extent includes both top and bottom padding.
+        let tall_child = View::new()
+            .key("tall-child")
+            .style(Style::new().width_percent(100.0).height(600.0));
+        let tall_view = scroll_view(tall_child)
+            .key_prefix("pad-tall")
+            .controller(&controller)
+            .scrollbar_gutter(ScrollbarGutter::Overlay)
+            .content_padding_edges(
+                Space::Px(12.0),
+                Space::Px(24.0),
+                Space::Px(28.0),
+                Space::Px(24.0),
+            )
+            .fill()
+            .build();
+        let mut tall_tree = lumina::ViewTree::new(tall_view).expect("tall tree");
+        tall_tree.compute_layout(400.0, 300.0).expect("tall layout");
+        let (tall_vp_id, _) = tall_tree
+            .view_by_key("pad-tall-scroll-viewport")
+            .expect("tall vp");
+        let (tall_w, tall_h) = tall_tree
+            .content_size(tall_vp_id)
+            .expect("tall content_size");
+        assert!(
+            (tall_w - 400.0).abs() < 0.5,
+            "border-box content_padding must not create horizontal overflow: {tall_w}"
+        );
+        assert!(
+            (tall_h - (600.0 + 12.0 + 28.0)).abs() < 0.5,
+            "vertical scroll extent must include top + bottom content_padding: {tall_h}"
         );
     }
 }
