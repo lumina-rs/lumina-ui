@@ -285,7 +285,7 @@ impl Panel {
                     }
                 }
             });
-            let style = crate::theme::apply_scoped_font_family(
+            let style = crate::theme::apply_scoped_theme_defaults(
                 Style::new()
                     .column()
                     .background(bg)
@@ -313,7 +313,7 @@ impl Panel {
                 let offset = self.shadow_offset.unwrap_or([0.0, shadow_s / 4.0]);
                 material = material.shadow(shadow_s, shadow_c, offset);
             }
-            let style = crate::theme::apply_scoped_font_family(
+            let style = crate::theme::apply_scoped_theme_defaults(
                 Style::new()
                     .column()
                     .background(Color::TRANSPARENT)
@@ -350,7 +350,7 @@ impl Panel {
             _ => tc.surface,
         });
 
-        let mut style = crate::theme::apply_scoped_font_family(
+        let mut style = crate::theme::apply_scoped_theme_defaults(
             Style::new()
                 .column()
                 .background(bg)

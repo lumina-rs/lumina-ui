@@ -119,7 +119,7 @@ impl VStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let style = crate::theme::apply_scoped_font_family(
+        let style = crate::theme::apply_scoped_theme_defaults(
             Style::new()
                 .flex_direction(FlexDirection::Column)
                 .gap(self.gap.unwrap_or(Space::Md))
@@ -210,7 +210,7 @@ impl HStack {
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
-        let style = crate::theme::apply_scoped_font_family(
+        let style = crate::theme::apply_scoped_theme_defaults(
             Style::new()
                 .flex_direction(FlexDirection::Row)
                 .gap(self.gap.unwrap_or(Space::Md))
@@ -274,7 +274,7 @@ impl ZStack {
         // Step 16.0 clears internal widget z-offsets (e.g. scrollbars at z=10,
         // table headers at z=5, gel shines at z=2).
         const LAYER_Z_STEP: f32 = 16.0;
-        let style = crate::theme::apply_scoped_font_family(
+        let style = crate::theme::apply_scoped_theme_defaults(
             Style::new().align(self.align).justify(self.justify),
         );
 
@@ -878,6 +878,7 @@ impl Label {
             self.theme
                 .as_ref()
                 .map(|td| td.resolve_role(LayoutTextColorRole::Primary))
+                .or_else(crate::theme::scoped_text_color_override)
         };
 
         if let Some(color) = resolved_color {
@@ -1900,5 +1901,31 @@ mod tests {
         assert_eq!(tc.weight, Some(FontWeight::Bold));
         assert_eq!(tc.line_height, 25.0);
         assert_eq!(tc.letter_spacing, 0.5);
+    }
+
+    #[test]
+    fn with_theme_seeds_scoped_text_color_on_labels_and_stacks() {
+        ThemeContext::set_current(ThemeContext::new(
+            crate::theme::ObsidianTheme::new(),
+            crate::theme::ObsidianTheme::new(),
+        ));
+        let light: std::rc::Rc<dyn Theme> = std::rc::Rc::new(crate::theme::FrostedTheme::new());
+        let expected = light.label().color.unwrap_or(light.colors().text);
+
+        let (plain_label, stack_view) = crate::theme::with_theme(light, || {
+            (
+                label("Production Cluster").subheading().build(),
+                vstack([label("Child").build()]).build().key("scoped-stack"),
+            )
+        });
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
+
+        assert_eq!(text_of(&plain_label).color, Some(expected));
+        let tree = lumina::layout::ViewTree::new(stack_view).expect("tree");
+        let id = tree.find_view_by_key("scoped-stack").expect("stack id");
+        assert_eq!(
+            tree.get_style(id).expect("stack style").text_color,
+            Some(expected)
+        );
     }
 }

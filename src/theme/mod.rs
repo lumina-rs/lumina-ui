@@ -492,14 +492,34 @@ pub(crate) fn scoped_font_family_override() -> Option<Arc<str>> {
     }
 }
 
-/// Seeds `style.font_family` with the active [`with_theme`] override if one is
-/// active and differs from the outer ambient theme, leaving explicit values
-/// untouched.
-pub(crate) fn apply_scoped_font_family(mut style: lumina::Style) -> lumina::Style {
+/// Returns the active scoped theme's primary text color when a [`with_theme`]
+/// scope is active and its primary text color differs from the outer ambient
+/// theme (for example, a light specimen preview inside a dark app shell).
+pub(crate) fn scoped_text_color_override() -> Option<Color> {
+    let scoped = current_scoped_theme()?;
+    let scoped_text = scoped.label().color.unwrap_or(scoped.colors().text);
+    let ambient = ThemeContext::with_current(ThemeContext::get_untracked);
+    let ambient_text = ambient.label().color.unwrap_or(ambient.colors().text);
+    if scoped_text != ambient_text {
+        Some(scoped_text)
+    } else {
+        None
+    }
+}
+
+/// Seeds inheritable theme defaults (`font_family` and `text_color`) from an
+/// active [`with_theme`] override when they differ from the outer ambient
+/// theme, leaving explicit values untouched.
+pub(crate) fn apply_scoped_theme_defaults(mut style: lumina::Style) -> lumina::Style {
     if style.font_family.is_none()
         && let Some(family) = scoped_font_family_override()
     {
         style.font_family = Some(family);
+    }
+    if style.text_color.is_none()
+        && let Some(text_color) = scoped_text_color_override()
+    {
+        style.text_color = Some(text_color);
     }
     style
 }
