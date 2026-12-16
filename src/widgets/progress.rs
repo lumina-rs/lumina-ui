@@ -23,7 +23,9 @@
 //! });
 //! ```
 
-use lumina::{Color, ContinuousAnimation, Overflow, Position, Radius, Shape, Style, View};
+use lumina::{
+    CapStyle, Color, ContinuousAnimation, Gradient, Overflow, Position, Radius, Shape, Style, View,
+};
 
 use lumina::Role;
 
@@ -309,6 +311,9 @@ impl From<Spinner> for View {
 /// `transform_origin` set to the container center. This makes each dot
 /// orbit around the center rather than spinning in place.
 fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, color: Color) -> Vec<View> {
+    if count == 0 {
+        return Vec::new();
+    }
     let mut children = Vec::with_capacity(count);
     let center = size / 2.0;
 
@@ -318,9 +323,9 @@ fn build_dots_spinner(size: f32, dot_diameter: f32, count: usize, color: Color) 
         let cx = center + angle.cos() * radius - dot_diameter / 2.0;
         let cy = center + angle.sin() * radius - dot_diameter / 2.0;
 
-        // Fixed opacity trail — brightest at index 0, fading around the circle.
-        // The Rotate animation spins the whole pattern.
-        let opacity = 0.15 + 0.85 * ((count - i) as f32 / count as f32);
+        // Opacity ramps up clockwise so the brightest dot leads under positive
+        // (clockwise) Rotate animation and the fading trail follows behind it.
+        let opacity = 0.15 + 0.85 * ((i + 1) as f32 / count as f32);
 
         // transform_origin in normalized [0-1] coords, pointing at container center
         let origin_x = (center - cx) / dot_diameter;
@@ -363,24 +368,46 @@ fn build_arc_spinner(
     let sweep_angle = sweep * std::f32::consts::TAU;
 
     // Ring thickness as normalized radii: outer = 1.0, inner sized for stroke.
-    let inner = (1.0 - stroke / (size / 2.0)).max(0.0);
+    let inner = if size > 0.0 {
+        (1.0 - stroke / (size / 2.0)).max(0.0)
+    } else {
+        0.0
+    };
 
     let mut style = Style::new()
         .size(size, size)
-        .shape(Shape::arc(0.0, sweep_angle, inner, 1.0))
+        .shape(Shape::arc(0.0, sweep_angle, inner, 1.0).cap(CapStyle::Round))
         .pointer_events(false);
 
     if gradient {
-        style = style.conic_gradient(color.with_alpha(0.0), color);
+        // Align start at 12 o'clock (-90° in +x-origin conic space) to match
+        // Shape::arc(0.0, ...) and ramp from 0% at the trailing tail to 100%
+        // at the leading edge (`sweep`).
+        let mut grad = Gradient::conic()
+            .start_angle(-90.0)
+            .stop(color.with_alpha(0.0), 0.0)
+            .stop(color, sweep);
+
+        let gap = 1.0 - sweep;
+        if gap > 0.02 {
+            // Keep the leading rounded cap at full opacity and place the
+            // 1.0 → 0.0 wrap transition in the middle of the empty gap so
+            // neither end can bleed across the seam.
+            let mid_gap = sweep + gap * 0.5;
+            grad = grad
+                .stop(color, mid_gap)
+                .stop(color.with_alpha(0.0), mid_gap)
+                .stop(color.with_alpha(0.0), 1.0);
+        }
+
+        style = style.inline_gradient(grad.build());
     } else {
         style = style.background(color);
     }
 
-    vec![
-        View::new()
-            .style(style)
-            .animate(ContinuousAnimation::Rotate(1.0)),
-    ]
+    vec![View::new()
+        .style(style)
+        .animate(ContinuousAnimation::Rotate(1.0))]
 }
 
 // =============================================================================
@@ -514,6 +541,73 @@ mod tests {
     #[test]
     fn spinner_converts_to_view() {
         let _view: View = spinner().into();
+    }
+
+    #[test]
+    fn arc_spinner_uses_round_caps_and_sweep_aligned_gradient() {
+        let dark = ObsidianTheme::new();
+        let view = spinner().theme(&dark).build();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        let arc_id = tree.root().child_views()[0].id();
+        let style = tree.get_style(arc_id).expect("arc style");
+
+        assert!(
+            matches!(
+                style.shape,
+                Shape::Arc {
+                    cap: CapStyle::Round,
+                    ..
+                }
+            ),
+            "arc spinner should use rounded caps, got {:?}",
+            style.shape
+        );
+
+        let grad = style
+            .inline_gradient
+            .as_deref()
+            .expect("gradient arc spinner should use an inline conic gradient");
+        // Starts at 12 o'clock (-PI/2 in +x-origin conic space).
+        assert!((grad.params0[2] - (-std::f32::consts::FRAC_PI_2)).abs() < 1e-4);
+        assert_eq!(grad.stops[0].position, 0.0);
+        assert_eq!(grad.stops[0].color.a, 0.0);
+        // Leading edge reaches full opacity at the arc's sweep (0.75).
+        assert!((grad.stops[1].position - 0.75).abs() < 1e-4);
+        assert!((grad.stops[1].color.a - 1.0).abs() < 1e-4);
+        // Trailing wrap point at 1.0 is transparent so no seam bleeds at 12 o'clock.
+        let last = grad.stops.last().expect("stops");
+        assert_eq!(last.position, 1.0);
+        assert_eq!(last.color.a, 0.0);
+    }
+
+    #[test]
+    fn dots_spinner_trails_behind_clockwise_rotation() {
+        let aqua = crate::theme::AquaTheme::new();
+        let view = spinner().theme(&aqua).build();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        let dots: Vec<_> = tree.root().child_views().iter().map(|c| c.id()).collect();
+        assert_eq!(dots.len(), 12);
+
+        let alphas: Vec<f32> = dots
+            .iter()
+            .map(|&id| tree.get_style(id).expect("dot style").background.a)
+            .collect();
+        // Opacity must increase clockwise so the brightest dot leads under
+        // positive (clockwise) ContinuousAnimation::Rotate.
+        for pair in alphas.windows(2) {
+            assert!(
+                pair[1] > pair[0],
+                "dots should brighten clockwise, got {alphas:?}"
+            );
+        }
+        assert!((alphas[11] - 1.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn spinner_zero_size_and_empty_dots_do_not_panic() {
+        let view = spinner().size(0.0).build();
+        let _ = lumina::ViewTree::new(view).expect("tree");
+        assert!(build_dots_spinner(24.0, 3.0, 0, Color::WHITE).is_empty());
     }
 
     #[test]

@@ -5,13 +5,14 @@
 //! this module keeps only scenes that assert frame pixels or compare live
 //! renders against static faces.
 
-use lumina::Role;
 use lumina::layout::ViewTree;
-use lumina::testing::{Fuzz, compare_renders};
+use lumina::testing::{compare_renders, Fuzz};
+use lumina::Role;
 use lumina::{Color, PointerEvent, PointerEventKind, Signal, View, ViewId};
 use lumina_ui::theme::Space;
 use lumina_ui::widgets::{
-    ButtonVariant, ColorSwatchState, Hsv, button, checkbox, color_swatch, radio_button, toggle,
+    button, checkbox, color_swatch, radio_button, spinner, toggle, ButtonVariant, ColorSwatchState,
+    Hsv,
 };
 
 use crate::common::inspect::{
@@ -19,7 +20,7 @@ use crate::common::inspect::{
     effective_style, icon_svg, keyed, over, page, parent, srgb, style, svg_of, text_color,
     text_view, theme,
 };
-use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
+use crate::common::{harness, scenes, Rendered, WidgetTestHarness};
 
 const WIDGET_WIDTH: u32 = 400;
 const WIDGET_HEIGHT: u32 = 200;
@@ -1181,4 +1182,78 @@ fn chip_states() {
         0.5,
         "the chip's surface",
     );
+}
+
+// =============================================================================
+// Spinner
+// =============================================================================
+
+/// A gradient arc spinner sweeps smoothly clockwise from transparent at 12
+/// o'clock to full accent colour at its rounded leading head (9 o'clock for
+/// the default 0.75 sweep), with no internal wrap seam and a clean gap.
+#[test]
+fn spinner_gradient_arc_is_monotonic_and_seamless() {
+    use lumina::{AlignItems, JustifyContent, Style};
+    use lumina_ui::theme::{ObsidianTheme, Theme};
+
+    let dark = ObsidianTheme::new();
+    let bg = dark.colors().background;
+    let accent = dark.colors().primary;
+    let size = 64.0_f32;
+    let stroke = dark.progress().spinner_stroke_width;
+    let mid_r = (size - stroke) / 2.0;
+
+    let view = View::new()
+        .key("spinner-stage")
+        .style(
+            Style::new()
+                .size(120.0, 120.0)
+                .background(bg)
+                .align(AlignItems::Center)
+                .justify(JustifyContent::Center),
+        )
+        .children(vec![spinner().size(size).theme(&dark).build()]);
+
+    let mut harness = harness(120, 120);
+    let scene = harness
+        .render("spinner_gradient_arc", view)
+        .expect("render");
+    let tree = &scene.tree;
+    let spinner_id = children(tree, keyed(tree, "spinner-stage"))[0];
+    let arc_id = children(tree, spinner_id)[0];
+    let b = bounds(tree, arc_id);
+    let cx = b.x + b.width / 2.0;
+    let cy = b.y + b.height / 2.0;
+
+    let sample_at = |degrees: f32| -> [u8; 4] {
+        let rad = degrees.to_radians();
+        let px = (cx + mid_r * rad.sin()).floor() as u32;
+        let py = (cy - mid_r * rad.cos()).floor() as u32;
+        scene.pixel(px, py)
+    };
+
+    // Blue intensity must rise strictly monotonically along the 270° sweep
+    // (catches any conic-gradient wrap seam landing inside the visible arc).
+    let angles = [
+        30.0_f32, 60.0, 90.0, 120.0, 150.0, 180.0, 210.0, 240.0, 265.0,
+    ];
+    let blues: Vec<u8> = angles.iter().map(|&deg| sample_at(deg)[2]).collect();
+    for pair in blues.windows(2) {
+        assert!(
+            pair[1] > pair[0],
+            "spinner gradient should increase monotonically clockwise without a seam, got B={blues:?} at {angles:?}"
+        );
+    }
+
+    // At 270° (center of the semicircular rounded leading cap), coverage is
+    // 100% and the gradient has reached full accent colour.
+    assert_reads(
+        sample_at(270.0),
+        srgb(accent),
+        2.0,
+        "spinner leading rounded head at full accent colour",
+    );
+
+    // Midpoint of the 90° gap (315°) stays untouched background.
+    assert_reads(sample_at(315.0), srgb(bg), 0.5, "spinner empty gap");
 }
