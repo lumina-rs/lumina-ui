@@ -63,6 +63,9 @@ use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
 use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view};
 
+/// Minimum pointer target width for disclosure chevrons (WCAG 2.2 SC 2.5.8).
+const DISCLOSURE_SLOT_WIDTH: f32 = 24.0;
+
 // =============================================================================
 // Tree Data Types
 // =============================================================================
@@ -965,7 +968,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 .key(format!("{key_prefix}toggle-{}", node.id))
                 .style(
                     Style::new()
-                        .width(16.0)
+                        .width(DISCLOSURE_SLOT_WIDTH)
                         .height(tc.item_height)
                         .center()
                         .flex_shrink(0.0),
@@ -1001,7 +1004,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         } else {
             View::new().style(
                 Style::new()
-                    .width(16.0)
+                    .width(DISCLOSURE_SLOT_WIDTH)
                     .flex_shrink(0.0)
                     .pointer_events(false),
             )
@@ -2169,7 +2172,13 @@ mod tests {
 
         // Clicking the disclosure chevron collapses it without firing on_select.
         selected.set(None);
-        let (toggle_id, _) = tree.view_by_key(&toggle_key).expect("Child B chevron");
+        let (toggle_id, toggle_bounds) = tree.view_by_key(&toggle_key).expect("Child B chevron");
+        assert!(
+            toggle_bounds.width >= 24.0 && toggle_bounds.height >= 24.0,
+            "disclosure chevron must meet 24x24px minimum target size, got {}x{}",
+            toggle_bounds.width,
+            toggle_bounds.height
+        );
         click_center(&mut tree, toggle_id);
         assert_eq!(
             selected.get(),
