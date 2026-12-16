@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 description = "Declarative UI framework built on Lumina compositor"
 license = "MIT OR Apache-2.0"
+homepage = "https://lumina-rs.org"
 repository = "https://github.com/lumina-rs/lumina-ui"
 keywords = ["ui", "gui", "lumina", "rust", "declarative"]
 categories = ["gui", "graphics"]
