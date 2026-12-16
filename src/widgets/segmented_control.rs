@@ -283,8 +283,7 @@ impl SegmentedControl {
                 .justify(JustifyContent::Center)
                 .background(bg)
                 .border(border_w, border_col)
-                .corner_radius(Radius::Px(item_radius))
-                .overflow(lumina::Overflow::Hidden);
+                .corner_radius(Radius::Px(item_radius));
 
             if self.full_width {
                 seg_style = seg_style.flex_grow(1.0).min_width(0.0);
