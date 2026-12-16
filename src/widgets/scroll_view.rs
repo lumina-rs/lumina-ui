@@ -538,39 +538,11 @@ impl ScrollViewBuilder {
             {
                 crate::scroll_registry::apply_stick_to_bottom(&before, &mut state);
             }
-            scroll_signal.set(state);
+            if state != before {
+                scroll_signal.set(state);
+            }
         }
 
-        // Bounds as this build sees them. The physics tick writes the signal
-        // every frame; reading it through a Computed rounded to whole pixels
-        // means the effect owning this build re-runs only when the rounded
-        // bounds differ.
-        let (content_width, viewport_width, content_height, viewport_height) = match &self.scroll {
-            Some(scroll_signal) => {
-                let bounds = Computed::new({
-                    let scroll = scroll_signal.clone();
-                    move || {
-                        let s = scroll.get();
-                        [
-                            s.content_width().round() as i32,
-                            s.viewport_width().round() as i32,
-                            s.content_height().round() as i32,
-                            s.viewport_height().round() as i32,
-                        ]
-                    }
-                });
-                let [cw, vw, ch, vh] = bounds.get();
-                (cw as f32, vw as f32, ch as f32, vh as f32)
-            }
-            None => (
-                self.content_width.unwrap_or(0.0),
-                self.viewport_width.unwrap_or(DEFAULT_VIEWPORT_WIDTH),
-                self.content_height.unwrap_or(0.0),
-                self.viewport_height.unwrap_or(DEFAULT_VIEWPORT_HEIGHT),
-            ),
-        };
-        // The fixed-size style follows the caller's explicit size, else what
-        // the Scroller was seeded with, else the default.
         // A fixed viewport size comes only from the builder or the controller
         // it was configured with. A measured size is never baked back into
         // the style: it would become the next build's flex basis, and the
@@ -578,23 +550,10 @@ impl ScrollViewBuilder {
         let style_viewport_width = self.viewport_width.unwrap_or(DEFAULT_VIEWPORT_WIDTH);
         let style_viewport_height = self.viewport_height.unwrap_or(DEFAULT_VIEWPORT_HEIGHT);
 
-        // Edge glow reads the Scroller through a Computed quantized to 1/32
-        // steps, so a Glow-mode view rebuilds only while an edge is lit.
-        let [glow_top, glow_bottom, glow_left, glow_right] = match (&self.scroll, overscroll_mode) {
-            (Some(scroll_signal), ScrollOverscroll::Glow) => {
-                let glow = Computed::new({
-                    let scroll = scroll_signal.clone();
-                    move || {
-                        let s = scroll.get();
-                        let (top, bottom) = s.glow_vertical();
-                        let (left, right) = s.glow_horizontal();
-                        [top, bottom, left, right].map(|g| (g * 32.0).round() as u8)
-                    }
-                });
-                glow.get().map(|q| f32::from(q) / 32.0)
-            }
-            _ => [0.0; 4],
-        };
+        let fallback_content_width = self.content_width.unwrap_or(0.0);
+        let fallback_viewport_width = self.viewport_width.unwrap_or(DEFAULT_VIEWPORT_WIDTH);
+        let fallback_content_height = self.content_height.unwrap_or(0.0);
+        let fallback_viewport_height = self.viewport_height.unwrap_or(DEFAULT_VIEWPORT_HEIGHT);
 
         // Build key names (optionally prefixed for multi-instance support)
         let content_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
@@ -723,8 +682,12 @@ impl ScrollViewBuilder {
                     return EventResult::Propagate;
                 };
 
-                let scroll = scroll_sig.get();
+                let scroll = scroll_sig.get_untracked();
                 let line_scroll = 40.0;
+                let viewport_height = scroll.viewport_height();
+                let viewport_width = scroll.viewport_width();
+                let content_height = scroll.content_height();
+                let content_width = scroll.content_width();
                 let page_scroll_v = viewport_height * 0.9;
                 let page_scroll_h = viewport_width * 0.9;
                 let max_scroll_v = (content_height - viewport_height).max(0.0);
@@ -802,91 +765,123 @@ impl ScrollViewBuilder {
             outer = outer.event_filter(move |event| filter(event));
         }
 
-        // Add glow overlays for Glow overscroll mode
-        if overscroll_mode == ScrollOverscroll::Glow {
+        // Add glow overlays for Glow overscroll mode inside an isolated
+        // component so overscroll glow ticks never rebuild the scrolled content.
+        if overscroll_mode == ScrollOverscroll::Glow
+            && let Some(scroll_signal) = self.scroll.clone()
+        {
             let glow_color = self.glow_color;
-
-            // Vertical glow (top/bottom)
-            if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
-                let glow_h = viewport_height * GLOW_HEIGHT_FRACTION;
-
-                if glow_top > 0.0 {
-                    outer = outer.child(
-                        View::new().key("glow-top").style(
-                            Style::new()
-                                .position(Position::Absolute)
-                                .top(0.0)
-                                .left(0.0)
-                                .right(0.0)
-                                .height(glow_h)
-                                .gradient(
-                                    glow_color.with_alpha(glow_color.a * glow_top),
-                                    Color::TRANSPARENT,
-                                )
-                                .gradient_angle_degrees(90.0)
-                                .pointer_events(false),
-                        ),
-                    );
+            let glow_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+                Some(prefix) => format!("{prefix}-scroll-glow").into(),
+                None => crate::widgets::claim_scoped_key("scroll-glow", None).into(),
+            };
+            let glow_overlay = crate::component(glow_key, move || {
+                let glow = Computed::new({
+                    let scroll = scroll_signal.clone();
+                    move || {
+                        let s = scroll.get();
+                        let (top, bottom) = s.glow_vertical();
+                        let (left, right) = s.glow_horizontal();
+                        [top, bottom, left, right].map(|g| (g * 32.0).round() as u8)
+                    }
+                });
+                let [glow_top, glow_bottom, glow_left, glow_right] =
+                    glow.get().map(|q| f32::from(q) / 32.0);
+                let mut glow_children = Vec::new();
+                if glow_top > 0.0 || glow_bottom > 0.0 || glow_left > 0.0 || glow_right > 0.0 {
+                    let s = scroll_signal.get_untracked();
+                    let viewport_height = s.viewport_height();
+                    let viewport_width = s.viewport_width();
+                    if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
+                        let glow_h = viewport_height * GLOW_HEIGHT_FRACTION;
+                        if glow_top > 0.0 {
+                            glow_children.push(
+                                View::new().key("glow-top").style(
+                                    Style::new()
+                                        .position(Position::Absolute)
+                                        .top(0.0)
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .height(glow_h)
+                                        .gradient(
+                                            glow_color.with_alpha(glow_color.a * glow_top),
+                                            Color::TRANSPARENT,
+                                        )
+                                        .gradient_angle_degrees(90.0)
+                                        .pointer_events(false),
+                                ),
+                            );
+                        }
+                        if glow_bottom > 0.0 {
+                            glow_children.push(
+                                View::new().key("glow-bottom").style(
+                                    Style::new()
+                                        .position(Position::Absolute)
+                                        .bottom(0.0)
+                                        .left(0.0)
+                                        .right(0.0)
+                                        .height(glow_h)
+                                        .gradient(
+                                            Color::TRANSPARENT,
+                                            glow_color.with_alpha(glow_color.a * glow_bottom),
+                                        )
+                                        .gradient_angle_degrees(90.0)
+                                        .pointer_events(false),
+                                ),
+                            );
+                        }
+                    }
+                    if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
+                        let glow_w = viewport_width * GLOW_HEIGHT_FRACTION;
+                        if glow_left > 0.0 {
+                            glow_children.push(
+                                View::new().key("glow-left").style(
+                                    Style::new()
+                                        .position(Position::Absolute)
+                                        .top(0.0)
+                                        .left(0.0)
+                                        .bottom(0.0)
+                                        .width(glow_w)
+                                        .gradient(
+                                            glow_color.with_alpha(glow_color.a * glow_left),
+                                            Color::TRANSPARENT,
+                                        )
+                                        .pointer_events(false),
+                                ),
+                            );
+                        }
+                        if glow_right > 0.0 {
+                            glow_children.push(
+                                View::new().key("glow-right").style(
+                                    Style::new()
+                                        .position(Position::Absolute)
+                                        .top(0.0)
+                                        .right(0.0)
+                                        .bottom(0.0)
+                                        .width(glow_w)
+                                        .gradient(
+                                            Color::TRANSPARENT,
+                                            glow_color.with_alpha(glow_color.a * glow_right),
+                                        )
+                                        .pointer_events(false),
+                                ),
+                            );
+                        }
+                    }
                 }
-                if glow_bottom > 0.0 {
-                    outer = outer.child(
-                        View::new().key("glow-bottom").style(
-                            Style::new()
-                                .position(Position::Absolute)
-                                .bottom(0.0)
-                                .left(0.0)
-                                .right(0.0)
-                                .height(glow_h)
-                                .gradient(
-                                    Color::TRANSPARENT,
-                                    glow_color.with_alpha(glow_color.a * glow_bottom),
-                                )
-                                .gradient_angle_degrees(90.0)
-                                .pointer_events(false),
-                        ),
-                    );
-                }
-            }
-
-            // Horizontal glow (left/right)
-            if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
-                let glow_w = viewport_width * GLOW_HEIGHT_FRACTION;
-
-                if glow_left > 0.0 {
-                    outer = outer.child(
-                        View::new().key("glow-left").style(
-                            Style::new()
-                                .position(Position::Absolute)
-                                .top(0.0)
-                                .left(0.0)
-                                .bottom(0.0)
-                                .width(glow_w)
-                                .gradient(
-                                    glow_color.with_alpha(glow_color.a * glow_left),
-                                    Color::TRANSPARENT,
-                                )
-                                .pointer_events(false),
-                        ),
-                    );
-                }
-                if glow_right > 0.0 {
-                    outer = outer.child(
-                        View::new().key("glow-right").style(
-                            Style::new()
-                                .position(Position::Absolute)
-                                .top(0.0)
-                                .right(0.0)
-                                .bottom(0.0)
-                                .width(glow_w)
-                                .gradient(
-                                    Color::TRANSPARENT,
-                                    glow_color.with_alpha(glow_color.a * glow_right),
-                                )
-                                .pointer_events(false),
-                        ),
-                    );
-                }
-            }
+                View::new()
+                    .style(
+                        Style::new()
+                            .position(Position::Absolute)
+                            .top(0.0)
+                            .left(0.0)
+                            .right(0.0)
+                            .bottom(0.0)
+                            .pointer_events(false),
+                    )
+                    .children(glow_children)
+            });
+            outer = outer.child(glow_overlay);
         }
 
         let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
@@ -910,58 +905,139 @@ impl ScrollViewBuilder {
             (0.0, 0.0, 0.0, 0.0)
         };
 
-        // Add scrollbar(s) if enabled. The viewport goes first so the bars
-        // paint over it and, since hit-testing walks siblings back to
-        // front, receive the pointer over it too.
-        let mut thumbs: Vec<ThumbDrive> = Vec::new();
-        let mut fades: Vec<BarFade> = Vec::new();
-        let mut bars: Vec<View> = Vec::new();
+        // Register for the runner BEFORE mounting the isolated scrollbar
+        // component so the component's initial synchronous run attaches its
+        // thumbs and fades directly onto this container entry.
+        if let Some(controller) = self.controller.clone() {
+            let extent = if external_bounds
+                || (self.content_width.is_none() && self.content_height.is_none())
+            {
+                ExtentSource::Measured
+            } else {
+                ExtentSource::Fixed(
+                    self.content_width.unwrap_or(0.0),
+                    self.content_height.unwrap_or(0.0),
+                )
+            };
+            let container = ScrollContainer::new(viewport_key.to_string(), &controller)
+                .content_key(content_key.to_string())
+                .extent(Some(extent))
+                .stick_to_bottom(self.stick_to_bottom);
+            crate::scroll_registry::register_scroll_container(container);
+        }
+
+        // Add scrollbar(s) inside an isolated child component so layout-driven
+        // bounds updates and fade transitions patch only the scrollbar overlay
+        // instead of rebuilding the entire calling panel and its content.
+        let mut children = vec![outer];
         if self.show_scrollbar {
-            let key_prefix = self.key_prefix.as_deref();
+            let bars_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+                Some(prefix) => format!("{prefix}-scroll-bars").into(),
+                None => crate::widgets::claim_scoped_key("scroll-bars", None).into(),
+            };
+            let scroll_for_bars = self.scroll.clone();
+            let scrollbar_v = self.scrollbar.clone();
+            let scrollbar_h = self.scrollbar_h.clone();
+            let key_prefix_owned = self.key_prefix.clone();
+            let viewport_key_owned = viewport_key.to_string();
+            let has_controller = self.controller.is_some();
+            let bars_overlay = crate::component(bars_key, move || {
+                let (content_width, viewport_width, content_height, viewport_height) =
+                    match &scroll_for_bars {
+                        Some(scroll_signal) => {
+                            let bounds = Computed::new({
+                                let scroll = scroll_signal.clone();
+                                move || {
+                                    let s = scroll.get();
+                                    [
+                                        s.content_width().round() as i32,
+                                        s.viewport_width().round() as i32,
+                                        s.content_height().round() as i32,
+                                        s.viewport_height().round() as i32,
+                                    ]
+                                }
+                            });
+                            let [cw, vw, ch, vh] = bounds.get();
+                            (cw as f32, vw as f32, ch as f32, vh as f32)
+                        }
+                        None => (
+                            fallback_content_width,
+                            fallback_viewport_width,
+                            fallback_content_height,
+                            fallback_viewport_height,
+                        ),
+                    };
 
-            // Vertical scrollbar (for Vertical and Both)
-            if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
-                let bar = bar_build_state(self.scrollbar.as_ref());
-                if let Some(mut parts) = scrollbar_view(
-                    content_height,
-                    viewport_height,
-                    bar,
-                    &scrollbar_config,
-                    self.scroll.clone(),
-                    self.scrollbar.clone(),
-                    key_prefix,
-                ) {
-                    if gutter_top > 0.0 {
-                        parts.view = parts.view.with_style(|s| s.top(gutter_top));
-                    }
-                    thumbs.push(parts.thumb);
-                    fades.push(parts.fade);
-                    bars.push(parts.view);
-                }
-            }
+                let mut thumbs: Vec<ThumbDrive> = Vec::new();
+                let mut fades: Vec<BarFade> = Vec::new();
+                let mut bars: Vec<View> = Vec::new();
+                let key_prefix = key_prefix_owned.as_deref();
 
-            // Horizontal scrollbar (for Horizontal and Both)
-            if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
-                let bar = bar_build_state(self.scrollbar_h.as_ref());
-                if let Some(mut parts) = scrollbar_view_horizontal(
-                    content_width,
-                    viewport_width,
-                    bar,
-                    &scrollbar_config,
-                    self.scroll.clone(),
-                    self.scrollbar_h.clone(),
-                    key_prefix,
-                ) {
-                    if gutter_left > 0.0 || gutter_right > 0.0 {
-                        parts.view = parts
-                            .view
-                            .with_style(|s| s.left(gutter_left).right(gutter_right));
+                // Vertical scrollbar (for Vertical and Both)
+                if matches!(axis, ScrollAxis::Vertical | ScrollAxis::Both) {
+                    let bar = bar_build_state(scrollbar_v.as_ref());
+                    if let Some(mut parts) = scrollbar_view(
+                        content_height,
+                        viewport_height,
+                        bar,
+                        &scrollbar_config,
+                        scroll_for_bars.clone(),
+                        scrollbar_v.clone(),
+                        key_prefix,
+                    ) {
+                        if gutter_top > 0.0 {
+                            parts.view = parts.view.with_style(|s| s.top(gutter_top));
+                        }
+                        thumbs.push(parts.thumb);
+                        fades.push(parts.fade);
+                        bars.push(parts.view);
                     }
-                    thumbs.push(parts.thumb);
-                    fades.push(parts.fade);
-                    bars.push(parts.view);
                 }
-            }
+
+                // Horizontal scrollbar (for Horizontal and Both)
+                if matches!(axis, ScrollAxis::Horizontal | ScrollAxis::Both) {
+                    let bar = bar_build_state(scrollbar_h.as_ref());
+                    if let Some(mut parts) = scrollbar_view_horizontal(
+                        content_width,
+                        viewport_width,
+                        bar,
+                        &scrollbar_config,
+                        scroll_for_bars.clone(),
+                        scrollbar_h.clone(),
+                        key_prefix,
+                    ) {
+                        if gutter_left > 0.0 || gutter_right > 0.0 {
+                            parts.view = parts
+                                .view
+                                .with_style(|s| s.left(gutter_left).right(gutter_right));
+                        }
+                        thumbs.push(parts.thumb);
+                        fades.push(parts.fade);
+                        bars.push(parts.view);
+                    }
+                }
+
+                if has_controller {
+                    crate::scroll_registry::update_scroll_chrome(
+                        &viewport_key_owned,
+                        thumbs,
+                        fades,
+                    );
+                }
+
+                View::new()
+                    .style(
+                        Style::new()
+                            .position(Position::Absolute)
+                            .top(0.0)
+                            .left(0.0)
+                            .right(0.0)
+                            .bottom(0.0)
+                            .pointer_events(false),
+                    )
+                    .children(bars)
+            });
+            children.push(bars_overlay);
         }
 
         // Always wrap the viewport in the outer container, even before
@@ -983,8 +1059,6 @@ impl ScrollViewBuilder {
         // the parent as the wrapper's cross-axis measurement and
         // squeeze every sibling. Containing the wrapper stops that on
         // both axes. It clips nothing the viewport doesn't already.
-        let mut children = vec![outer];
-        children.extend(bars);
         let mut container_style = match axis {
             ScrollAxis::Vertical => {
                 let mut s = Style::new()
@@ -1053,41 +1127,10 @@ impl ScrollViewBuilder {
             container_style = container_style.padding_left(Space::Px(gutter_left));
         }
 
-        outer = View::new()
+        View::new()
             .key(wrapper_key)
             .style(container_style)
-            .children(children);
-
-        // Register for the runner: physics and fades each tick, content and
-        // thumb translation each frame, bounds after layout, and programmatic
-        // reveal (keyboard avoidance, focus reveal) through the same signal
-        // user gestures drive. An explicit content size is authoritative;
-        // otherwise the extent is measured from layout.
-        if let Some(controller) = self.controller.clone() {
-            let extent = if external_bounds
-                || (self.content_width.is_none() && self.content_height.is_none())
-            {
-                ExtentSource::Measured
-            } else {
-                ExtentSource::Fixed(
-                    self.content_width.unwrap_or(0.0),
-                    self.content_height.unwrap_or(0.0),
-                )
-            };
-            let mut container = ScrollContainer::new(viewport_key.to_string(), &controller)
-                .content_key(content_key.to_string())
-                .extent(Some(extent))
-                .stick_to_bottom(self.stick_to_bottom);
-            for thumb in thumbs {
-                container = container.thumb(thumb);
-            }
-            for fade in fades {
-                container = container.fade(fade);
-            }
-            crate::scroll_registry::register_scroll_container(container);
-        }
-
-        outer
+            .children(children)
     }
 }
 
@@ -1572,8 +1615,18 @@ mod tests {
         );
         assert_eq!(
             runs.get() - appeared,
-            1,
-            "only the tick the bar stops answering the pointer may rebuild"
+            0,
+            "scrollbar fade is isolated in its own component and must not rebuild scrolled content"
+        );
+        // Layout-driven bounds changes (window resize, content growth) must also
+        // patch only the scrollbar overlay without rebuilding the caller's content.
+        let mut bounds = controller.scroll_signal().get_untracked();
+        bounds.set_bounds(300.0, 300.0, 10_000.0, 480.0);
+        controller.scroll_signal().set(bounds);
+        assert_eq!(
+            runs.get(),
+            appeared,
+            "bounds updates must not rebuild scrolled content"
         );
     }
 

@@ -165,6 +165,22 @@ pub fn register_scroll_container(container: ScrollContainer) {
     });
 }
 
+/// Replaces the driven scrollbar thumbs and fades for an already-registered
+/// scroll container. Called from `scroll_view`'s isolated scrollbar component
+/// so bounds and scrollbar-fade updates never rebuild scrolled content.
+pub(crate) fn update_scroll_chrome(
+    viewport_key: &str,
+    thumbs: Vec<ThumbDrive>,
+    fades: Vec<BarFade>,
+) {
+    CONTAINERS.with(|cell| {
+        if let Some(container) = cell.borrow_mut().get_mut(viewport_key) {
+            container.thumbs = thumbs;
+            container.fades = fades;
+        }
+    });
+}
+
 /// Looks up a registered scroll container's state signal by viewport key.
 pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
     CONTAINERS.with(|cell| cell.borrow().get(viewport_key).map(|c| c.signal().clone()))
