@@ -49,9 +49,48 @@ use std::rc::Rc;
 
 use lumina::{Effect, LayoutError, View, ViewTree};
 
+use crate::state_store::StateStore;
+
 thread_local! {
     static REGISTRY: RefCell<ComponentRegistry> = RefCell::new(ComponentRegistry::default());
     static REDRAW_REQUESTER: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static ACTIVE_COMPONENT_STORES: RefCell<Vec<StateStore>> = const { RefCell::new(Vec::new()) };
+}
+
+struct ComponentStoreGuard;
+
+impl Drop for ComponentStoreGuard {
+    fn drop(&mut self) {
+        ACTIVE_COMPONENT_STORES.with(|stack| {
+            stack.borrow_mut().pop();
+        });
+    }
+}
+
+fn enter_component_store(store: StateStore) -> ComponentStoreGuard {
+    ACTIVE_COMPONENT_STORES.with(|stack| {
+        stack.borrow_mut().push(store);
+    });
+    ComponentStoreGuard
+}
+
+/// Returns the persistent [`StateStore`] bound to the currently building
+/// [`component`].
+///
+/// The returned store survives both partial component rebuilds and full parent
+/// rebuilds as long as the component key remains mounted in the `ViewTree`, and
+/// is evicted automatically when [`sync_components`] removes the component.
+///
+/// When called outside any `component` build closure, returns a fresh detached
+/// `StateStore::new()` (never panics).
+pub fn component_state() -> StateStore {
+    ACTIVE_COMPONENT_STORES.with(|stack| {
+        stack
+            .borrow()
+            .last()
+            .cloned()
+            .unwrap_or_else(StateStore::new)
+    })
 }
 
 /// Installs the callback the component system calls when a component
@@ -95,6 +134,11 @@ struct ComponentState {
 #[derive(Default)]
 struct ComponentRegistry {
     components: HashMap<Cow<'static, str>, ComponentState>,
+    /// Persistent state stores keyed by component key. Stored separately from
+    /// `components` so parent rebuilds reuse the same `StateStore` across
+    /// effect recreations, while `sync_with_tree` evicts stores whose
+    /// component key disappeared from the tree.
+    stores: HashMap<Cow<'static, str>, StateStore>,
 }
 
 /// Creates (or refreshes) a component with isolated rebuild scope.
@@ -141,6 +185,13 @@ where
     let key: Cow<'static, str> = key.into();
     let pending_view: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
     let dirty: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let store = REGISTRY.with(|reg| {
+        reg.borrow_mut()
+            .stores
+            .entry(key.clone())
+            .or_default()
+            .clone()
+    });
 
     // Construct the component's effect. `Effect::new` runs the callback
     // once synchronously under the new effect's tracking scope, which
@@ -165,6 +216,7 @@ where
         Effect::new(move || {
             let view = {
                 let _scope = crate::widgets::enter_component_scope(scope_key.clone());
+                let _store = enter_component_store(store.clone());
                 let _control_size = crate::theme::enter_control_size(inherited_control_size);
                 let _theme_scope = inherited_theme_scope
                     .as_ref()
@@ -269,7 +321,9 @@ pub(crate) fn take_pending_view(key: &str) -> Option<View> {
 /// `Effect`, releasing all signal subscriptions.
 pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
     REGISTRY.with(|reg| {
-        reg.borrow_mut().components.retain(|k, s| {
+        let mut reg_guard = reg.borrow_mut();
+        let reg = &mut *reg_guard;
+        reg.components.retain(|k, s| {
             if present(k.as_ref()) {
                 s.installed.set(true);
                 true
@@ -277,6 +331,7 @@ pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
                 false
             }
         });
+        reg.stores.retain(|k, _| reg.components.contains_key(k));
     });
 }
 
@@ -371,7 +426,11 @@ pub(crate) fn live_count() -> usize {
 /// serial tests reuse the same thread.
 #[cfg(test)]
 pub(crate) fn clear_for_test() {
-    REGISTRY.with(|reg| reg.borrow_mut().components.clear());
+    REGISTRY.with(|reg| {
+        let mut reg = reg.borrow_mut();
+        reg.components.clear();
+        reg.stores.clear();
+    });
     REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = None);
 }
 
@@ -971,6 +1030,81 @@ mod tests {
                 }
             });
             assert_eq!(leaf_text.as_deref(), Some("on"));
+        });
+    }
+
+    #[test]
+    fn component_state_persists_across_partial_and_parent_rebuilds() {
+        with_clean_registry(|| {
+            let tick = Signal::new(0_u32);
+            let seen_flags = Rc::new(RefCell::new(Vec::<bool>::new()));
+
+            let build_once = |tick: Signal<u32>, seen: Rc<RefCell<Vec<bool>>>| {
+                component("editor", move || {
+                    let _ = tick.get();
+                    let store = component_state();
+                    let open = store.bool("section_open", false);
+                    let current = open.get_untracked();
+                    seen.borrow_mut().push(current);
+                    if !current {
+                        open.set(true);
+                    }
+                    View::new()
+                })
+            };
+
+            // Initial build sets `section_open` from false -> true.
+            let _v1 = build_once(tick.clone(), seen_flags.clone());
+            assert_eq!(*seen_flags.borrow(), vec![false]);
+
+            sync_with_tree(|k| k == "editor");
+
+            // Partial rebuild via component's own Effect sees `true`.
+            tick.set(1);
+            assert_eq!(*seen_flags.borrow(), vec![false, true]);
+
+            // Parent rebuild re-registers component("editor", ...) — StateStore survives!
+            let _v2 = build_once(tick.clone(), seen_flags.clone());
+            assert_eq!(*seen_flags.borrow(), vec![false, true, true]);
+
+            // Evicting the component clears its StateStore; remounting starts fresh.
+            sync_with_tree(|_| false);
+            let _v3 = build_once(tick, seen_flags.clone());
+            assert_eq!(*seen_flags.borrow(), vec![false, true, true, false]);
+        });
+    }
+
+    #[test]
+    fn component_state_isolates_nested_and_sibling_components() {
+        with_clean_registry(|| {
+            let outer_after = Rc::new(Cell::new(false));
+
+            let _v = component("outer", {
+                let outer_after = outer_after.clone();
+                move || {
+                    let outer = component_state();
+                    outer.bool("flag", false).set(true);
+
+                    let _inner = component("inner", || {
+                        let inner = component_state();
+                        // Distinct store from outer: initial value is false.
+                        assert!(!inner.bool("flag", false).get_untracked());
+                        View::new()
+                    });
+
+                    // Outer store is restored after inner exits.
+                    outer_after.set(component_state().bool("flag", false).get_untracked());
+                    View::new()
+                }
+            });
+
+            assert!(outer_after.get());
+
+            // Calling outside any component returns a fresh detached store without panicking.
+            let detached_a = component_state();
+            detached_a.bool("flag", false).set(true);
+            let detached_b = component_state();
+            assert!(!detached_b.bool("flag", false).get_untracked());
         });
     }
 }

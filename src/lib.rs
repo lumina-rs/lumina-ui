@@ -112,7 +112,11 @@ pub use theme::{ContextMenuTheme, PopoverTheme};
 
 // Component primitive (isolated rebuild scope)
 pub mod component;
-pub use component::{component, process_partial_updates, sync_components};
+pub use component::{component, component_state, process_partial_updates, sync_components};
+
+// Keyed persistent widget-state store
+pub mod state_store;
+pub use state_store::StateStore;
 
 // Navigation runtime (route stack + per-entry state)
 pub mod back;
@@ -940,6 +944,7 @@ pub mod prelude {
         Spinner,
         SplitDirection,
         SplitView,
+        StateStore,
         StatusBar,
         Table,
         TableColumn,
@@ -982,6 +987,7 @@ pub mod prelude {
         columns,
         // Component primitive
         component,
+        component_state,
         confirm_dialog,
         current_control_size,
         dialog_shell,

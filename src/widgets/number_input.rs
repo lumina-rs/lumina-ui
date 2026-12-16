@@ -197,6 +197,12 @@ impl NumberInputState {
         self.editing.get()
     }
 
+    /// Returns whether the widget is currently in edit mode without
+    /// establishing reactive tracking.
+    pub fn is_editing_untracked(&self) -> bool {
+        self.editing.get_untracked()
+    }
+
     /// Returns whether a horizontal drag-to-scrub gesture is currently active.
     pub fn is_scrubbing(&self) -> bool {
         matches!(self.scrub.get(), ScrubPhase::Active { .. })
