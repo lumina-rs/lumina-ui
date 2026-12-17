@@ -84,13 +84,17 @@ fn assert_rows(tree: &ViewTree, theme: &dyn Theme, labels: &[&str]) -> Vec<ViewI
     for (&row, &label) in rows.iter().zip(labels) {
         let r = bounds(tree, row);
         assert_eq!(r.height, m.item_height, "{label}'s row height");
-        assert_eq!(
-            (r.x, right(r)),
-            (
-                (menu.x + m.border_width + m.highlight_inset).round(),
-                (right(menu) - m.border_width - m.highlight_inset).round(),
-            ),
-            "{label}'s row spans the menu inside its border and inset"
+        // Half-pixel borders (e.g. 0.5px) sit midway between integer pixels;
+        // Taffy's cumulative rounding snaps the row's own unrounded edges rather
+        // than double-rounding from the parent's rounded bounds.
+        let expected_left = menu.x + m.border_width + m.highlight_inset;
+        let expected_right = right(menu) - m.border_width - m.highlight_inset;
+        assert!(
+            (r.x - expected_left).abs() <= 0.5 && (right(r) - expected_right).abs() <= 0.5,
+            "{label}'s row ({}, {}) spans the menu inside its border and inset \
+             (expected ({expected_left}, {expected_right}) within 0.5px)",
+            r.x,
+            right(r),
         );
         assert_eq!(
             bounds(tree, text_view(tree, label)).x,

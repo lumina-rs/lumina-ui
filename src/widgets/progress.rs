@@ -405,9 +405,11 @@ fn build_arc_spinner(
         style = style.background(color);
     }
 
-    vec![View::new()
-        .style(style)
-        .animate(ContinuousAnimation::Rotate(1.0))]
+    vec![
+        View::new()
+            .style(style)
+            .animate(ContinuousAnimation::Rotate(1.0)),
+    ]
 }
 
 // =============================================================================

@@ -5,14 +5,14 @@
 //! this module keeps only scenes that assert frame pixels or compare live
 //! renders against static faces.
 
-use lumina::layout::ViewTree;
-use lumina::testing::{compare_renders, Fuzz};
 use lumina::Role;
+use lumina::layout::ViewTree;
+use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, PointerEvent, PointerEventKind, Signal, View, ViewId};
 use lumina_ui::theme::Space;
 use lumina_ui::widgets::{
-    button, checkbox, color_swatch, radio_button, spinner, toggle, ButtonVariant, ColorSwatchState,
-    Hsv,
+    ButtonVariant, ColorSwatchState, Hsv, button, checkbox, color_swatch, radio_button, spinner,
+    toggle,
 };
 
 use crate::common::inspect::{
@@ -20,7 +20,7 @@ use crate::common::inspect::{
     effective_style, icon_svg, keyed, over, page, parent, srgb, style, svg_of, text_color,
     text_view, theme,
 };
-use crate::common::{harness, scenes, Rendered, WidgetTestHarness};
+use crate::common::{Rendered, WidgetTestHarness, harness, scenes};
 
 const WIDGET_WIDTH: u32 = 400;
 const WIDGET_HEIGHT: u32 = 200;

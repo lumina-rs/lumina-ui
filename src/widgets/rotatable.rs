@@ -227,6 +227,9 @@ struct GestureState {
     start_rotation: f32,
     /// `atan2(local - center)` at the moment the gesture began.
     start_pointer_angle: f32,
+    /// Unwrapped pointer angle from the most recent move in the active gesture,
+    /// allowing continuous rotation past `±π` without branch-cut jumps.
+    last_pointer_angle: f32,
 }
 
 /// Theme colors captured at build time for the rotation handle.
@@ -714,6 +717,7 @@ fn begin_gesture(
         s.active = true;
         s.start_rotation = start_rot;
         s.start_pointer_angle = start_pa;
+        s.last_pointer_angle = start_pa;
     }
     if let Some(cb) = on_start {
         cb(start_rot);
@@ -734,11 +738,16 @@ fn update_gesture(
         return EventResult::Propagate;
     }
     let curr_pa = pointer_angle(e.local_x, e.local_y, e.view_width, e.view_height);
-    let (start_rot, start_pa) = {
-        let s = state.borrow();
-        (s.start_rotation, s.start_pointer_angle)
+    let (start_rot, start_pa, unwrapped_pa) = {
+        let mut s = state.borrow_mut();
+        s.last_pointer_angle += shortest_path_delta(s.last_pointer_angle, curr_pa);
+        (
+            s.start_rotation,
+            s.start_pointer_angle,
+            s.last_pointer_angle,
+        )
     };
-    let delta = shortest_path_delta(start_pa, curr_pa);
+    let delta = unwrapped_pa - start_pa;
     let new_angle = snap.apply(start_rot + delta, e.modifiers.shift);
     write_angle(angle, new_angle, on_change);
     EventResult::Consume
@@ -1236,6 +1245,40 @@ mod tests {
             (angle.get() - PI).abs() < 0.01,
             "move after release must not change angle"
         );
+    }
+
+    #[test]
+    fn drag_unwraps_continuously_past_pi_and_full_turn() {
+        let angle = Signal::new(0.0_f32);
+        let mut tree =
+            ViewTree::new(stage_tree(&angle, HandleVisibility::WhenFocused, true)).expect("tree");
+        tree.compute_layout(500.0, 400.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        // Card center is (200, 150). Walk clockwise in quarter-turns through
+        // +π/2 → +π → +3π/2 → +2π; unwrapped tracking must never jump by -2π.
+        tree.handle_pointer_event(
+            &mut ctx,
+            pointer_at(250.0, 150.0, 0, 1, true),
+            PointerEventKind::Down,
+        );
+        for (x, y, expected) in [
+            (200.0, 200.0, FRAC_PI_2),
+            (150.0, 150.0, PI),
+            (200.0, 100.0, 3.0 * FRAC_PI_2),
+            (250.0, 150.0, 2.0 * PI),
+        ] {
+            tree.handle_pointer_event(
+                &mut ctx,
+                pointer_at(x, y, 0, 1, true),
+                PointerEventKind::Move,
+            );
+            assert!(
+                (angle.get() - expected).abs() < 0.01,
+                "at ({x}, {y}): expected {expected}, got {}",
+                angle.get()
+            );
+        }
     }
 
     #[test]

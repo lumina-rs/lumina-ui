@@ -132,6 +132,7 @@ struct ComponentState {
     /// True once the component was observed inside an overlay tree rather than
     /// the main tree, so [`sync_overlay_components`] can evict it when its
     /// overlay unmounts without disturbing main-tree pending components.
+    #[cfg(any(feature = "app-runner", all(test, feature = "overlays")))]
     in_overlay: Cell<bool>,
 }
 
@@ -256,6 +257,7 @@ where
                 pending_view: pending_view.clone(),
                 dirty: dirty.clone(),
                 installed: Cell::new(false),
+                #[cfg(any(feature = "app-runner", all(test, feature = "overlays")))]
                 in_overlay: Cell::new(false),
             },
         );
@@ -461,6 +463,7 @@ pub fn sync_components(tree: &ViewTree) {
 /// `virtual_list` and `scroll_view` inside a cached modal), and evicts
 /// previously-overlay components once their overlay unmounts, without touching
 /// main-tree components awaiting `set_root`.
+#[cfg(any(feature = "app-runner", all(test, feature = "overlays")))]
 pub(crate) fn sync_overlay_components(tree: &ViewTree) {
     REGISTRY.with(|reg| {
         let mut reg_guard = reg.borrow_mut();
