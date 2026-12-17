@@ -52,13 +52,19 @@ jobs:
           path: lumina
 
       # Transitive siblings: cargo loads path-dependency manifests during
-      # resolution even for optional, feature-disabled dependencies — lumina
-      # needs ../fontdf and lumina-ui needs ../lumina-devtools present.
+      # resolution even for optional, feature-disabled, or target-gated
+      # dependencies — lumina needs ../fontdf and ../android-text-input, and
+      # lumina-ui needs ../lumina-devtools present.
       - uses: actions/checkout@v4
         with:
           repository: lumina-rs/fontdf
           ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
           path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/android-text-input
+          ssh-key: ${{ secrets.ANDROID_TEXT_INPUT_DEPLOY_KEY }}
+          path: android-text-input
       - uses: actions/checkout@v4
         with:
           repository: lumina-rs/lumina-devtools

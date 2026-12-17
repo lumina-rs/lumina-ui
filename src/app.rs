@@ -2222,6 +2222,52 @@ impl RunnerState {
     }
 }
 
+/// Classifies whether a winit key event is a discrete system-back press.
+///
+/// Android delivers `Keycode::Back` (both hardware/3-button Back and the
+/// edge-swipe Back gesture) as `logical_key = NamedKey::BrowserBack` paired
+/// with `physical_key = PhysicalKey::Unidentified(NativeKeyCode::Android(4))`.
+/// Desktop and web keyboards with dedicated Back keys emit `BrowserBack` or
+/// `GoBack`. Repeat events and key releases are ignored so a held key fires
+/// back once.
+fn is_system_back_key(
+    logical_key: &winit::keyboard::Key,
+    physical_key: winit::keyboard::PhysicalKey,
+    state: ElementState,
+    repeat: bool,
+) -> bool {
+    use winit::keyboard::{Key as WinitKey, KeyCode, NamedKey, PhysicalKey};
+    if state != ElementState::Pressed || repeat {
+        return false;
+    }
+    matches!(
+        logical_key,
+        WinitKey::Named(NamedKey::BrowserBack | NamedKey::GoBack)
+    ) || matches!(physical_key, PhysicalKey::Code(KeyCode::BrowserBack))
+}
+
+/// Closes or backgrounds the app when a close/root-back request is permitted
+/// by `on_close`.
+///
+/// On Android, exiting the winit event loop finishes `NativeActivity` while
+/// Android keeps the Linux process warm, which trips winit's one-shot
+/// `EVENT_LOOP_CREATED` guard if the user relaunches the app. Moving the task
+/// to the background (`Activity.moveTaskToBack(true)`) matches Android 12+'s
+/// root-back convention and keeps `suspended()` / `resumed()` working cleanly.
+#[cfg(not(target_arch = "wasm32"))]
+fn exit_or_background_app(
+    event_loop: &ActiveEventLoop,
+    #[cfg_attr(not(target_os = "android"), allow(unused_variables))] renderer: Option<&Renderer>,
+) {
+    #[cfg(target_os = "android")]
+    {
+        if renderer.is_some_and(Renderer::move_android_task_to_back) {
+            return;
+        }
+    }
+    event_loop.exit();
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_app_key_core(
     key_event_fns: &mut [Box<dyn FnMut(Key, bool, Modifiers)>],
@@ -2935,7 +2981,38 @@ impl winit::application::ApplicationHandler for RunnerState {
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     if close_allowed(&mut self.close_fn) {
-                        event_loop.exit();
+                        exit_or_background_app(event_loop, self.renderer.as_ref());
+                    }
+                }
+            }
+
+            // System-back keys (Android Back button/gesture arrives as
+            // `NamedKey::BrowserBack` with `PhysicalKey::Unidentified`;
+            // desktop/web keyboards may emit `BrowserBack` or `GoBack`):
+            // full dispatch — topmost open overlay first, then the innermost
+            // registered back scope. On Android, an unconsumed root-back moves
+            // the task to the background (gated by `on_close`) so the user is
+            // never trapped by winit marking `Keycode::Back` as handled.
+            WindowEvent::KeyboardInput {
+                event: ref key_event,
+                ..
+            } if is_system_back_key(
+                &key_event.logical_key,
+                key_event.physical_key,
+                key_event.state,
+                key_event.repeat,
+            ) =>
+            {
+                let consumed = self
+                    .view_tree
+                    .as_mut()
+                    .is_some_and(crate::back::dispatch_back);
+                if consumed {
+                    self.pacer.activity().request_frame();
+                } else {
+                    #[cfg(target_os = "android")]
+                    if close_allowed(&mut self.close_fn) {
+                        exit_or_background_app(event_loop, self.renderer.as_ref());
                     }
                 }
             }
@@ -2950,8 +3027,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 button: winit::event::MouseButton::Back,
                 ..
             } => {
-                if let Some(tree) = &mut self.view_tree {
-                    crate::back::dispatch_back(tree);
+                if self
+                    .view_tree
+                    .as_mut()
+                    .is_some_and(crate::back::dispatch_back)
+                {
+                    self.pacer.activity().request_frame();
                 }
             }
 
@@ -3501,7 +3582,7 @@ impl winit::application::ApplicationHandler for RunnerState {
         // still running, which may hold the app state `on_close` reads.
         #[cfg(not(target_arch = "wasm32"))]
         if take_close_request() && close_allowed(&mut self.close_fn) {
-            event_loop.exit();
+            exit_or_background_app(event_loop, self.renderer.as_ref());
         }
 
         if self.window.is_none() {
@@ -4578,5 +4659,54 @@ mod tests {
             },
         ));
         assert!(!is_transient_surface_error(&RenderError::AdapterRequest));
+    }
+
+    #[test]
+    fn system_back_key_matches_android_and_browser_back() {
+        use winit::keyboard::{
+            Key as WinitKey, KeyCode, NamedKey, NativeKey, NativeKeyCode, PhysicalKey,
+        };
+
+        // Android `Keycode::Back` (AKEYCODE_BACK = 4) maps to
+        // `NamedKey::BrowserBack` with `PhysicalKey::Unidentified`.
+        assert!(is_system_back_key(
+            &WinitKey::Named(NamedKey::BrowserBack),
+            PhysicalKey::Unidentified(NativeKeyCode::Android(4)),
+            ElementState::Pressed,
+            false,
+        ));
+        assert!(is_system_back_key(
+            &WinitKey::Named(NamedKey::GoBack),
+            PhysicalKey::Unidentified(NativeKeyCode::Unidentified),
+            ElementState::Pressed,
+            false,
+        ));
+        // Desktop/web keyboard with a physical BrowserBack key.
+        assert!(is_system_back_key(
+            &WinitKey::Unidentified(NativeKey::Unidentified),
+            PhysicalKey::Code(KeyCode::BrowserBack),
+            ElementState::Pressed,
+            false,
+        ));
+        // Key release and repeats must not fire back.
+        assert!(!is_system_back_key(
+            &WinitKey::Named(NamedKey::BrowserBack),
+            PhysicalKey::Unidentified(NativeKeyCode::Android(4)),
+            ElementState::Released,
+            false,
+        ));
+        assert!(!is_system_back_key(
+            &WinitKey::Named(NamedKey::BrowserBack),
+            PhysicalKey::Unidentified(NativeKeyCode::Android(4)),
+            ElementState::Pressed,
+            true,
+        ));
+        // Escape goes through the normal tree-first key path, not system-back.
+        assert!(!is_system_back_key(
+            &WinitKey::Named(NamedKey::Escape),
+            PhysicalKey::Code(KeyCode::Escape),
+            ElementState::Pressed,
+            false,
+        ));
     }
 }

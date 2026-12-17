@@ -3,9 +3,9 @@
 #
 # Repo layout mirrors visual.yml: lumina-ui reaches lumina via
 # `path = "../lumina"`, so siblings check out side by side inside the
-# workspace. Transitive siblings (fontdf, lumina-devtools) must be present
-# because cargo loads path-dependency manifests during resolution even for
-# optional, feature-disabled dependencies.
+# workspace. Transitive siblings (fontdf, android-text-input, lumina-devtools)
+# must be present because cargo loads path-dependency manifests during
+# resolution even for optional, feature-disabled, or target-gated dependencies.
 
 name: CI
 
@@ -47,6 +47,11 @@ jobs:
           repository: lumina-rs/fontdf
           ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
           path: fontdf
+      - uses: actions/checkout@v4
+        with:
+          repository: lumina-rs/android-text-input
+          ssh-key: ${{ secrets.ANDROID_TEXT_INPUT_DEPLOY_KEY }}
+          path: android-text-input
       - uses: actions/checkout@v4
         with:
           repository: lumina-rs/lumina-devtools
