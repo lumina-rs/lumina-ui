@@ -1711,12 +1711,6 @@ impl AppBuilder {
     }
 
     fn run_with_event_loop(self, event_loop: EventLoop<()>) -> Result<(), AppRunError> {
-        #[cfg(target_os = "android")]
-        tracing::warn!(
-            "Android soft keyboard / IME driver is not wired yet (Phase 4); \
-             touch navigation and text selection work, text entry via IME is deferred"
-        );
-
         let build_fn = Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?));
         if self.continuous_redraw {
             event_loop.set_control_flow(ControlFlow::Poll);
@@ -2533,6 +2527,9 @@ impl RunnerState {
                 width: size.width as f32 / scale,
                 height: size.height as f32 / scale,
             });
+            // Seed safe-area insets before the first build so edge-to-edge
+            // mobile layouts clear the status and navigation bars on frame 0.
+            crate::set_safe_area_insets(renderer.safe_area_insets());
         }
 
         // Auto-detect display refresh rate for the profiler's budget line
@@ -2690,6 +2687,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                                 height: size.height as f32 / scale,
                             });
                         }
+                        crate::set_safe_area_insets(renderer.safe_area_insets());
                         #[cfg(feature = "profiler")]
                         if !self.profiler_target_fps_override
                             && let Some(mh) = window

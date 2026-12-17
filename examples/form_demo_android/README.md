@@ -31,10 +31,10 @@ adb logcat -s LuminaFormDemo
 
 ## Current Scope
 
-- Native Vulkan rendering at Android DPI
+- Native Vulkan rendering at Android DPI with edge-to-edge `WindowInsets` (`systemBars`, `displayCutout`, and soft-keyboard `ime` occlusion)
+- Soft keyboard and IME text entry (`AndroidIme` built on `android-text-input`: content types, autocorrect, glide typing, composition, caret-rect anchoring, and keyboard avoidance)
 - Touch scrolling, tap focus, theme dropdown, and touch text-selection handles, magnifier loupe, and floating Cut/Copy/Paste/Select All toolbar
 - Surface lifecycle (`suspended()` → `Renderer::release_surface()`, re-entrant `resumed()` → `Renderer::resume_window()`)
-- **Deferred to Phase 4:** soft keyboard / IME typing (`android-text-input` driver glue). A startup warning is logged to `logcat` until Phase 4 lands.
 
 ## Manual Lifecycle Verification Script
 
