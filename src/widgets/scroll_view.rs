@@ -2343,7 +2343,10 @@ mod tests {
         let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
             panic!("partial update failed for {k}: {e:?}")
         });
-        assert!(patched > 0, "inner scrollbar hover should patch its component");
+        assert!(
+            patched > 0,
+            "inner scrollbar hover should patch its component"
+        );
         assert_eq!(
             tree.content_epoch_for_key("nested-outer-scroll-viewport"),
             outer_epoch_before,

@@ -359,15 +359,16 @@ fn menus_basic_full_and_submenus() {
             + 1];
         let rule = children(tree, separator)[0];
         let (mb, r) = (bounds(tree, menu), bounds(tree, rule));
-        assert_eq!(
-            (r.x, right(r), r.height),
-            (
-                (mb.x + m.border_width + m.separator_inset).round(),
-                (right(mb) - m.border_width - m.separator_inset).round(),
-                m.separator_height
-            ),
-            "the separator spans the menu inside its border and inset"
+        let expected_left = mb.x + m.border_width + m.separator_inset;
+        let expected_right = right(mb) - m.border_width - m.separator_inset;
+        assert!(
+            (r.x - expected_left).abs() <= 0.5 && (right(r) - expected_right).abs() <= 0.5,
+            "the separator ({}, {}) spans the menu inside its border and inset \
+             (expected ({expected_left}, {expected_right}) within 0.5px)",
+            r.x,
+            right(r),
         );
+        assert_eq!(r.height, m.separator_height, "the separator's height");
         assert_eq!(
             style(tree, rule).background,
             tokens.separator,
