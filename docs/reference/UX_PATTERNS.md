@@ -90,8 +90,15 @@ If a modal changes state, the user must be able to back out. This means:
 - Clicking outside dismisses (`Modal` handles this automatically when `dismiss_on_outside` is enabled).
 - **Wire `Modal::on_cancel(...)`** (or `on_dismiss(...)`) to the same cancel/revert handler as the Cancel button whenever the modal mutates live state — otherwise Escape and outside-click leave previewed changes applied.
 - **Guard outside-click on explicit Save/Cancel forms:** For multi-field editing dialogs like Preferences, set `.dismiss_on_outside(false)` so a stray click outside the card never discards unsaved edits silently (Escape and Cancel still revert cleanly).
-- **Guard app-level shortcuts behind open modals:** Any app-global shortcut handler (delete, undo, duplicate, pan-hold `Space`, canvas overlay stepping) must check whether a modal is currently open before acting on the background workspace.
+- **Guard app-level shortcuts behind open modals:** Any app-global shortcut handler (delete, undo, duplicate, refresh, theme toggle, pan-hold `Space`, canvas overlay stepping) must check whether a modal is currently open before acting on the background workspace.
+- **Focus & submit in modals:** If a modal has a primary text or filter input (e.g. a shortcut directory search bar or connection address), call `.request_focus()` on open, wire `.on_submit` / `Enter`-to-confirm on the form, and let `Escape` clear a non-empty filter before dismissing the modal.
 - **Prefer `dialog_shell(title, body)`** for custom modals — it provides `flex_shrink(0.0)` header/dividers/footer chrome, density-scaled dimensions, bounded body containment, and theme-ordered Cancel/Confirm buttons automatically.
+
+### Destructive actions & confirmation
+
+- **Variant proportionality:** A bulk destructive action must never look calmer than a single-item destructive action beside it (e.g. never render `"Discard All"` as neutral `Ghost` next to `"Discard Draft"` as `Danger`).
+- **Confirm multi-field wipes and irreversible deletes:** Any single-click control that clears accumulated user work (`Reset`, `Reset All`, `Delete`, `Discard All`) must either open a confirmation dialog or use an inline two-step guard (`Reset` → `Confirm Reset` in `Danger` + `Cancel`) that works identically on desktop and web.
+- **State what Restore/Cancel does to saved files:** Recovery and Version History dialogs must tell the user explicitly whether restoring mutates the saved file on disk immediately or loads as unsaved changes until `Save`.
 
 ### Dialog structure
 
@@ -506,7 +513,39 @@ The same holds for the pointer. A click, a press and a drop reach the nearest an
 
 ---
 
-## 12. Checklist
+## 12. Tooltips, Microcopy & Surface Contrast
+
+### When a tooltip is required
+
+Tooltips are not optional polish — they carry discoverability in dense UIs. Attach a `Tooltip` (or `icon_button`, which attaches one from its label) whenever a control falls into any of these five categories:
+
+1. **Icon-only or symbol buttons** (`×`, `↺`, `+`, eye/lock icons, sidebar toggles).
+2. **Compact or abbreviated triggers and badges** (`C`/`R`/`E`, `N×`, `Push ↑3 (2)`, `Auto: On`).
+3. **Disabled buttons where the reason is non-obvious** — explain what precondition unlocks the action.
+4. **Truncated text** (`.truncate()` on file paths, run titles, or error summaries) — hover must reveal the full string.
+5. **Controls backed by a keyboard shortcut** — surface the live platform-formatted shortcut via `Tooltip::shortcut(shortcut.display())` or `ActionRegistry`, never a hardcoded `"⌘R"` or `"Alt+S"` literal.
+
+`Tooltip::build()` preserves the trigger's explicit `.key(...)` automatically; avoid `.fill_width()` (`width: 100%`) on a tooltipped child inside an `hstack` with siblings — use `.flex_grow(1.0)` instead so siblings share the row.
+
+### Microcopy, formatting & terminology
+
+- **One canonical term per concept:** Pick a single user-facing term across the whole app (e.g. `"Per Side"` everywhere rather than mixing `"Individual"` and `"Per Edge"`; `"Customize in Project"` rather than Git jargon `"Fork"`).
+- **No implementation leaks in UI copy:** Never surface raw Rust `{e:?}` debug output, internal struct field paths, internal jargon (`pole`, `slot`, `leaf text`), or literal Markdown backticks inside plain `label(...)` views.
+- **Local time + relative age:** Format user-facing timestamps in the user's local timezone paired with concise relative age (`"5m ago"`, `"2h ago"`), never raw UTC unless the domain specifically requires UTC.
+- **Units, ranges & truthful readouts:** Label numeric inputs with their unit or range (`px`, `%`, `ms`, `0.0–1.0`), pluralize counts accurately, and never render hardcoded placeholder metrics or summary KPIs that contradict their own detail lists.
+
+### Dynamic backing-surface contrast
+
+`theme.colors().text_secondary` is calibrated against the theme's own chrome surfaces (`background`/`surface`), **not** against arbitrary user-colored or dynamic surfaces (such as a light canvas pasteboard rendered inside a dark studio shell). Whenever text or pills float over a surface whose luminance can diverge from the ambient chrome, resolve ink against the **actual backing color** using `accessible_ink(color, backing, 4.5)` (or `tinted_surface(...)`) rather than reading raw chrome text tokens.
+
+### Preferences & session layout persistence
+
+- **Never keep unwired settings:** If a field is persisted in settings, either wire it visibly or remove it — never expose a dead toggle or carry dead config fields.
+- **Persist workspace geometry automatically:** Remember window size/maximized state and split-pane ratios on close (clamped safely on load) and provide a `Reset Panel Layout` action; keep explicit Preferences focused on user-level defaults (directories, signing IDs, interaction timings, behavior toggles).
+
+---
+
+## 13. Checklist
 
 Before considering a feature complete, verify:
 
@@ -516,8 +555,8 @@ Before considering a feature complete, verify:
 - [ ] Content that can overflow is scrollable
 - [ ] Dimensions scale with theme density
 - [ ] Arrow key navigation works for lists/tabs
-- [ ] All custom interactive views have `role()` and `label()`
-- [ ] No non-functional UI is rendered (search bars that don't search, etc.)
+- [ ] All custom interactive views have `role()`, `label()`, `focusable(true)`, `focused_style(...)`, and live `a11y_selected`/`a11y_expanded`/`a11y_checked` state
+- [ ] No non-functional UI or unwired settings are rendered
 - [ ] Enum-index mappings have a single source of truth
 - [ ] Every state the app can enter has a pointer-only way out
 - [ ] Chrome describes the state that is showing, not the one the app started in
@@ -525,6 +564,10 @@ Before considering a feature complete, verify:
 - [ ] Commands documented as working "anywhere" are app shortcuts, not pane key handlers
 - [ ] Every sort/filter/group control acts on an attribute the view actually displays
 - [ ] Dropdown triggers name their axis, not just their current value
-- [ ] App-level global shortcuts are guarded when any modal is open
+- [ ] App-level global shortcuts are guarded when any modal is open and formatted via `Shortcut::display()` (never hardcoded `"⌘"`/`"Alt+"`)
+- [ ] Icon-only buttons, cryptic badges, truncated labels, and shortcut-backed controls carry tooltips
+- [ ] Destructive actions use proportional `Danger` styling and confirm multi-field wipes or deletes
+- [ ] Filterable/form modals `.request_focus()` their primary input, clear filters on first `Esc`, and wire `Enter` / `.on_submit`
+- [ ] Text and pills over dynamic/user-colored surfaces resolve contrast against the actual backing color
 - [ ] Mutually exclusive option bars use `segmented_control` (with `ControlSize::Small` in dense inspectors/toolbars)
 - [ ] Every state change that alters layout passes the continuity test ([Design Guide §7](DESIGN_GUIDE.md#7-motion-has-personality)): every region it moves is listed, and each moves on one spring or is instant with a written reason

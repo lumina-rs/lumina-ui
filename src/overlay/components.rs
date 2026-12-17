@@ -409,8 +409,6 @@ impl Tooltip {
             return View::new();
         };
 
-        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("tooltip"));
-
         let registration = OverlayRegistration::Tooltip(TooltipRegistration {
             content: self.content,
             shortcut: self.shortcut,
@@ -427,11 +425,21 @@ impl Tooltip {
         // Dropdown or MenuButton) cannot share the same View slot without
         // clobbering their own overlay; wrap them so both registrations survive.
         if trigger.get_user_data::<OverlayRegistration>().is_some() {
+            let wrapper_key = self.key.unwrap_or_else(|| {
+                trigger
+                    .get_key()
+                    .map(|k| format!("{k}__tooltip"))
+                    .unwrap_or_else(|| generate_overlay_key("tooltip"))
+            });
             View::new()
-                .key(stable_key)
+                .key(wrapper_key)
                 .user_data(registration)
                 .child(trigger)
         } else {
+            let stable_key = self
+                .key
+                .or_else(|| trigger.get_key().map(str::to_string))
+                .unwrap_or_else(|| generate_overlay_key("tooltip"));
             trigger.key(stable_key).user_data(registration)
         }
     }
@@ -1622,5 +1630,34 @@ mod tests {
         assert_eq!(view.a11y().role, lumina::Role::Tooltip);
         assert_eq!(view.a11y().label.as_deref(), Some("Save (⌘S)"));
         assert_eq!(view.child_views().len(), 2);
+    }
+
+    #[test]
+    fn tooltip_preserves_trigger_key_when_no_explicit_key_is_set() {
+        // Plain trigger keeps its exact key so callers adding a tooltip never
+        // break keyed lookups, animations, or layout tests.
+        let plain = Tooltip::new("Add overlay")
+            .trigger(View::new().key("add-overlay-btn").text("+ Overlay"))
+            .build();
+        assert_eq!(plain.get_key(), Some("add-overlay-btn"));
+
+        // Explicit Tooltip::key(...) still overrides when desired.
+        let explicit = Tooltip::new("Add overlay")
+            .key("custom-tip-key")
+            .trigger(View::new().key("add-overlay-btn").text("+ Overlay"))
+            .build();
+        assert_eq!(explicit.get_key(), Some("custom-tip-key"));
+
+        // Trigger that already owns an OverlayRegistration keeps its own key
+        // intact inside a distinctly-keyed wrapper.
+        let open = Signal::new(false);
+        let dropdown = Dropdown::new(&open)
+            .key("my-dropdown")
+            .trigger(View::new().text("Menu"))
+            .content(|| View::new().text("Item"))
+            .build();
+        let wrapped = Tooltip::new("Open menu").trigger(dropdown).build();
+        assert_eq!(wrapped.get_key(), Some("my-dropdown__tooltip"));
+        assert_eq!(wrapped.child_views()[0].get_key(), Some("my-dropdown"));
     }
 }
