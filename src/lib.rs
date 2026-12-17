@@ -397,6 +397,83 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
     }
 }
 
+/// Synchronizes the ambient text hit-test cache in place from `source`
+/// without allocating in steady state or during pure scroll-origin shifts.
+#[cfg_attr(not(feature = "app-runner"), allow(dead_code))]
+pub(crate) fn sync_text_hit_cache_from(source: &HashMap<String, TextHitCache>) {
+    if source.is_empty()
+        && TEXT_HIT_CACHE.with(|c| c.borrow().is_empty())
+        && TEXT_GEOMETRY_REVISIONS.with(|c| c.borrow().is_empty())
+        && TEXT_ORIGIN_REVISIONS.with(|c| c.borrow().is_empty())
+    {
+        return;
+    }
+
+    // Collect woken revision signals and update TEXT_HIT_CACHE in place before
+    // dropping all thread-local borrows so woken effects can re-entrantly read
+    // both maps.
+    let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) = TEXT_HIT_CACHE.with(|cell| {
+        let mut current = cell.borrow_mut();
+        let rows_changed = |key: &str| match (current.get(key), source.get(key)) {
+            (Some(was), Some(now)) => was.rows != now.rows || was.line_height != now.line_height,
+            (None, None) => false,
+            _ => true,
+        };
+        let origin_or_rows_changed = |key: &str| match (current.get(key), source.get(key)) {
+            (Some(was), Some(now)) => {
+                was.text_origin != now.text_origin
+                    || was.rows != now.rows
+                    || was.row_bounds != now.row_bounds
+                    || was.line_height != now.line_height
+            }
+            (None, None) => false,
+            _ => true,
+        };
+        let woken = TEXT_GEOMETRY_REVISIONS.with(|cell| {
+            let mut revisions = cell.borrow_mut();
+            let woken = revisions
+                .iter()
+                .filter(|(key, _)| rows_changed(key))
+                .map(|(_, revision)| revision.clone())
+                .collect();
+            revisions.retain(|key, _| source.contains_key(key));
+            woken
+        });
+        let woken_origin = TEXT_ORIGIN_REVISIONS.with(|cell| {
+            let mut revisions = cell.borrow_mut();
+            let woken = revisions
+                .iter()
+                .filter(|(key, _)| origin_or_rows_changed(key))
+                .map(|(_, revision)| revision.clone())
+                .collect();
+            revisions.retain(|key, _| source.contains_key(key));
+            woken
+        });
+
+        current.retain(|k, _| source.contains_key(k));
+        for (k, now) in source {
+            if let Some(was) = current.get_mut(k) {
+                if was.rows == now.rows
+                    && was.row_bounds == now.row_bounds
+                    && was.line_height == now.line_height
+                {
+                    was.text_origin = now.text_origin;
+                } else {
+                    *was = now.clone();
+                }
+            } else {
+                current.insert(k.clone(), now.clone());
+            }
+        }
+
+        (woken, woken_origin)
+    });
+
+    for revision in woken.into_iter().chain(woken_origin) {
+        revision.update(|r| *r = r.wrapping_add(1));
+    }
+}
+
 /// Maps window coordinates to a byte offset in the text identified by `key`.
 ///
 /// Returns `None` if no cache exists for the key or the coordinates
@@ -1269,6 +1346,148 @@ mod text_geometry_tests {
             ),
         ]));
         assert_eq!(runs.get(), 1);
+    }
+
+    /// An effect that reads `key`'s window-space caret rect, and how many times it ran.
+    fn caret_reader(
+        key: &'static str,
+        byte_offset: usize,
+    ) -> (
+        lumina::Effect,
+        Rc<Cell<usize>>,
+        Rc<Cell<Option<lumina::Rect>>>,
+    ) {
+        let runs = Rc::new(Cell::new(0));
+        let last_rect = Rc::new(Cell::new(None));
+        let effect = lumina::Effect::new({
+            let runs = runs.clone();
+            let last_rect = last_rect.clone();
+            move || {
+                last_rect.set(text_caret_rect(key, byte_offset));
+                runs.set(runs.get() + 1);
+            }
+        });
+        (effect, runs, last_rect)
+    }
+
+    #[test]
+    fn sync_from_empty_to_empty_is_noop() {
+        set_text_hit_cache(HashMap::new());
+        let empty = HashMap::new();
+        sync_text_hit_cache_from(&empty);
+        assert!(TEXT_HIT_CACHE.with(|c| c.borrow().is_empty()));
+        assert!(TEXT_GEOMETRY_REVISIONS.with(|c| c.borrow().is_empty()));
+        assert!(TEXT_ORIGIN_REVISIONS.with(|c| c.borrow().is_empty()));
+    }
+
+    #[test]
+    fn sync_from_in_place_tracks_origin_rows_and_removal() {
+        set_text_hit_cache(HashMap::new());
+        let initial = HashMap::from([(
+            "field".to_string(),
+            TextHitCache {
+                text_origin: [10.0, 20.0],
+                rows: vec![vec![(0.0, 0), (8.0, 1)]],
+                row_bounds: vec![(0.0, 20.0)],
+                line_height: 20.0,
+            },
+        )]);
+        sync_text_hit_cache_from(&initial);
+
+        let (_geom_effect, geom_runs) = reader("field");
+        let (_caret_effect, caret_runs, last_caret) = caret_reader("field", 1);
+        assert_eq!(geom_runs.get(), 1);
+        assert_eq!(caret_runs.get(), 1);
+        assert_eq!(
+            last_caret.get(),
+            Some(lumina::Rect::new(18.0, 20.0, 1.0, 20.0))
+        );
+
+        let rows_ptr = TEXT_HIT_CACHE.with(|c| c.borrow()["field"].rows.as_ptr());
+        let bounds_ptr = TEXT_HIT_CACHE.with(|c| c.borrow()["field"].row_bounds.as_ptr());
+
+        // Identical frame: neither revision wakes, existing Vec buffers stay in place.
+        sync_text_hit_cache_from(&initial);
+        assert_eq!(geom_runs.get(), 1);
+        assert_eq!(caret_runs.get(), 1);
+        assert_eq!(
+            TEXT_HIT_CACHE.with(|c| c.borrow()["field"].rows.as_ptr()),
+            rows_ptr
+        );
+
+        // Scroll-only origin shift: wakes caret reader without waking geometry reader
+        // and updates text_origin in place without cloning row buffers.
+        let scrolled = HashMap::from([(
+            "field".to_string(),
+            TextHitCache {
+                text_origin: [10.0, 120.0],
+                rows: vec![vec![(0.0, 0), (8.0, 1)]],
+                row_bounds: vec![(0.0, 20.0)],
+                line_height: 20.0,
+            },
+        )]);
+        sync_text_hit_cache_from(&scrolled);
+        assert_eq!(
+            geom_runs.get(),
+            1,
+            "scroll must not wake with_text_geometry"
+        );
+        assert_eq!(caret_runs.get(), 2, "scroll must wake text_caret_rect");
+        assert_eq!(
+            last_caret.get(),
+            Some(lumina::Rect::new(18.0, 120.0, 1.0, 20.0))
+        );
+        assert_eq!(
+            TEXT_HIT_CACHE.with(|c| c.borrow()["field"].rows.as_ptr()),
+            rows_ptr,
+            "origin-only sync must reuse existing rows allocation"
+        );
+        assert_eq!(
+            TEXT_HIT_CACHE.with(|c| c.borrow()["field"].row_bounds.as_ptr()),
+            bounds_ptr,
+            "origin-only sync must reuse existing row_bounds allocation"
+        );
+
+        // Row mutation: wakes both geometry and caret readers.
+        let edited = HashMap::from([(
+            "field".to_string(),
+            TextHitCache {
+                text_origin: [10.0, 120.0],
+                rows: vec![vec![(0.0, 0), (8.0, 1)], vec![(0.0, 2)]],
+                row_bounds: vec![(0.0, 20.0), (20.0, 20.0)],
+                line_height: 20.0,
+            },
+        )]);
+        sync_text_hit_cache_from(&edited);
+        assert_eq!(geom_runs.get(), 2);
+        assert_eq!(caret_runs.get(), 3);
+
+        // Key removal: wakes both readers (which observe None and re-subscribe)
+        // and prunes the cache entry; a subsequent empty sync prunes unused revisions
+        // once effects are dropped.
+        drop(_geom_effect);
+        drop(_caret_effect);
+        let (_rm_geom_effect, rm_geom_runs) = reader("ephemeral");
+        let (_rm_caret_effect, rm_caret_runs, rm_caret) = caret_reader("ephemeral", 0);
+        let with_ephemeral =
+            HashMap::from([("ephemeral".to_string(), geometry(0.0, vec![vec![(0.0, 0)]]))]);
+        sync_text_hit_cache_from(&with_ephemeral);
+        assert_eq!(rm_geom_runs.get(), 2);
+        assert_eq!(rm_caret_runs.get(), 2);
+        assert!(rm_caret.get().is_some());
+
+        let empty = HashMap::new();
+        sync_text_hit_cache_from(&empty);
+        assert_eq!(rm_geom_runs.get(), 3);
+        assert_eq!(rm_caret_runs.get(), 3);
+        assert_eq!(rm_caret.get(), None);
+        assert!(TEXT_HIT_CACHE.with(|c| c.borrow().is_empty()));
+
+        drop(_rm_geom_effect);
+        drop(_rm_caret_effect);
+        sync_text_hit_cache_from(&empty);
+        assert!(TEXT_GEOMETRY_REVISIONS.with(|c| c.borrow().is_empty()));
+        assert!(TEXT_ORIGIN_REVISIONS.with(|c| c.borrow().is_empty()));
     }
 }
 

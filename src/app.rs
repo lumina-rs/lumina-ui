@@ -3455,8 +3455,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 match result {
                     Ok(Ok(output)) => {
                         // Update text hit-test cache for click-to-position
-                        let hit_caches = renderer.text_hit_caches().clone();
-                        crate::set_text_hit_cache(hit_caches);
+                        crate::sync_text_hit_cache_from(renderer.text_hit_caches());
 
                         // Publish keyboard-occlusion insets to build closures
                         crate::set_safe_area_insets(renderer.safe_area_insets());

@@ -415,25 +415,35 @@ pub fn process_partial_updates<F>(tree: &mut ViewTree, mut on_failure: F) -> usi
 where
     F: FnMut(&str, &LayoutError),
 {
-    let dirty = take_dirty();
-    let mut patched = 0;
-    for key in &dirty {
-        let Some(new_view) = take_pending_view(key.as_ref()) else {
-            continue;
-        };
-        match patch_tree_or_overlay(tree, key.as_ref(), new_view) {
-            Ok(_) => patched += 1,
-            Err(e) => on_failure(key.as_ref(), &e),
+    const MAX_PATCH_PASSES: usize = 8;
+    let mut total_patched = 0;
+    for _ in 0..MAX_PATCH_PASSES {
+        let dirty = take_dirty();
+        if dirty.is_empty() {
+            break;
         }
-    }
-    if patched > 0 {
+        let mut pass_patched = 0;
+        for key in &dirty {
+            let Some(new_view) = take_pending_view(key.as_ref()) else {
+                continue;
+            };
+            match patch_tree_or_overlay(tree, key.as_ref(), new_view) {
+                Ok(_) => pass_patched += 1,
+                Err(e) => on_failure(key.as_ref(), &e),
+            }
+        }
+        if pass_patched == 0 {
+            break;
+        }
         // Re-sync installed flags for nested components created during a
         // parent component's patch_subtree (e.g. NavigationStack screen
         // entries inside a component-wrapped Live Preview), and evict any
-        // nested components removed by the patch.
+        // nested components removed by the patch. Any newly installed child
+        // whose Effect already fired in the same turn drains on the next pass.
         sync_components(tree);
+        total_patched += pass_patched;
     }
-    patched
+    total_patched
 }
 
 /// Synchronises the component registry with `tree`'s current keys (main tree
@@ -1095,6 +1105,55 @@ mod tests {
                 }
             });
             assert_eq!(leaf_text.as_deref(), Some("on"));
+        });
+    }
+
+    #[test]
+    fn newly_mounted_nested_component_dirty_in_same_turn_drains_in_one_call() {
+        with_clean_registry(|| {
+            let show_inner = Signal::new(false);
+            let inner_value = Signal::new("initial");
+
+            let root = component("outer", {
+                let show_inner = show_inner.clone();
+                let inner_value = inner_value.clone();
+                move || {
+                    if show_inner.get() {
+                        View::new().child(component("inner", {
+                            let inner_value = inner_value.clone();
+                            move || View::new().text(inner_value.get())
+                        }))
+                    } else {
+                        View::new().text("placeholder")
+                    }
+                }
+            });
+
+            let mut tree = ViewTree::new(root).expect("initial tree");
+            sync_components(&tree);
+
+            // Outer mounts "inner" (installed=false, built with "initial"), and
+            // then inner's tracked signal mutates in the same turn before
+            // `process_partial_updates` runs (marking "inner" dirty=true while
+            // still installed=false).
+            show_inner.set(true);
+            inner_value.set("updated-same-turn");
+
+            let patched = process_partial_updates(&mut tree, |k, e| {
+                panic!("unexpected patch failure for {k}: {e}");
+            });
+            assert_eq!(
+                patched, 2,
+                "single process_partial_updates call must patch outer then newly installed inner"
+            );
+
+            let mut inner_text = None;
+            tree.for_each_view(|v| {
+                if v.get_key() == Some("inner") {
+                    inner_text = v.text_content().map(|tc| tc.text.clone());
+                }
+            });
+            assert_eq!(inner_text.as_deref(), Some("updated-same-turn"));
         });
     }
 
