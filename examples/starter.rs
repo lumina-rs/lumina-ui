@@ -10,6 +10,8 @@
 //! cargo run --example starter
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Signal, View};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
 use lumina_ui::theme::Space;

@@ -13,6 +13,8 @@
 //! cargo run --example toast_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::time::Duration;
 
 use lumina_ui::prelude::*;

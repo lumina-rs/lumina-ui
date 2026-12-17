@@ -11,6 +11,8 @@
 //!
 //! Keys: T top, B bottom, G row 50,000, S toggle animated jumps, Q quit.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;

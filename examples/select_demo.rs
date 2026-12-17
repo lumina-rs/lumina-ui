@@ -15,6 +15,8 @@
 //! - **⌘D**: Toggle dark/light theme
 //! - **Q / Esc**: Quit
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::WidgetIcons;
 

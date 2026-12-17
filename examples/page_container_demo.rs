@@ -9,6 +9,8 @@
 //! cargo run --example page_container_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina_ui::layout::{label, section, vstack};
 use lumina_ui::theme::Space;
 use lumina_ui::{page, panel};

@@ -6,6 +6,8 @@
 //! cargo ex menu_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina_ui::example_scenes::menu_demo::MenuDemoState;
 use lumina_ui::prelude::*;
 

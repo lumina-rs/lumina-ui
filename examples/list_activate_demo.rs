@@ -7,6 +7,8 @@
 //! cargo run --example list_activate_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::rc::Rc;
 
 use lumina::Signal;

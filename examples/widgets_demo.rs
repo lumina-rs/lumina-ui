@@ -19,6 +19,8 @@
 //! - **⌘1–⌘9, ⌘0** jump straight to sections 1–10.
 //! - **⌘Q** quits.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::example_scenes::widgets_demo::{self, Route, WidgetsDemoState};
 

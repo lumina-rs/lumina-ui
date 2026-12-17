@@ -30,6 +30,8 @@
 //!
 //! Press `Esc` to quit.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::time::Duration;
 
 use lumina::{Key, Shortcut};

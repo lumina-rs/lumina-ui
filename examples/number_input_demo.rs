@@ -15,6 +15,8 @@
 //! cargo run --example number_input_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::layout::{hstack, label, vstack};
 use lumina_ui::theme::Space;

@@ -12,6 +12,8 @@
 //! cargo run --example demo_app
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::layout::{hstack, label, section, spacer, vstack};
 use lumina_ui::theme::Space;

@@ -21,6 +21,8 @@
 //! system back automatically — no wiring in this file: overlays close first,
 //! then the stack pops through the guard.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -121,8 +123,8 @@ struct App {
 
 const FILTER_LABELS: [&str; 3] = ["Available now", "Recently added", "Favorites only"];
 
-// `pub` so the browser harness (examples/navigation_demo_web) can include
-// this file as a module and call the same entry point.
+/// Entry point (`pub` so `examples/navigation_demo_web` can include this file
+/// as a module and call the same entry point).
 pub fn main() {
     let app = App {
         nav: NavPath::new(Route::Library),

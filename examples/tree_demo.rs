@@ -14,6 +14,8 @@
 //! cargo ex tree_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::ScrollController;
 

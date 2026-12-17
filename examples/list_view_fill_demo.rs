@@ -8,6 +8,8 @@
 //! cargo run --example list_view_fill_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::rc::Rc;
 
 use lumina_ui::{ListItem, ListState, Space, label, list_view, vstack};

@@ -14,6 +14,8 @@
 //! cargo ex form_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::example_scenes::form_demo::{self, FormDemoState};
 

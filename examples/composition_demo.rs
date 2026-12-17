@@ -17,6 +17,8 @@
 //! cargo run --example composition_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::cell::Cell;
 
 use lumina::{Signal, View};

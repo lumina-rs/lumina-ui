@@ -15,6 +15,8 @@
 //! cargo run --example responsive_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::View;
 use lumina_ui::layout::{columns, label, section, vstack};
 use lumina_ui::theme::Space;

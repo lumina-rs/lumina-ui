@@ -1,3 +1,9 @@
+# Allow panic-prone helpers in #[test] / #[cfg(test)] code while Cargo.toml
+# keeps them denied across the library, binaries, and examples.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true
+
 # A widget toolkit stores its callbacks as typed fields: nearly every widget
 # owns one or more `Option<Box<dyn Fn(..) -> ..>>` handlers. These score above
 # clippy's default type-complexity threshold of 250 yet read perfectly clearly

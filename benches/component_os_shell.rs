@@ -58,6 +58,8 @@
 //! scene outside an `Effect` exercises an identical partial-update
 //! path with one fewer moving part to reason about.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};

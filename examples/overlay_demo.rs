@@ -15,6 +15,8 @@
 //! cargo ex overlay_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut, Signal};
 
 fn main() {

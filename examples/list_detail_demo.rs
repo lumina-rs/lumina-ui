@@ -9,6 +9,8 @@
 //! cargo run --example list_detail_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Signal, View};
 use lumina_ui::theme::{Space, Theme, ThemeContext};
 use lumina_ui::{

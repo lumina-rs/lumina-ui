@@ -17,6 +17,8 @@
 //! - **Shift + wheel** or trackpad horizontal scroll: scroll the card row
 //! - **Q**: Quit
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Shortcut, Signal};
 use lumina_ui::ScrollController;
 use lumina_ui::example_scenes::scroll_story;

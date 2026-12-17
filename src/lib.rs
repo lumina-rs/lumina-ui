@@ -68,12 +68,6 @@
 //! See the `effects_showcase` example and [`Material`] docs for the full
 //! effects catalog.
 
-#![warn(missing_docs)]
-#![warn(clippy::all)]
-#![cfg_attr(not(test), deny(clippy::unwrap_used))]
-#![cfg_attr(not(test), deny(clippy::expect_used))]
-#![cfg_attr(not(test), deny(clippy::panic))]
-
 // Construction-time developer diagnostics (warn_once! macro)
 mod diagnostics;
 

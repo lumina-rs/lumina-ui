@@ -31,6 +31,8 @@
 //! - **S**: Toggle animation (smooth/instant)
 //! - **Q**: Quit
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use std::rc::Rc;
 
 use lumina::{Key, Modifier, Shortcut, Signal};

@@ -20,6 +20,8 @@
 //! - **R**: Reset all slots
 //! - **Escape**: Quit
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut, Signal};
 use lumina_ui::example_scenes::drag_demo::CardPayload;
 

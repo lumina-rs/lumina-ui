@@ -9,6 +9,8 @@
 //! cargo run --example form_layout_demo
 //! ```
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina_ui::theme::Space;
 use lumina_ui::widgets::text_input;
 use lumina_ui::{SizeClass, TextFieldState, form, label, page, vstack, width_class};

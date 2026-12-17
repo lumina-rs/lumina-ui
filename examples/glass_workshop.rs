@@ -26,6 +26,8 @@
 //!   the backdrop.
 //! - **Cmd/Ctrl+Q**: quit.
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{FileDialog, Key, Modifier, Shortcut};
 use lumina_ui::FileDropEvent;
 use lumina_ui::example_scenes::glass_workshop::{WorkshopState, scene};

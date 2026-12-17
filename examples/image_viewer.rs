@@ -53,6 +53,9 @@
 //! runner suppresses an app-level `Escape` the tree already consumed, so the
 //! library still clears its selection with it.
 //!
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Modifier, Shortcut};
 use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driver};
 

@@ -16,6 +16,8 @@
 //! - **Mouse wheel**: Scroll the content
 //! - **Q**: Quit
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina::{Key, Shortcut};
 use lumina_ui::ScrollController;
 

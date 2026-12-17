@@ -16,6 +16,8 @@
 //! - **Mouse** — Move over shapes for cursor-tracking effects
 //! - **Q/Escape** — Quit
 
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
 use lumina_ui::prelude::*;
 
 // =============================================================================
