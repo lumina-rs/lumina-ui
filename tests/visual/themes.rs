@@ -10,9 +10,9 @@ use lumina::layout::{PositionedText, ViewTree};
 use lumina::testing::{Fuzz, compare_renders};
 use lumina::{Color, ColorScheme, PointerEvent, PointerEventKind, Role, Shadow, ViewId};
 use lumina_ui::theme::{
-    AquaTheme, BreezeTheme, ButtonSurface, HighContrastTheme, Theme, VistaTheme, Win11Theme,
-    aqua_palette as aqua, high_contrast_palette as hc, vista_palette as vista,
-    win11_palette as win11,
+    AdwaitaTheme, AquaTheme, BreezeTheme, ButtonSurface, HighContrastTheme, Theme, VistaTheme,
+    Win11Theme, adwaita_palette as adwaita, aqua_palette as aqua, high_contrast_palette as hc,
+    vista_palette as vista, win11_palette as win11,
 };
 use lumina_ui::widgets::ButtonVariant;
 
@@ -800,6 +800,24 @@ fn theme_faces_are_live() {
         ButtonVariant::Danger,
     ] {
         assert_faces_are_live(&mut harness, "breeze", &breeze, variant);
+    }
+
+    let adwaita_light = AdwaitaTheme::new();
+    for variant in [
+        ButtonVariant::Primary,
+        ButtonVariant::Secondary,
+        ButtonVariant::Danger,
+    ] {
+        assert_faces_are_live(&mut harness, "adwaita", &adwaita_light, variant);
+    }
+
+    let adwaita_dark = AdwaitaTheme::dark();
+    for variant in [
+        ButtonVariant::Primary,
+        ButtonVariant::Secondary,
+        ButtonVariant::Danger,
+    ] {
+        assert_faces_are_live(&mut harness, "adwaita_dark", &adwaita_dark, variant);
     }
 }
 
@@ -1641,6 +1659,87 @@ fn breeze_buttons() {
         "Off",
         b.disabled_background.expect("Breeze names it"),
         b.disabled_text.expect("Breeze names it"),
+    );
+}
+
+// =============================================================================
+// Adwaita (GNOME / libadwaita)
+// =============================================================================
+
+/// Adwaita Light sweep: `#3584E4` suggested-action button with white ink,
+/// borderless tonal secondary button, solid `#E01B24` destructive button,
+/// borderless filled text entry, borderless 46x26 pill switch, and white
+/// circular slider thumb inside a 12px libadwaita card.
+#[test]
+fn adwaita_widgets() {
+    let mut harness = harness(580, 580);
+    let scene = harness
+        .render("adwaita_widgets", scenes::adwaita_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    assert_eq!(theme.colors().primary, adwaita::ACCENT);
+    assert_eq!(theme.colors().background, adwaita::LIGHT_BACKGROUND);
+    assert_page_fills(&scene);
+
+    let apply = runs_reading(tree, "Apply")[0].view_id;
+    assert_eq!(style(tree, apply).background, adwaita::ACCENT);
+    assert_no_border(tree, apply, "Adwaita Light primary");
+
+    let cancel = runs_reading(tree, "Cancel")[0].view_id;
+    assert_eq!(style(tree, cancel).background, adwaita::LIGHT_CONTROL_FILL);
+    assert_no_border(tree, cancel, "Adwaita Light secondary");
+
+    let delete = runs_reading(tree, "Delete")[0].view_id;
+    assert_eq!(style(tree, delete).background, adwaita::LIGHT_ERROR);
+    assert_no_border(tree, delete, "Adwaita Light danger");
+
+    let field = keyed(tree, "field");
+    assert_eq!(style(tree, field).background, adwaita::LIGHT_CONTROL_FILL);
+    assert_no_border(tree, field, "Adwaita Light filled entry");
+
+    let state = harness.context_mut().interaction_state_mut();
+    assert_same_color(
+        effective_style(tree, state, control_of(tree, "Wi-Fi")).background,
+        adwaita::ACCENT,
+        "on-state switch fills with GNOME blue",
+    );
+    let thumb_id = keyed(tree, "slider__thumb");
+    assert_eq!(style(tree, thumb_id).background, Color::WHITE);
+}
+
+/// Adwaita Dark sweep: `#222226` window, `#303035` lifted card, borderless
+/// tonal secondary button, `#C01C28` destructive fill, and GNOME blue accent
+/// across suggested-action button and on-state switch.
+#[test]
+fn adwaita_dark_widgets() {
+    let mut harness = harness(580, 580);
+    let scene = harness
+        .render("adwaita_dark_widgets", scenes::adwaita_dark_widgets())
+        .expect("render");
+    let tree = &scene.tree;
+    let theme = theme();
+    assert_eq!(theme.colors().primary, adwaita::ACCENT);
+    assert_eq!(theme.colors().background, adwaita::DARK_BACKGROUND);
+    assert_page_fills(&scene);
+
+    let apply = runs_reading(tree, "Apply")[0].view_id;
+    assert_eq!(style(tree, apply).background, adwaita::ACCENT);
+    assert_no_border(tree, apply, "Adwaita Dark primary");
+
+    let cancel = runs_reading(tree, "Cancel")[0].view_id;
+    assert_eq!(style(tree, cancel).background, adwaita::DARK_CONTROL_FILL);
+    assert_no_border(tree, cancel, "Adwaita Dark secondary");
+
+    let delete = runs_reading(tree, "Delete")[0].view_id;
+    assert_eq!(style(tree, delete).background, adwaita::DARK_DESTRUCTIVE);
+    assert_no_border(tree, delete, "Adwaita Dark danger");
+
+    let state = harness.context_mut().interaction_state_mut();
+    assert_same_color(
+        effective_style(tree, state, control_of(tree, "Wi-Fi")).background,
+        adwaita::ACCENT,
+        "dark on-state switch fills with GNOME blue",
     );
 }
 

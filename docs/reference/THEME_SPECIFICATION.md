@@ -681,6 +681,30 @@ let theme = DefaultTheme {
 - No `with_accent()` — KDE rebrands its accent through the color scheme, and
   the scheme's hover/pressed rows are what this theme pins, not derivations
 
+### AdwaitaTheme (GNOME / libadwaita)
+
+- Accent: `#3584E4` (`--accent-blue`, white ink) — shared across suggested
+  actions, active switches, checked boxes, solid-disc radio buttons, slider
+  fills, and progress bars
+- Flat & tonal: borderless controls (`6px` radius) whose standard secondary
+  faces use translucent cool-neutral fills (`#E6E6E9` light / `#3E3E44` dark)
+  stepping darker/lighter on hover and press; solid `#3584E4` suggested-action
+  primary buttons and solid `#E01B24` / `#C01C28` destructive danger buttons;
+  `12px` card/menu/popover surfaces and `15px` dialog shells
+- Appearances: `new()` (Adwaita Light, `#FAFAFB` window / `#FFFFFF` cards) and
+  `dark()` (Adwaita Dark, `#222226` window / `#303035` cards / `#38383D`
+  elevated dialogs & popovers), sourced from libadwaita 1.7+ cool-neutral
+  tokens
+- Controls: `TextFieldVariant::Filled` borderless tonal entries (`34px` tall),
+  borderless `46×26` pill switches with white circular knobs, solid-disc radio
+  buttons (`RadioTheme::checked_background`), `20px` white circular slider
+  thumbs over `4px` pill tracks, and dark floating tooltips/toasts in both
+  modes
+- GNOME-specific behavior: confirm button trailing (`Cancel  Save`), inset row
+  separators (`12px`), overshoot glow scrolling (`ScrollOverscroll::Glow`),
+  keyboard-only 2px blue focus rings, 15px body / 14px control text, and
+  critically damped 200ms transitions
+
 ### `with_accent()` Propagation
 
 Both named themes support `with_accent(accent: Color)` which updates:

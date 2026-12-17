@@ -81,20 +81,21 @@ pub use lumina::clone;
 // Theming system
 pub mod theme;
 pub use theme::{
-    AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContrastGrade, ControlPlacement,
-    ControlShape, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle,
-    FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor,
-    InteractionFeedback, MagnifierStyle, MagnifierTheme, MotionProfile, ObsidianTheme, Oklch,
-    Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, Space,
-    SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, SurfaceRamp, TextColorRole,
-    TextDensity, TextFieldVariant, TextMetrics, TextTier, TextTierStyle, TextWeightRole,
-    ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface, TypeRamp, TypeScale, VistaTheme,
-    Win11Theme, accessible_ink, aqua_palette, best_ink, breeze_palette, composite_over,
-    contrast_ratio, derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
-    derive_surface_ramp, ember_palette, frosted_palette, glass_dark_palette, glass_palette,
-    high_contrast_palette, nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette,
-    retint_hue, solstice_palette, system_font_family, tinted_surface, tonal_surface, vista_palette,
-    win11_palette, with_dark_theme, with_light_theme, with_theme,
+    AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContrastGrade,
+    ControlPlacement, ControlShape, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme,
+    FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme,
+    HighContrastTheme, HighlightAnchor, InteractionFeedback, MagnifierStyle, MagnifierTheme,
+    MotionProfile, ObsidianTheme, Oklch, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel,
+    ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel,
+    SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
+    TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface,
+    TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette, aqua_palette,
+    best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring, derive_hover,
+    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette, frosted_palette,
+    glass_dark_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
+    nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
+    system_font_family, tinted_surface, tonal_surface, vista_palette, win11_palette,
+    with_dark_theme, with_light_theme, with_theme,
 };
 #[cfg(feature = "serde")]
 pub use theme::{

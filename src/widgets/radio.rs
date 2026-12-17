@@ -41,6 +41,7 @@ struct RadioThemeColors {
     // Circle colors
     unchecked_border: Color,
     checked_border: Color,
+    checked_background: Option<Color>,
     dot_color: Color,
     hover_bg: Color,
     circle_gloss: Option<Gloss>,
@@ -84,6 +85,7 @@ impl RadioThemeColors {
         Self {
             unchecked_border: radio.unchecked_border.unwrap_or(colors.border),
             checked_border: radio.checked_border.unwrap_or(colors.primary),
+            checked_background: radio.checked_background,
             dot_color: radio.dot_color.unwrap_or(colors.primary),
             hover_bg: radio.hover_color.unwrap_or(colors.hover_overlay),
             circle_gloss: radio.circle_gloss.clone(),
@@ -398,8 +400,11 @@ fn build_radio_view(
     }
     if let Some(gloss) = &checked_gloss {
         circle_selected = gloss.apply_override(circle_selected);
+    } else if let Some(bg) = tc.checked_background {
+        let fill = if disabled { bg.with_alpha(0.3) } else { bg };
+        circle_selected = circle_selected.background(fill);
     }
-    if !disabled || checked_gloss.is_some() {
+    if !disabled || checked_gloss.is_some() || tc.checked_background.is_some() {
         circle_view = circle_view.selected_style(circle_selected);
     }
 
@@ -875,5 +880,19 @@ mod tests {
             dot_mid > 0.0 && dot_mid < 1.0,
             "radio dot must spring mid-flight, got {dot_mid}"
         );
+    }
+
+    #[test]
+    fn checked_background_populates_selected_circle_fill() {
+        use crate::theme::{AdwaitaTheme, adwaita_palette};
+        let adwaita = AdwaitaTheme::new();
+        let view = radio_button("GNOME", true).theme(&adwaita).build();
+        let circle = &view.child_views()[0];
+        let sel = circle
+            .interactive_styles()
+            .and_then(|s| s.selected())
+            .expect("adwaita radio circle carries selected_style");
+        assert_eq!(sel.background, Some(adwaita_palette::ACCENT));
+        assert_eq!(sel.border_color, Some(adwaita_palette::ACCENT));
     }
 }

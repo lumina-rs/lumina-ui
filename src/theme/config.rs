@@ -33,9 +33,9 @@ use super::color_math::{
     derive_pressed, derive_semantic_harmonics, derive_surface_ramp, retint_hue,
 };
 use super::{
-    AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme, CheckboxTheme,
-    ControlShape, DefaultTheme, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme,
-    FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme, IconButtonMetrics,
+    AdwaitaTheme, AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme,
+    CheckboxTheme, ControlShape, DefaultTheme, Density, DialogTheme, DragTheme, ElevationStyle,
+    EmberTheme, FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme, IconButtonMetrics,
     InteractionFeedback, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile,
     ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
     ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
@@ -121,6 +121,8 @@ pub const BUILTIN_THEME_NAMES: &[&str] = &[
     "win11_dark",
     "breeze_light",
     "breeze_dark",
+    "adwaita_light",
+    "adwaita_dark",
     "high_contrast",
     "high_contrast_dark",
 ];
@@ -152,6 +154,8 @@ pub fn resolve_builtin_theme(name: &str) -> Option<Box<dyn Theme>> {
         "win11_dark" => Some(Box::new(Win11Theme::dark())),
         "breeze" | "breeze_light" => Some(Box::new(BreezeTheme::new())),
         "breeze_dark" => Some(Box::new(BreezeTheme::dark())),
+        "adwaita" | "adwaita_light" => Some(Box::new(AdwaitaTheme::new())),
+        "adwaita_dark" => Some(Box::new(AdwaitaTheme::dark())),
         "high_contrast" | "high_contrast_light" => Some(Box::new(HighContrastTheme::new())),
         "high_contrast_dark" => Some(Box::new(HighContrastTheme::dark())),
         _ => None,
@@ -1487,6 +1491,14 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "radio.checked_border") {
             cfg.radio.checked_border = Some(accent);
         }
+        if !is_explicit(explicit, "radio.checked_background")
+            && base.radio.checked_background.is_some()
+        {
+            cfg.radio.checked_background = Some(accent);
+        }
+        if !is_explicit(explicit, "radio.dot_color") && base.radio.checked_background.is_some() {
+            cfg.radio.dot_color = Some(on_accent);
+        }
         if !is_explicit(explicit, "radio.checked_gloss")
             && let Some(ref mut gloss) = cfg.radio.checked_gloss
         {
@@ -2716,6 +2728,30 @@ ghost_text_color = "$primary"
         assert!(
             retinted_mid.r > base_mid.r,
             "Aqua checked gloss should retint toward the custom primary hue"
+        );
+    }
+
+    #[test]
+    fn adwaita_primary_cascade_updates_solid_button_and_radio_disc() {
+        let adw =
+            CustomTheme::from_toml("base = \"adwaita_light\"\n\n[colors]\nprimary = \"#2EC27E\"\n")
+                .expect("adwaita custom parses");
+        assert!(color_close(
+            adw.button().primary_background.unwrap(),
+            Color::hex(0x2EC27E)
+        ));
+        assert!(color_close(
+            adw.radio().checked_background.unwrap(),
+            Color::hex(0x2EC27E)
+        ));
+        let adw_base = AdwaitaTheme::new();
+        assert!(color_close(
+            adw.button().secondary_text.unwrap(),
+            adw_base.button().secondary_text.unwrap()
+        ));
+        assert_eq!(
+            adw.button().secondary_border,
+            Some((0.0, Color::TRANSPARENT))
         );
     }
 }

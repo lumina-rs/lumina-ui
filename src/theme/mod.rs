@@ -17,6 +17,7 @@
 //! | [`VistaTheme`] | Windows Aero glass over two-tone glossy controls |
 //! | [`Win11Theme`] | Windows 11 Fluent 2 / WinUI 3 — Light and Dark |
 //! | [`BreezeTheme`] | KDE Plasma flat controls — Breeze Light and Dark |
+//! | [`AdwaitaTheme`] | GNOME / libadwaita tonal controls — Adwaita Light and Dark |
 //! | [`DefaultTheme`] | Clean, accessible baseline theme |
 //!
 //! # Choosing a Theme
@@ -57,6 +58,7 @@
 //! };
 //! ```
 
+mod adwaita;
 mod aqua;
 mod breeze;
 pub mod color_math;
@@ -72,6 +74,7 @@ mod solstice;
 mod vista;
 mod win11;
 
+pub use adwaita::{AdwaitaTheme, palette as adwaita_palette};
 pub use aqua::{AquaTheme, palette as aqua_palette};
 pub use breeze::{BreezeTheme, palette as breeze_palette};
 pub use color_math::{
@@ -2877,6 +2880,18 @@ pub struct RadioTheme {
         )
     )]
     pub checked_border: Option<Color>,
+    /// Selected circle background fill color. `None` = outline-only circle
+    /// (default). Set to the theme accent alongside a white [`dot_color`](Self::dot_color)
+    /// for solid-disc radio buttons (e.g. GNOME Adwaita).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub checked_background: Option<Color>,
     /// Inner dot color when selected.
     #[cfg_attr(
         feature = "serde",
@@ -2944,7 +2959,8 @@ impl Default for RadioTheme {
             text: TextTier::Control,
             unchecked_border: None, // Falls back to theme.colors.border
             checked_border: None,   // Falls back to theme.colors.primary
-            dot_color: None,        // Falls back to theme.colors.primary
+            checked_background: None,
+            dot_color: None, // Falls back to theme.colors.primary
             hover_color: None,
             corner_radius: None, // Fully round by default
             dot_corner_radius: None,
@@ -7536,6 +7552,8 @@ mod tests {
             ("win11-dark", Box::new(Win11Theme::dark())),
             ("breeze", Box::new(BreezeTheme::new())),
             ("breeze-dark", Box::new(BreezeTheme::dark())),
+            ("adwaita", Box::new(AdwaitaTheme::new())),
+            ("adwaita-dark", Box::new(AdwaitaTheme::dark())),
             ("ember", Box::new(EmberTheme::new())),
             ("solstice", Box::new(SolsticeTheme::new())),
         ];
@@ -7588,6 +7606,7 @@ mod tests {
             ("Obsidian", Box::new(ObsidianTheme::new()) as Box<dyn Theme>),
             ("Ember", Box::new(EmberTheme::new())),
             ("Solstice", Box::new(SolsticeTheme::new())),
+            ("Adwaita Dark", Box::new(AdwaitaTheme::dark())),
         ] {
             let c = theme.colors();
 

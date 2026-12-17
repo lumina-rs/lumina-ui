@@ -4190,6 +4190,125 @@ pub fn breeze_list_selection() -> View {
 }
 
 // =============================================================================
+// Adwaita (GNOME / libadwaita) Scenes
+// =============================================================================
+
+/// Adwaita Light widget sweep inside a 12px-rounded libadwaita card over the
+/// `#FAFAFB` cool-neutral window background.
+pub fn adwaita_widgets() -> View {
+    use lumina_ui::theme::AdwaitaTheme;
+    adwaita_widgets_with(AdwaitaTheme::new(), AdwaitaTheme::dark(), 0)
+}
+
+/// Adwaita Dark widget sweep inside a 12px-rounded `#303035` card over the
+/// `#222226` cool-neutral dark window background.
+pub fn adwaita_dark_widgets() -> View {
+    use lumina_ui::theme::AdwaitaTheme;
+    adwaita_widgets_with(AdwaitaTheme::dark(), AdwaitaTheme::new(), 1)
+}
+
+fn adwaita_widgets_with(
+    adwaita: lumina_ui::theme::AdwaitaTheme,
+    alt: lumina_ui::theme::AdwaitaTheme,
+    mode_idx: usize,
+) -> View {
+    use lumina_ui::label;
+    use lumina_ui::widgets::{
+        progress_bar, radio_group, scroll_view, select_static, slider, toggle,
+    };
+    ThemeContext::set_current(ThemeContext::new(adwaita.clone(), alt));
+
+    let text_state = TextFieldState::new("Adwaita");
+    let slider_val = Signal::new(65.0f32);
+    let on = Signal::new(true);
+    let off = Signal::new(false);
+    let choice = Signal::new(1usize);
+
+    let bg = adwaita.colors().background;
+    let surface = adwaita.colors().surface;
+    let divider = adwaita.colors().divider;
+
+    let scroll_items = vstack((1..=12).map(|i| label(format!("Row {i}")).build()))
+        .gap(Space::Xs)
+        .build()
+        .with_style(|s| s.padding(Space::Sm));
+    let scroller = scroll_view(scroll_items)
+        .viewport_height(84.0)
+        .content_height(240.0)
+        .theme(&adwaita)
+        .build()
+        .with_style(move |s| {
+            s.width_percent(100.0)
+                .background(surface)
+                .border(1.0, divider)
+                .corner_radius(Radius::Px(6.0))
+        });
+
+    let card = vstack([
+        hstack([
+            button("Cancel")
+                .variant(ButtonVariant::Secondary)
+                .theme(&adwaita)
+                .build(),
+            button("Apply").theme(&adwaita).build(),
+            button("Delete")
+                .variant(ButtonVariant::Danger)
+                .theme(&adwaita)
+                .build(),
+            button("Flat")
+                .variant(ButtonVariant::Ghost)
+                .theme(&adwaita)
+                .build(),
+        ])
+        .gap(Space::Sm)
+        .build(),
+        tabs_static(&["Appearance", "Multitasking", "Sound"], 0)
+            .theme(&adwaita)
+            .build(),
+        hstack([
+            text_input(&text_state)
+                .theme(&adwaita)
+                .placeholder("Search settings")
+                .key("field")
+                .build()
+                .with_style(|s| s.flex_grow(1.0).min_width(140.0)),
+            select_static(&["Light", "Dark"], Some(mode_idx))
+                .theme(&adwaita)
+                .build()
+                .with_style(|s| s.min_width(120.0)),
+        ])
+        .gap(Space::Sm)
+        .build(),
+        hstack([
+            checkbox(true, "Night Light").theme(&adwaita).build(),
+            checkbox(false, "Dim Screen").theme(&adwaita).build(),
+            toggle(&on, "Wi-Fi").theme(&adwaita).build(),
+            toggle(&off, "Airplane").theme(&adwaita).build(),
+        ])
+        .gap(Space::Px(14.0))
+        .build(),
+        radio_group(&["Default", "Dark", "High Contrast"], &choice)
+            .horizontal()
+            .theme(&adwaita)
+            .build(),
+        slider(&slider_val).theme(&adwaita).key("slider").build(),
+        progress_bar(0.65).theme(&adwaita).build(),
+        scroller,
+    ])
+    .gap(Space::Px(12.0))
+    .build()
+    .with_style(move |s| {
+        s.padding(Space::Px(16.0))
+            .background(surface)
+            .border(1.0, divider)
+            .corner_radius(Radius::Px(12.0))
+    });
+
+    center_in_frame(card)
+        .with_style(move |s| s.width_percent(100.0).height_percent(100.0).background(bg))
+}
+
+// =============================================================================
 // Glass Workshop Scenes
 // =============================================================================
 
