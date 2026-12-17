@@ -386,10 +386,33 @@ impl WidgetsDemoState {
         self.theme_choice.get().unwrap_or(1).min(THEME_COUNT - 1)
     }
 
+    /// Installs the ambient theme matching the picker's current choice.
+    pub fn apply_theme(&self) {
+        let idx = self
+            .theme_choice
+            .get_untracked()
+            .unwrap_or(1)
+            .min(THEME_COUNT - 1);
+        install_theme(idx);
+    }
+
+    /// Selects and installs the theme at `index` in one atomic transaction.
+    pub fn set_theme(&self, index: usize) {
+        let clamped = index.min(THEME_COUNT - 1);
+        lumina::batch(|| {
+            install_theme(clamped);
+            self.theme_choice.set(Some(clamped));
+        });
+    }
+
     /// Advances to the next theme, wrapping — what ⌘/Ctrl-D is bound to.
     pub fn cycle_theme(&self) {
-        self.theme_choice
-            .set(Some(next_theme_index(self.theme_index())));
+        let current = self
+            .theme_choice
+            .get_untracked()
+            .unwrap_or(1)
+            .min(THEME_COUNT - 1);
+        self.set_theme(next_theme_index(current));
     }
 }
 
@@ -400,8 +423,6 @@ impl WidgetsDemoState {
 /// Builds the gallery: the navigation stack, the section drawer wrapped around
 /// it, and the toast layer over both.
 pub fn scene(state: &WidgetsDemoState, theme_index: usize) -> View {
-    install_theme(theme_index);
-
     let stack = NavigationStack::new(&state.nav)
         // Wider than the 20 px default so the back-swipe clears the OS gesture
         // zone on a touch screen.

@@ -70,10 +70,8 @@ fn main() {
             let rebuild_count = rebuild_count.clone();
 
             move |_cx| {
-                let dark = lumina_ui::preferences().color_scheme.is_dark();
                 let current_overscroll = overscroll_mode.get();
                 lumina_ui::example_scenes::scroll_demos::scroll_scene(
-                    dark,
                     &scroll,
                     current_overscroll,
                     rebuild_count.get_untracked(),

@@ -1,9 +1,9 @@
 //! Scene function for `examples/menu_demo.rs`.
 
-use lumina::{ColorScheme, Key, Modifier, Shortcut, Signal, View};
+use lumina::{Key, Modifier, Shortcut, Signal, View};
 
 use crate::layout::{label, vstack};
-use crate::theme::{Space, ThemeContext};
+use crate::theme::Space;
 use crate::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
 
 /// Persistent reactive state for the menu demo.
@@ -81,12 +81,6 @@ impl MenuDemoState {
 /// The example creates `MenuDemoState` and wires matching keyboard shortcuts;
 /// this function builds the view for a single frame.
 pub fn scene(dark: bool, state: &MenuDemoState) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
     let action = |name: &'static str| {
         let state = state.clone();
         move || state.trigger(name)

@@ -49,13 +49,7 @@ fn main() {
             let nodes = nodes.clone();
 
             move |_cx| {
-                lumina_ui::example_scenes::tree_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
-                    &nodes,
-                    &expanded,
-                    &selected,
-                    &scroll,
-                )
+                lumina_ui::example_scenes::tree_demo::scene(&nodes, &expanded, &selected, &scroll)
             }
         })
         .run()

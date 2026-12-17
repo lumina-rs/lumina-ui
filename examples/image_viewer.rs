@@ -61,6 +61,7 @@ use lumina_ui::example_scenes::image_viewer::{ViewerState, scene, transform_driv
 
 fn main() {
     let state = ViewerState::with_samples();
+    state.apply_theme();
 
     let mut app = lumina_ui::app("Photos")
         .size(1100, 760)

@@ -40,13 +40,7 @@ fn main() {
             let show_modal = show_modal.clone();
             let status = status.clone();
 
-            move |_cx| {
-                lumina_ui::example_scenes::overlay_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
-                    &show_modal,
-                    &status,
-                )
-            }
+            move |_cx| lumina_ui::example_scenes::overlay_demo::scene(&show_modal, &status)
         })
         .run()
         .expect("failed to run app");

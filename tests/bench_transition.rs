@@ -54,7 +54,7 @@ fn relayout(
 /// gallery root.
 fn settled_tree(harness: &mut WidgetTestHarness, theme: usize) -> (ViewTree, WidgetsDemoState) {
     let state = WidgetsDemoState::new();
-    state.theme_choice.set(Some(theme));
+    state.set_theme(theme);
 
     let mut tree =
         ViewTree::new(harness.app_root(widgets_demo::scene(&state, theme))).expect("tree");

@@ -2,7 +2,7 @@
 
 use std::collections::HashSet;
 
-use lumina::{ColorScheme, Radius, Signal, Style, View};
+use lumina::{Radius, Signal, Style, View};
 
 use crate::ScrollController;
 use crate::component::component;
@@ -104,18 +104,11 @@ pub fn count_visible(nodes: &[TreeNode<String>], expanded: &HashSet<u64>) -> usi
 
 /// Builds the tree demo view.
 pub fn scene(
-    dark: bool,
     nodes: &[TreeNode<String>],
     expanded: &Signal<HashSet<u64>>,
     selected: &Signal<Option<u64>>,
     scroll: &ScrollController,
 ) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
     let theme = ThemeContext::current_theme();
     let colors = theme.colors().clone();
     let item_height = theme.list().item_height;

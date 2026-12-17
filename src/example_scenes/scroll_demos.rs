@@ -1,6 +1,6 @@
 //! Scene functions for scroll-related examples.
 
-use lumina::{Color, ColorScheme, FlexDirection, Radius, Style, View};
+use lumina::{Color, FlexDirection, Radius, Style, View};
 
 use crate::ScrollOverscroll;
 use crate::component::component;
@@ -29,7 +29,6 @@ fn quad_colors() -> [Color; 6] {
 
 /// Builds the scroll quads demo view (colored rectangles, no text).
 pub fn scroll_quads_scene(scroll: &ScrollController) -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
 
@@ -93,7 +92,6 @@ const HORIZ_ITEM_GAP: f32 = 12.0;
 
 /// Builds the horizontal scroll demo view.
 pub fn horizontal_scroll_scene(scroll: &ScrollController) -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
 
@@ -227,17 +225,10 @@ fn overscroll_label(mode: ScrollOverscroll) -> &'static str {
 
 /// Builds the full scroll demo view with stats and overscroll mode display.
 pub fn scroll_scene(
-    dark: bool,
     scroll: &ScrollController,
     overscroll: ScrollOverscroll,
     rebuild_count: u32,
 ) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
     let colors = ThemeContext::current_theme().colors().clone();
 
     let content = build_scroll_content();

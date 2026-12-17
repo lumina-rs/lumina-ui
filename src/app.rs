@@ -2138,9 +2138,10 @@ impl RunnerState {
         self._build_effect = Some(Effect::new(move || {
             // Track blink_tick so the Effect re-runs when cursor phase changes
             let _ = blink_tick.get();
-            // Every build reads the ambient theme, and which theme that is
-            // follows the preferences.
-            let _ = crate::preferences();
+            // Every build reads the ambient theme — tracking it here subscribes
+            // the app to display preferences, `ThemeContext::set_current(...)`,
+            // and `ctx.set(...)` on the ambient context.
+            let _ = crate::theme::ThemeContext::current_theme();
             crate::reset_build_ids();
             let cx = AppContext {
                 window: active_window.borrow().clone(),
@@ -2509,7 +2510,7 @@ pub(crate) fn resolve_clear_color(background: Option<&BackgroundSource>) -> wgpu
     let bg = match background {
         Some(BackgroundSource::Static(c)) => *c,
         Some(BackgroundSource::Reactive(s)) => s.get(),
-        None => ThemeContext::current_theme().colors().background,
+        None => ThemeContext::current_theme_untracked().colors().background,
     };
     wgpu::Color {
         r: bg.r as f64,
@@ -3335,7 +3336,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // motion profile is the ambient spring for every interactive
                 // view that doesn't set its own; reading them per frame keeps
                 // a theme switch in step without an extra effect.
-                renderer.set_design_tokens(ThemeContext::current_theme().tokens());
+                renderer.set_design_tokens(ThemeContext::current_theme_untracked().tokens());
                 let (w, h) = renderer.size();
                 #[cfg(feature = "profiler")]
                 let view_tree_layout_start = Instant::now();

@@ -388,11 +388,17 @@ impl ThemeContext {
     // Ambient (thread-local) theme
     // =========================================================================
 
-    /// Sets the ambient theme context for the current thread.
+    /// Sets the ambient theme context for the current thread and notifies
+    /// reactive observers.
     ///
     /// Once set, all widgets created on this thread automatically use this
-    /// theme — no `.theme()` calls needed. Call this once at app startup
-    /// after creating your theme.
+    /// theme — no `.theme()` calls needed. Calling this at runtime (from a
+    /// click handler, shortcut, or state transition) automatically rebuilds
+    /// the running [`App`](crate::App) and re-runs any [`Effect`](lumina::Effect)
+    /// that read [`current_theme()`](Self::current_theme).
+    ///
+    /// Call this during startup or inside event/state handlers — not inside a
+    /// view build closure.
     ///
     /// # Example
     ///
@@ -409,6 +415,10 @@ impl ThemeContext {
         AMBIENT_THEME.with(|cell| {
             *cell.borrow_mut() = Some(ctx);
         });
+        // `AMBIENT_THEME` borrow is dropped above so reactive effects notified
+        // synchronously below can read `current_theme()` without re-entering.
+        let version = ambient_theme_version();
+        version.set(version.get_untracked().wrapping_add(1));
     }
 
     /// Sets the [`system`](Self::system) context if no ambient theme has
@@ -432,16 +442,32 @@ impl ThemeContext {
         })
     }
 
-    /// Returns the ambient theme in effect.
+    /// Returns the ambient theme in effect, tracking this read for reactive
+    /// updates.
     ///
     /// Inside [`with_theme`], [`with_dark_theme`], or [`with_light_theme`],
     /// returns the active scoped theme. Otherwise returns the theme from
     /// [`set_current()`](Self::set_current) or a [`system`](Self::system)
-    /// context.
+    /// context and subscribes the current [`Effect`](lumina::Effect) to
+    /// [`set_current()`](Self::set_current), [`set()`](Self::set), and display
+    /// [`preferences`](crate::preferences).
     ///
     /// Widget constructors call this internally — you rarely need to call
     /// it directly.
     pub fn current_theme() -> Rc<dyn Theme> {
+        if let Some(scoped) = current_scoped_theme() {
+            return scoped;
+        }
+        let _ = ambient_theme_version().get();
+        Self::with_current(Self::get)
+    }
+
+    /// Returns the ambient theme in effect without recording a reactive
+    /// dependency.
+    ///
+    /// Use in event handlers or render-time queries that should not subscribe
+    /// an enclosing [`Effect`](lumina::Effect).
+    pub fn current_theme_untracked() -> Rc<dyn Theme> {
         if let Some(scoped) = current_scoped_theme() {
             return scoped;
         }
@@ -468,8 +494,13 @@ use std::sync::Arc;
 
 thread_local! {
     static AMBIENT_THEME: RefCell<Option<ThemeContext>> = const { RefCell::new(None) };
+    static AMBIENT_THEME_VERSION: OnceCell<Signal<u64>> = const { OnceCell::new() };
     static DEFAULT_THEME: OnceCell<ThemeContext> = const { OnceCell::new() };
     static THEME_SCOPE_STACK: RefCell<Vec<Rc<dyn Theme>>> = const { RefCell::new(Vec::new()) };
+}
+
+fn ambient_theme_version() -> Signal<u64> {
+    AMBIENT_THEME_VERSION.with(|cell| cell.get_or_init(|| Signal::new(0)).clone())
 }
 
 /// RAII guard that pops a pushed scoped [`Theme`] on drop (including on panic).
@@ -7644,6 +7675,89 @@ mod tests {
         let theme = ThemeContext::current_theme();
         let bg_lum = theme.colors().background.luminance();
         assert!(bg_lum > 0.5, "Second set_current should override the first");
+
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn set_current_notifies_effect_reading_current_theme() {
+        ThemeContext::set_current(ThemeContext::new(
+            ObsidianTheme::new(),
+            ObsidianTheme::new(),
+        ));
+
+        let observed = Rc::new(RefCell::new(Vec::new()));
+        let observed_clone = observed.clone();
+        let _effect = lumina::Effect::new(move || {
+            let bg_lum = ThemeContext::current_theme()
+                .colors()
+                .background
+                .luminance();
+            observed_clone.borrow_mut().push(bg_lum);
+        });
+
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+
+        let lums = observed.borrow();
+        assert_eq!(lums.len(), 2, "set_current must re-run observers");
+        assert!(lums[0] < 0.3, "initial ambient theme should be dark");
+        assert!(lums[1] > 0.5, "updated ambient theme should be light");
+
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn ambient_ctx_set_notifies_effect_reading_current_theme() {
+        let ctx = ThemeContext::new(FrostedTheme::new(), FrostedTheme::new());
+        ThemeContext::set_current(ctx.clone());
+
+        let observed = Rc::new(RefCell::new(Vec::new()));
+        let observed_clone = observed.clone();
+        let _effect = lumina::Effect::new(move || {
+            let bg_lum = ThemeContext::current_theme()
+                .colors()
+                .background
+                .luminance();
+            observed_clone.borrow_mut().push(bg_lum);
+        });
+
+        ctx.set(ObsidianTheme::new());
+
+        let lums = observed.borrow();
+        assert_eq!(
+            lums.len(),
+            2,
+            "ctx.set on ambient context must re-run observers"
+        );
+        assert!(lums[0] > 0.5, "initial ambient theme should be light");
+        assert!(
+            lums[1] < 0.3,
+            "after ctx.set(Obsidian), ambient theme should be dark"
+        );
+
+        AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
+    }
+
+    #[test]
+    fn current_theme_untracked_does_not_subscribe_effect() {
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+
+        let runs = Rc::new(std::cell::Cell::new(0usize));
+        let runs_clone = runs.clone();
+        let _effect = lumina::Effect::new(move || {
+            let _ = ThemeContext::current_theme_untracked();
+            runs_clone.set(runs_clone.get() + 1);
+        });
+
+        ThemeContext::set_current(ThemeContext::new(
+            ObsidianTheme::new(),
+            ObsidianTheme::new(),
+        ));
+        assert_eq!(
+            runs.get(),
+            1,
+            "current_theme_untracked must not subscribe to set_current"
+        );
 
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
     }

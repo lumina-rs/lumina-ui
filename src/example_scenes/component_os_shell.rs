@@ -26,7 +26,7 @@
 //! no ticking signals — every per-component signal change goes through
 //! `patch_subtree` rather than re-running the parent build.
 
-use lumina::{Color, ColorScheme, Overflow, Position, Radius, Signal, Style, View};
+use lumina::{Color, Overflow, Position, Radius, Signal, Style, View};
 
 use crate::component;
 use crate::layout::{columns, hstack, label, spacer, vstack};
@@ -164,17 +164,10 @@ impl ShellColors {
 
 /// Builds the OS shell view tree.
 ///
-/// `dark` selects the ambient theme (matches the convention used by the
-/// other scenes in this module). The returned `View` contains 4 + N + 3
-/// `component()` callsites where N = `state.window_count` — these are
-/// the granular rebuild boundaries the benchmark exercises.
-pub fn scene(state: &OsShellState, dark: bool) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
+/// The returned `View` contains 4 + N + 3 `component()` callsites where
+/// N = `state.window_count` — these are the granular rebuild boundaries
+/// the benchmark exercises.
+pub fn scene(state: &OsShellState) -> View {
     let colors = ShellColors::from_theme(&*ThemeContext::current_theme());
 
     let taskbar = build_taskbar(state, colors);

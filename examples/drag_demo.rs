@@ -62,12 +62,7 @@ fn main() {
             let drag_pos = drag_pos.clone();
             let last_source = last_source.clone();
             move |_ctx: &lumina_ui::AppContext| {
-                lumina_ui::example_scenes::drag_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
-                    &slots,
-                    &drag_pos,
-                    &last_source,
-                )
+                lumina_ui::example_scenes::drag_demo::scene(&slots, &drag_pos, &last_source)
             }
         })
         .run()

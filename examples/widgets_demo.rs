@@ -42,6 +42,7 @@ const SECTION_KEYS: [Key; 10] = [
 
 fn main() {
     let state = WidgetsDemoState::new();
+    state.apply_theme();
 
     let mut app = lumina_ui::app("Lumina UI — Widget Gallery")
         .size(1024, 720)

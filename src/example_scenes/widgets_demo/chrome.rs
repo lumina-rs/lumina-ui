@@ -159,6 +159,10 @@ fn nav_bar(state: &WidgetsDemoState, leading: View, title: &str) -> View {
 /// choice ⌘/Ctrl-D cycles.
 fn theme_picker(state: &WidgetsDemoState) -> View {
     select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
+        .on_change({
+            let state = state.clone();
+            move |idx, _| state.set_theme(idx)
+        })
         .build()
         .with_style(|s| s.width(140.0))
 }

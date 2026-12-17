@@ -1,12 +1,12 @@
 //! Scene function for `examples/select_demo.rs`.
 
-use lumina::{ColorScheme, Signal, Style, View};
+use lumina::{Signal, Style, View};
 
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{
     FrostedTheme, ListTheme, ObsidianTheme, RadiusScale, SelectTheme, Space, SpacingScale, Theme,
-    ThemeColors, ThemeContext, ThemeTiming,
+    ThemeColors, ThemeTiming,
 };
 use crate::widgets::{ButtonVariant, button, select, slider};
 
@@ -217,12 +217,6 @@ pub fn scene(
         }
         Box::new(t)
     };
-
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
 
     let demo = DemoTheme::new(
         base,

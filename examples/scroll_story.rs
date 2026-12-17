@@ -19,11 +19,13 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina::{Key, Shortcut, Signal};
+use lumina::{ColorScheme, Key, Shortcut, Signal};
 use lumina_ui::ScrollController;
 use lumina_ui::example_scenes::scroll_story;
+use lumina_ui::theme::ThemeContext;
 
 fn main() {
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     // Both viewport and content extents start at 0 and are measured after layout.
     let page = ScrollController::new(0.0, 0.0);
     let cards = ScrollController::horizontal(scroll_story::CAROUSEL_WIDTH, 0.0);

@@ -63,9 +63,10 @@
 use std::hint::black_box;
 
 use criterion::{BenchmarkId, Criterion, Throughput, criterion_group, criterion_main};
-use lumina::ViewTree;
+use lumina::{ColorScheme, ViewTree};
 use lumina_ui::component::{process_partial_updates, sync_components};
 use lumina_ui::example_scenes::component_os_shell::{OsShellState, scene};
+use lumina_ui::theme::ThemeContext;
 
 /// Window counts to sweep. The §4d target is 16 (≈1000 views, 23
 /// components); 4 and 64 bracket it to expose any tree-size dependence.
@@ -87,8 +88,9 @@ const VIEWPORT_H: f32 = 1600.0;
 /// the state would invalidate them. Both are bundled into the same
 /// tuple to make the lifetime relationship structural.
 fn install(window_count: usize) -> (OsShellState, ViewTree) {
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
     let state = OsShellState::new(window_count);
-    let view = scene(&state, false);
+    let view = scene(&state);
     let mut tree = ViewTree::new(view).expect("ViewTree::new");
     // Mark every `component()` callsite installed so subsequent dirty
     // events surface through `process_partial_updates`. Without this
@@ -231,7 +233,7 @@ fn bench_full_rebuild(c: &mut Criterion) {
             b.iter(|| {
                 // Rebuild from scratch and re-install. Mirrors what
                 // the runner does in `apply_pending_view`.
-                let view = scene(&state, false);
+                let view = scene(&state);
                 tree.set_root(view).expect("set_root");
                 sync_components(&tree);
                 tree.compute_layout(VIEWPORT_W, VIEWPORT_H)

@@ -77,10 +77,23 @@ impl FormDemoState {
             .unwrap_or_else(themes::system_theme_index)
     }
 
+    /// Installs the ambient theme matching the currently selected choice.
+    pub fn apply_theme(&self) {
+        themes::install_theme(self.theme_index());
+    }
+
+    /// Selects and installs the theme at `index` in [`THEME_NAMES`] in one
+    /// atomic reactive transaction.
+    pub fn set_theme(&self, index: usize) {
+        lumina::batch(|| {
+            themes::install_theme(index);
+            self.theme_choice.set(Some(index));
+        });
+    }
+
     /// Cycles to the next theme in [`THEME_NAMES`].
     pub fn cycle_theme(&self) {
-        let next = themes::next_theme_index(self.theme_index());
-        self.theme_choice.set(Some(next));
+        self.set_theme(themes::next_theme_index(self.theme_index()));
     }
 
     /// Resets all editable fields to empty/default values.
@@ -121,13 +134,13 @@ impl FormDemoState {
 /// Builds the responsive, scrollable form demo view.
 ///
 /// Reads all field values reactively through their signals (no `on_tick`
-/// polling required) and installs the theme chosen via [`FormDemoState::theme_choice`].
+/// polling required). Call [`FormDemoState::apply_theme`] at startup to
+/// install the initial theme.
 pub fn scene(state: &FormDemoState) -> View {
     let theme_idx = state
         .theme_choice
         .get()
         .unwrap_or_else(themes::system_theme_index);
-    themes::install_theme(theme_idx);
 
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
@@ -150,6 +163,10 @@ pub fn scene(state: &FormDemoState) -> View {
     .build();
 
     let theme_picker = select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
+        .on_change({
+            let state = state.clone();
+            move |idx, _| state.set_theme(idx)
+        })
         .build()
         .with_style(|s| s.width(160.0));
 

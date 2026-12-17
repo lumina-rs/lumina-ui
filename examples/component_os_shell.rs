@@ -34,8 +34,9 @@
 
 use std::time::Duration;
 
-use lumina::{Key, Shortcut};
+use lumina::{ColorScheme, Key, Shortcut};
 use lumina_ui::example_scenes::component_os_shell::{OsShellState, scene};
+use lumina_ui::theme::ThemeContext;
 
 /// Number of windows in the visual example. Matches the §4d target
 /// (~1000 views, 23 components). Override at the call site if you want
@@ -43,6 +44,7 @@ use lumina_ui::example_scenes::component_os_shell::{OsShellState, scene};
 const WINDOW_COUNT: usize = 16;
 
 fn main() {
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
     // The state owns every signal in the shell. It must outlive the
     // build closure (the components hold cloned signal handles), so it
     // is constructed once before `.build()` is called.
@@ -89,7 +91,7 @@ fn main() {
             // `signal.get()` happens inside a `component()` build_fn.
             // The §2.2 invariant: parent runs once at startup and on
             // resize, never on a clock tick or window drift.
-            scene(&state, false)
+            scene(&state)
         })
         .run()
         .expect("failed to run app");

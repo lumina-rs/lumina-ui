@@ -1,6 +1,6 @@
 //! Scene function for `examples/overlay_demo.rs`.
 
-use lumina::{Color, ColorScheme, Radius, Signal, View};
+use lumina::{Color, Radius, Signal, View};
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
@@ -41,13 +41,7 @@ fn build_modal_content(show_modal: Signal<bool>, status: Signal<String>) -> View
 }
 
 /// Builds the overlay demo view.
-pub fn scene(dark: bool, show_modal: &Signal<bool>, status: &Signal<String>) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
+pub fn scene(show_modal: &Signal<bool>, status: &Signal<String>) -> View {
     let text_secondary = ThemeContext::current_theme().colors().text_secondary;
 
     let modal = Modal::new(show_modal)

@@ -278,16 +278,27 @@ impl ViewerState {
     }
 
     /// Which theme the viewer wears, as an index into
-    /// [`THEME_NAMES`](crate::example_scenes::themes::THEME_NAMES). Tracked:
-    /// the scene installs it, so every build reads it.
+    /// [`THEME_NAMES`](crate::example_scenes::themes::THEME_NAMES).
     pub fn theme(&self) -> &Signal<usize> {
         &self.theme
     }
 
+    /// Installs the ambient theme matching the viewer's current choice.
+    pub fn apply_theme(&self) {
+        themes::install_theme(self.theme.get_untracked());
+    }
+
+    /// Selects and installs the theme at `index` in one atomic transaction.
+    pub fn set_theme(&self, index: usize) {
+        lumina::batch(|| {
+            themes::install_theme(index);
+            self.theme.set(index);
+        });
+    }
+
     /// Steps to the next theme, wrapping.
     pub fn cycle_theme(&self) {
-        self.theme
-            .set(themes::next_theme_index(self.theme.get_untracked()));
+        self.set_theme(themes::next_theme_index(self.theme.get_untracked()));
     }
 
     /// Whether the info panel is showing.

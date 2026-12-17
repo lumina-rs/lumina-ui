@@ -110,7 +110,6 @@ fn main() {
 
             move |_cx| {
                 lumina_ui::example_scenes::list_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
                     items.clone(),
                     &list,
                     animated_scroll.get(),

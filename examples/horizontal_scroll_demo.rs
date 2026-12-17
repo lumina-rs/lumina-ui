@@ -21,13 +21,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina::{Key, Shortcut};
+use lumina::{ColorScheme, Key, Shortcut};
 use lumina_ui::ScrollController;
+use lumina_ui::theme::ThemeContext;
 
 const VIEWPORT_WIDTH: f32 = 500.0;
 const CONTENT_WIDTH: f32 = 2000.0;
 
 fn main() {
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     let scroll = ScrollController::horizontal(VIEWPORT_WIDTH, CONTENT_WIDTH);
 
     lumina_ui::app("Horizontal Scroll Demo")

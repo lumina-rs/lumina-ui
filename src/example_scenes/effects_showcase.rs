@@ -296,12 +296,6 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
 
 /// Builds a single page of the effects showcase.
 pub fn scene(dark: bool, page: usize) -> View {
-    crate::theme::ThemeContext::set_current(if dark {
-        crate::theme::ThemeContext::from_color_scheme(lumina::ColorScheme::Dark)
-    } else {
-        crate::theme::ThemeContext::from_color_scheme(lumina::ColorScheme::Light)
-    });
-
     let catalog = effect_catalog();
     let total = catalog.len();
     let page = page.min(total.saturating_sub(1));

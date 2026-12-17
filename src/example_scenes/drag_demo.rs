@@ -1,6 +1,6 @@
 //! Scene function for `examples/drag_demo.rs`.
 
-use lumina::{Color, ColorScheme, CursorStyle, DragData, EventResult, Radius, Signal, Style, View};
+use lumina::{Color, CursorStyle, DragData, EventResult, Radius, Signal, Style, View};
 
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
@@ -134,17 +134,10 @@ fn make_preview(
 
 /// Builds the drag demo view.
 pub fn scene(
-    dark: bool,
     slots: &Signal<Vec<Option<CardPayload>>>,
     drag_pos: &Signal<Option<[f32; 2]>>,
     last_source: &Signal<Option<CardPayload>>,
 ) -> View {
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
-
     let cards: Vec<View> = CARDS
         .iter()
         .map(|(name, hex)| make_card(name, Color::hex(*hex), last_source))

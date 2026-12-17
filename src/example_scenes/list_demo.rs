@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use lumina::{ColorScheme, Radius, Style, View};
+use lumina::{Radius, Style, View};
 
 use crate::component::component;
 use crate::layout::{label, spacer, vstack};
@@ -10,15 +10,9 @@ use crate::theme::{Space, ThemeContext};
 use crate::widgets::{ListItem, ListState, list_view};
 
 /// Builds the list demo view.
-pub fn scene(dark: bool, items: Rc<[ListItem<String>]>, list: &ListState, animated: bool) -> View {
+pub fn scene(items: Rc<[ListItem<String>]>, list: &ListState, animated: bool) -> View {
     let item_height = 44.0f32;
     let list_height = 400.0f32;
-
-    ThemeContext::set_current(if dark {
-        ThemeContext::from_color_scheme(ColorScheme::Dark)
-    } else {
-        ThemeContext::from_color_scheme(ColorScheme::Light)
-    });
 
     let colors = ThemeContext::current_theme().colors().clone();
     let item_count = items.len();

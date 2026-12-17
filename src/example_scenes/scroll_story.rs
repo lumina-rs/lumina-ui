@@ -5,8 +5,8 @@
 //! page scrolls.
 
 use lumina::{
-    ColorScheme, Gradient, Position, Radius, ScrollSource, ScrollTimeline, Style, StyleOverride,
-    TimelineAxis, View, ViewRange,
+    Gradient, Position, Radius, ScrollSource, ScrollTimeline, Style, StyleOverride, TimelineAxis,
+    View, ViewRange,
 };
 
 use crate::layout::{label, vstack};
@@ -49,7 +49,6 @@ const SECTIONS: [(&str, &str); 3] = [
 /// horizontal card row. `builds` is shown so a viewer can confirm the count
 /// does not move while scrolling.
 pub fn scene(page: &ScrollController, cards: &ScrollController, builds: u32) -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
     let spacing = theme.spacing();

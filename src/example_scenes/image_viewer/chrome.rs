@@ -281,12 +281,12 @@ fn theme_item(state: &ViewerState) -> ToolbarItem {
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            let theme = state.theme().clone();
+            let state = state.clone();
             // Every row carries a checkmark, set or not: a check column that
             // only exists on the chosen row indents that row alone.
             menu_item(*name)
                 .checked(index == current)
-                .action(move || theme.set(index))
+                .action(move || state.set_theme(index))
                 .into()
         })
         .collect();

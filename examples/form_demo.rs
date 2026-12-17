@@ -21,6 +21,7 @@ use lumina_ui::example_scenes::form_demo::{self, FormDemoState};
 
 fn main() {
     let state = FormDemoState::new();
+    state.apply_theme();
     let cycle_state = state.clone();
 
     lumina_ui::app("Form Demo — lumina-ui")
