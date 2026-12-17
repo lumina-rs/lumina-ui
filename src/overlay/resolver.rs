@@ -281,7 +281,7 @@ impl StandardResolver {
     /// and sits on a theme-background backing page so screens that rely on the
     /// window clear colour (transparent root) still composite as opaque pages
     /// that cleanly occlude the outgoing screen as they slide over it.
-    fn screen_tree(&self, content: View) -> Option<ViewTree> {
+    fn screen_tree(&self, content: View, scale_factor: f32) -> Option<ViewTree> {
         let theme = ThemeContext::current_theme();
         let colors = theme.colors();
         let filled = content.with_style(|mut s| {
@@ -306,6 +306,7 @@ impl StandardResolver {
             .child(filled);
         let mut tree = ViewTree::new(page).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
+        tree.set_scale_factor(scale_factor);
         Some(tree)
     }
 
@@ -1751,11 +1752,15 @@ impl OverlayResolver for StandardResolver {
                     return None;
                 }
                 let bounds = tree.get_bounds(view_id).unwrap_or_default();
-                Some((reg.clone(), bounds))
+                let rounded_clip = reg
+                    .clip_to_bounds
+                    .then(|| tree.rounded_clip_for_view(view_id))
+                    .flatten();
+                Some((reg.clone(), bounds, rounded_clip))
             })
         };
 
-        let Some((reg, container_bounds)) = found else {
+        let Some((reg, container_bounds, rounded_clip)) = found else {
             self.last_screen_transition.set(None);
             return ScreenTransitionResolution::Clear;
         };
@@ -1829,10 +1834,11 @@ impl OverlayResolver for StandardResolver {
             let (lw, lh) = region.map_or(viewport, |r| (r.width, r.height));
             let mut measurer = text_measurer;
 
-            let Some(mut outgoing) = self.screen_tree((reg.outgoing)()) else {
+            let scale_factor = tree.scale_factor();
+            let Some(mut outgoing) = self.screen_tree((reg.outgoing)(), scale_factor) else {
                 return ScreenTransitionResolution::Clear;
             };
-            let Some(mut incoming) = self.screen_tree((reg.incoming)()) else {
+            let Some(mut incoming) = self.screen_tree((reg.incoming)(), scale_factor) else {
                 return ScreenTransitionResolution::Clear;
             };
             if outgoing
@@ -1869,6 +1875,9 @@ impl OverlayResolver for StandardResolver {
             };
             if let Some(r) = region {
                 transition = transition.region(r);
+            }
+            if let Some((clip_rect, radii)) = rounded_clip {
+                transition = transition.region_rounded_clip(clip_rect, radii);
             }
             ScreenTransitionResolution::Begin(Box::new(transition))
         }
@@ -5113,6 +5122,68 @@ mod tests {
             assert_eq!(
                 st.incoming.cached_bounds(),
                 Some(Rect::new(0.0, 0.0, 360.0, 540.0))
+            );
+        }
+
+        #[test]
+        fn subregion_nav_transition_inherits_parent_scale_and_rounded_ancestor_clip() {
+            let reg = NavTransitionRegistration {
+                id: 100,
+                incoming: Rc::new(|| View::new().style(lumina::Style::new().fill())),
+                outgoing: Rc::new(|| View::new().style(lumina::Style::new().fill())),
+                style: ScreenTransitionStyle::slide(),
+                direction: NavDirection::Push,
+                transition: lumina::Transition::SMOOTH,
+                completed: Signal::new(false),
+                interactive: None,
+                clip_to_bounds: true,
+            };
+            let sidebar = View::new().style(lumina::Style::new().width(164.0).height(600.0));
+            let pane = View::new()
+                .style(lumina::Style::new().width(636.0).height(600.0))
+                .user_data(reg);
+            let frame = View::new()
+                .style(
+                    lumina::Style::new()
+                        .row()
+                        .width(802.0)
+                        .height(602.0)
+                        .corner_radius(lumina::Radius::Px(10.0))
+                        .border(1.0, lumina::Color::WHITE)
+                        .overflow(lumina::Overflow::Hidden),
+                )
+                .child(sidebar)
+                .child(pane);
+            let root = View::new()
+                .style(
+                    lumina::Style::new()
+                        .width(1200.0)
+                        .height(800.0)
+                        .padding_left(lumina::Space::Px(100.0))
+                        .padding_top(lumina::Space::Px(50.0)),
+                )
+                .child(frame);
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_scale_factor(2.0);
+            tree.compute_layout(1200.0, 800.0).unwrap();
+
+            let resolver = StandardResolver::new();
+            let mut m = MockMeasurer;
+            let mut measurer: &mut dyn TextMeasurer = &mut m;
+            let res = OverlayResolver::resolve_screen_transition(
+                &resolver,
+                &tree,
+                &mut measurer,
+                (1200.0, 800.0),
+            );
+            let ScreenTransitionResolution::Begin(st) = res else {
+                panic!("expected Begin, got {res:?}");
+            };
+            assert_eq!(st.outgoing.scale_factor(), 2.0);
+            assert_eq!(st.incoming.scale_factor(), 2.0);
+            assert_eq!(
+                st.region_rounded_clip,
+                Some((Rect::new(101.0, 51.0, 800.0, 600.0), [9.0; 4]))
             );
         }
     }
