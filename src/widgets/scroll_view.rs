@@ -485,7 +485,24 @@ impl ScrollViewBuilder {
                 ScrollAxis::Both => self.viewport_height.is_none() && self.viewport_width.is_none(),
             };
         let external_bounds = self.external_bounds;
-        let viewport_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+        // Scope unprefixed scroll views through `claim_scoped_key` so distinct
+        // component scopes (such as `NavigationStack` screens) and sibling
+        // unprefixed scroll views never collide in `ContentLayerCache`,
+        // `SceneCache`, `ViewTree::scroll_offsets`, or `scroll_registry`. A
+        // lone root-level scroll view still resolves to `"scroll-viewport"`.
+        let effective_key_prefix: Option<String> = match self.key_prefix.clone() {
+            Some(prefix) => Some(prefix),
+            None => {
+                let hint = self.scroll.as_ref().map(|s| format!("{:?}", s.id()));
+                let claimed = crate::widgets::claim_scoped_key("scroll-view", hint.as_deref());
+                if claimed == "scroll-view" {
+                    None
+                } else {
+                    Some(claimed)
+                }
+            }
+        };
+        let viewport_key: std::borrow::Cow<'static, str> = match &effective_key_prefix {
             Some(prefix) => format!("{prefix}-scroll-viewport").into(),
             None => "scroll-viewport".into(),
         };
@@ -556,11 +573,11 @@ impl ScrollViewBuilder {
         let fallback_viewport_height = self.viewport_height.unwrap_or(DEFAULT_VIEWPORT_HEIGHT);
 
         // Build key names (optionally prefixed for multi-instance support)
-        let content_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+        let content_key: std::borrow::Cow<'static, str> = match &effective_key_prefix {
             Some(prefix) => format!("{prefix}-scroll-content").into(),
             None => "scroll-content".into(),
         };
-        let wrapper_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+        let wrapper_key: std::borrow::Cow<'static, str> = match &effective_key_prefix {
             Some(prefix) => format!("{prefix}-scroll-with-scrollbar").into(),
             None => "scroll-with-scrollbar".into(),
         };
@@ -795,7 +812,7 @@ impl ScrollViewBuilder {
             && let Some(scroll_signal) = self.scroll.clone()
         {
             let glow_color = self.glow_color;
-            let glow_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+            let glow_key: std::borrow::Cow<'static, str> = match &effective_key_prefix {
                 Some(prefix) => format!("{prefix}-scroll-glow").into(),
                 None => crate::widgets::claim_scoped_key("scroll-glow", None).into(),
             };
@@ -945,14 +962,14 @@ impl ScrollViewBuilder {
             children.push(glow);
         }
         if self.show_scrollbar {
-            let bars_key: std::borrow::Cow<'static, str> = match &self.key_prefix {
+            let bars_key: std::borrow::Cow<'static, str> = match &effective_key_prefix {
                 Some(prefix) => format!("{prefix}-scroll-bars").into(),
                 None => crate::widgets::claim_scoped_key("scroll-bars", None).into(),
             };
             let scroll_for_bars = self.scroll.clone();
             let scrollbar_v = self.scrollbar.clone();
             let scrollbar_h = self.scrollbar_h.clone();
-            let key_prefix_owned = self.key_prefix.clone();
+            let key_prefix_owned = effective_key_prefix;
             let viewport_key_owned = viewport_key.to_string();
             let has_controller = self.controller.is_some();
             let bars_overlay = crate::component(bars_key, move || {
@@ -1658,6 +1675,7 @@ mod tests {
         let built: Vec<_> = [1.0f32, 0.0]
             .iter()
             .map(|&opacity| {
+                crate::widgets::reset_widget_keys();
                 let controller = ScrollController::new(300.0, 10_000.0);
                 let mut bar = controller.scrollbar_signal().get();
                 bar.opacity = opacity;
@@ -2351,6 +2369,63 @@ mod tests {
             tree.content_epoch_for_key("nested-outer-scroll-viewport"),
             outer_epoch_before,
             "patching nested scrollbar chrome must not invalidate outer scroll RTT epoch"
+        );
+    }
+
+    #[test]
+    fn unprefixed_scroll_views_isolate_keys_across_scopes_and_siblings() {
+        crate::widgets::reset_widget_keys();
+
+        let s1 = Signal::new(ScrollState::new());
+        let s2 = Signal::new(ScrollState::new());
+        let s3 = Signal::new(ScrollState::new());
+
+        let page_a = crate::component("nav-entry-1", {
+            let s1 = s1.clone();
+            move || scroll_view(View::new()).scroll(&s1).build()
+        });
+        let page_b = crate::component("nav-entry-2", {
+            let s2 = s2.clone();
+            let s3 = s3.clone();
+            move || {
+                View::new()
+                    .child(scroll_view(View::new()).scroll(&s2).build())
+                    .child(scroll_view(View::new()).scroll(&s3).build())
+            }
+        });
+
+        let collect_viewports = |root: &View| -> Vec<String> {
+            let mut out = Vec::new();
+            let mut stack = vec![root];
+            while let Some(v) = stack.pop() {
+                if let Some(k) = v.get_key()
+                    && k.ends_with("scroll-viewport")
+                {
+                    out.push(k.to_string());
+                }
+                stack.extend(v.child_views().iter());
+            }
+            out
+        };
+
+        let a_keys = collect_viewports(&page_a);
+        let b_keys = collect_viewports(&page_b);
+        assert_eq!(a_keys.len(), 1);
+        assert_eq!(b_keys.len(), 2);
+        assert_ne!(
+            a_keys[0], "scroll-viewport",
+            "component-scoped scroll view must not claim the global bare key"
+        );
+        assert!(
+            a_keys[0].starts_with("nav-entry-1::"),
+            "component-scoped scroll view must carry its component prefix, got {}",
+            a_keys[0]
+        );
+        assert_ne!(a_keys[0], b_keys[0]);
+        assert_ne!(a_keys[0], b_keys[1]);
+        assert_ne!(
+            b_keys[0], b_keys[1],
+            "sibling unprefixed scroll views in the same scope must get distinct viewport keys"
         );
     }
 }
