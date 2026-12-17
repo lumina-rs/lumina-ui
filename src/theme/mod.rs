@@ -10,6 +10,7 @@
 //! |-------|-------------|
 //! | [`FrostedTheme`] | Light mode with glassmorphism |
 //! | [`ObsidianTheme`] | Dark mode with vibrancy and depth |
+//! | [`GlassTheme`] | Measured backdrop-blurred glass — Light and Dark |
 //! | [`EmberTheme`] | Warm dark mode with tonal depth |
 //! | [`SolsticeTheme`] | Nocturnal precision with geometric clarity |
 //! | [`AquaTheme`] | Mac OS X gel controls over pinstriped gray |
@@ -89,7 +90,7 @@ pub use control_size::{ControlSize, ControlSizeMetrics, current_control_size, wi
 pub(crate) use control_size::{ControlSizeSet, enter_control_size};
 pub use ember::{EmberTheme, palette as ember_palette};
 pub use frosted::{FrostedTheme, palette as frosted_palette};
-pub use glass::{GlassTheme, light_palette as glass_light_palette, palette as glass_palette};
+pub use glass::{GlassTheme, dark_palette as glass_dark_palette, palette as glass_palette};
 pub use high_contrast::{HighContrastTheme, palette as high_contrast_palette};
 pub use obsidian::{ObsidianTheme, palette as obsidian_palette};
 pub use solstice::{SolsticeTheme, palette as solstice_palette};
@@ -6733,8 +6734,8 @@ pub(crate) fn every_theme() -> Vec<(&'static str, Box<dyn Theme>)> {
         ("Obsidian", Box::new(ObsidianTheme::new())),
         ("Aqua", Box::new(AquaTheme::new())),
         ("Aqua Graphite", Box::new(AquaTheme::graphite())),
-        ("Glass", Box::new(GlassTheme::dark())),
         ("Glass Light", Box::new(GlassTheme::light())),
+        ("Glass Dark", Box::new(GlassTheme::dark())),
         ("Ember", Box::new(EmberTheme::new())),
         ("Solstice", Box::new(SolsticeTheme::new())),
         ("Breeze", Box::new(BreezeTheme::new())),
@@ -7277,8 +7278,8 @@ mod tests {
             ("Default", Box::new(DefaultTheme::new())),
             ("Frosted", Box::new(FrostedTheme::new())),
             ("Obsidian", Box::new(ObsidianTheme::new())),
-            ("Glass", Box::new(GlassTheme::dark())),
             ("Glass-Light", Box::new(GlassTheme::light())),
+            ("Glass-Dark", Box::new(GlassTheme::dark())),
             ("Ember", Box::new(EmberTheme::new())),
             ("Solstice", Box::new(SolsticeTheme::new())),
         ];
@@ -7494,8 +7495,8 @@ mod tests {
             ("default", Box::new(DefaultTheme::new())),
             ("frosted", Box::new(FrostedTheme::new())),
             ("obsidian", Box::new(ObsidianTheme::new())),
-            ("glass", Box::new(GlassTheme::dark())),
             ("glass-light", Box::new(GlassTheme::light())),
+            ("glass-dark", Box::new(GlassTheme::dark())),
             ("high-contrast", Box::new(HighContrastTheme::new())),
             ("high-contrast-dark", Box::new(HighContrastTheme::dark())),
             ("aqua", Box::new(AquaTheme::new())),
@@ -8175,11 +8176,8 @@ mod tests {
             ("Default", Box::new(DefaultTheme::with_accent(accent))),
             ("Frosted", Box::new(FrostedTheme::with_accent(accent))),
             ("Obsidian", Box::new(ObsidianTheme::with_accent(accent))),
-            ("Glass-Dark", Box::new(GlassTheme::with_accent(accent))),
-            (
-                "Glass-Light",
-                Box::new(GlassTheme::light_with_accent(accent)),
-            ),
+            ("Glass-Light", Box::new(GlassTheme::with_accent(accent))),
+            ("Glass-Dark", Box::new(GlassTheme::dark_with_accent(accent))),
             ("Solstice", Box::new(SolsticeTheme::with_accent(accent))),
             ("Ember", Box::new(EmberTheme::with_accent(accent))),
         ];
@@ -8233,11 +8231,8 @@ mod tests {
             ("Obsidian", Box::new(ObsidianTheme::with_accent(bright))),
             ("Ember", Box::new(EmberTheme::with_accent(bright))),
             ("Solstice", Box::new(SolsticeTheme::with_accent(bright))),
-            ("Glass-Dark", Box::new(GlassTheme::with_accent(bright))),
-            (
-                "Glass-Light",
-                Box::new(GlassTheme::light_with_accent(bright)),
-            ),
+            ("Glass-Light", Box::new(GlassTheme::with_accent(bright))),
+            ("Glass-Dark", Box::new(GlassTheme::dark_with_accent(bright))),
         ] {
             let fg = theme.button().primary_text.expect("primary_text");
             assert!(

@@ -7,7 +7,7 @@ use lumina::{
 };
 
 use super::{Route, SECTIONS, WidgetsDemoState, route_title, section_body};
-use crate::example_scenes::themes::{GLASS_LIGHT_THEME_INDEX, GLASS_THEME_INDEX, THEME_NAMES};
+use crate::example_scenes::themes::{GLASS_DARK_THEME_INDEX, GLASS_THEME_INDEX, THEME_NAMES};
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
 use crate::theme::{Space, SpacingScale, ThemeColors, ThemeContext};
 use crate::widgets::{
@@ -555,8 +555,8 @@ fn section_icon(index: usize) -> IconSource {
 /// what makes the blur invisible.
 pub(super) fn wallpaper(theme_index: usize) -> Option<View> {
     match theme_index {
-        GLASS_THEME_INDEX => Some(glass_wallpaper()),
-        GLASS_LIGHT_THEME_INDEX => Some(glass_light_wallpaper()),
+        GLASS_THEME_INDEX => Some(glass_light_wallpaper()),
+        GLASS_DARK_THEME_INDEX => Some(glass_dark_wallpaper()),
         _ => None,
     }
 }
@@ -564,7 +564,7 @@ pub(super) fn wallpaper(theme_index: usize) -> Option<View> {
 /// The gradient wallpaper behind the dark Glass theme.
 ///
 /// Absolute and `pointer_events(false)`, so it never intercepts a click.
-fn glass_wallpaper() -> View {
+fn glass_dark_wallpaper() -> View {
     // Indigo → orange diagonal sweep: dim enough that foreground glass and
     // white text still read, saturated enough that the blur shows movement.
     View::new().style(

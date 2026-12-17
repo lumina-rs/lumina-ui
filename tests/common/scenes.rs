@@ -2326,7 +2326,7 @@ pub fn tooltip_dark() -> View {
 /// with an orange strip under its left half, so its blur reads.
 pub fn tooltip_glass() -> View {
     use lumina_ui::theme::GlassTheme;
-    let glass = GlassTheme::new();
+    let glass = GlassTheme::dark();
     ThemeContext::set_current(ThemeContext::new(glass.clone(), glass));
     let strip = View::new().style(
         Style::new()

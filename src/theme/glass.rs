@@ -44,12 +44,69 @@ use super::{
     best_ink,
 };
 
+/// Light Glass theme color palette (default).
+///
+/// Bright translucent surfaces with crisp dark ink and subtle dark hairlines,
+/// paired with `ColorScheme::Light` measured glass materials.
+#[allow(missing_docs)] // Palette constants are self-documenting via names
+pub mod palette {
+    use lumina::Color;
+
+    // Accent — saturated light-mode blue (>= 4.5:1 with white button text and >= 3:1 on light glass)
+    pub const ACCENT: Color = Color::hex(0x0066CC);
+    pub const ACCENT_HOVER: Color = Color::hex(0x0058B3);
+    pub const ACCENT_PRESSED: Color = Color::hex(0x004A99);
+
+    // Semantic colors — deepened for >= 4.5:1 contrast on bright frosted surfaces
+    pub const SUCCESS: Color = Color::hex(0x147A38);
+    pub const WARNING: Color = Color::hex(0x9A5B00);
+    pub const ERROR: Color = Color::hex(0xC81E1E);
+    pub const INFO: Color = Color::hex(0x0066CC);
+
+    // Text — high-contrast dark ink that stays legible over bright glass
+    pub const TEXT_PRIMARY: Color = Color::hex(0x14141A);
+    pub const TEXT_SECONDARY: Color = Color::hex(0x454552);
+    pub const TEXT_TERTIARY: Color = Color::hex(0x636370);
+
+    // Backgrounds — cool light neutral fallback when no wallpaper is present
+    pub const BACKGROUND: Color = Color::hex(0xECEFF4);
+
+    // Translucent surfaces — bright frosted fallbacks and recessed nested groups
+    pub const SURFACE: Color = Color::WHITE.with_alpha(0.68);
+    pub const SURFACE_ELEVATED: Color = Color::WHITE.with_alpha(0.84);
+    pub const CONTENT_SURFACE: Color = Color::BLACK.with_alpha(0.045);
+
+    // Inputs — crisp translucent wells
+    pub const INPUT_SURFACE: Color = Color::WHITE.with_alpha(0.72);
+
+    // Hairline borders — subtle dark strokes that hold edges on bright backdrops
+    pub const BORDER: Color = Color::BLACK.with_alpha(0.11);
+    pub const BORDER_STRONG: Color = Color::BLACK.with_alpha(0.18);
+    pub const DIVIDER: Color = Color::BLACK.with_alpha(0.08);
+
+    // Focus — accent at high alpha (>= 4.5:1 on light glass)
+    pub const FOCUS_RING: Color = Color::hex(0x0066CC).with_alpha(0.85);
+
+    // Selection — accent at gentle alpha
+    pub const SELECTION: Color = Color::hex(0x0066CC).with_alpha(0.20);
+
+    // Menu/item active highlight — solid accent blue for crisp menu focus.
+    pub const HOVER_BACKGROUND: Color = ACCENT;
+    // General translucent hover/press washes on bright glass
+    pub const HOVER_OVERLAY: Color = Color::BLACK.with_alpha(0.06);
+    pub const PRESS_OVERLAY: Color = Color::BLACK.with_alpha(0.11);
+
+    // Disabled states
+    pub const DISABLED_BG: Color = Color::BLACK.with_alpha(0.05);
+    pub const DISABLED_TEXT: Color = Color::BLACK.with_alpha(0.35);
+}
+
 /// Dark Glass theme color palette.
 ///
 /// Translucent, dark, with white-based hairline borders. Surfaces are designed
 /// to be composited over a vibrant background via backdrop blur.
 #[allow(missing_docs)] // Palette constants are self-documenting via names
-pub mod palette {
+pub mod dark_palette {
     use lumina::Color;
 
     // Accent — elevated dark-mode blue (>= 4.5:1 with white button text)
@@ -102,61 +159,6 @@ pub mod palette {
     pub const DISABLED_TEXT: Color = Color::WHITE.with_alpha(0.30);
 }
 
-/// Light Glass theme color palette.
-///
-/// Bright translucent surfaces with crisp dark ink and subtle dark hairlines,
-/// paired with `ColorScheme::Light` measured glass materials.
-#[allow(missing_docs)] // Palette constants are self-documenting via names
-pub mod light_palette {
-    use lumina::Color;
-
-    // Accent — saturated light-mode blue (>= 4.5:1 with white button text and >= 3:1 on light glass)
-    pub const ACCENT: Color = Color::hex(0x0066CC);
-    pub const ACCENT_HOVER: Color = Color::hex(0x0058B3);
-    pub const ACCENT_PRESSED: Color = Color::hex(0x004A99);
-
-    // Semantic colors — deepened for >= 4.5:1 contrast on bright frosted surfaces
-    pub const SUCCESS: Color = Color::hex(0x147A38);
-    pub const WARNING: Color = Color::hex(0x9A5B00);
-    pub const ERROR: Color = Color::hex(0xC81E1E);
-    pub const INFO: Color = Color::hex(0x0066CC);
-
-    // Text — high-contrast dark ink that stays legible over bright glass
-    pub const TEXT_PRIMARY: Color = Color::hex(0x14141A);
-    pub const TEXT_SECONDARY: Color = Color::hex(0x454552);
-    pub const TEXT_TERTIARY: Color = Color::hex(0x636370);
-
-    // Backgrounds — cool light neutral fallback when no wallpaper is present
-    pub const BACKGROUND: Color = Color::hex(0xECEFF4);
-
-    // Translucent surfaces — bright frosted fallbacks and recessed nested groups
-    pub const SURFACE: Color = Color::WHITE.with_alpha(0.68);
-    pub const SURFACE_ELEVATED: Color = Color::WHITE.with_alpha(0.84);
-    pub const CONTENT_SURFACE: Color = Color::BLACK.with_alpha(0.045);
-
-    // Inputs — crisp translucent wells
-    pub const INPUT_SURFACE: Color = Color::WHITE.with_alpha(0.72);
-
-    // Hairline borders — subtle dark strokes that hold edges on bright backdrops
-    pub const BORDER: Color = Color::BLACK.with_alpha(0.11);
-    pub const BORDER_STRONG: Color = Color::BLACK.with_alpha(0.18);
-    pub const DIVIDER: Color = Color::BLACK.with_alpha(0.08);
-
-    // Focus — accent at high alpha (>= 4.5:1 on light glass)
-    pub const FOCUS_RING: Color = Color::hex(0x0066CC).with_alpha(0.85);
-
-    // Selection — accent at gentle alpha
-    pub const SELECTION: Color = Color::hex(0x0066CC).with_alpha(0.20);
-
-    // General translucent hover/press washes on bright glass
-    pub const HOVER_OVERLAY: Color = Color::BLACK.with_alpha(0.06);
-    pub const PRESS_OVERLAY: Color = Color::BLACK.with_alpha(0.11);
-
-    // Disabled states
-    pub const DISABLED_BG: Color = Color::BLACK.with_alpha(0.05);
-    pub const DISABLED_TEXT: Color = Color::BLACK.with_alpha(0.35);
-}
-
 /// Internal scheme token table shared by light and dark constructors.
 struct Scheme {
     color_scheme: ColorScheme,
@@ -199,6 +201,46 @@ struct Scheme {
 fn dark_scheme() -> Scheme {
     Scheme {
         color_scheme: ColorScheme::Dark,
+        accent: dark_palette::ACCENT,
+        accent_hover: dark_palette::ACCENT_HOVER,
+        accent_pressed: dark_palette::ACCENT_PRESSED,
+        success: dark_palette::SUCCESS,
+        warning: dark_palette::WARNING,
+        error: dark_palette::ERROR,
+        text_primary: dark_palette::TEXT_PRIMARY,
+        text_secondary: dark_palette::TEXT_SECONDARY,
+        text_tertiary: dark_palette::TEXT_TERTIARY,
+        background: dark_palette::BACKGROUND,
+        surface: dark_palette::SURFACE,
+        surface_elevated: dark_palette::SURFACE_ELEVATED,
+        content_surface: dark_palette::CONTENT_SURFACE,
+        input_surface: dark_palette::INPUT_SURFACE,
+        border: dark_palette::BORDER,
+        border_strong: dark_palette::BORDER_STRONG,
+        divider: dark_palette::DIVIDER,
+        focus_ring: dark_palette::FOCUS_RING,
+        selection: dark_palette::SELECTION,
+        hover_overlay: dark_palette::HOVER_OVERLAY,
+        press_overlay: dark_palette::PRESS_OVERLAY,
+        disabled_bg: dark_palette::DISABLED_BG,
+        disabled_text: dark_palette::DISABLED_TEXT,
+        row_stripe: Color::srgba(1.0, 1.0, 1.0, 0.025),
+        secondary_btn_bg: Color::srgba(1.0, 1.0, 1.0, 0.11),
+        checkbox_unchecked_bg: Color::srgba(1.0, 1.0, 1.0, 0.08),
+        slider_track_bg: Color::srgba(1.0, 1.0, 1.0, 0.16),
+        toggle_off_bg: Color::srgba(1.0, 1.0, 1.0, 0.16),
+        progress_track_bg: Color::srgba(1.0, 1.0, 1.0, 0.12),
+        table_header_bg: Color::srgba(1.0, 1.0, 1.0, 0.05),
+        scrollbar_thumb: Color::srgba(1.0, 1.0, 1.0, 0.30),
+        scrollbar_thumb_hover: Color::srgba(1.0, 1.0, 1.0, 0.50),
+        shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.45),
+        icon_hover_opacity: 0.12,
+    }
+}
+
+fn light_scheme() -> Scheme {
+    Scheme {
+        color_scheme: ColorScheme::Light,
         accent: palette::ACCENT,
         accent_hover: palette::ACCENT_HOVER,
         accent_pressed: palette::ACCENT_PRESSED,
@@ -222,46 +264,6 @@ fn dark_scheme() -> Scheme {
         press_overlay: palette::PRESS_OVERLAY,
         disabled_bg: palette::DISABLED_BG,
         disabled_text: palette::DISABLED_TEXT,
-        row_stripe: Color::srgba(1.0, 1.0, 1.0, 0.025),
-        secondary_btn_bg: Color::srgba(1.0, 1.0, 1.0, 0.11),
-        checkbox_unchecked_bg: Color::srgba(1.0, 1.0, 1.0, 0.08),
-        slider_track_bg: Color::srgba(1.0, 1.0, 1.0, 0.16),
-        toggle_off_bg: Color::srgba(1.0, 1.0, 1.0, 0.16),
-        progress_track_bg: Color::srgba(1.0, 1.0, 1.0, 0.12),
-        table_header_bg: Color::srgba(1.0, 1.0, 1.0, 0.05),
-        scrollbar_thumb: Color::srgba(1.0, 1.0, 1.0, 0.30),
-        scrollbar_thumb_hover: Color::srgba(1.0, 1.0, 1.0, 0.50),
-        shadow_color: Color::srgba(0.0, 0.0, 0.0, 0.45),
-        icon_hover_opacity: 0.12,
-    }
-}
-
-fn light_scheme() -> Scheme {
-    Scheme {
-        color_scheme: ColorScheme::Light,
-        accent: light_palette::ACCENT,
-        accent_hover: light_palette::ACCENT_HOVER,
-        accent_pressed: light_palette::ACCENT_PRESSED,
-        success: light_palette::SUCCESS,
-        warning: light_palette::WARNING,
-        error: light_palette::ERROR,
-        text_primary: light_palette::TEXT_PRIMARY,
-        text_secondary: light_palette::TEXT_SECONDARY,
-        text_tertiary: light_palette::TEXT_TERTIARY,
-        background: light_palette::BACKGROUND,
-        surface: light_palette::SURFACE,
-        surface_elevated: light_palette::SURFACE_ELEVATED,
-        content_surface: light_palette::CONTENT_SURFACE,
-        input_surface: light_palette::INPUT_SURFACE,
-        border: light_palette::BORDER,
-        border_strong: light_palette::BORDER_STRONG,
-        divider: light_palette::DIVIDER,
-        focus_ring: light_palette::FOCUS_RING,
-        selection: light_palette::SELECTION,
-        hover_overlay: light_palette::HOVER_OVERLAY,
-        press_overlay: light_palette::PRESS_OVERLAY,
-        disabled_bg: light_palette::DISABLED_BG,
-        disabled_text: light_palette::DISABLED_TEXT,
         row_stripe: Color::srgba(0.0, 0.0, 0.0, 0.025),
         secondary_btn_bg: Color::srgba(0.0, 0.0, 0.0, 0.06),
         checkbox_unchecked_bg: Color::srgba(1.0, 1.0, 1.0, 0.55),
@@ -291,15 +293,9 @@ impl Default for GlassTheme {
 }
 
 impl GlassTheme {
-    /// Creates a new dark Glass theme (alias for [`Self::dark`]).
+    /// Creates a new light Glass theme (alias for [`Self::light`]).
     pub fn new() -> Self {
-        Self::dark()
-    }
-
-    /// Creates a dark Glass theme paired with `ColorScheme::Dark` measured
-    /// glass materials.
-    pub fn dark() -> Self {
-        Self::from_scheme(dark_scheme())
+        Self::light()
     }
 
     /// Creates a light Glass theme paired with `ColorScheme::Light` measured
@@ -308,18 +304,24 @@ impl GlassTheme {
         Self::from_scheme(light_scheme())
     }
 
-    /// Creates a dark Glass theme with a custom accent color propagated across
-    /// interactive controls, focus rings, and selection states.
-    pub fn with_accent(accent: Color) -> Self {
-        let mut theme = Self::dark();
-        theme.apply_custom_accent(accent);
-        theme
+    /// Creates a dark Glass theme paired with `ColorScheme::Dark` measured
+    /// glass materials.
+    pub fn dark() -> Self {
+        Self::from_scheme(dark_scheme())
     }
 
     /// Creates a light Glass theme with a custom accent color propagated across
     /// interactive controls, focus rings, and selection states.
-    pub fn light_with_accent(accent: Color) -> Self {
+    pub fn with_accent(accent: Color) -> Self {
         let mut theme = Self::light();
+        theme.apply_custom_accent(accent);
+        theme
+    }
+
+    /// Creates a dark Glass theme with a custom accent color propagated across
+    /// interactive controls, focus rings, and selection states.
+    pub fn dark_with_accent(accent: Color) -> Self {
+        let mut theme = Self::dark();
         theme.apply_custom_accent(accent);
         theme
     }
@@ -844,8 +846,17 @@ mod tests {
     #[test]
     fn glass_theme_creates() {
         let theme = GlassTheme::new();
-        assert_eq!(theme.scheme(), ColorScheme::Dark);
+        assert_eq!(theme.scheme(), ColorScheme::Light);
         assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
+    }
+
+    #[test]
+    fn glass_theme_dark_creates() {
+        let theme = GlassTheme::dark();
+        assert_eq!(theme.scheme(), ColorScheme::Dark);
+        assert_eq!(theme.colors().primary.r, dark_palette::ACCENT.r);
+        assert!(theme.colors().background.luminance() < 0.05);
+        assert!(theme.colors().text.luminance() > 0.9);
     }
 
     #[test]
@@ -1105,7 +1116,7 @@ mod tests {
         let accent = Color::hex(0xD946EF);
         for theme in [
             GlassTheme::with_accent(accent),
-            GlassTheme::light_with_accent(accent),
+            GlassTheme::dark_with_accent(accent),
         ] {
             assert_eq!(theme.colors().primary, accent);
             assert_eq!(theme.button().primary_background, Some(accent));
@@ -1147,9 +1158,9 @@ mod tests {
     }
 
     #[test]
-    fn glass_is_dark_theme() {
+    fn glass_defaults_to_light_theme() {
         let theme = GlassTheme::new();
-        assert!(theme.colors().background.luminance() < 0.05);
-        assert!(theme.colors().text.luminance() > 0.9);
+        assert!(theme.colors().background.luminance() > 0.7);
+        assert!(theme.colors().text.luminance() < 0.05);
     }
 }

@@ -3325,7 +3325,8 @@ mod tests {
             Box::new(FrostedTheme::new()) as Box<dyn Theme>,
             Box::new(ObsidianTheme::new()),
             Box::new(EmberTheme::new()),
-            Box::new(GlassTheme::new()),
+            Box::new(GlassTheme::light()),
+            Box::new(GlassTheme::dark()),
         ] {
             let tc = MenuThemeColors::from_theme(theme.as_ref());
             assert_eq!(tc.hover_text, tc.selected_text);
@@ -3333,8 +3334,10 @@ mod tests {
             assert_eq!(tc.hover_chevron_color, tc.selected_chevron_color);
         }
 
-        let glass = MenuThemeColors::from_theme(&GlassTheme::new());
-        assert_eq!(glass.hover_shortcut_color, Color::WHITE);
+        for glass_theme in [GlassTheme::light(), GlassTheme::dark()] {
+            let glass = MenuThemeColors::from_theme(&glass_theme);
+            assert_eq!(glass.hover_shortcut_color, Color::WHITE);
+        }
     }
 
     #[test]

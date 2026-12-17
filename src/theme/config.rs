@@ -108,8 +108,8 @@ impl From<std::io::Error> for ThemeError {
 pub const BUILTIN_THEME_NAMES: &[&str] = &[
     "frosted",
     "obsidian",
-    "glass",
     "glass_light",
+    "glass_dark",
     "default",
     "ember",
     "solstice",
@@ -139,8 +139,8 @@ pub fn resolve_builtin_theme(name: &str) -> Option<Box<dyn Theme>> {
     match normalized.as_str() {
         "frosted" => Some(Box::new(FrostedTheme::new())),
         "obsidian" => Some(Box::new(ObsidianTheme::new())),
-        "glass" | "glass_dark" => Some(Box::new(GlassTheme::dark())),
-        "glass_light" => Some(Box::new(GlassTheme::light())),
+        "glass" | "glass_light" => Some(Box::new(GlassTheme::light())),
+        "glass_dark" => Some(Box::new(GlassTheme::dark())),
         "default" => Some(Box::new(DefaultTheme::new())),
         "ember" => Some(Box::new(EmberTheme::new())),
         "solstice" => Some(Box::new(SolsticeTheme::new())),
@@ -2278,6 +2278,19 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn bare_glass_slug_defaults_to_light_and_glass_dark_resolves_dark() {
+        let bare = resolve_builtin_theme("glass").expect("glass");
+        let light = resolve_builtin_theme("glass_light").expect("glass_light");
+        let dark = resolve_builtin_theme("glass_dark").expect("glass_dark");
+        assert!(color_close(
+            bare.colors().background,
+            light.colors().background
+        ));
+        assert!(bare.colors().background.luminance() > 0.7);
+        assert!(dark.colors().background.luminance() < 0.05);
     }
 
     #[test]
