@@ -611,8 +611,16 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     ) -> NavTransitionRegistration {
         NavTransitionRegistration {
             id: pending.id,
-            incoming: self.snapshot_builder(destination, &pending.to, "nav-transition-in"),
-            outgoing: self.snapshot_builder(destination, &pending.from, "nav-transition-out"),
+            incoming: self.snapshot_builder(
+                destination,
+                &pending.to,
+                format!("nav-transition-{}-in", pending.id),
+            ),
+            outgoing: self.snapshot_builder(
+                destination,
+                &pending.from,
+                format!("nav-transition-{}-out", pending.id),
+            ),
             style: self.resolve_style(
                 &pending.from.route,
                 &pending.to.route,
@@ -639,8 +647,16 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     ) -> NavTransitionRegistration {
         NavTransitionRegistration {
             id: pop.id,
-            incoming: self.snapshot_builder(destination, &pop.to, "nav-transition-in"),
-            outgoing: self.snapshot_builder(destination, &pop.from, "nav-transition-out"),
+            incoming: self.snapshot_builder(
+                destination,
+                &pop.to,
+                format!("nav-transition-{}-in", pop.id),
+            ),
+            outgoing: self.snapshot_builder(
+                destination,
+                &pop.from,
+                format!("nav-transition-{}-out", pop.id),
+            ),
             style: self
                 .resolved_transition(&pop.from.route, &pop.to.route, None)
                 .to_style(),
@@ -662,16 +678,18 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
 
     /// Pre-binds one screen into a type-erased builder for the transition layer.
     ///
-    /// The snapshot uses a dedicated component `key` (not the entry key) so it
-    /// never collides with the live screen's component in the global registry,
-    /// and its widget interaction state stays isolated from the live tree's. The
-    /// snapshot is a frozen visual — discarded when the transition settles — so
-    /// it carries no role/label/focus (the live screen owns navigation a11y).
+    /// The snapshot uses a per-transition component `key` (not the entry key,
+    /// and distinct from earlier transitions) so it never collides with the
+    /// live screen's component in the global registry or with stale style /
+    /// spring state left in `InteractionContext` by a previous transition's
+    /// snapshot. The snapshot is a frozen visual — discarded when the
+    /// transition settles — so it carries no role/label/focus (the live screen
+    /// owns navigation a11y).
     fn snapshot_builder(
         &self,
         destination: &Rc<dyn Fn(&R, &EntryScope) -> View>,
         entry: &NavEntry<R>,
-        key: &'static str,
+        key: String,
     ) -> Rc<dyn Fn() -> View> {
         let destination = destination.clone();
         let scope = self.path.scope_for(entry.id);
@@ -680,7 +698,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             let destination = destination.clone();
             let scope = scope.clone();
             let route = route.clone();
-            component(key, move || destination(&route, &scope))
+            component(key.clone(), move || destination(&route, &scope))
         })
     }
 }

@@ -3842,6 +3842,150 @@ mod tests {
                 "destination screen must not be stranded hidden after transition"
             );
         }
+
+        /// Regression: consecutive `NavigationStack` transitions between
+        /// screens that place an unselected chip and a selected chip at the
+        /// same positional widget index (Dashboard's `"Backend"` vs Tasks's
+        /// `"All"`) must give each transition snapshot its own key scope so
+        /// the incoming `"All"` chip renders selected immediately on frame 1
+        /// instead of starting a dark->blue style transition frozen at `t = 0`.
+        #[test]
+        fn consecutive_nav_transitions_do_not_bleed_chip_style_transitions() {
+            use crate::widgets::{TextFieldState, chip, text_input};
+            use lumina::layout::{InteractionContext, collect_screen_transition_layers};
+
+            #[derive(Clone, PartialEq)]
+            enum Page {
+                Dashboard,
+                Tasks,
+            }
+
+            let filter = TextFieldState::new("");
+            let nav = NavPath::new(Page::Dashboard);
+            let build = {
+                let nav = nav.clone();
+                let filter = filter.clone();
+                move || {
+                    crate::widgets::reset_widget_keys();
+                    NavigationStack::new(&nav)
+                        .destination({
+                            let filter = filter.clone();
+                            move |route, _| match route {
+                                // Two unselected chips: chip-0 ("Design"), chip-1 ("Backend").
+                                Page::Dashboard => View::new()
+                                    .style(Style::new().column().fill())
+                                    .child(chip("Design").selected(false).build())
+                                    .child(chip("Backend").selected(false).build()),
+                                // text-input-0 ("Filter"), then chip-1 ("All", selected = true).
+                                Page::Tasks => View::new()
+                                    .style(Style::new().column().fill())
+                                    .child(text_input(&filter).build())
+                                    .child(chip("All").selected(true).build()),
+                            }
+                        })
+                        .build()
+                }
+            };
+
+            let mut tree = ViewTree::new(build()).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            crate::sync_components(&tree);
+            let mut state = InteractionContext::new();
+            let mut m = MockMeasurer;
+
+            let settle_transition =
+                |tree: &mut ViewTree, state: &mut InteractionContext, m: &mut MockMeasurer| {
+                    let mut guard = 0;
+                    while tree.update_screen_transition(0.016) && guard < 600 {
+                        guard += 1;
+                    }
+                    state.layout_frame(tree, 800.0, 600.0, 0.016, m).unwrap();
+                    tree.set_root(build()).unwrap();
+                    crate::sync_components(tree);
+                    state.layout_frame(tree, 800.0, 600.0, 0.016, m).unwrap();
+                    crate::run_post_build(state);
+                    assert!(tree.screen_transition().is_none());
+                };
+
+            // Initial frame on Dashboard.
+            state
+                .layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            crate::run_post_build(&mut state);
+
+            // Transition 1: Dashboard -> Tasks, then settle.
+            nav.push(Page::Tasks);
+            tree.set_root(build()).unwrap();
+            crate::sync_components(&tree);
+            state
+                .layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            crate::run_post_build(&mut state);
+            if let Some(st) = tree.screen_transition() {
+                state.init_animations_from_tree(&st.outgoing, Transition::SMOOTH);
+                state.init_animations_from_tree(&st.incoming, Transition::SMOOTH);
+            }
+            settle_transition(&mut tree, &mut state, &mut m);
+
+            // Transition 2: Tasks -> Dashboard (where Dashboard's chip-1 is dark), then settle.
+            nav.pop();
+            tree.set_root(build()).unwrap();
+            crate::sync_components(&tree);
+            state
+                .layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            crate::run_post_build(&mut state);
+            if let Some(st) = tree.screen_transition() {
+                state.init_animations_from_tree(&st.outgoing, Transition::SMOOTH);
+                state.init_animations_from_tree(&st.incoming, Transition::SMOOTH);
+            }
+            settle_transition(&mut tree, &mut state, &mut m);
+
+            // Transition 3: Dashboard -> Tasks again. On frame 1 of this transition,
+            // the incoming "All" chip must NOT blend from Dashboard's dark "Backend" chip.
+            nav.push(Page::Tasks);
+            tree.set_root(build()).unwrap();
+            crate::sync_components(&tree);
+            state
+                .layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            crate::run_post_build(&mut state);
+            if let Some(st) = tree.screen_transition() {
+                state.init_animations_from_tree(&st.outgoing, Transition::SMOOTH);
+                state.init_animations_from_tree(&st.incoming, Transition::SMOOTH);
+            }
+            tree.update_screen_transition(0.016);
+
+            let st = tree.screen_transition().expect("transition 3 active");
+            let layers = collect_screen_transition_layers(st, &state, (800.0, 600.0));
+            let incoming = layers
+                .iter()
+                .find(|l| l.role == lumina::layout::ScreenRole::Incoming)
+                .expect("incoming Tasks layer");
+            assert!(
+                incoming.content_is_static,
+                "fresh incoming snapshot must not inherit an active style transition"
+            );
+
+            // Expected selected chip background from the current theme.
+            let expected_bg = crate::theme::ThemeContext::current_theme().colors().primary;
+            let has_selected_chip_quad =
+                incoming
+                    .groups
+                    .iter()
+                    .flat_map(|g| g.quads.iter())
+                    .any(|q| {
+                        let bg = q.style.background;
+                        (bg.r - expected_bg.r).abs() < 0.02
+                            && (bg.g - expected_bg.g).abs() < 0.02
+                            && (bg.b - expected_bg.b).abs() < 0.02
+                            && bg.a > 0.9
+                    });
+            assert!(
+                has_selected_chip_quad,
+                "incoming Tasks snapshot must paint the selected 'All' chip in primary blue on frame 1"
+            );
+        }
     }
 
     // --- nested overlay dismissal --------------------------------------------

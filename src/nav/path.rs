@@ -9,6 +9,16 @@ use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+/// Process-wide monotonic id source for [`PendingTransition::id`] and
+/// [`InteractivePop::id`], guaranteeing globally unique transition snapshot
+/// scopes even across multiple [`NavPath`]s.
+static NEXT_TXN_ID: AtomicU64 = AtomicU64::new(1);
+
+fn alloc_txn_id() -> u64 {
+    NEXT_TXN_ID.fetch_add(1, Ordering::Relaxed)
+}
 
 use lumina::Signal;
 use lumina::layout::NavDirection;
@@ -214,9 +224,6 @@ pub struct NavPath<R> {
     /// its registration only reaches the resolver through a rebuild. Builds
     /// subscribe via [`track_pending`](Self::track_pending).
     pending_rev: Signal<u64>,
-    /// Monotonic id source for [`PendingTransition::id`], independent of entry
-    /// ids so a transition id never collides with an entry id.
-    next_txn_id: Rc<Cell<u64>>,
     /// One-shot metadata from the latest stack mutation (operation kind and
     /// optional per-call transition override), consumed by `NavigationStack`
     /// when it commits the top change.
@@ -233,7 +240,6 @@ impl<R> Clone for NavPath<R> {
             committed: self.committed.clone(),
             pending: self.pending.clone(),
             pending_rev: self.pending_rev.clone(),
-            next_txn_id: self.next_txn_id.clone(),
             pending_op: self.pending_op.clone(),
         }
     }
@@ -286,7 +292,6 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             committed: Rc::new(RefCell::new(None)),
             pending: Rc::new(RefCell::new(None)),
             pending_rev: Signal::new(0),
-            next_txn_id: Rc::new(Cell::new(0)),
             pending_op: Rc::new(RefCell::new(None)),
         }
     }
@@ -637,7 +642,7 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
         transition_override: Option<NavTransition>,
     ) {
         let pending = PendingTransition {
-            id: alloc_id(&self.next_txn_id),
+            id: alloc_txn_id(),
             from,
             to,
             direction,
@@ -669,7 +674,7 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
             return None;
         }
         let pop = InteractivePop {
-            id: alloc_id(&self.next_txn_id),
+            id: alloc_txn_id(),
             from: entries[entries.len() - 1].clone(),
             to: entries[entries.len() - 2].clone(),
             translation: Signal::new(0.0),
