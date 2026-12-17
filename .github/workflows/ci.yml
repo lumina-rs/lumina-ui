@@ -75,7 +75,7 @@ jobs:
       # lives in clippy.toml.
       - run: cargo clippy -- -D warnings
       - run: cargo clippy --no-default-features -- -D warnings
-      - run: cargo clippy --all-targets --features testing,example-scenes -- -D warnings
+      - run: cargo lint
       - run: cargo check
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo test --lib
