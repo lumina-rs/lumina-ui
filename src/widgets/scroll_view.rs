@@ -901,6 +901,8 @@ impl ScrollViewBuilder {
                             .left(gutter_left)
                             .right(gutter_right)
                             .bottom(gutter_bottom)
+                            .z_index(5.0)
+                            .exclude_from_scroll_cache(true)
                             .pointer_events(false),
                     )
                     .children(glow_children)
@@ -1045,6 +1047,7 @@ impl ScrollViewBuilder {
                             .left(0.0)
                             .right(0.0)
                             .bottom(0.0)
+                            .exclude_from_scroll_cache(true)
                             .pointer_events(false),
                     )
                     .children(bars)
@@ -2258,6 +2261,93 @@ mod tests {
         assert!(
             (tall_h - (600.0 + 12.0 + 28.0)).abs() < 0.5,
             "vertical scroll extent must include top + bottom content_padding: {tall_h}"
+        );
+    }
+
+    #[test]
+    fn nested_scroll_view_chrome_is_excluded_from_outer_scroll_cache() {
+        use std::collections::HashSet;
+
+        let outer_ctrl = ScrollController::new(300.0, 900.0).key_prefix("nested-outer");
+        let inner_ctrl = ScrollController::new(140.0, 600.0).key_prefix("nested-inner");
+        // Make inner scrollbar visible so its bar + thumb build.
+        inner_ctrl
+            .scrollbar_signal()
+            .update(|s| s.on_scroll_activity());
+
+        let inner_content = View::new().style(
+            Style::new()
+                .width_percent(100.0)
+                .height(600.0)
+                .background(Color::srgb(0.1, 0.1, 0.15)),
+        );
+        let inner = scroll_view(inner_content)
+            .controller(&inner_ctrl)
+            .overscroll(ScrollOverscroll::Glow)
+            .viewport_height(140.0)
+            .content_height(600.0)
+            .cache_content(true)
+            .build();
+
+        let outer_content = View::new()
+            .style(Style::new().column().width_percent(100.0).height(900.0))
+            .children([
+                View::new().style(Style::new().width_percent(100.0).height(40.0)),
+                inner,
+            ]);
+        let outer = scroll_view(outer_content)
+            .controller(&outer_ctrl)
+            .viewport_height(300.0)
+            .content_height(900.0)
+            .cache_content(true)
+            .build();
+
+        assert!(find_by_key(&outer, "nested-inner-scroll-bars").is_some());
+        assert!(find_by_key(&outer, "nested-inner-scroll-glow").is_some());
+
+        let mut tree = lumina::ViewTree::new(outer).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        crate::component::sync_components(&tree);
+        crate::scroll_registry::snap_offsets(&mut tree);
+        crate::scroll_registry::drive_fades(&mut tree);
+
+        // Scroll inner + drive thumb/fade and verify the inner scrollbar still
+        // emits in the main pass (`scroll_container_key == None`) at z=10 when
+        // both outer and inner cached containers are skipped.
+        inner_ctrl.scroll_signal().update(|s| s.set_offset(180.0));
+        crate::scroll_registry::snap_offsets(&mut tree);
+        crate::scroll_registry::drive_fades(&mut tree);
+
+        let interaction = lumina::InteractionContext::new();
+        let cached: HashSet<String> = [
+            "nested-outer-scroll-viewport",
+            "nested-inner-scroll-viewport",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect();
+        let scene = tree.generate_clipped_scene_with_cache(&interaction, 1.0, &cached);
+        assert!(
+            scene
+                .quad_groups
+                .iter()
+                .any(|g| g.scroll_container_key.is_none()
+                    && g.quads.iter().any(|q| (q.position[2] - 10.0).abs() < 1e-3)),
+            "inner scrollbar must emit in main pass at z=10 even when outer and inner are cached"
+        );
+
+        // Triggering an isolated patch on `nested-inner-scroll-bars` (e.g. hover
+        // state flip) must not advance `nested-outer-scroll-viewport`'s content epoch.
+        let outer_epoch_before = tree.content_epoch_for_key("nested-outer-scroll-viewport");
+        inner_ctrl.scrollbar_signal().update(|s| s.hovered = true);
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("partial update failed for {k}: {e:?}")
+        });
+        assert!(patched > 0, "inner scrollbar hover should patch its component");
+        assert_eq!(
+            tree.content_epoch_for_key("nested-outer-scroll-viewport"),
+            outer_epoch_before,
+            "patching nested scrollbar chrome must not invalidate outer scroll RTT epoch"
         );
     }
 }
