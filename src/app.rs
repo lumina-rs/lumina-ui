@@ -2493,7 +2493,11 @@ pub(crate) fn run_post_layout(
         interaction_state.init_animations_from_tree(&st.outgoing, ambient);
         interaction_state.init_animations_from_tree(&st.incoming, ambient);
     }
-    active |= interaction_state.is_animating();
+    // `run_post_build` (e.g. toggles/checkboxes/radios newly mounted inside an
+    // overlay) may flip `selected` / `focused` after `layout_frame` ran
+    // `update_animations`. Keep the frame loop awake while `state_changed()` is
+    // set so the follow-up tick starts and settles their spring transitions.
+    active |= interaction_state.is_animating() || interaction_state.state_changed();
     crate::component::sync_overlay_components(tree);
     crate::scroll_registry::drive_bounds_and_sync(tree);
     crate::scroll_registry::drive_overlays(tree);
@@ -4708,6 +4712,54 @@ mod tests {
             PhysicalKey::Code(KeyCode::Escape),
             ElementState::Pressed,
             false,
+        ));
+    }
+
+    #[test]
+    fn post_layout_schedules_redraw_when_post_build_flips_selection() {
+        let mut tree = ViewTree::new(View::new().key("root")).expect("tree");
+        let mut interaction = lumina::InteractionContext::new();
+        let mut on_complete = None;
+        let mut after_layout: Vec<Box<dyn FnMut(&mut ViewTree)>> = Vec::new();
+
+        // Drain any leftover thread-local hooks from sibling tests first.
+        crate::run_post_build(&mut interaction);
+        interaction.clear_state_changed();
+
+        // Steady frame with no pending post_build stays idle.
+        assert!(!run_post_layout(
+            &mut tree,
+            &mut interaction,
+            1.0 / 60.0,
+            &mut on_complete,
+            &mut after_layout,
+        ));
+
+        // Simulate a toggle newly mounted inside an overlay registering its
+        // selected state during layout_frame: run_post_layout must report active
+        // so the runner ticks animations instead of sleeping on the base (off) pose.
+        crate::register_post_build(|ctx| {
+            ctx.set_selected("overlay_toggle_knob", true);
+        });
+        assert!(
+            run_post_layout(
+                &mut tree,
+                &mut interaction,
+                1.0 / 60.0,
+                &mut on_complete,
+                &mut after_layout,
+            ),
+            "post_build selection flip must keep the frame loop awake for the animation tick"
+        );
+
+        // Once the frame renders and clears state_changed, steady frames go idle again.
+        interaction.clear_state_changed();
+        assert!(!run_post_layout(
+            &mut tree,
+            &mut interaction,
+            1.0 / 60.0,
+            &mut on_complete,
+            &mut after_layout,
         ));
     }
 }
