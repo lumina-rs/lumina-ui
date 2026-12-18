@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-18
+
+### Added
+- **Auto-measured variable-height virtualized lists (`RowExtent::Estimated(f32)`):** rows lay out at their natural height without clipping, cache measured heights per `ListItem::id` in an O(log n) Fenwick tree, invalidate cached heights on viewport width changes, converge `scroll_to_index` jumps onto unmeasured rows, and compensate the scroll offset on the same frame so visible rows stay pixel-stationary when scrolling upward (works on both `virtual_list` and `list_view`). Added `VirtualListState::invalidate_measured_heights()`.
+- **Reactive toolkit integration:** wired `Owner` cleanup scopes into `component()`, async `Resource` task draining and wakeups into `AppRunner` and `HeadlessSession`, forwarded `lumina-engine`'s `macros` feature by default, and re-exported `Store`, `#[derive(Store)]`, `LinkedSignal`, `Owner`, `Resource`, `untrack`, and `on_cleanup` at crate root and in `prelude`.
+- **`MainThreadSender::bind(&signal) -> SignalSender<T>`:** `Clone + Send` handle for updating any `Signal<T>` (including non-`PartialEq` types) from background threads with automatic cleanup on drop.
+- **Mouse multi-click text selection:** double-click word selection (with word-by-word drag and jitter tolerance), triple-click line/all selection (with line-by-line drag in `text_area`), Shift + multi-click extension, and password-mask boundary protection across `text_input`, `text_area`, and `number_input`.
+
+### Fixed
+- Uncontrolled `split_view`, `list_detail`, and `sidebar_layout` dividers now persist their dragged width across rebuilds and `Compact <-> Regular` breakpoint transitions via frame-GC'd internal state instead of snapping back to their initial width.
+- Prevented oversized rows (taller than the viewport) from ping-ponging in `VirtualListState::scroll_to_index`.
+- Fixed the `AppContext::main_thread_sender()` doctest to use `MainThreadSender::bind` instead of moving a non-`Send` `Signal` across threads.
+
 ## [0.1.0] - 2026-12-17
 
 ### Added
