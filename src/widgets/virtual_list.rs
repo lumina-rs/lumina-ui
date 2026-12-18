@@ -62,7 +62,7 @@ use crate::component::component;
 use crate::theme::{ScrollOverscroll, Theme, ThemeContext};
 use crate::widgets::list::ListItem;
 use crate::widgets::scroll_controller::{ScrollController, ScrollState};
-use crate::widgets::scroll_view::scroll_view;
+use crate::widgets::scroll_view::{ScrollbarGutter, scroll_view};
 use crate::widgets::scrollbar::ScrollbarConfig;
 
 const DEFAULT_ROW_HEIGHT: f32 = 44.0;
@@ -779,8 +779,14 @@ impl Default for VirtualListState {
 impl VirtualListState {
     /// Fresh state at scroll position zero.
     pub fn new() -> Self {
+        Self::from_controller(ScrollController::new(0.0, 0.0))
+    }
+
+    /// Creates virtual list state backed by an existing [`ScrollController`],
+    /// sharing its scroll and scrollbar signals.
+    pub(crate) fn from_controller(scroll: ScrollController) -> Self {
         Self {
-            scroll: ScrollController::new(0.0, 0.0),
+            scroll,
             viewport_size: Signal::new(Viewport {
                 width: 0.0,
                 height: 0.0,
@@ -919,9 +925,11 @@ pub struct VirtualList<T, F> {
     viewport_height: Option<f32>,
     show_scrollbar: bool,
     scrollbar_config: Option<ScrollbarConfig>,
+    scrollbar_gutter: Option<ScrollbarGutter>,
     overscroll: Option<ScrollOverscroll>,
     content_padding: Space,
     keyboard_scroll: bool,
+    rows_role: Role,
 }
 
 /// Creates a virtualized list of `items`, one row per item built by `row`.
@@ -950,9 +958,11 @@ where
         viewport_height: None,
         show_scrollbar: true,
         scrollbar_config: None,
+        scrollbar_gutter: None,
         overscroll: None,
         content_padding: Space::Px(0.0),
         keyboard_scroll: true,
+        rows_role: Role::List,
     }
 }
 
@@ -1036,6 +1046,23 @@ where
     /// earlier than this build.
     pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
         self.scrollbar_config = Some(config);
+        self
+    }
+
+    /// Overrides the accessibility [`Role`] on the inner rows container
+    /// (default: [`Role::List`]). Tables and trees pass
+    /// [`Role::GenericContainer`] so their outer `Role::Table` / `Role::Tree`
+    /// is not wrapped around a redundant list node.
+    pub(crate) fn rows_role(mut self, role: Role) -> Self {
+        self.rows_role = role;
+        self
+    }
+
+    /// Overrides the scroll view's [`ScrollbarGutter`] mode (defaults to
+    /// [`scroll_view`]'s `Stable`). Tables pass [`ScrollbarGutter::Overlay`] so
+    /// row rules and highlights align edge-to-edge with the table header.
+    pub(crate) fn scrollbar_gutter(mut self, gutter: ScrollbarGutter) -> Self {
+        self.scrollbar_gutter = Some(gutter);
         self
     }
 
@@ -1137,8 +1164,10 @@ where
         let fixed_height = self.viewport_height;
         let show_scrollbar = self.show_scrollbar;
         let scrollbar_config = self.scrollbar_config;
+        let scrollbar_gutter = self.scrollbar_gutter;
         let overscroll = self.overscroll;
         let keyboard_scroll = self.keyboard_scroll;
+        let rows_role = self.rows_role;
         let component_key = key.clone();
 
         component(component_key, move || {
@@ -1258,7 +1287,7 @@ where
                         .padding_vh(Space::Px(0.0), Space::Px(padding)),
                 )
                 .children(children)
-                .role(Role::List)
+                .role(rows_role)
                 // AccessKit reads the total from the nearest ancestor that
                 // declares one; ARIA reads it from the row.
                 .a11y_set_size(total_rows);
@@ -1276,6 +1305,9 @@ where
                 .scrollbar_config(scrollbar_config)
                 .overscroll(overscroll)
                 .keyboard_scroll(keyboard_scroll);
+            if let Some(gutter) = scrollbar_gutter {
+                scrolling = scrolling.scrollbar_gutter(gutter);
+            }
             scrolling = match fixed_height {
                 Some(px) => scrolling.viewport_height(px),
                 None => scrolling.fill(),

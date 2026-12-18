@@ -46,22 +46,24 @@
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::ops::Range;
+use std::rc::Rc;
 use std::time::Duration;
 
+use lumina::Role;
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, Overflow, PointerEvent, Position, Radius,
-    SharedViewPool, Signal, Space, Style, StyleOverride, Transition, View,
+    AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Position,
+    Radius, SharedViewPool, Signal, Space, Style, StyleOverride, Transition, View,
 };
 
-use lumina::Role;
-
 use crate::icons::WidgetIcons;
-use crate::scroll_registry::ScrollContainer;
-use crate::theme::{ScrollOverscroll, TextMetrics, TextTier, Theme, ThemeContext};
+use crate::theme::{
+    FocusIndicatorStyle, ScrollOverscroll, TextMetrics, TextTier, Theme, ThemeContext,
+};
 use crate::widgets::icon::{IconSource, icon};
+use crate::widgets::list::ListItem;
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
-use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view};
+use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState};
+use crate::widgets::virtual_list::{RowExtent, VirtualListState, virtual_list};
 
 /// Minimum pointer target width for disclosure chevrons (WCAG 2.2 SC 2.5.8).
 const DISCLOSURE_SLOT_WIDTH: f32 = 24.0;
@@ -129,7 +131,10 @@ struct TreeThemeColors {
     item_radius: f32,
     highlight_inset: f32,
     motion_duration: Duration,
-    // Platform abstractions
+    focus_style: FocusIndicatorStyle,
+    focus_ring: Color,
+    focus_width: f32,
+    focus_offset: f32,
 }
 
 impl TreeThemeColors {
@@ -137,6 +142,7 @@ impl TreeThemeColors {
         theme.list().debug_validate();
         let colors = theme.colors();
         let list = theme.list();
+        let focus = theme.focus_ring();
 
         Self {
             text: colors.text,
@@ -154,6 +160,10 @@ impl TreeThemeColors {
             item_radius: list.item_radius,
             highlight_inset: list.highlight_inset,
             motion_duration: theme.motion_profile().transition().duration(),
+            focus_style: focus.style,
+            focus_ring: focus.color,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -172,50 +182,43 @@ thread_local! {
 // Flattened Node Metadata (for virtualization)
 // =============================================================================
 
-/// Lightweight metadata for a flattened tree node.
-/// Holds an index into the original node list rather than cloning data.
-struct FlatNode {
-    /// Index path to locate the node in the tree (avoids cloning).
-    node_id: u64,
+/// Flattened tree row owned by the virtualized path, avoiding O(N) lookups
+/// per visible row while keeping the original `ListItem<T>` intact for
+/// `RowExtent::PerItem`.
+struct FlatTreeRow<T> {
+    item: ListItem<T>,
     depth: usize,
+    parent_id: Option<u64>,
     is_expanded: bool,
     has_children: bool,
 }
 
-/// Flattens expanded nodes into a linear metadata list.
-/// O(expanded nodes), no View allocation.
-fn flatten_metadata<T: Clone>(
+/// Flattens expanded nodes into a linear list of `ListItem<FlatTreeRow<T>>`
+/// in one O(expanded) pass.
+fn flatten_rows<T: Clone>(
     nodes: &[TreeNode<T>],
     depth: usize,
+    parent_id: Option<u64>,
     expanded: &HashSet<u64>,
-    out: &mut Vec<FlatNode>,
+    out: &mut Vec<ListItem<FlatTreeRow<T>>>,
 ) {
     for node in nodes {
         let has_children = node.has_children();
         let is_expanded = expanded.contains(&node.id);
-        out.push(FlatNode {
-            node_id: node.id,
-            depth,
-            is_expanded,
-            has_children,
-        });
+        out.push(ListItem::new(
+            node.id,
+            FlatTreeRow {
+                item: ListItem::new(node.id, node.data.clone()),
+                depth,
+                parent_id,
+                is_expanded,
+                has_children,
+            },
+        ));
         if has_children && is_expanded {
-            flatten_metadata(&node.children, depth + 1, expanded, out);
+            flatten_rows(&node.children, depth + 1, Some(node.id), expanded, out);
         }
     }
-}
-
-/// Finds a node by ID in the tree. Returns a reference to the node.
-fn find_node<T: Clone>(nodes: &[TreeNode<T>], id: u64) -> Option<&TreeNode<T>> {
-    for node in nodes {
-        if node.id == id {
-            return Some(node);
-        }
-        if let Some(found) = find_node(&node.children, id) {
-            return Some(found);
-        }
-    }
-    None
 }
 
 // =============================================================================
@@ -224,11 +227,16 @@ fn find_node<T: Clone>(nodes: &[TreeNode<T>], id: u64) -> Option<&TreeNode<T>> {
 
 /// A tree view builder that creates a `View` when finalized.
 ///
-/// When `viewport_height` is set, the tree uses **virtualization**: only visible
-/// rows are rendered, enabling efficient display of trees with thousands of nodes.
-pub struct TreeView<T: Clone, F: Fn(&T, usize, bool) -> View> {
+/// When [`viewport_height`](Self::viewport_height), [`state`](Self::state),
+/// [`controller`](Self::controller), [`scroll`](Self::scroll), or
+/// [`row_extent`](Self::row_extent) is configured, the tree renders through
+/// [`virtual_list`](crate::widgets::virtual_list) so only the visible window
+/// is mounted and rows inherit unified scroll physics and
+/// [`RowExtent::Estimated`] auto-measured variable row heights.
+pub struct TreeView<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> {
     nodes: Vec<TreeNode<T>>,
     render_fn: F,
+    key: Option<String>,
     label_fn: Option<Box<dyn Fn(&T) -> String>>,
     icon_fn: Option<Box<dyn Fn(&T, bool) -> Option<IconSource>>>,
     trailing_actions_fn: Option<Box<dyn Fn(&T, usize, bool) -> Vec<View>>>,
@@ -245,14 +253,19 @@ pub struct TreeView<T: Clone, F: Fn(&T, usize, bool) -> View> {
 
     // Virtualization fields
     viewport_height: Option<f32>,
+    extent: Option<RowExtent<T>>,
+    overscan: Option<usize>,
+    virtual_state: Option<VirtualListState>,
+    controller: Option<ScrollController>,
     scroll: Option<Signal<ScrollState>>,
     scrollbar: Option<Signal<ScrollbarState>>,
-    scrollbar_config: ScrollbarConfig,
+    scrollbar_config: Option<ScrollbarConfig>,
+    overscroll: Option<ScrollOverscroll>,
     show_scrollbar: bool,
     pool: Option<SharedViewPool>,
 }
 
-impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
+impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F> {
     fn new(nodes: Vec<TreeNode<T>>, render_fn: F) -> Self {
         // Expand root-level nodes by default
         let expanded: HashSet<u64> = nodes.iter().map(|n| n.id).collect();
@@ -260,6 +273,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         Self {
             nodes,
             render_fn,
+            key: None,
             label_fn: None,
             icon_fn: None,
             trailing_actions_fn: None,
@@ -275,17 +289,31 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             horizontal_overflow: false,
 
             viewport_height: None,
+            extent: None,
+            overscan: None,
+            virtual_state: None,
+            controller: None,
             scroll: None,
             scrollbar: None,
-            scrollbar_config: ScrollbarConfig::default(),
+            scrollbar_config: None,
+            overscroll: None,
             show_scrollbar: true,
             pool: None,
         }
     }
 
+    /// Sets a stable key prefix for the tree view and its internal virtual list.
+    /// Defaults to `"tree"` in virtualized mode.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
     /// Sets the theme for this tree view.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(TreeThemeColors::from_theme(theme));
+        self.scrollbar_config = Some(ScrollbarConfig::from_theme(theme));
+        self.overscroll = Some(theme.scroll_overscroll());
         self.widget_icons = theme.widget_icons();
         self
     }
@@ -442,16 +470,42 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     ///
     /// When set, only rows visible within this height are rendered.
     /// A tree with 10,000 expanded nodes but viewport for 30 rows
-    /// creates only ~30 Views instead of 10,000.
+    /// creates only the visible window instead of 10,000 Views.
     pub fn viewport_height(mut self, height: f32) -> Self {
-        self.viewport_height = Some(height);
+        self.viewport_height = Some(height.max(1.0));
+        self
+    }
+
+    /// Sets a uniform row height, overriding the theme's `list.item_height`.
+    pub fn item_height(mut self, height: f32) -> Self {
+        self.extent = Some(RowExtent::Fixed(height));
+        self
+    }
+
+    /// Sets the row height strategy — fixed, per-item, or auto-measured
+    /// variable-height rows ([`RowExtent::Estimated`]) — enabling
+    /// virtualization through [`virtual_list`](crate::widgets::virtual_list).
+    pub fn row_extent(mut self, extent: RowExtent<T>) -> Self {
+        self.extent = Some(extent);
+        self
+    }
+
+    /// Rows built beyond each visible edge (window quantum). Default: 8.
+    pub fn overscan(mut self, rows: usize) -> Self {
+        self.overscan = Some(rows.max(1));
+        self
+    }
+
+    /// Binds persistent [`VirtualListState`], enabling virtualization with
+    /// caller-owned scroll physics, `scroll_to_index`, and measured-height
+    /// invalidation. Without [`viewport_height`](Self::viewport_height), the
+    /// tree fills its bounded flex parent.
+    pub fn state(mut self, state: &VirtualListState) -> Self {
+        self.virtual_state = Some(state.clone());
         self
     }
 
     /// Sets the scroll state signal for virtualized scrolling.
-    ///
-    /// Required for interactive scrolling when `viewport_height` is set.
-    /// The signal drives momentum physics and scroll offset.
     pub fn scroll(mut self, state: &Signal<ScrollState>) -> Self {
         self.scroll = Some(state.clone());
         self
@@ -465,7 +519,19 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
     /// Sets the scrollbar configuration.
     pub fn scrollbar_config(mut self, config: ScrollbarConfig) -> Self {
-        self.scrollbar_config = config;
+        self.scrollbar_config = Some(config);
+        self
+    }
+
+    /// Sets whether to show the vertical scrollbar (default: `true`).
+    pub fn show_scrollbar(mut self, show: bool) -> Self {
+        self.show_scrollbar = show;
+        self
+    }
+
+    /// Sets the overscroll behavior, overriding the theme's.
+    pub fn overscroll(mut self, mode: ScrollOverscroll) -> Self {
+        self.overscroll = Some(mode);
         self
     }
 
@@ -476,23 +542,17 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     }
 
     /// Binds a view pool for recycling row view allocations.
-    ///
-    /// When set, the tree view acquires row views from the pool instead of
-    /// allocating fresh ones each frame. Particularly beneficial for large
-    /// trees where expand/collapse causes many rows to churn.
     pub fn pool(mut self, pool: SharedViewPool) -> Self {
         self.pool = Some(pool);
         self
     }
 
-    /// Configures scrolling from a [`ScrollController`].
-    ///
-    /// This sets viewport height, scroll state, and scrollbar signals from
-    /// the controller in one call — the same pattern as `list_view().controller()`.
+    /// Configures scrolling from a [`ScrollController`], enabling virtualization.
     pub fn controller(mut self, controller: &ScrollController) -> Self {
-        self.viewport_height = Some(controller.viewport_height());
-        self.scroll = Some(controller.scroll_signal().clone());
-        self.scrollbar = Some(controller.scrollbar_signal().clone());
+        if controller.viewport_height() > 0.0 {
+            self.viewport_height = Some(controller.viewport_height());
+        }
+        self.controller = Some(controller.clone());
         self
     }
 
@@ -511,7 +571,13 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .take()
             .or_else(|| default_theme.widget_icons());
 
-        if self.viewport_height.is_some() {
+        let use_virtualized = self.viewport_height.is_some()
+            || self.virtual_state.is_some()
+            || self.controller.is_some()
+            || self.scroll.is_some()
+            || self.extent.is_some();
+
+        if use_virtualized {
             self.build_virtualized(colors, widget_icons)
         } else {
             self.build_non_virtualized(colors, widget_icons)
@@ -578,7 +644,10 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             cell.borrow_mut().insert(key_prefix, rendered_expanded);
         });
 
-        let mut container_style = Style::new().column().gap(Space::Px(0.0));
+        let mut container_style = Style::new()
+            .column()
+            .gap(Space::Px(0.0))
+            .position(Position::Relative);
         if horizontal_overflow {
             container_style.min_width = lumina::Dimension::Percent(100.0);
             container_style = container_style.flex_shrink(0.0);
@@ -586,75 +655,121 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             container_style = container_style.width_percent(100.0);
         }
 
-        View::new()
-            .style(container_style)
-            .children(rows)
-            .role(Role::Tree)
-            .label("Tree")
+        super::focus::focus_on_itself(
+            View::new()
+                .style(container_style)
+                .children(rows)
+                .focusable(true)
+                .role(Role::Tree)
+                .label("Tree"),
+            colors.focus_style,
+            colors.focus_width,
+            colors.focus_ring,
+            colors.focus_offset,
+        )
     }
 
-    /// Virtualized path: only renders rows visible in the viewport.
-    fn build_virtualized(self, colors: TreeThemeColors, widget_icons: Option<WidgetIcons>) -> View {
-        let viewport_height = self.viewport_height.unwrap_or(300.0);
-        let item_height = colors.item_height;
+    /// Virtualized path rebased onto [`virtual_list`]: flattens expanded nodes
+    /// once, builds only the visible block-quantized window, and inherits
+    /// unified scroll physics plus [`RowExtent::Estimated`] variable-height rows.
+    fn build_virtualized(
+        mut self,
+        colors: TreeThemeColors,
+        widget_icons: Option<WidgetIcons>,
+    ) -> View {
+        let key = self.key.take().unwrap_or_else(|| "tree".to_string());
+        let key_prefix = format!("{key}-");
 
-        // Phase 1: Flatten expanded nodes into lightweight metadata
-        let mut flat: Vec<FlatNode> = Vec::new();
-        flatten_metadata(&self.nodes, 0, &self.expanded, &mut flat);
-        let total_expanded = flat.len();
-
-        // Phase 2: Compute visible range
-        let scroll_offset = self
-            .scroll
-            .as_ref()
-            .map(|s| s.get().offset())
-            .unwrap_or(0.0);
-        let visible = visible_range(scroll_offset, item_height, viewport_height, total_expanded);
+        let mut flat: Vec<ListItem<FlatTreeRow<T>>> = Vec::new();
+        flatten_rows(&self.nodes, 0, None, &self.expanded, &mut flat);
+        let flat_items: Rc<[ListItem<FlatTreeRow<T>>]> = Rc::from(flat);
 
         tracing::debug!(
-            total_expanded = total_expanded,
-            visible = visible.end - visible.start,
-            first_visible = visible.start,
-            "tree view virtualization"
+            total_expanded = flat_items.len(),
+            "tree view virtualization via virtual_list"
         );
 
-        // Phase 3: Build Views only for visible rows
-        let expanded_signal = self.expanded_signal;
-        let on_select: Option<std::rc::Rc<dyn Fn(u64)>> = self.on_select.map(std::rc::Rc::from);
-        let on_context_menu: Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
-            self.on_context_menu.map(|f| std::rc::Rc::from(f));
-        let label_fn: Option<std::rc::Rc<dyn Fn(&T) -> String>> =
-            self.label_fn.map(|f| std::rc::Rc::from(f));
-        let icon_fn: Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
-            self.icon_fn.map(|f| std::rc::Rc::from(f));
-        let trailing_actions_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
-            self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
+        let virtual_state = if let Some(state) = self.virtual_state.take() {
+            state
+        } else if let Some(ctrl) = self.controller.take() {
+            let cache_key = format!("tree:{key}:ctrl:{:?}", ctrl.scroll_signal().id());
+            super::cached_uncontrolled_virtual_list(&cache_key, || {
+                VirtualListState::from_controller(ctrl)
+            })
+        } else if let Some(scroll_sig) = self.scroll.take() {
+            let scrollbar_sig = self.scrollbar.take();
+            let cache_key = format!("tree:{key}:sig:{:?}", scroll_sig.id());
+            super::cached_uncontrolled_virtual_list(&cache_key, || {
+                let ctrl = ScrollController::from_signals(
+                    &scroll_sig,
+                    scrollbar_sig.as_ref(),
+                    None,
+                    ScrollAxis::Vertical,
+                );
+                VirtualListState::from_controller(ctrl)
+            })
+        } else {
+            let cache_key = format!("tree:{key}:uncontrolled");
+            super::cached_uncontrolled_virtual_list(&cache_key, VirtualListState::new)
+        };
 
-        let items: Vec<View> = flat[visible.clone()]
-            .iter()
-            .enumerate()
-            .map(|(vi, flat_node)| {
-                let global_index = visible.start + vi;
-                let y_offset = global_index as f32 * item_height - scroll_offset;
+        let is_estimated = matches!(self.extent, Some(RowExtent::Estimated(_)));
+        let mapped_extent: RowExtent<FlatTreeRow<T>> = match self.extent.take() {
+            None => RowExtent::Fixed(colors.item_height),
+            Some(RowExtent::Fixed(h)) => RowExtent::Fixed(h),
+            Some(RowExtent::PerItem(f)) => {
+                RowExtent::per_item(move |item: &ListItem<FlatTreeRow<T>>| f(&item.data.item))
+            }
+            Some(RowExtent::Estimated(h)) => RowExtent::Estimated(h),
+        };
 
-                // `flat` is produced by flattening `self.nodes`, so every
-                // FlatNode's id resolves back to a node in the same tree.
-                #[allow(clippy::expect_used)]
-                let node = find_node(&self.nodes, flat_node.node_id)
-                    .expect("FlatNode ID must exist in tree");
+        let render_fn = Rc::new(self.render_fn);
+        let expanded_signal = self.expanded_signal.take();
+        let on_select: Option<Rc<dyn Fn(u64)>> = self.on_select.take().map(Rc::from);
+        let on_context_menu: Option<Rc<dyn Fn(u64, &PointerEvent) -> EventResult>> =
+            self.on_context_menu.take().map(Rc::from);
+        let label_fn: Option<Rc<dyn Fn(&T) -> String>> = self.label_fn.take().map(Rc::from);
+        let icon_fn: Option<Rc<dyn Fn(&T, bool) -> Option<IconSource>>> =
+            self.icon_fn.take().map(Rc::from);
+        let trailing_actions_fn: Option<Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
+            self.trailing_actions_fn.take().map(Rc::from);
+        let selected = self.selected;
+        let highlighted = self.highlighted;
+        let pool = self.pool.take();
 
-                let is_selected = self.selected == Some(flat_node.node_id);
-                let is_highlighted = self.highlighted == Some(flat_node.node_id) && !is_selected;
+        let row_builder = {
+            let colors = colors.clone();
+            let render_fn = Rc::clone(&render_fn);
+            let label_fn = label_fn.clone();
+            let icon_fn = icon_fn.clone();
+            let trailing_actions_fn = trailing_actions_fn.clone();
+            let expanded_signal = expanded_signal.clone();
+            let on_select = on_select.clone();
+            let on_context_menu = on_context_menu.clone();
+            let pool = pool.clone();
+            let key_prefix = key_prefix.clone();
+            move |_index: usize, item: &ListItem<FlatTreeRow<T>>| -> View {
+                let flat_row = &item.data;
+                let node_id = item.id;
+                let is_selected = selected == Some(node_id);
+                let is_highlighted = highlighted == Some(node_id) && !is_selected;
+                let fixed_height = if is_estimated {
+                    None
+                } else {
+                    Some(colors.item_height)
+                };
 
-                let mut row = Self::build_row(
-                    node,
-                    flat_node.depth,
+                Self::build_row_parts(
+                    node_id,
+                    &flat_row.item.data,
+                    flat_row.depth,
                     is_selected,
                     is_highlighted,
-                    flat_node.is_expanded,
-                    flat_node.has_children,
+                    flat_row.is_expanded,
+                    flat_row.has_children,
+                    fixed_height,
                     &colors,
-                    &self.render_fn,
+                    &*render_fn,
                     &label_fn,
                     &icon_fn,
                     &trailing_actions_fn,
@@ -663,134 +778,176 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                     &on_context_menu,
                     widget_icons,
                     false,
-                    "tree-",
-                    &self.pool,
-                );
-
-                // Override style to use absolute positioning
-                row = row
-                    .key(format!("tree-{}", flat_node.node_id))
-                    .with_style(|s| {
-                        s.position(Position::Absolute)
-                            .top(y_offset)
-                            .left(0.0)
-                            .right(0.0)
-                    });
-
-                row
-            })
-            .collect();
-
-        // Phase 4: Build scroll container
-        let content_height = total_expanded as f32 * item_height;
-
-        // Scrollbar space
-        let scrollbar_space = if self.show_scrollbar {
-            self.scrollbar_config.width + self.scrollbar_config.padding * 2.0
-        } else {
-            0.0
+                    &key_prefix,
+                    &pool,
+                )
+            }
         };
 
-        // Inner container holds absolutely-positioned visible items
-        let inner = View::new()
-            .style(
-                Style::new()
-                    .position(Position::Relative)
-                    .width_percent(100.0)
-                    .height(viewport_height),
-            )
-            .children(items);
+        let mut rows_list = virtual_list(&virtual_state, Rc::clone(&flat_items), row_builder)
+            .key(key.clone())
+            .extent(mapped_extent)
+            .rows_role(Role::GenericContainer)
+            .show_scrollbar(self.show_scrollbar)
+            .keyboard_scroll(false);
+        if let Some(overscan) = self.overscan {
+            rows_list = rows_list.overscan(overscan);
+        }
+        if let Some(config) = self.scrollbar_config {
+            rows_list = rows_list.scrollbar_config(config);
+        }
+        if let Some(mode) = self.overscroll {
+            rows_list = rows_list.overscroll(mode);
+        }
+        if let Some(vh) = self.viewport_height {
+            rows_list = rows_list.viewport_height(vh);
+        }
+        let rows_view = rows_list.build();
 
-        // Scroll viewport — clips to viewport bounds
-        let outer_style = Style::new()
-            .position(Position::Absolute)
-            .left(0.0)
-            .right(scrollbar_space)
-            .height(viewport_height)
-            .overflow(Overflow::Hidden);
+        let mut outer_style = Style::new()
+            .column()
+            .gap(Space::Px(0.0))
+            .width_percent(100.0)
+            .position(Position::Relative);
+        outer_style = match self.viewport_height {
+            Some(vh) => outer_style.height(vh),
+            None => outer_style.flex_grow(1.0).flex_shrink(1.0).min_height(0.0),
+        };
 
-        let mut scroll_viewport = View::new()
-            .key("tree-scroll-viewport")
-            .style(outer_style)
-            .child(inner);
+        let mut outer = super::focus::focus_on_itself(
+            View::new()
+                .key(format!("{key}-outer"))
+                .style(outer_style)
+                .child(rows_view)
+                .role(Role::Tree)
+                .label("Tree")
+                .focusable(true)
+                .tab_index(0),
+            colors.focus_style,
+            colors.focus_width,
+            colors.focus_ring,
+            colors.focus_offset,
+        );
 
-        // Wire scroll handler
-        if let Some(ref scroll_sig) = self.scroll {
-            // Ensure scroll state has correct bounds and clamped overscroll
-            {
-                let mut state = scroll_sig.get();
-                state.set_overscroll_mode(ScrollOverscroll::Clamp);
-                state.set_vertical_bounds(content_height, viewport_height);
-                scroll_sig.set(state);
-            }
-
-            let sig = scroll_sig.clone();
-            scroll_viewport = scroll_viewport.on_scroll(move |event| {
-                let mut state = sig.get();
-                state.set_vertical_bounds(content_height, viewport_height);
-                // Pinned at the end this event pushes toward, the tree
-                // declines: the gesture goes to the scroller or pan above it.
-                if !state.can_consume_vertical(event) {
+        if on_select.is_some() || expanded_signal.is_some() {
+            let vstate = virtual_state;
+            outer = outer.on_key_down(move |event| {
+                let KeyEvent::Down { key, .. } = event else {
+                    return EventResult::Propagate;
+                };
+                if flat_items.is_empty() {
                     return EventResult::Propagate;
                 }
-                state.apply_event_vertical(event);
-                sig.set(state);
-                EventResult::Consume
+
+                let current_idx =
+                    selected.and_then(|id| flat_items.iter().position(|item| item.id == id));
+                let last = flat_items.len() - 1;
+                let page = page_rows(&vstate);
+
+                let select_idx = |idx: usize| {
+                    if let Some(ref cb) = on_select {
+                        cb(flat_items[idx].id);
+                    }
+                    vstate.scroll_to_index(idx, false);
+                };
+
+                match key {
+                    Key::Down => {
+                        let target = current_idx.map(|i| (i + 1).min(last)).unwrap_or(0);
+                        select_idx(target);
+                        EventResult::Consume
+                    }
+                    Key::Up => {
+                        let target = current_idx.map(|i| i.saturating_sub(1)).unwrap_or(0);
+                        select_idx(target);
+                        EventResult::Consume
+                    }
+                    Key::Home => {
+                        select_idx(0);
+                        EventResult::Consume
+                    }
+                    Key::End => {
+                        select_idx(last);
+                        EventResult::Consume
+                    }
+                    Key::PageDown => {
+                        let target = (current_idx.unwrap_or(0) + page).min(last);
+                        select_idx(target);
+                        EventResult::Consume
+                    }
+                    Key::PageUp => {
+                        let target = current_idx.unwrap_or(0).saturating_sub(page);
+                        select_idx(target);
+                        EventResult::Consume
+                    }
+                    Key::Right => {
+                        let Some(idx) = current_idx else {
+                            select_idx(0);
+                            return EventResult::Consume;
+                        };
+                        let row = &flat_items[idx].data;
+                        if row.has_children && !row.is_expanded {
+                            if let Some(ref exp_sig) = expanded_signal {
+                                let id = flat_items[idx].id;
+                                exp_sig.update(|set| {
+                                    set.insert(id);
+                                });
+                                return EventResult::Consume;
+                            }
+                        } else if row.has_children && row.is_expanded && idx + 1 < flat_items.len()
+                        {
+                            select_idx(idx + 1);
+                            return EventResult::Consume;
+                        }
+                        EventResult::Propagate
+                    }
+                    Key::Left => {
+                        let Some(idx) = current_idx else {
+                            return EventResult::Propagate;
+                        };
+                        let row = &flat_items[idx].data;
+                        if row.has_children && row.is_expanded {
+                            if let Some(ref exp_sig) = expanded_signal {
+                                let id = flat_items[idx].id;
+                                exp_sig.update(|set| {
+                                    set.remove(&id);
+                                });
+                                return EventResult::Consume;
+                            }
+                        } else if let Some(parent_id) = row.parent_id
+                            && let Some(parent_idx) =
+                                flat_items.iter().position(|item| item.id == parent_id)
+                        {
+                            select_idx(parent_idx);
+                            return EventResult::Consume;
+                        }
+                        EventResult::Propagate
+                    }
+                    Key::Enter | Key::Space => {
+                        if let Some(idx) = current_idx {
+                            let row = &flat_items[idx].data;
+                            if row.has_children
+                                && let Some(ref exp_sig) = expanded_signal
+                            {
+                                let id = flat_items[idx].id;
+                                exp_sig.update(|set| {
+                                    if set.contains(&id) {
+                                        set.remove(&id);
+                                    } else {
+                                        set.insert(id);
+                                    }
+                                });
+                                return EventResult::Consume;
+                            }
+                        }
+                        EventResult::Propagate
+                    }
+                    _ => EventResult::Propagate,
+                }
             });
         }
 
-        // Scrollbar
-        let bar = bar_build_state(self.scrollbar.as_ref());
-
-        // Rows are positioned at build, so only the thumb is runner-driven.
-        let scrollbar = if self.show_scrollbar && content_height > viewport_height {
-            scrollbar_view(
-                content_height,
-                viewport_height,
-                bar,
-                &self.scrollbar_config,
-                self.scroll.clone(),
-                self.scrollbar.clone(),
-                Some("tree"),
-            )
-            .map(|parts| {
-                if let Some(scroll_signal) = &self.scroll {
-                    let controller = ScrollController::from_signals(
-                        scroll_signal,
-                        self.scrollbar.as_ref(),
-                        None,
-                        ScrollAxis::Vertical,
-                    );
-                    crate::scroll_registry::register_scroll_container(
-                        ScrollContainer::new("tree-scroll-viewport", &controller)
-                            .extent(None)
-                            .thumb(parts.thumb)
-                            .fade(parts.fade),
-                    );
-                }
-                parts.view
-            })
-        } else {
-            None
-        };
-
-        // Wrapper with relative positioning context
-        let mut wrapper_children = vec![scroll_viewport];
-        if let Some(sb) = scrollbar {
-            wrapper_children.push(sb);
-        }
-
-        let wrapper = View::new()
-            .key("tree-scroll-container")
-            .style(
-                Style::new()
-                    .width_percent(100.0)
-                    .height(viewport_height)
-                    .position(Position::Relative),
-            )
-            .children(wrapper_children);
-
-        wrapper.role(Role::Tree).label("Tree")
+        outer
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -928,12 +1085,59 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         has_children: bool,
         tc: &TreeThemeColors,
         render_fn: &F,
-        label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
-        icon_fn: &Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
-        trailing_actions_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
+        label_fn: &Option<Rc<dyn Fn(&T) -> String>>,
+        icon_fn: &Option<Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
+        trailing_actions_fn: &Option<Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
-        on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
-        on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
+        on_select: &Option<Rc<dyn Fn(u64)>>,
+        on_context_menu: &Option<Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
+        widget_icons: Option<WidgetIcons>,
+        horizontal_overflow: bool,
+        key_prefix: &str,
+        pool: &Option<SharedViewPool>,
+    ) -> View {
+        Self::build_row_parts(
+            node.id,
+            &node.data,
+            depth,
+            is_selected,
+            is_highlighted,
+            is_expanded,
+            has_children,
+            Some(tc.item_height),
+            tc,
+            render_fn,
+            label_fn,
+            icon_fn,
+            trailing_actions_fn,
+            expanded_signal,
+            on_select,
+            on_context_menu,
+            widget_icons,
+            horizontal_overflow,
+            key_prefix,
+            pool,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn build_row_parts(
+        node_id: u64,
+        data: &T,
+        depth: usize,
+        is_selected: bool,
+        is_highlighted: bool,
+        is_expanded: bool,
+        has_children: bool,
+        fixed_height: Option<f32>,
+        tc: &TreeThemeColors,
+        render_fn: &F,
+        label_fn: &Option<Rc<dyn Fn(&T) -> String>>,
+        icon_fn: &Option<Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
+        trailing_actions_fn: &Option<Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
+        expanded_signal: &Option<Signal<HashSet<u64>>>,
+        on_select: &Option<Rc<dyn Fn(u64)>>,
+        on_context_menu: &Option<Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
         widget_icons: Option<WidgetIcons>,
         horizontal_overflow: bool,
         key_prefix: &str,
@@ -946,9 +1150,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             tc.text
         };
         let a11y_label = if let Some(lf) = label_fn {
-            lf(&node.data)
+            lf(data)
         } else {
-            format!("Tree item {}", node.id)
+            format!("Tree item {node_id}")
         };
 
         // Disclosure chevron slot — owns its own full-row-height hit target so
@@ -960,7 +1164,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
                 .size(tc.font.size)
                 .color(tc.chevron_color)
                 .build()
-                .key(format!("{key_prefix}chevron-{}", node.id))
+                .key(format!("{key_prefix}chevron-{node_id}"))
                 .with_style(|s| {
                     s.flex_shrink(0.0)
                         .pointer_events(false)
@@ -970,7 +1174,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
             let slot_height = DISCLOSURE_SLOT_WIDTH.min(tc.item_height);
             let mut slot = View::new()
-                .key(format!("{key_prefix}toggle-{}", node.id))
+                .key(format!("{key_prefix}toggle-{node_id}"))
                 .style(
                     Style::new()
                         .width(DISCLOSURE_SLOT_WIDTH)
@@ -983,7 +1187,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
             if let Some(sig) = expanded_signal {
                 let sig = sig.clone();
-                let node_id = node.id;
                 let action_label = if is_expanded {
                     format!("Collapse {a11y_label}")
                 } else {
@@ -1026,7 +1229,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
         // Node icon: custom icon_fn takes priority, then default folder/document from WidgetIcons
         let icon_source = if let Some(f) = icon_fn.as_ref() {
-            f(&node.data, has_children)
+            f(data, has_children)
         } else {
             widget_icons.map(|icons| {
                 if has_children {
@@ -1052,7 +1255,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         // Unless horizontal overflow is enabled, `min_width(0.0)` and
         // `overflow(Hidden)` let a truncating child shrink to the remaining
         // width instead of pushing trailing actions off-row.
-        let content_inner = render_fn(&node.data, depth, is_selected);
+        let content_inner = render_fn(data, depth, is_selected);
         let mut content_style = Style::new().pointer_events(false).flex_grow(1.0);
         if horizontal_overflow {
             content_style = content_style.flex_shrink(0.0);
@@ -1071,9 +1274,8 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         };
 
         let inset = tc.highlight_inset;
-        let row_style = Style::new()
+        let mut row_style = Style::new()
             .row()
-            .height(tc.item_height)
             .flex_shrink(0.0)
             .align(AlignItems::Center)
             .corner_radius(Radius::Px(tc.item_radius))
@@ -1085,6 +1287,9 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             .background(bg)
             .text_color(text)
             .cursor(CursorStyle::Pointer);
+        if let Some(h) = fixed_height {
+            row_style = row_style.height(h);
+        }
 
         let mut row_children = vec![chevron];
         if let Some(icon_view) = node_icon_view {
@@ -1094,7 +1299,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
 
         // Trailing actions — interactive views that don't trigger row selection
         if let Some(actions_fn) = trailing_actions_fn {
-            let actions = actions_fn(&node.data, depth, is_selected);
+            let actions = actions_fn(data, depth, is_selected);
             if !actions.is_empty() {
                 let actions_container = View::new()
                     .style(
@@ -1115,7 +1320,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
             None => View::new(),
         };
         let mut row = base_row
-            .key(format!("{key_prefix}row-{}", node.id))
+            .key(format!("{key_prefix}row-{node_id}"))
             .style(row_style)
             .animate_style_changes()
             .children(row_children)
@@ -1131,7 +1336,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
         // selects (expansion belongs to the disclosure chevron). Without
         // `on_select`, clicking a branch row still toggles expansion so
         // non-selectable category trees remain clickable across the full row.
-        let node_id = node.id;
         if let Some(sel_handler) = on_select {
             let sel_handler = sel_handler.clone();
             row = row.on_click(move || {
@@ -1173,32 +1377,22 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> TreeView<T, F> {
     }
 }
 
-impl<T: Clone, F: Fn(&T, usize, bool) -> View> From<TreeView<T, F>> for View {
+impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> From<TreeView<T, F>> for View {
     fn from(tree: TreeView<T, F>) -> Self {
         tree.build()
     }
 }
 
-// =============================================================================
-// Visible Range Calculation
-// =============================================================================
-
-/// Computes the range of flattened indices visible in the viewport.
-/// Same formula as list.rs / table.rs.
-fn visible_range(
-    scroll_offset: f32,
-    item_height: f32,
-    viewport_height: f32,
-    total_items: usize,
-) -> Range<usize> {
-    if total_items == 0 || item_height <= 0.0 {
-        return 0..0;
-    }
-    let start = (scroll_offset / item_height).floor().max(0.0) as usize;
-    let end_y = scroll_offset + viewport_height;
-    let end = ((end_y / item_height).ceil() as usize).min(total_items);
-    let start = start.min(end);
-    start..end
+/// Rows in one page: the viewport over the mean row height, at least one.
+fn page_rows(rows: &VirtualListState) -> usize {
+    let viewport = rows.viewport_size().get_untracked().height;
+    rows.layout()
+        .filter(|layout| !layout.is_empty() && layout.total() > 0.0)
+        .map(|layout| {
+            let mean = layout.total() / layout.len() as f32;
+            ((viewport / mean).floor() as usize).max(1)
+        })
+        .unwrap_or(1)
 }
 
 // =============================================================================
@@ -1228,7 +1422,7 @@ fn visible_range(
 /// .scroll(&scroll)
 /// .build();
 /// ```
-pub fn tree_view<T: Clone, F: Fn(&T, usize, bool) -> View>(
+pub fn tree_view<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static>(
     nodes: &[TreeNode<T>],
     render_fn: F,
 ) -> TreeView<T, F> {
@@ -1508,132 +1702,80 @@ mod tests {
         let _ = view.id();
     }
 
-    // --- Visible range calculation tests ---
+    // --- Flattened row tests ---
 
     #[test]
-    fn visible_range_empty() {
-        assert_eq!(visible_range(0.0, 30.0, 300.0, 0), 0..0);
-    }
-
-    #[test]
-    fn visible_range_zero_height() {
-        assert_eq!(visible_range(0.0, 0.0, 300.0, 100), 0..0);
-    }
-
-    #[test]
-    fn visible_range_at_top() {
-        // 300px viewport / 30px items = 10 visible items
-        assert_eq!(visible_range(0.0, 30.0, 300.0, 100), 0..10);
-    }
-
-    #[test]
-    fn visible_range_scrolled() {
-        // Scrolled 60px down: first visible = floor(60/30) = 2
-        // end_y = 60 + 300 = 360, last = ceil(360/30) = 12
-        assert_eq!(visible_range(60.0, 30.0, 300.0, 100), 2..12);
-    }
-
-    #[test]
-    fn visible_range_partial_item() {
-        // Scrolled 15px: partial first item visible
-        // first = floor(15/30) = 0, end_y = 315, last = ceil(315/30) = 11
-        assert_eq!(visible_range(15.0, 30.0, 300.0, 100), 0..11);
-    }
-
-    #[test]
-    fn visible_range_near_end() {
-        // 100 items, scrolled near end
-        // first = floor(2850/30) = 95, end_y = 2850 + 300 = 3150, last = ceil(3150/30) = 105 → clamped to 100
-        assert_eq!(visible_range(2850.0, 30.0, 300.0, 100), 95..100);
-    }
-
-    #[test]
-    fn visible_range_fewer_items_than_viewport() {
-        // Only 3 items, viewport could fit 10
-        assert_eq!(visible_range(0.0, 30.0, 300.0, 3), 0..3);
-    }
-
-    #[test]
-    fn visible_range_single_item() {
-        assert_eq!(visible_range(0.0, 30.0, 300.0, 1), 0..1);
-    }
-
-    #[test]
-    fn visible_range_exact_boundary() {
-        // Scrolled exactly to item 5 boundary
-        assert_eq!(visible_range(150.0, 30.0, 300.0, 100), 5..15);
-    }
-
-    // --- Flatten metadata tests ---
-
-    #[test]
-    fn flatten_metadata_all_expanded() {
+    fn flatten_rows_all_expanded() {
         let nodes = sample_tree();
         let mut expanded = HashSet::new();
         expanded.insert(0);
         expanded.insert(2);
 
         let mut flat = Vec::new();
-        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+        flatten_rows(&nodes, 0, None, &expanded, &mut flat);
 
         // Root (expanded), Child A, Child B (expanded), Grandchild
         assert_eq!(flat.len(), 4);
-        assert_eq!(flat[0].node_id, 0);
-        assert_eq!(flat[0].depth, 0);
-        assert!(flat[0].has_children);
-        assert!(flat[0].is_expanded);
+        assert_eq!(flat[0].id, 0);
+        assert_eq!(flat[0].data.depth, 0);
+        assert_eq!(flat[0].data.parent_id, None);
+        assert!(flat[0].data.has_children);
+        assert!(flat[0].data.is_expanded);
 
-        assert_eq!(flat[1].node_id, 1);
-        assert_eq!(flat[1].depth, 1);
-        assert!(!flat[1].has_children);
+        assert_eq!(flat[1].id, 1);
+        assert_eq!(flat[1].data.depth, 1);
+        assert_eq!(flat[1].data.parent_id, Some(0));
+        assert!(!flat[1].data.has_children);
 
-        assert_eq!(flat[2].node_id, 2);
-        assert_eq!(flat[2].depth, 1);
-        assert!(flat[2].has_children);
-        assert!(flat[2].is_expanded);
+        assert_eq!(flat[2].id, 2);
+        assert_eq!(flat[2].data.depth, 1);
+        assert_eq!(flat[2].data.parent_id, Some(0));
+        assert!(flat[2].data.has_children);
+        assert!(flat[2].data.is_expanded);
 
-        assert_eq!(flat[3].node_id, 3);
-        assert_eq!(flat[3].depth, 2);
+        assert_eq!(flat[3].id, 3);
+        assert_eq!(flat[3].data.depth, 2);
+        assert_eq!(flat[3].data.parent_id, Some(2));
     }
 
     #[test]
-    fn flatten_metadata_partially_expanded() {
+    fn flatten_rows_partially_expanded() {
         let nodes = sample_tree();
         let mut expanded = HashSet::new();
         expanded.insert(0); // Only root expanded
 
         let mut flat = Vec::new();
-        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+        flatten_rows(&nodes, 0, None, &expanded, &mut flat);
 
         // Root (expanded), Child A, Child B (collapsed — grandchild not shown)
         assert_eq!(flat.len(), 3);
-        assert_eq!(flat[0].node_id, 0);
-        assert_eq!(flat[1].node_id, 1);
-        assert_eq!(flat[2].node_id, 2);
-        assert!(!flat[2].is_expanded);
+        assert_eq!(flat[0].id, 0);
+        assert_eq!(flat[1].id, 1);
+        assert_eq!(flat[2].id, 2);
+        assert!(!flat[2].data.is_expanded);
     }
 
     #[test]
-    fn flatten_metadata_nothing_expanded() {
+    fn flatten_rows_nothing_expanded() {
         let nodes = sample_tree();
         let expanded = HashSet::new();
 
         let mut flat = Vec::new();
-        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+        flatten_rows(&nodes, 0, None, &expanded, &mut flat);
 
         // Only root visible (collapsed)
         assert_eq!(flat.len(), 1);
-        assert_eq!(flat[0].node_id, 0);
-        assert!(!flat[0].is_expanded);
+        assert_eq!(flat[0].id, 0);
+        assert!(!flat[0].data.is_expanded);
     }
 
     #[test]
-    fn flatten_metadata_empty_tree() {
+    fn flatten_rows_empty_tree() {
         let nodes: Vec<TreeNode<String>> = vec![];
         let expanded = HashSet::new();
 
         let mut flat = Vec::new();
-        flatten_metadata(&nodes, 0, &expanded, &mut flat);
+        flatten_rows(&nodes, 0, None, &expanded, &mut flat);
         assert!(flat.is_empty());
     }
 
@@ -1740,11 +1882,116 @@ mod tests {
     }
 
     #[test]
-    fn find_node_works() {
+    fn tree_virtualized_large_dataset_mounts_window_only() {
+        let nodes: Vec<TreeNode<String>> = (0..5_000)
+            .map(|i| TreeNode::leaf(i, format!("Node {i}")))
+            .collect();
+        let state = VirtualListState::new();
+        let view = tree_view(&nodes, render_label)
+            .key("large-tree")
+            .state(&state)
+            .viewport_height(300.0)
+            .build();
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(300.0, 300.0).expect("layout");
+        assert!(tree.view_by_key("large-tree-row-0").is_some());
+        assert!(
+            tree.view_by_key("large-tree-row-4999").is_none(),
+            "off-screen tree nodes must stay unmounted"
+        );
+    }
+
+    #[test]
+    fn tree_estimated_row_heights_measure_and_stack() {
+        let nodes = vec![
+            TreeNode::new(0, 28.0f32)
+                .children(vec![TreeNode::leaf(1, 76.0f32), TreeNode::leaf(2, 32.0f32)]),
+        ];
+        let state = VirtualListState::new();
+        let view = tree_view(&nodes, |h, _depth, _sel| {
+            View::new().style(Style::new().width(120.0).height(*h))
+        })
+        .key("est-tree")
+        .state(&state)
+        .row_extent(RowExtent::Estimated(40.0))
+        .viewport_height(240.0)
+        .build();
+
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(320.0, 240.0).expect("layout");
+        let (dirty, _) = crate::widgets::virtual_list::apply_measured_row_heights(&tree);
+        assert!(
+            dirty,
+            "measuring variable tree rows updates Fenwick heights"
+        );
+
+        let layout = state.layout().expect("measured layout");
+        let h0 = layout.height(0);
+        let h1 = layout.height(1);
+        let h2 = layout.height(2);
+        assert!(
+            h1 > h0 + 40.0 && h1 > h2 + 35.0,
+            "tall child ({h1}) must measure taller than siblings ({h0}, {h2})"
+        );
+        let (_, r0) = tree.view_by_key("est-tree-row-0").expect("row 0");
+        let (_, r1) = tree.view_by_key("est-tree-row-1").expect("row 1");
+        let (_, r2) = tree.view_by_key("est-tree-row-2").expect("row 2");
+        assert!((r1.y - (r0.y + r0.height)).abs() < 0.5);
+        assert!((r2.y - (r1.y + r1.height)).abs() < 0.5);
+    }
+
+    #[test]
+    fn tree_virtualized_keyboard_navigation_and_expand_collapse() {
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers};
+        use std::cell::Cell;
+
         let nodes = sample_tree();
-        assert_eq!(find_node(&nodes, 0).unwrap().id, 0);
-        assert_eq!(find_node(&nodes, 3).unwrap().id, 3);
-        assert!(find_node(&nodes, 99).is_none());
+        let expanded = Signal::new([0u64].into_iter().collect::<HashSet<_>>());
+        let selected = Rc::new(Cell::new(Some(2u64)));
+        let state = VirtualListState::new();
+
+        let build = || {
+            let sel_rc = Rc::clone(&selected);
+            let mut tv = tree_view(&nodes, render_label)
+                .key("kb-tree")
+                .state(&state)
+                .viewport_height(240.0)
+                .expanded_signal(expanded.clone())
+                .on_select(move |id| sel_rc.set(Some(id)));
+            if let Some(id) = selected.get() {
+                tv = tv.selected(id);
+            }
+            tv.build()
+        };
+
+        let mut tree = lumina::ViewTree::new(build()).expect("tree");
+        tree.compute_layout(300.0, 240.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        // Tab focuses the tree; Right expands collapsed branch node 2.
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert!(ctx.is_focus_visible());
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Right, Modifiers::default()));
+        assert!(
+            expanded.get_untracked().contains(&2),
+            "Right arrow must expand collapsed branch"
+        );
+
+        // Rebuild with expanded node 2; Down moves to Grandchild (3), Left returns to parent (2).
+        tree.set_root(build()).expect("rebuild");
+        tree.compute_layout(300.0, 240.0).expect("layout 2");
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Down, Modifiers::default()));
+        assert_eq!(selected.get(), Some(3));
+
+        tree.set_root(build()).expect("rebuild 2");
+        tree.compute_layout(300.0, 240.0).expect("layout 3");
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Left, Modifiers::default()));
+        assert_eq!(
+            selected.get(),
+            Some(2),
+            "Left on leaf moves selection to parent"
+        );
     }
 
     // --- Trailing actions tests ---
@@ -2296,7 +2543,9 @@ mod tests {
         };
 
         let mut tree = laid_out(view, 300.0, 300.0);
-        let (row_id, _) = tree.view_by_key("tree-2").expect("virtualized Child B row");
+        let (row_id, _) = tree
+            .view_by_key("tree-row-2")
+            .expect("virtualized Child B row");
         click_center(&mut tree, row_id);
         assert_eq!(selected.get(), Some(2));
         assert!(expanded.get_untracked().contains(&2));

@@ -850,3 +850,108 @@ fn list_view_supports_estimated_variable_height_rows_without_clipping() {
     tree.set_root(View::new()).expect("clear root");
     sync_components(&tree);
 }
+
+#[test]
+fn table_supports_estimated_variable_height_rows_and_scroll_to_index() {
+    use lumina_ui::widgets::{RowExtent, SelectionState, TableColumn, VirtualListState, table};
+
+    let state = VirtualListState::new();
+    let selection = Signal::new(SelectionState::new());
+    let columns = vec![
+        TableColumn::new("Title", 140.0),
+        TableColumn::new("Content", 240.0),
+    ];
+    let rows: Vec<(String, f32)> = (0..120)
+        .map(|i| (format!("Row {i}"), if i % 3 == 0 { 88.0 } else { 32.0 }))
+        .collect();
+
+    let view = table(&columns, &rows, |row, col, _| {
+        if col == 0 {
+            View::new().style(Style::new().width(100.0).height(20.0))
+        } else {
+            View::new().style(Style::new().width(180.0).height(row.1))
+        }
+    })
+    .key("tbl-est")
+    .state(&state)
+    .selection(&selection)
+    .row_extent(RowExtent::Estimated(44.0))
+    .viewport_height(240.0)
+    .build();
+
+    let mut tree = ViewTree::new(view).expect("table tree");
+    sync_components(&tree);
+    tree.compute_layout(400.0, 320.0).expect("table layout");
+    settle_virtual_list(&mut tree, 400.0, 320.0);
+
+    let (_, r0) = tree.view_by_key("tbl-est-row-0").expect("row 0");
+    let (_, r1) = tree.view_by_key("tbl-est-row-1").expect("row 1");
+    assert!(
+        r0.height > r1.height + 40.0,
+        "table row 0 ({}) must measure taller than row 1 ({})",
+        r0.height,
+        r1.height
+    );
+    assert!(
+        tree.view_by_key("tbl-est-row-119").is_none(),
+        "off-screen table row must stay unmounted"
+    );
+
+    assert!(state.scroll_to_index(80, false));
+    settle_virtual_list(&mut tree, 400.0, 320.0);
+    assert!(
+        tree.view_by_key("tbl-est-row-80").is_some(),
+        "scroll_to_index(80) must mount and converge on row 80"
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}
+
+#[test]
+fn tree_view_supports_estimated_variable_height_rows_and_scroll_to_index() {
+    use lumina_ui::widgets::{RowExtent, TreeNode, VirtualListState, tree_view};
+
+    let state = VirtualListState::new();
+    let children: Vec<TreeNode<f32>> = (1..120u64)
+        .map(|i| TreeNode::leaf(i, if i % 4 == 0 { 84.0 } else { 30.0 }))
+        .collect();
+    let nodes = vec![TreeNode::new(0, 42.0f32).children(children)];
+
+    let view = tree_view(&nodes, |&h, _depth, _sel| {
+        View::new().style(Style::new().width(160.0).height(h))
+    })
+    .key("tv-est")
+    .state(&state)
+    .row_extent(RowExtent::Estimated(36.0))
+    .viewport_height(240.0)
+    .build();
+
+    let mut tree = ViewTree::new(view).expect("tree_view tree");
+    sync_components(&tree);
+    tree.compute_layout(360.0, 240.0).expect("tree_view layout");
+    settle_virtual_list(&mut tree, 360.0, 240.0);
+
+    let (_, r1) = tree.view_by_key("tv-est-row-1").expect("row 1");
+    let (_, r4) = tree.view_by_key("tv-est-row-4").expect("row 4");
+    assert!(
+        r4.height > r1.height + 40.0,
+        "tree row 4 ({}) must measure taller than row 1 ({})",
+        r4.height,
+        r1.height
+    );
+    assert!(
+        tree.view_by_key("tv-est-row-119").is_none(),
+        "off-screen tree row must stay unmounted"
+    );
+
+    assert!(state.scroll_to_index(80, false));
+    settle_virtual_list(&mut tree, 360.0, 240.0);
+    assert!(
+        tree.view_by_key("tv-est-row-80").is_some(),
+        "scroll_to_index(80) must mount and converge on tree row 80"
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}

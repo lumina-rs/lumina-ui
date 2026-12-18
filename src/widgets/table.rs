@@ -1,13 +1,19 @@
 //! View-based table / data grid widget for multi-column data display.
 //!
-//! Provides a `table()` function that creates a virtualized, scrollable table
-//! with a fixed header, column resize, sort indicators, and row selection.
+//! Provides a [`table`] builder that creates a virtualized, scrollable table
+//! with a fixed header, column resize, sort indicators, row selection,
+//! keyboard navigation, and focus indication.
+//!
+//! Rows are rendered through [`virtual_list`](crate::widgets::virtual_list),
+//! inheriting block-quantized windowing, unified runner-driven scroll physics,
+//! render-time scrollbar fades, and [`RowExtent`] (including auto-measured
+//! variable-height [`RowExtent::Estimated`] rows).
 //!
 //! # Example
 //!
 //! ```ignore
 //! use lumina_ui::widgets::{table, TableColumn};
-//! use lumina::Signal;
+//! use lumina::View;
 //!
 //! let columns = vec![
 //!     TableColumn::new("Name", 200.0),
@@ -27,21 +33,26 @@
 //! .build();
 //! ```
 
+use std::rc::Rc;
+
+use lumina::Role;
+use lumina::a11y::SortDirection as A11ySortDirection;
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, Key, KeyEvent, Overflow, PointerEvent, Position,
     SharedViewPool, Signal, Space, Style, StyleOverride, Transition, View,
 };
 
-use lumina::Role;
-use lumina::a11y::SortDirection as A11ySortDirection;
-
 use crate::icons::WidgetIcons;
-use crate::scroll_registry::ScrollContainer;
-use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
+use crate::theme::{
+    FocusIndicatorStyle, ScrollOverscroll, StyledText, TextMetrics, Theme, ThemeContext,
+};
 use crate::widgets::icon::icon;
-use crate::widgets::list::SelectionState;
+use crate::widgets::list::{ListItem, SelectionState};
 use crate::widgets::scroll_controller::{ScrollAxis, ScrollController, ScrollState};
-use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState, bar_build_state, scrollbar_view};
+use crate::widgets::scrollbar::{ScrollbarConfig, ScrollbarState};
+use crate::widgets::virtual_list::{RowExtent, VirtualListState, virtual_list};
+
+const DEFAULT_TABLE_VIEWPORT_HEIGHT: f32 = 400.0;
 
 // =============================================================================
 // Sort Direction
@@ -146,6 +157,12 @@ struct TableThemeColors {
     // General
     text_color: Color,
     cell_font: TextMetrics,
+
+    // Focus
+    focus_style: FocusIndicatorStyle,
+    focus_ring: Color,
+    focus_width: f32,
+    focus_offset: f32,
 }
 
 impl TableThemeColors {
@@ -154,6 +171,7 @@ impl TableThemeColors {
         let colors = theme.colors();
         let t = theme.table();
         let list = theme.list();
+        let focus = theme.focus_ring();
 
         Self {
             header_bg: t.header_background.unwrap_or(colors.surface),
@@ -179,6 +197,11 @@ impl TableThemeColors {
 
             text_color: colors.text,
             cell_font: theme.text_style(t.cell_text),
+
+            focus_style: focus.style,
+            focus_ring: focus.color,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -189,15 +212,21 @@ impl TableThemeColors {
 
 /// A table builder that creates a `View` when finalized.
 ///
-/// Use `table(columns, rows, render_cell)` to create a builder, then
-/// configure and call `.build()` to produce the `View`.
-pub struct Table<T: Clone, F: Fn(&T, usize, bool) -> View> {
+/// Use [`table`] to create a builder, then configure and call `.build()` to
+/// produce the `View`.
+pub struct Table<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> {
     columns: Vec<TableColumn>,
     rows: Vec<T>,
     render_cell: F,
     row_id_fn: Option<Box<dyn Fn(&T, usize) -> u64>>,
-    viewport_height: f32,
+    key: Option<String>,
+    viewport_height: Option<f32>,
+    extent: Option<RowExtent<T>>,
+    overscan: Option<usize>,
+    show_scrollbar: bool,
     selection: Option<Signal<SelectionState>>,
+    virtual_state: Option<VirtualListState>,
+    controller: Option<ScrollController>,
     scroll: Option<Signal<ScrollState>>,
     scrollbar: Option<Signal<ScrollbarState>>,
     column_widths: Option<Signal<Vec<f32>>>,
@@ -207,12 +236,13 @@ pub struct Table<T: Clone, F: Fn(&T, usize, bool) -> View> {
     on_activate: Option<Box<dyn Fn(u64) + 'static>>,
     striped: Option<bool>,
     colors: Option<TableThemeColors>,
-    scrollbar_config: ScrollbarConfig,
+    scrollbar_config: Option<ScrollbarConfig>,
+    overscroll: Option<ScrollOverscroll>,
     widget_icons: Option<WidgetIcons>,
     pool: Option<SharedViewPool>,
 }
 
-impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
+impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
     fn new(columns: Vec<TableColumn>, rows: Vec<T>, render_cell: F) -> Self {
         let default_theme = ThemeContext::current_theme();
         Self {
@@ -220,8 +250,14 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             rows,
             render_cell,
             row_id_fn: None,
-            viewport_height: 400.0,
+            key: None,
+            viewport_height: Some(DEFAULT_TABLE_VIEWPORT_HEIGHT),
+            extent: None,
+            overscan: None,
+            show_scrollbar: true,
             selection: None,
+            virtual_state: None,
+            controller: None,
             scroll: None,
             scrollbar: None,
             column_widths: None,
@@ -231,29 +267,89 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             on_activate: None,
             striped: None,
             colors: None,
-            scrollbar_config: ScrollbarConfig::from_theme(&*default_theme),
+            scrollbar_config: None,
+            overscroll: None,
             widget_icons: default_theme.widget_icons(),
             pool: None,
         }
     }
 
+    /// Sets a stable key prefix for the table and its internal virtual list.
+    /// Defaults to `"table"`.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
     /// Sets the theme for this table.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(TableThemeColors::from_theme(theme));
-        self.scrollbar_config = ScrollbarConfig::from_theme(theme);
+        self.scrollbar_config = Some(ScrollbarConfig::from_theme(theme));
+        self.overscroll = Some(theme.scroll_overscroll());
         self.widget_icons = theme.widget_icons();
         self
     }
 
-    /// Sets the viewport height (visible area).
+    /// Sets a fixed viewport height for the rows area.
     pub fn viewport_height(mut self, height: f32) -> Self {
-        self.viewport_height = height;
+        self.viewport_height = Some(height.max(1.0));
+        self
+    }
+
+    /// Lets the table fill its bounded flex parent instead of using a fixed
+    /// viewport height.
+    pub fn fill(mut self) -> Self {
+        self.viewport_height = None;
+        self
+    }
+
+    /// Sets a uniform row height, overriding the theme's `table.row_height`.
+    pub fn row_height(mut self, height: f32) -> Self {
+        self.extent = Some(RowExtent::Fixed(height));
+        self
+    }
+
+    /// Sets the row height strategy: fixed, per-item, or auto-measured
+    /// variable-height rows ([`RowExtent::Estimated`]).
+    pub fn row_extent(mut self, extent: RowExtent<T>) -> Self {
+        self.extent = Some(extent);
+        self
+    }
+
+    /// Rows built beyond each visible edge (window quantum). Default: 8.
+    pub fn overscan(mut self, rows: usize) -> Self {
+        self.overscan = Some(rows.max(1));
+        self
+    }
+
+    /// Sets whether to show the vertical scrollbar (default: `true`).
+    pub fn show_scrollbar(mut self, show: bool) -> Self {
+        self.show_scrollbar = show;
+        self
+    }
+
+    /// Sets the overscroll behavior, overriding the theme's.
+    pub fn overscroll(mut self, mode: ScrollOverscroll) -> Self {
+        self.overscroll = Some(mode);
         self
     }
 
     /// Binds row selection to a signal.
     pub fn selection(mut self, state: &Signal<SelectionState>) -> Self {
         self.selection = Some(state.clone());
+        self
+    }
+
+    /// Binds persistent [`VirtualListState`] (scroll physics, measured row
+    /// heights for [`RowExtent::Estimated`], and `scroll_to_index`).
+    pub fn state(mut self, state: &VirtualListState) -> Self {
+        self.virtual_state = Some(state.clone());
+        self
+    }
+
+    /// Binds scrolling to a [`ScrollController`].
+    pub fn controller(mut self, controller: &ScrollController) -> Self {
+        self.controller = Some(controller.clone());
         self
     }
 
@@ -288,7 +384,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
         self
     }
 
-    /// Sets the callback when a row is double-clicked.
+    /// Sets the callback when a row is activated (double-clicked or Enter pressed).
     pub fn on_activate(mut self, handler: impl Fn(u64) + 'static) -> Self {
         self.on_activate = Some(Box::new(handler));
         self
@@ -309,48 +405,32 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
     }
 
     /// Binds a view pool for recycling row view allocations.
-    ///
-    /// When set, the table acquires row views from the pool instead of
-    /// allocating fresh ones each frame. This eliminates allocation churn
-    /// for virtualized tables with many rows.
     pub fn pool(mut self, pool: SharedViewPool) -> Self {
         self.pool = Some(pool);
         self
     }
 
-    /// Returns the row ID for a given row.
-    fn get_row_id(&self, row: &T, index: usize) -> u64 {
-        if let Some(ref id_fn) = self.row_id_fn {
-            id_fn(row, index)
-        } else {
-            index as u64
-        }
-    }
-
     /// Builds the table `View`.
     pub fn build(mut self) -> View {
-        // Extract on_sort early — wrapping in Rc for sharing across header cell closures.
-        // Must happen before any &self borrows.
-        let on_sort_rc: Option<std::rc::Rc<dyn Fn(usize, SortDirection)>> =
-            self.on_sort.take().map(|f| std::rc::Rc::from(f) as _);
+        let on_sort_rc: Option<Rc<dyn Fn(usize, SortDirection)>> =
+            self.on_sort.take().map(Rc::from);
+        let on_activate_rc: Option<Rc<dyn Fn(u64)>> = self.on_activate.take().map(Rc::from);
 
+        let default_theme = ThemeContext::current_theme();
         let colors = self
             .colors
             .take()
-            .unwrap_or_else(|| TableThemeColors::from_theme(&*ThemeContext::current_theme()));
-        let tc = &colors;
+            .unwrap_or_else(|| TableThemeColors::from_theme(&*default_theme));
+        let key = self.key.take().unwrap_or_else(|| "table".to_string());
         let num_cols = self.columns.len();
         let num_rows = self.rows.len();
-        let row_height = tc.row_height;
-        let viewport_height = self.viewport_height;
-        let content_height = num_rows as f32 * row_height;
-        let striped = self.striped.unwrap_or(tc.striped);
+        let striped = self.striped.unwrap_or(colors.striped);
 
         // Resolve column widths
-        let col_widths: Vec<f32> = if let Some(ref sig) = self.column_widths {
+        let col_widths: Rc<[f32]> = if let Some(ref sig) = self.column_widths {
             let stored = sig.get_untracked();
             if stored.len() == num_cols {
-                stored
+                Rc::from(stored)
             } else {
                 self.columns.iter().map(|c| c.width).collect()
             }
@@ -360,26 +440,18 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
 
         let num_separators = num_cols.saturating_sub(1);
         let total_width: f32 =
-            col_widths.iter().sum::<f32>() + num_separators as f32 * tc.border_width;
-
-        // Scroll offset
-        let scroll_offset = self
-            .scroll
-            .as_ref()
-            .map(|s| s.get().offset())
-            .unwrap_or(0.0);
-
-        // Selection state
-        let selection = self.selection.as_ref().map(|s| s.get()).unwrap_or_default();
+            col_widths.iter().sum::<f32>() + num_separators as f32 * colors.border_width;
 
         // Build header row
-        let header_row = self.build_header(&col_widths, tc, on_sort_rc, self.widget_icons);
+        let header_row =
+            self.build_header(&key, &col_widths, &colors, on_sort_rc, self.widget_icons);
         let header = View::new()
-            .key("table-header")
+            .key(format!("{key}-header"))
             .style(
                 Style::new()
-                    .height(tc.header_height + tc.border_width)
-                    .background(tc.header_bg)
+                    .height(colors.header_height + colors.border_width)
+                    .flex_shrink(0.0)
+                    .background(colors.header_bg)
                     .column()
                     .gap(Space::Px(0.0))
                     .z_index(1.0),
@@ -388,258 +460,336 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                 header_row,
                 View::new().style(
                     Style::new()
-                        .height(tc.border_width)
-                        .background(tc.border_color)
+                        .height(colors.border_width)
+                        .flex_shrink(0.0)
+                        .background(colors.border_color)
                         .pointer_events(false),
                 ),
             ]);
 
-        // Build visible rows (virtualized) — only rows whose y falls within [0, viewport_height)
-        let first_visible = (scroll_offset / row_height).floor().max(0.0) as usize;
-        // Strict: only rows that START within viewport (ceil gives the count that fit + 1 partial)
-        let fits = (viewport_height / row_height).ceil() as usize;
-        let last_visible = (first_visible + fits).min(num_rows);
+        // Resolve persistent VirtualListState so scroll physics, fades, and
+        // RowExtent::Estimated measurements persist across rebuilds.
+        let virtual_state = if let Some(state) = self.virtual_state.take() {
+            state
+        } else if let Some(ctrl) = self.controller.take() {
+            let cache_key = format!("table:{key}:ctrl:{:?}", ctrl.scroll_signal().id());
+            super::cached_uncontrolled_virtual_list(&cache_key, || {
+                VirtualListState::from_controller(ctrl)
+            })
+        } else if let Some(scroll_sig) = self.scroll.take() {
+            let scrollbar_sig = self.scrollbar.take();
+            let cache_key = format!("table:{key}:sig:{:?}", scroll_sig.id());
+            super::cached_uncontrolled_virtual_list(&cache_key, || {
+                let ctrl = ScrollController::from_signals(
+                    &scroll_sig,
+                    scrollbar_sig.as_ref(),
+                    None,
+                    ScrollAxis::Vertical,
+                );
+                VirtualListState::from_controller(ctrl)
+            })
+        } else {
+            let cache_key = format!("table:{key}:uncontrolled");
+            super::cached_uncontrolled_virtual_list(&cache_key, VirtualListState::new)
+        };
 
-        let mut row_views: Vec<View> =
-            Vec::with_capacity(last_visible.saturating_sub(first_visible));
+        // Pack rows into ListItem<T> once per build.
+        let row_id_fn = self.row_id_fn.take();
+        let items: Rc<[ListItem<T>]> = self
+            .rows
+            .into_iter()
+            .enumerate()
+            .map(|(i, row)| {
+                let id = row_id_fn.as_ref().map_or(i as u64, |f| f(&row, i));
+                ListItem::new(id, row)
+            })
+            .collect();
 
-        for i in first_visible..last_visible {
-            let row_data = &self.rows[i];
-            let row_id = self.get_row_id(row_data, i);
-            let is_selected = selection.is_selected(row_id);
-            let is_striped = striped && i % 2 == 1;
+        let extent = self
+            .extent
+            .take()
+            .unwrap_or(RowExtent::Fixed(colors.row_height));
+        let render_cell = Rc::new(self.render_cell);
+        let selection = self.selection.take();
+        let pool = self.pool.take();
 
-            let row_view = self.build_row(
-                row_data,
-                i,
-                row_id,
-                is_selected,
-                is_striped,
-                &col_widths,
-                total_width,
-                scroll_offset,
-                tc,
-            );
-            row_views.push(row_view);
+        let row_builder = {
+            let tc = colors.clone();
+            let col_widths = Rc::clone(&col_widths);
+            let render_cell = Rc::clone(&render_cell);
+            let selection = selection.clone();
+            let items = Rc::clone(&items);
+            let on_activate = on_activate_rc.clone();
+            let pool = pool.clone();
+            move |row_index: usize, item: &ListItem<T>| -> View {
+                let row_id = item.id;
+                let is_selected = selection
+                    .as_ref()
+                    .is_some_and(|s| s.get().is_selected(row_id));
+                let is_striped = striped && row_index % 2 == 1;
+
+                let bg = if is_selected {
+                    tc.selected_bg
+                } else if is_striped {
+                    tc.stripe_color
+                } else {
+                    Color::TRANSPARENT
+                };
+
+                let mut cells: Vec<View> = Vec::with_capacity(num_cols * 2);
+                for (col_idx, &w) in col_widths.iter().enumerate() {
+                    let cell_content = render_cell(&item.data, col_idx, is_selected);
+                    let cell_text_color = if is_selected {
+                        tc.selected_text
+                    } else {
+                        tc.text_color
+                    };
+
+                    let cell = View::new()
+                        .style(
+                            Style::new()
+                                .row()
+                                .width(w)
+                                .padding_left(Space::Px(tc.cell_padding_h))
+                                .padding_right(Space::Px(tc.cell_padding_h))
+                                .padding_top(Space::Px(tc.cell_padding_v))
+                                .padding_bottom(Space::Px(tc.cell_padding_v))
+                                .align(AlignItems::Center)
+                                .overflow(Overflow::Hidden)
+                                .text_color(cell_text_color)
+                                .pointer_events(false),
+                        )
+                        .typography(tc.cell_font)
+                        .role(Role::Cell)
+                        .child(cell_content);
+
+                    cells.push(cell);
+
+                    if col_idx + 1 < num_cols {
+                        cells.push(
+                            View::new()
+                                .style(
+                                    Style::new()
+                                        .width(tc.border_width)
+                                        .flex_shrink(0.0)
+                                        .background(tc.border_color)
+                                        .pointer_events(false),
+                                )
+                                .a11y_hidden(true),
+                        );
+                    }
+                }
+
+                // Bottom rule sits flush against the row's actual bottom edge,
+                // working identically for fixed and auto-measured variable rows.
+                cells.push(
+                    View::new()
+                        .style(
+                            Style::new()
+                                .position(Position::Absolute)
+                                .bottom(0.0)
+                                .left(0.0)
+                                .width_percent(100.0)
+                                .height(tc.border_width)
+                                .background(tc.border_color)
+                                .pointer_events(false),
+                        )
+                        .a11y_hidden(true),
+                );
+
+                // A row spans the table as its header does, so its stripe,
+                // selection, and rule reach past the last column; narrower
+                // than its columns, it keeps them whole and the viewport clips.
+                let row_style = Style::new()
+                    .position(Position::Relative)
+                    .width_percent(100.0)
+                    .min_width(total_width)
+                    .row()
+                    .align(AlignItems::Stretch)
+                    .gap(Space::Px(0.0))
+                    .background(bg);
+
+                let base_row = match &pool {
+                    Some(pool) => pool.acquire(),
+                    None => View::new(),
+                };
+                let mut row = base_row
+                    .style(row_style)
+                    .animate_style_changes()
+                    .children(cells);
+
+                if !is_selected {
+                    let hover_bg = crate::theme::composite_over_srgb(tc.hover_bg, bg);
+                    row = row.hover_style(StyleOverride::new().background(hover_bg));
+                }
+
+                if let Some(ref sel_sig) = selection {
+                    let sig = sel_sig.clone();
+                    let items = Rc::clone(&items);
+                    row = row.on_click_event(move |event| {
+                        let mut sel = sig.get();
+                        if event.modifiers.meta || event.modifiers.ctrl {
+                            sel.toggle(row_id);
+                        } else if event.modifiers.shift {
+                            match sel.anchor.and_then(|id| index_of(&items, id)) {
+                                Some(anchor) => {
+                                    sel.select_range_between(anchor, row_index, |i| items[i].id)
+                                }
+                                None => sel.select_single(row_id),
+                            }
+                        } else {
+                            sel.select_single(row_id);
+                        }
+                        sig.set(sel);
+                        EventResult::Consume
+                    });
+                }
+
+                if let Some(ref activate) = on_activate {
+                    let activate = Rc::clone(activate);
+                    row = row.on_double_click(move |_| {
+                        activate(row_id);
+                        EventResult::Consume
+                    });
+                }
+
+                row.role(Role::Row)
+                    .label(format!("Row {}", row_index + 1))
+                    .a11y_selected(is_selected)
+            }
+        };
+
+        let mut rows_list = virtual_list(&virtual_state, Rc::clone(&items), row_builder)
+            .key(key.clone())
+            .extent(extent)
+            .rows_role(Role::GenericContainer)
+            .scrollbar_gutter(super::scroll_view::ScrollbarGutter::Overlay)
+            .show_scrollbar(self.show_scrollbar)
+            .keyboard_scroll(false);
+        if let Some(overscan) = self.overscan {
+            rows_list = rows_list.overscan(overscan);
+        }
+        if let Some(config) = self.scrollbar_config {
+            rows_list = rows_list.scrollbar_config(config);
+        }
+        if let Some(mode) = self.overscroll {
+            rows_list = rows_list.overscroll(mode);
+        }
+        if let Some(vh) = self.viewport_height {
+            rows_list = rows_list.viewport_height(vh);
+        }
+        let rows_view = rows_list.build();
+
+        let bottom_border = View::new().style(
+            Style::new()
+                .height(colors.border_width)
+                .flex_shrink(0.0)
+                .background(colors.border_color)
+                .pointer_events(false),
+        );
+
+        let mut outer_style = Style::new()
+            .column()
+            .gap(Space::Px(0.0))
+            .width_percent(100.0)
+            .position(Position::Relative);
+        if self.viewport_height.is_none() {
+            outer_style = outer_style.flex_grow(1.0).flex_shrink(1.0).min_height(0.0);
         }
 
-        // Scroll viewport — clips rows to viewport height.
-        // Uses width_percent + explicit height so layout computes real bounds for scissor clipping.
-        let mut scroll_viewport = View::new()
-            .key("table-scroll-viewport")
-            .style(
-                Style::new()
-                    .width_percent(100.0)
-                    .height(viewport_height)
-                    .overflow(Overflow::Hidden),
-            )
-            .children(row_views);
+        let mut outer = super::focus::focus_on_itself(
+            View::new()
+                .key(format!("{key}-outer"))
+                .style(outer_style)
+                .children(vec![header, rows_view, bottom_border])
+                .role(Role::Table)
+                .label(format!("Table with {num_rows} rows and {num_cols} columns"))
+                .focusable(true)
+                .tab_index(0),
+            colors.focus_style,
+            colors.focus_width,
+            colors.focus_ring,
+            colors.focus_offset,
+        );
 
-        // Wire scroll handler — use Clamp overscroll so it works without tick() in render loop
-        if let Some(ref scroll_sig) = self.scroll {
-            // Ensure scroll state has clamped overscroll and correct bounds
-            {
-                let mut state = scroll_sig.get();
-                state.set_overscroll_mode(crate::theme::ScrollOverscroll::Clamp);
-                state.set_bounds(0.0, 0.0, content_height, viewport_height);
-                scroll_sig.set(state);
-            }
-
-            let sig = scroll_sig.clone();
-            scroll_viewport = scroll_viewport.on_scroll(move |event| {
-                let mut state = sig.get();
-                state.set_bounds(0.0, 0.0, content_height, viewport_height);
-                // Pinned at the end this event pushes toward, the table
-                // declines: the gesture goes to the scroller or pan above it.
-                if !state.can_consume_vertical(event) {
+        if selection.is_some() || on_activate_rc.is_some() {
+            let sel_sig = selection;
+            let vstate = virtual_state;
+            let on_activate = on_activate_rc;
+            outer = outer.on_key_down(move |event| {
+                let KeyEvent::Down { key, modifiers } = event else {
+                    return EventResult::Propagate;
+                };
+                if items.is_empty() {
                     return EventResult::Propagate;
                 }
-                state.apply_event_vertical(event);
-                sig.set(state);
-                EventResult::Consume
-            });
 
-            // Keyboard navigation
-            let sig_key = scroll_sig.clone();
-            let sel_sig = self.selection.clone();
-            let row_count = num_rows;
-            let row_ids: Vec<u64> = self
-                .rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| self.get_row_id(r, i))
-                .collect();
+                let Some(ref sel) = sel_sig else {
+                    return EventResult::Propagate;
+                };
 
-            scroll_viewport = scroll_viewport.on_key_down(move |event| {
-                let (key, modifiers) = match event {
-                    KeyEvent::Down { key, modifiers } => (key, modifiers),
+                let mut current = sel.get();
+                let focused_idx = current.focused.and_then(|fid| index_of(&items, fid));
+                let last = items.len() - 1;
+                let page = page_rows(&vstate);
+
+                let target = match key {
+                    Key::Up => focused_idx.map(|i| i.saturating_sub(1)).or(Some(0)),
+                    Key::Down => focused_idx.map(|i| (i + 1).min(last)).or(Some(0)),
+                    Key::Home => Some(0),
+                    Key::End => Some(last),
+                    Key::PageUp => Some(focused_idx.unwrap_or(0).saturating_sub(page)),
+                    Key::PageDown => Some((focused_idx.unwrap_or(0) + page).min(last)),
+                    Key::A if modifiers.meta || modifiers.ctrl => {
+                        current.select_all_by(items.len(), |i| items[i].id);
+                        sel.set(current);
+                        return EventResult::Consume;
+                    }
+                    Key::Escape if !current.selected.is_empty() => {
+                        current.clear();
+                        sel.set(current);
+                        return EventResult::Consume;
+                    }
+                    Key::Enter => {
+                        if let (Some(activate), Some(id)) = (&on_activate, current.focused) {
+                            activate(id);
+                            return EventResult::Consume;
+                        }
+                        return EventResult::Propagate;
+                    }
                     _ => return EventResult::Propagate,
                 };
 
-                let max_scroll = (content_height - viewport_height).max(0.0);
-
-                // Selection navigation
-                if let Some(ref sel) = sel_sig {
-                    let current = sel.get();
-                    let focused_idx = current
-                        .focused
-                        .and_then(|fid| row_ids.iter().position(|&id| id == fid));
-
-                    let new_idx = match key {
-                        Key::Up => focused_idx.map(|i| i.saturating_sub(1)).or(Some(0)),
-                        Key::Down => focused_idx
-                            .map(|i| (i + 1).min(row_count.saturating_sub(1)))
-                            .or(Some(0)),
-                        Key::Home => Some(0),
-                        Key::End => Some(row_count.saturating_sub(1)),
-                        Key::PageUp => focused_idx.map(|i| {
-                            let page = (viewport_height / row_height) as usize;
-                            i.saturating_sub(page)
-                        }),
-                        Key::PageDown => focused_idx.map(|i| {
-                            let page = (viewport_height / row_height) as usize;
-                            (i + page).min(row_count.saturating_sub(1))
-                        }),
-                        _ => None,
-                    };
-
-                    if let Some(idx) = new_idx
-                        && idx < row_ids.len()
-                    {
-                        let id = row_ids[idx];
-                        let mut new_sel = current.clone();
-                        if modifiers.shift {
-                            new_sel.select_range(id, &row_ids);
-                        } else if modifiers.meta || modifiers.ctrl {
-                            new_sel.toggle(id);
-                        } else {
-                            new_sel.select_single(id);
-                        }
-                        sel.set(new_sel);
-
-                        // Scroll to keep focused row visible
-                        let row_top = idx as f32 * row_height;
-                        let row_bottom = row_top + row_height;
-                        let mut scroll = sig_key.get();
-                        let current_offset = scroll.offset();
-                        if row_top < current_offset {
-                            scroll.scroll_to(row_top, true);
-                            sig_key.set(scroll);
-                        } else if row_bottom > current_offset + viewport_height {
-                            scroll.scroll_to(
-                                (row_bottom - viewport_height).clamp(0.0, max_scroll),
-                                true,
-                            );
-                            sig_key.set(scroll);
-                        }
-
-                        return EventResult::Consume;
+                if let Some(idx) = target {
+                    if modifiers.shift {
+                        let anchor = current
+                            .anchor
+                            .and_then(|id| index_of(&items, id))
+                            .or(focused_idx)
+                            .unwrap_or(idx);
+                        current.select_range_between(anchor, idx, |i| items[i].id);
+                    } else {
+                        current.select_single(items[idx].id);
                     }
-
-                    // Select all
-                    if matches!(key, Key::A) && (modifiers.meta || modifiers.ctrl) {
-                        let mut new_sel = current.clone();
-                        new_sel.select_all(&row_ids);
-                        sel.set(new_sel);
-                        return EventResult::Consume;
-                    }
-
-                    // Escape clears selection
-                    if matches!(key, Key::Escape) && !current.selected.is_empty() {
-                        sel.set(SelectionState::new());
-                        return EventResult::Consume;
-                    }
+                    sel.set(current);
+                    vstate.scroll_to_index(idx, false);
+                    return EventResult::Consume;
                 }
 
                 EventResult::Propagate
             });
         }
 
-        // Focusable for keyboard navigation
-        scroll_viewport = scroll_viewport.focusable(true).tab_index(0);
-
-        scroll_viewport = scroll_viewport
-            .role(Role::Table)
-            .label(format!("Table with {num_rows} rows and {num_cols} columns"));
-
-        // Scrollbar
-        let bar = bar_build_state(self.scrollbar.as_ref());
-
-        // Rows are positioned at build, so only the thumb is runner-driven.
-        let scrollbar = if content_height > viewport_height {
-            scrollbar_view(
-                content_height,
-                viewport_height,
-                bar,
-                &self.scrollbar_config,
-                self.scroll.clone(),
-                self.scrollbar.clone(),
-                Some("table"),
-            )
-            .map(|parts| {
-                if let Some(scroll_signal) = &self.scroll {
-                    let controller = ScrollController::from_signals(
-                        scroll_signal,
-                        self.scrollbar.as_ref(),
-                        None,
-                        ScrollAxis::Vertical,
-                    );
-                    crate::scroll_registry::register_scroll_container(
-                        ScrollContainer::new("table-scroll-viewport", &controller)
-                            .extent(None)
-                            .thumb(parts.thumb)
-                            .fade(parts.fade),
-                    );
-                }
-                parts.view
-            })
-        } else {
-            None
-        };
-
-        // Rows area — relative wrapper gives the absolute viewport a positioning context.
-        // Height is fixed to viewport_height so the table has a predictable size.
-        let mut rows_wrapper_children = vec![scroll_viewport];
-        if let Some(sb) = scrollbar {
-            rows_wrapper_children.push(sb);
-        }
-
-        let rows_wrapper = View::new()
-            .key("table-scroll-container")
-            .style(
-                Style::new()
-                    .width_percent(100.0)
-                    .height(viewport_height)
-                    .position(Position::Relative),
-            )
-            .children(rows_wrapper_children);
-
-        // Outer container: header + rows area + bottom border
-        View::new()
-            .style(
-                Style::new()
-                    .column()
-                    .gap(Space::Px(0.0))
-                    .width_percent(100.0),
-            )
-            .children(vec![
-                header,
-                rows_wrapper,
-                View::new().style(
-                    Style::new()
-                        .height(tc.border_width)
-                        .background(tc.border_color)
-                        .pointer_events(false),
-                ),
-            ])
+        outer
     }
 
     /// Builds the header row with sort indicators and resize handles.
     fn build_header(
         &self,
+        key: &str,
         col_widths: &[f32],
         tc: &TableThemeColors,
-        on_sort: Option<std::rc::Rc<dyn Fn(usize, SortDirection)>>,
+        on_sort: Option<Rc<dyn Fn(usize, SortDirection)>>,
         widget_icons: Option<WidgetIcons>,
     ) -> View {
         let mut header_cells: Vec<View> = Vec::with_capacity(self.columns.len() * 2);
@@ -676,7 +826,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
                         .size(tc.header_font.size)
                         .color(tc.sort_indicator_color)
                         .build()
-                        .key(format!("table-sort-{col_idx}"))
+                        .key(format!("{key}-sort-{col_idx}"))
                         .with_style(|s| s.pointer_events(false).rotate_degrees(degrees))
                         .animate_style_changes(),
                 );
@@ -704,7 +854,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             if col.sortable
                 && let Some(ref handler) = on_sort
             {
-                let handler = handler.clone();
+                let handler = Rc::clone(handler);
                 let next_dir = match current_dir {
                     Some(SortDirection::Ascending) => SortDirection::Descending,
                     _ => SortDirection::Ascending,
@@ -715,9 +865,6 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             }
 
             cell = cell.role(Role::ColumnHeader).label(&col.header);
-            // A reader deciding whether to sort a column needs to know which
-            // way it is sorted now; a sortable column that is not sorted
-            // carries no direction at all.
             if let Some(direction) = current_dir {
                 cell = cell.a11y_sort_direction(match direction {
                     SortDirection::Ascending => A11ySortDirection::Ascending,
@@ -807,152 +954,29 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> Table<T, F> {
             .children(header_cells)
             .role(Role::Row)
     }
-
-    /// Builds a single data row.
-    #[allow(clippy::too_many_arguments)]
-    fn build_row(
-        &self,
-        row_data: &T,
-        row_index: usize,
-        row_id: u64,
-        is_selected: bool,
-        is_striped: bool,
-        col_widths: &[f32],
-        total_width: f32,
-        scroll_offset: f32,
-        tc: &TableThemeColors,
-    ) -> View {
-        let row_height = tc.row_height;
-        let y = row_index as f32 * row_height - scroll_offset;
-
-        let bg = if is_selected {
-            tc.selected_bg
-        } else if is_striped {
-            tc.stripe_color
-        } else {
-            Color::TRANSPARENT
-        };
-
-        let mut cells: Vec<View> = Vec::with_capacity(self.columns.len() * 2);
-
-        for (col_idx, _col) in self.columns.iter().enumerate() {
-            let w = col_widths[col_idx];
-
-            // User-provided cell content
-            let cell_content = (self.render_cell)(row_data, col_idx, is_selected);
-
-            let cell_text_color = if is_selected {
-                tc.selected_text
-            } else {
-                tc.text_color
-            };
-
-            let cell = View::new()
-                .style(
-                    Style::new()
-                        .width(w)
-                        .height(row_height)
-                        .padding_left(Space::Px(tc.cell_padding_h))
-                        .padding_right(Space::Px(tc.cell_padding_h))
-                        .padding_top(Space::Px(tc.cell_padding_v))
-                        .padding_bottom(Space::Px(tc.cell_padding_v))
-                        .align(AlignItems::Center)
-                        .overflow(Overflow::Hidden)
-                        .text_color(cell_text_color)
-                        .pointer_events(false),
-                )
-                .typography(tc.cell_font)
-                .role(Role::Cell)
-                .child(cell_content);
-
-            cells.push(cell);
-
-            // Column border between cells
-            if col_idx < self.columns.len() - 1 {
-                cells.push(
-                    View::new()
-                        .style(
-                            Style::new()
-                                .width(tc.border_width)
-                                .height(row_height)
-                                .background(tc.border_color)
-                                .pointer_events(false),
-                        )
-                        .a11y_hidden(true),
-                );
-            }
-        }
-
-        // A row spans the table as its header does, so its stripe, selection
-        // and rule reach past the last column; narrower than its columns,
-        // it keeps them whole and the viewport clips it.
-        let row_style = Style::new()
-            .position(Position::Absolute)
-            .top(y)
-            .left(0.0)
-            .width_percent(100.0)
-            .min_width(total_width)
-            .height(row_height)
-            .row()
-            .gap(Space::Px(0.0))
-            .background(bg);
-
-        let base_row = match self.pool {
-            Some(ref pool) => pool.acquire(),
-            None => View::new(),
-        };
-        let mut row = base_row
-            .key(format!("row-{}", row_id))
-            .style(row_style)
-            .animate_style_changes()
-            .children(cells);
-
-        // Hover style (not for selected rows)
-        if !is_selected {
-            let hover_bg = crate::theme::composite_over_srgb(tc.hover_bg, bg);
-            row = row.hover_style(StyleOverride::new().background(hover_bg));
-        }
-
-        // Click handler for selection
-        if let Some(ref sel_sig) = self.selection {
-            let sig = sel_sig.clone();
-
-            row = row.on_click(move || {
-                let mut state = sig.get();
-                state.select_single(row_id);
-                sig.set(state);
-            });
-        }
-
-        // Bottom border for each row
-        row = row.child(
-            View::new()
-                .style(
-                    Style::new()
-                        .position(Position::Absolute)
-                        .bottom(0.0)
-                        .left(0.0)
-                        .width_percent(100.0)
-                        .height(tc.border_width)
-                        .background(tc.border_color)
-                        .pointer_events(false),
-                )
-                .a11y_hidden(true),
-        );
-
-        row = row
-            .role(Role::Row)
-            .label(format!("Row {}", row_index + 1))
-            .a11y_selected(is_selected);
-
-        row
-    }
 }
 
-impl<T: Clone, F: Fn(&T, usize, bool) -> View> From<Table<T, F>> for View {
+impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> From<Table<T, F>> for View {
     fn from(table: Table<T, F>) -> Self {
         table.build()
     }
+}
+
+/// Position of the item with `id`, searched only on user input.
+fn index_of<T>(items: &[ListItem<T>], id: u64) -> Option<usize> {
+    items.iter().position(|item| item.id == id)
+}
+
+/// Rows in one page: the viewport over the mean row height, at least one.
+fn page_rows(rows: &VirtualListState) -> usize {
+    let viewport = rows.viewport_size().get_untracked().height;
+    rows.layout()
+        .filter(|layout| !layout.is_empty() && layout.total() > 0.0)
+        .map(|layout| {
+            let mean = layout.total() / layout.len() as f32;
+            ((viewport / mean).floor() as usize).max(1)
+        })
+        .unwrap_or(1)
 }
 
 // =============================================================================
@@ -986,7 +1010,7 @@ impl<T: Clone, F: Fn(&T, usize, bool) -> View> From<Table<T, F>> for View {
 /// .viewport_height(300.0)
 /// .build();
 /// ```
-pub fn table<T: Clone, F: Fn(&T, usize, bool) -> View>(
+pub fn table<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static>(
     columns: &[TableColumn],
     rows: &[T],
     render_cell: F,
@@ -1215,13 +1239,102 @@ mod tests {
     fn large_dataset_virtualization() {
         let cols = vec![TableColumn::new("Item", 200.0)];
         let rows: Vec<Vec<String>> = (0..10_000).map(|i| vec![format!("Item {}", i)]).collect();
-        let scroll = Signal::new(ScrollState::new());
-        // Should not create 10k views
+        let state = VirtualListState::new();
         let view = table(&cols, &rows, render_cell)
-            .scroll(&scroll)
+            .key("large-table")
+            .state(&state)
             .viewport_height(400.0)
             .build();
-        let _ = view.id();
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(400.0, 500.0).expect("layout");
+        assert!(tree.view_by_key("large-table-row-0").is_some());
+        assert!(
+            tree.view_by_key("large-table-row-9999").is_none(),
+            "off-screen rows must stay unmounted"
+        );
+    }
+
+    #[test]
+    fn table_estimated_row_heights_measure_and_stretch_cells() {
+        let cols = vec![
+            TableColumn::new("Title", 160.0),
+            TableColumn::new("Notes", 200.0),
+        ];
+        // Row 0 is short (24px content), row 1 is tall (84px content).
+        let rows: Vec<(String, f32)> = vec![("Short".into(), 24.0), ("Tall".into(), 84.0)];
+        let state = VirtualListState::new();
+        let view = table(&cols, &rows, |row, col, _| {
+            if col == 0 {
+                View::new().style(Style::new().width(100.0).height(20.0))
+            } else {
+                View::new().style(Style::new().width(100.0).height(row.1))
+            }
+        })
+        .key("est-table")
+        .state(&state)
+        .row_extent(RowExtent::Estimated(40.0))
+        .viewport_height(240.0)
+        .build();
+
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(400.0, 320.0).expect("layout 1");
+        let (dirty, _) = crate::widgets::virtual_list::apply_measured_row_heights(&tree);
+        assert!(
+            dirty,
+            "measuring variable table rows updates Fenwick heights"
+        );
+
+        let layout = state.layout().expect("measured layout");
+        let h0 = layout.height(0);
+        let h1 = layout.height(1);
+        assert!(
+            h1 > h0 + 50.0,
+            "tall row ({h1}) must measure substantially taller than short row ({h0})"
+        );
+        let (_, r0) = tree.view_by_key("est-table-row-0").expect("row 0");
+        let (_, r1) = tree.view_by_key("est-table-row-1").expect("row 1");
+        assert!((r0.height - h0).abs() < 0.5);
+        assert!((r1.height - h1).abs() < 0.5);
+        assert!(
+            (r1.y - (r0.y + r0.height)).abs() < 0.5,
+            "row 1 must stack flush beneath row 0"
+        );
+    }
+
+    #[test]
+    fn table_keyboard_navigation_and_activation() {
+        use lumina::{InteractionContext, Key, KeyEvent, Modifiers};
+        use std::cell::Cell;
+
+        let cols = sample_columns();
+        let rows = sample_rows();
+        let sel = Signal::new(SelectionState::new());
+        let state = VirtualListState::new();
+        let activated = Rc::new(Cell::new(None::<u64>));
+        let act_clone = Rc::clone(&activated);
+
+        let view = table(&cols, &rows, render_cell)
+            .key("kb-table")
+            .state(&state)
+            .selection(&sel)
+            .viewport_height(200.0)
+            .on_activate(move |id| act_clone.set(Some(id)))
+            .build();
+
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        tree.compute_layout(600.0, 300.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        // Tab focuses the table; Down selects row 0, Down again selects row 1, Enter activates row 1.
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+        assert!(ctx.is_focus_visible());
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Down, Modifiers::default()));
+        assert_eq!(sel.get_untracked().focused, Some(0));
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Down, Modifiers::default()));
+        assert_eq!(sel.get_untracked().focused, Some(1));
+        tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Enter, Modifiers::default()));
+        assert_eq!(activated.get(), Some(1));
     }
 
     #[test]

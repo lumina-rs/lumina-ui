@@ -292,10 +292,17 @@ struct CachedSignal<T> {
     touched: bool,
 }
 
+struct CachedVirtualList {
+    state: virtual_list::VirtualListState,
+    touched: bool,
+}
+
 thread_local! {
     static UNCONTROLLED_F32: RefCell<HashMap<String, CachedSignal<f32>>> =
         RefCell::new(HashMap::new());
     static UNCONTROLLED_BOOL: RefCell<HashMap<String, CachedSignal<bool>>> =
+        RefCell::new(HashMap::new());
+    static UNCONTROLLED_VIRTUAL_LIST: RefCell<HashMap<String, CachedVirtualList>> =
         RefCell::new(HashMap::new());
 }
 
@@ -339,11 +346,43 @@ pub(crate) fn cached_uncontrolled_bool(key: &str, initial: bool) -> Signal<bool>
     UNCONTROLLED_BOOL.with(|cache| cached_signal(&mut cache.borrow_mut(), key, initial))
 }
 
+/// Returns a persistent uncontrolled `VirtualListState` for `key`,
+/// initializing it via `init` on first build and reusing the same state across
+/// rebuilds until a frame passes without touching `key`.
+pub(crate) fn cached_uncontrolled_virtual_list(
+    key: &str,
+    init: impl FnOnce() -> virtual_list::VirtualListState,
+) -> virtual_list::VirtualListState {
+    UNCONTROLLED_VIRTUAL_LIST.with(|cache| {
+        let mut map = cache.borrow_mut();
+        if let Some(entry) = map.get_mut(key) {
+            entry.touched = true;
+            return entry.state.clone();
+        }
+        let state = init();
+        map.insert(
+            key.to_owned(),
+            CachedVirtualList {
+                state: state.clone(),
+                touched: true,
+            },
+        );
+        state
+    })
+}
+
 /// Evicts uncontrolled widget signals no build touched since the last frame and
 /// resets touch flags for the next frame. Called from [`crate::reset_build_ids`].
 pub(crate) fn gc_uncontrolled_caches() {
     UNCONTROLLED_F32.with(|cache| gc_signal_map(&mut cache.borrow_mut()));
     UNCONTROLLED_BOOL.with(|cache| gc_signal_map(&mut cache.borrow_mut()));
+    UNCONTROLLED_VIRTUAL_LIST.with(|cache| {
+        let mut map = cache.borrow_mut();
+        map.retain(|_, entry| entry.touched);
+        for entry in map.values_mut() {
+            entry.touched = false;
+        }
+    });
 }
 
 /// Resolves a stable key in `KeySpace::Uncontrolled`: claims `"{prefix}:{k}"`
@@ -586,6 +625,7 @@ pub use disclosure_group::{
 pub use drag::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use empty_state::{EmptyState, empty_state};
 pub use error_state::{ErrorState, error_state};
+pub use focus::sync_focus_visibility;
 #[cfg(feature = "svg")]
 pub use icon::EmbeddedIconSet;
 pub use icon::{Icon, IconButton, IconSet, IconSource, icon, icon_button};
