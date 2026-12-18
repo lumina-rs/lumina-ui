@@ -26,6 +26,7 @@ pub fn strength_label(shape: DisplacementShape) -> &'static str {
         DisplacementShape::HeatHaze => "Distortion",
         DisplacementShape::Swirl => "Rotation (rad)",
         DisplacementShape::EdgeBand => "Unused",
+        _ => "Strength",
     }
 }
 
@@ -40,6 +41,7 @@ pub fn ior_label(shape: DisplacementShape) -> &'static str {
         DisplacementShape::HeatHaze => "Noise scale",
         DisplacementShape::Swirl => "Falloff exponent",
         DisplacementShape::EdgeBand => "Unused",
+        _ => "Secondary",
     }
 }
 

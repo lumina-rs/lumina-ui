@@ -113,6 +113,7 @@ impl InspectorColors {
 /// The application can retrieve pending edits via [`InspectorPanel::drain_edits`]
 /// and apply them to its view tree or state.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct PropertyEdit {
     /// The ViewId of the element being edited.
     pub view_id: u64,
@@ -353,21 +354,9 @@ impl InspectorPanel {
             crate::scroll_registry::snap_offsets(overlay_tree);
             crate::scroll_registry::drive_fades(overlay_tree);
 
-            overlay_tree.set_transform(lumina::RenderTransform {
-                offset: (offset_x, 0.0),
-                scale: 1.0,
-                opacity: 1.0,
-                pivot: None,
-                force_rtt: false,
-            });
+            overlay_tree.set_transform(lumina::RenderTransform::with_offset(offset_x, 0.0));
         } else if let Ok(mut overlay_tree) = ViewTree::new(overlay_view) {
-            overlay_tree.set_transform(lumina::RenderTransform {
-                offset: (offset_x, 0.0),
-                scale: 1.0,
-                opacity: 1.0,
-                pivot: None,
-                force_rtt: false,
-            });
+            overlay_tree.set_transform(lumina::RenderTransform::with_offset(offset_x, 0.0));
             tree.set_overlay(OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000));
         }
     }
@@ -724,21 +713,15 @@ impl InspectorPanel {
 
         if let Some(overlay_tree) = tree.overlay_mut(HIGHLIGHT_KEY) {
             let _ = overlay_tree.set_root(highlight_view);
-            overlay_tree.set_transform(lumina::RenderTransform {
-                offset: (highlight_offset_x, 0.0),
-                scale: 1.0,
-                opacity: 1.0,
-                pivot: None,
-                force_rtt: false,
-            });
+            overlay_tree.set_transform(lumina::RenderTransform::with_offset(
+                highlight_offset_x,
+                0.0,
+            ));
         } else if let Ok(mut overlay_tree) = ViewTree::new(highlight_view) {
-            overlay_tree.set_transform(lumina::RenderTransform {
-                offset: (highlight_offset_x, 0.0),
-                scale: 1.0,
-                opacity: 1.0,
-                pivot: None,
-                force_rtt: false,
-            });
+            overlay_tree.set_transform(lumina::RenderTransform::with_offset(
+                highlight_offset_x,
+                0.0,
+            ));
             tree.set_overlay(OverlayLayer::new(HIGHLIGHT_KEY, overlay_tree).z_index(999));
         }
     }

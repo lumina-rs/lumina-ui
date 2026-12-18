@@ -37,6 +37,7 @@ use crate::widgets::icon::{IconSource, icon};
 
 /// Visual variant for toast notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ToastVariant {
     /// Neutral/informational toast.
     #[default]

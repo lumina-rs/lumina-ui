@@ -62,6 +62,7 @@ pub enum SortDirection {
 
 /// Definition of a single table column.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TableColumn {
     /// Header label text.
     pub header: String,

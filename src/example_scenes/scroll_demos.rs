@@ -220,6 +220,7 @@ fn overscroll_label(mode: ScrollOverscroll) -> &'static str {
         ScrollOverscroll::Bounce => "Bounce (macOS/iOS rubber-band)",
         ScrollOverscroll::Clamp => "Clamp (hard stop at edges)",
         ScrollOverscroll::Glow => "Glow (Android-style edge glow)",
+        _ => "Custom",
     }
 }
 

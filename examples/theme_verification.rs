@@ -513,6 +513,7 @@ fn separator_style_section() -> View {
                         );
                     }
                     SeparatorStyle::None => {}
+                    _ => {}
                 }
             }
             rows.push(

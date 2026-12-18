@@ -397,17 +397,16 @@ fn radio_checked_gloss(s: &Scheme) -> Gloss {
 /// Fluent 2 Mica material for primary window backdrops: wide blur, high tint
 /// opacity, no grain, hairline border.
 fn fluent_mica_material(s: &Scheme) -> Material {
+    let mut cfg = BackdropConfig::default();
+    cfg.blur_radius = 64.0;
+    cfg.vibrancy = 1.05;
+    cfg.brightness = 0.0;
+    cfg.glass_fill_color = s.mica_tint;
+    cfg.effect_strength = 0.90;
+    cfg.noise_intensity = 0.0;
+    cfg.blue_noise = false;
     Material::new()
-        .backdrop_blur(BackdropConfig {
-            blur_radius: 64.0,
-            vibrancy: 1.05,
-            brightness: 0.0,
-            glass_fill_color: s.mica_tint,
-            effect_strength: 0.90,
-            noise_intensity: 0.0,
-            blue_noise: false,
-            ..Default::default()
-        })
+        .backdrop_blur(cfg)
         .border(1.0, s.card_stroke)
         .shadow(16.0, Color::BLACK.with_alpha(0.18), [0.0, 4.0])
 }
@@ -416,17 +415,16 @@ fn fluent_mica_material(s: &Scheme) -> Material {
 /// frosted blur, light blue-noise luminosity grain, crisp 1px stroke, and soft
 /// elevation shadow.
 fn fluent_acrylic_material(s: &Scheme) -> Material {
+    let mut cfg = BackdropConfig::default();
+    cfg.blur_radius = 30.0;
+    cfg.vibrancy = 1.15;
+    cfg.brightness = if s.dark_mode { 0.02 } else { 0.03 };
+    cfg.glass_fill_color = s.acrylic_tint;
+    cfg.effect_strength = 0.85;
+    cfg.noise_intensity = 0.02;
+    cfg.blue_noise = true;
     Material::new()
-        .backdrop_blur(BackdropConfig {
-            blur_radius: 30.0,
-            vibrancy: 1.15,
-            brightness: if s.dark_mode { 0.02 } else { 0.03 },
-            glass_fill_color: s.acrylic_tint,
-            effect_strength: 0.85,
-            noise_intensity: 0.02,
-            blue_noise: true,
-            ..Default::default()
-        })
+        .backdrop_blur(cfg)
         .border(1.0, s.card_stroke)
         .shadow(
             18.0,

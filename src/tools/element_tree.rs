@@ -51,6 +51,7 @@ impl RowColors {
 
 /// Data associated with each node in the inspector element tree.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ElementInfo {
     /// View ID (matches [`ViewId`](lumina::ViewId).0).
     pub id: u64,

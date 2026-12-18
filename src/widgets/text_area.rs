@@ -1196,26 +1196,22 @@ mod tests {
     /// "one two" over two visual rows, then "three" on a line of its own:
     /// 0..3 "one", 4..7 "two", 8..13 "three".
     fn publish_wrapped_rows(key: &str) {
-        crate::set_text_hit_cache(std::collections::HashMap::from([(
-            key.to_string(),
-            lumina::TextHitCache {
-                text_origin: [0.0, 0.0],
-                row_bounds: Vec::new(),
-                rows: vec![
-                    vec![(0.0, 0), (10.0, 1), (20.0, 2), (30.0, 3)],
-                    vec![(0.0, 4), (10.0, 5), (20.0, 6), (30.0, 7)],
-                    vec![
-                        (0.0, 8),
-                        (10.0, 9),
-                        (20.0, 10),
-                        (30.0, 11),
-                        (40.0, 12),
-                        (50.0, 13),
-                    ],
-                ],
-                line_height: 20.0,
-            },
-        )]));
+        let mut cache = lumina::TextHitCache::default();
+        cache.text_origin = [0.0, 0.0];
+        cache.rows = vec![
+            vec![(0.0, 0), (10.0, 1), (20.0, 2), (30.0, 3)],
+            vec![(0.0, 4), (10.0, 5), (20.0, 6), (30.0, 7)],
+            vec![
+                (0.0, 8),
+                (10.0, 9),
+                (20.0, 10),
+                (30.0, 11),
+                (40.0, 12),
+                (50.0, 13),
+            ],
+        ];
+        cache.line_height = 20.0;
+        crate::set_text_hit_cache(std::collections::HashMap::from([(key.to_string(), cache)]));
     }
 
     #[test]

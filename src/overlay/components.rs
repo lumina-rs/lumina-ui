@@ -1159,6 +1159,11 @@ impl From<Presented> for View {
     }
 }
 
+mod ext_sealed {
+    pub trait Sealed {}
+    impl Sealed for lumina::View {}
+}
+
 /// View modifiers that present a view over the receiver — the ergonomic sugar
 /// over [`Presented`].
 ///
@@ -1173,7 +1178,7 @@ impl From<Presented> for View {
 ///     .drawer(DrawerEdge::Leading, &menu_open, || nav_menu())
 ///     .fullscreen_cover(&onboarding, || onboarding_flow())
 /// ```
-pub trait PresentExt {
+pub trait PresentExt: ext_sealed::Sealed {
     /// Presents `content` over this view with an explicit [`Presentation`]
     /// style and the style's default backdrop/dismiss behavior.
     fn present(
@@ -1367,7 +1372,7 @@ impl Floating {
 /// }
 /// ```
 #[cfg(feature = "toast")]
-pub trait ToastLayerExt {
+pub trait ToastLayerExt: ext_sealed::Sealed {
     /// Attaches `host`'s toast stack as an overlay above this view (and above
     /// any presentations). Layout-neutral: the receiver gains a zero-size
     /// carrier child holding the registration.

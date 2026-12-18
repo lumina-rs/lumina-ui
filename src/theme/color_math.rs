@@ -13,6 +13,7 @@ use super::ThemeColors;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ThemeColorRole {
     /// Primary brand/accent color (`colors.primary`).
     Primary,
@@ -721,6 +722,7 @@ pub fn accessible_ink(accent: Color, bg: Color, target_ratio: f32) -> Color {
 /// Coordinated translucent fill, translucent border, and WCAG AA foreground ink
 /// derived from an accent color over a backing surface.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct TintedSurface {
     /// Translucent tinted background (`accent` at `bg_alpha`).
     pub background: Color,
@@ -814,6 +816,7 @@ pub fn derive_semantic_harmonics(accent: Color, polarity: ThemePolarity) -> (Col
 /// Neutral surface, ink, border, and overlay colors synthesized from a macro
 /// polarity, neutral hue/chroma, and surface-depth contrast step.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct SurfaceRamp {
     /// Root canvas/window background.
     pub background: Color,

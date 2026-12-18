@@ -71,6 +71,10 @@
 // Construction-time developer diagnostics (warn_once! macro)
 mod diagnostics;
 
+// Anchored alignment vocabulary (shared by ContextMenuTheme and overlays)
+mod alignment;
+pub use alignment::Alignment;
+
 // Animation utilities
 pub mod animation;
 pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Tween};
@@ -81,13 +85,13 @@ pub use lumina::clone;
 // Theming system
 pub mod theme;
 pub use theme::{
-    AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContrastGrade,
-    ControlPlacement, ControlShape, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme,
-    FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme,
+    AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContextMenuTheme,
+    ContrastGrade, ControlPlacement, ControlShape, Density, DialogTheme, DragTheme, ElevationStyle,
+    EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme,
     HighContrastTheme, HighlightAnchor, InteractionFeedback, MagnifierStyle, MagnifierTheme,
-    MotionProfile, ObsidianTheme, Oklch, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel,
-    ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel,
-    SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
+    MotionProfile, ObsidianTheme, Oklch, PopoverTheme, Radius, ScrollOverscroll, SeparatorStyle,
+    ShadowLevel, ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight,
+    SurfaceLabel, SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
     TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface,
     TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette, aqua_palette,
     best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring, derive_hover,
@@ -102,8 +106,6 @@ pub use theme::{
     BUILTIN_THEME_NAMES, CustomTheme, ShadowScale, ThemeConfig, ThemeError, ThemeSeed,
     resolve_builtin_theme,
 };
-#[cfg(feature = "overlays")]
-pub use theme::{ContextMenuTheme, PopoverTheme};
 
 // Component primitive (isolated rebuild scope)
 pub mod component;
@@ -181,8 +183,8 @@ pub use widgets::{Alert, AlertVariant, alert};
 pub use widgets::{Badge, BadgeVariant, Chip, badge, chip};
 pub use widgets::{Breadcrumb, breadcrumb};
 pub use widgets::{
-    Button, ButtonTextInfo, ButtonVariant, ControlSize, ControlSizeMetrics, button,
-    current_control_size, with_control_size,
+    Button, ButtonVariant, ControlSize, ControlSizeMetrics, button, current_control_size,
+    with_control_size,
 };
 pub use widgets::{Canvas, canvas};
 pub use widgets::{Checkbox, checkbox};
@@ -250,10 +252,10 @@ pub use widgets::{TreeNode, TreeView, tree_view};
 pub mod overlay;
 #[cfg(feature = "overlays")]
 pub use overlay::{
-    Alignment, Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
-    DropdownRegistration, Floating, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer,
-    OverlayRegistration, OverlayResolver, Popover, PopoverRegistration, PopoverSurface, PresentExt,
-    Presentation, PresentationRegistration, Presented, StandardResolver, Tooltip, TooltipContent,
+    Backdrop, ContextMenuRegistration, Detent, DrawerEdge, Dropdown, DropdownRegistration,
+    Floating, FloatingRegistration, Modal, ModalBackdrop, OverlayLayer, OverlayRegistration,
+    OverlayResolver, Popover, PopoverRegistration, PopoverSurface, PresentExt, Presentation,
+    PresentationRegistration, Presented, StandardResolver, Tooltip, TooltipContent,
     TooltipRegistration, UserDismissReason, popover_panel,
 };
 #[cfg(all(feature = "overlays", feature = "toast"))]
@@ -268,10 +270,12 @@ pub use tools::DockSide;
 pub use tools::ProfilerPanel;
 #[cfg(feature = "inspector")]
 pub use tools::{ElementInfo, InspectorPanel, PropertyEdit};
+#[doc(hidden)]
 #[cfg(all(feature = "profiler", feature = "testing"))]
 pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 
 // Extractable example scenes for headless smoke testing
+#[doc(hidden)]
 #[cfg(feature = "example-scenes")]
 pub mod example_scenes;
 
@@ -932,6 +936,7 @@ pub mod prelude {
         // Animation
         Alert,
         AlertVariant,
+        Alignment,
         Animated,
         AnimationGroup,
         Badge,
@@ -943,6 +948,7 @@ pub mod prelude {
         Checkbox,
         Chip,
         ColorPicker,
+        ContextMenuTheme,
         ControlSize,
         ControlSizeMetrics,
         Dialog,
@@ -1137,15 +1143,15 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        Alignment, Backdrop, ContextMenu, ContextMenuRegistration, ContextMenuTheme, Detent,
-        DrawerEdge, Dropdown, DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar,
-        MenuBarDirection, MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop,
-        OverlayLayer, OverlayRegistration, OverlayResolver, PresentExt, Presentation,
-        PresentationRegistration, Presented, Select, SelectOption, SelectState, SidebarLayout,
-        StandardResolver, Toolbar, ToolbarItem, Tooltip, TooltipContent, TooltipRegistration,
-        UserDismissReason, menu, menu_bar, menu_bar_item, menu_button, menu_item, menu_section,
-        menu_separator, select, select_items, select_items_with_state, select_option,
-        select_with_state, sidebar_layout, toolbar,
+        Backdrop, ContextMenu, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
+        DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar, MenuBarDirection,
+        MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop, OverlayLayer,
+        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+        Presented, Select, SelectOption, SelectState, SidebarLayout, StandardResolver, Toolbar,
+        ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, menu,
+        menu_bar, menu_bar_item, menu_button, menu_item, menu_section, menu_separator, select,
+        select_items, select_items_with_state, select_option, select_with_state, sidebar_layout,
+        toolbar,
     };
 
     // Toast host (system around the toast card)
@@ -1279,12 +1285,11 @@ mod text_geometry_tests {
     use std::rc::Rc;
 
     fn geometry(origin_y: f32, rows: Vec<Vec<(f32, usize)>>) -> TextHitCache {
-        TextHitCache {
-            text_origin: [0.0, origin_y],
-            rows,
-            row_bounds: Vec::new(),
-            line_height: 20.0,
-        }
+        let mut cache = TextHitCache::default();
+        cache.text_origin = [0.0, origin_y];
+        cache.rows = rows;
+        cache.line_height = 20.0;
+        cache
     }
 
     fn publish(key: &str, cache: TextHitCache) {
@@ -1383,14 +1388,21 @@ mod text_geometry_tests {
     #[test]
     fn sync_from_in_place_tracks_origin_rows_and_removal() {
         set_text_hit_cache(HashMap::new());
+        let make_cache = |origin: [f32; 2], rows, row_bounds| {
+            let mut c = TextHitCache::default();
+            c.text_origin = origin;
+            c.rows = rows;
+            c.row_bounds = row_bounds;
+            c.line_height = 20.0;
+            c
+        };
         let initial = HashMap::from([(
             "field".to_string(),
-            TextHitCache {
-                text_origin: [10.0, 20.0],
-                rows: vec![vec![(0.0, 0), (8.0, 1)]],
-                row_bounds: vec![(0.0, 20.0)],
-                line_height: 20.0,
-            },
+            make_cache(
+                [10.0, 20.0],
+                vec![vec![(0.0, 0), (8.0, 1)]],
+                vec![(0.0, 20.0)],
+            ),
         )]);
         sync_text_hit_cache_from(&initial);
 
@@ -1419,12 +1431,11 @@ mod text_geometry_tests {
         // and updates text_origin in place without cloning row buffers.
         let scrolled = HashMap::from([(
             "field".to_string(),
-            TextHitCache {
-                text_origin: [10.0, 120.0],
-                rows: vec![vec![(0.0, 0), (8.0, 1)]],
-                row_bounds: vec![(0.0, 20.0)],
-                line_height: 20.0,
-            },
+            make_cache(
+                [10.0, 120.0],
+                vec![vec![(0.0, 0), (8.0, 1)]],
+                vec![(0.0, 20.0)],
+            ),
         )]);
         sync_text_hit_cache_from(&scrolled);
         assert_eq!(
@@ -1451,12 +1462,11 @@ mod text_geometry_tests {
         // Row mutation: wakes both geometry and caret readers.
         let edited = HashMap::from([(
             "field".to_string(),
-            TextHitCache {
-                text_origin: [10.0, 120.0],
-                rows: vec![vec![(0.0, 0), (8.0, 1)], vec![(0.0, 2)]],
-                row_bounds: vec![(0.0, 20.0), (20.0, 20.0)],
-                line_height: 20.0,
-            },
+            make_cache(
+                [10.0, 120.0],
+                vec![vec![(0.0, 0), (8.0, 1)], vec![(0.0, 2)]],
+                vec![(0.0, 20.0), (20.0, 20.0)],
+            ),
         )]);
         sync_text_hit_cache_from(&edited);
         assert_eq!(geom_runs.get(), 2);

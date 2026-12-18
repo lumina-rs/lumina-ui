@@ -30,12 +30,12 @@ fn linear_hit_cache(text: &str, origin_x: f32, origin_y: f32, line_height: f32) 
         x += 10.0;
     }
     row.push((x, text.len()));
-    TextHitCache {
-        text_origin: [origin_x, origin_y],
-        rows: vec![row],
-        row_bounds: vec![(0.0, line_height)],
-        line_height,
-    }
+    let mut cache = TextHitCache::default();
+    cache.text_origin = [origin_x, origin_y];
+    cache.rows = vec![row];
+    cache.row_bounds = vec![(0.0, line_height)];
+    cache.line_height = line_height;
+    cache
 }
 
 /// Builds a deterministic two-line `TextHitCache` for `text_area` tests.
@@ -63,13 +63,13 @@ fn two_line_hit_cache(
     }
     r2.push((x2, line2_base + line2.len()));
 
-    TextHitCache {
-        text_origin: [origin_x, origin_y],
-        rows: vec![r1, r2],
-        // `row_bounds` stores `(top, height)` per visual row (matching compositor).
-        row_bounds: vec![(0.0, line_height), (line_height, line_height)],
-        line_height,
-    }
+    let mut cache = TextHitCache::default();
+    cache.text_origin = [origin_x, origin_y];
+    cache.rows = vec![r1, r2];
+    // `row_bounds` stores `(top, height)` per visual row (matching compositor).
+    cache.row_bounds = vec![(0.0, line_height), (line_height, line_height)];
+    cache.line_height = line_height;
+    cache
 }
 
 fn setup_tree(content: View, measurer: &mut lumina::text::TextRenderer) -> ViewTree {
@@ -473,15 +473,12 @@ fn password_field_hides_cut_copy_and_selects_full_value() {
         x += 10.0;
     }
     row.push((x, bullets.len()));
-    set_text_hit_cache(HashMap::from([(
-        "pw-text".to_string(),
-        TextHitCache {
-            text_origin: [text_x, text_y],
-            rows: vec![row],
-            row_bounds: vec![(0.0, 20.0)],
-            line_height: 20.0,
-        },
-    )]));
+    let mut cache = TextHitCache::default();
+    cache.text_origin = [text_x, text_y];
+    cache.rows = vec![row];
+    cache.row_bounds = vec![(0.0, 20.0)];
+    cache.line_height = 20.0;
+    set_text_hit_cache(HashMap::from([("pw-text".to_string(), cache)]));
 
     let mut ctx = InteractionContext::new();
     let tap_x = text_x + 15.0;

@@ -486,6 +486,7 @@ fn algorithm_select(cfg: &BackdropConfig, sig: &Signal<Material>, open: &Signal<
         BlurAlgorithm::Kawase => 0,
         BlurAlgorithm::Gaussian => 1,
         BlurAlgorithm::DualFilter => 2,
+        _ => 0,
     };
     let selected_idx = Signal::new(Some(current));
 
@@ -691,6 +692,7 @@ fn ior_max(shape: DisplacementShape) -> f32 {
         DisplacementShape::HeatHaze => 10.0, // noise scale
         DisplacementShape::Swirl => 8.0,     // falloff exponent
         DisplacementShape::None | DisplacementShape::EdgeBand => 3.0,
+        _ => 3.0,
     }
 }
 
@@ -701,6 +703,7 @@ fn ior_step(shape: DisplacementShape) -> f32 {
         DisplacementShape::HeatHaze => 0.25, // 40 clicks over 0..10
         DisplacementShape::Swirl => 0.2,     // 40 clicks over 0..8
         DisplacementShape::None | DisplacementShape::EdgeBand => 0.05,
+        _ => 0.05,
     }
 }
 
@@ -1517,6 +1520,7 @@ fn blend_mode_index(mode: VibrancyBlendMode) -> usize {
         VibrancyBlendMode::Darken => 2,
         VibrancyBlendMode::Overlay => 3,
         VibrancyBlendMode::SoftLight => 4,
+        _ => 0,
     }
 }
 

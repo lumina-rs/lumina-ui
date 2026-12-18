@@ -42,6 +42,7 @@ use crate::widgets::toolbar_overflow::{Slot, ToolbarOverflow, ToolbarPriority, f
 // trade the `Custom(view)` construction ergonomics for a memory saving that
 // never matters at this scale.
 #[allow(clippy::large_enum_variant)]
+#[non_exhaustive]
 pub enum ToolbarItem {
     /// An icon button with a label for accessibility.
     Icon {

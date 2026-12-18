@@ -458,16 +458,15 @@ impl HeadlessSession {
             ScriptAction::Scroll { x, y, dx, dy } => {
                 let (px, py) = self.resolve_point(x, y);
                 if let Some(tree) = self.view_tree.as_mut() {
-                    let event = ScrollEvent {
-                        x: px,
-                        y: py,
-                        delta_x: dx,
-                        delta_y: dy,
-                        precise: true,
-                        phase: ScrollPhase::Unknown,
-                        momentum: false,
-                        modifiers: Modifiers::none(),
-                    };
+                    let mut event = ScrollEvent::default();
+                    event.x = px;
+                    event.y = py;
+                    event.delta_x = dx;
+                    event.delta_y = dy;
+                    event.precise = true;
+                    event.phase = ScrollPhase::Unknown;
+                    event.momentum = false;
+                    event.modifiers = Modifiers::none();
                     tree.handle_scroll_event(self.ctx.interaction_state_mut(), event);
                 }
                 self.step_one_frame("scroll")?;

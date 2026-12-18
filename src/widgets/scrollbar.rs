@@ -143,6 +143,7 @@ impl ScrollbarState {
 /// does decide here is `interactive` — a bar nobody can see must not hit-test
 /// or claim the cursor — and that flips twice per fade rather than every tick.
 #[derive(Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct BarBuildState {
     /// Whether the bar answers the pointer.
     ///
@@ -281,6 +282,7 @@ impl ScrollbarConfig {
 
 /// One built scrollbar: the view, plus the two handles that let the app
 /// runner move and fade it without a rebuild.
+#[non_exhaustive]
 pub struct ScrollbarParts {
     /// The scrollbar's container view, built fully opaque.
     pub view: View,

@@ -62,6 +62,7 @@ pub struct NavEntry<R> {
 ///
 /// [`on_pop_blocked`]: super::NavigationStack::on_pop_blocked
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PopSource {
     /// The app's Back affordance — [`NavPath::back`].
     Back,

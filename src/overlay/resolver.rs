@@ -630,15 +630,7 @@ impl StandardResolver {
         // tick. Anchor, backdrop, and focus trap are unaffected. (Identity
         // transition: opacity 1, scale 1, zero offset.)
         let (entry, spring) = if crate::preferences::reduces_motion() {
-            (
-                ViewTransition {
-                    opacity: 1.0,
-                    scale: 1.0,
-                    scale_anchor: [0.5, 0.5],
-                    offset: [0.0, 0.0],
-                },
-                Transition::INSTANT,
-            )
+            (ViewTransition::identity(), Transition::INSTANT)
         } else {
             (entry, spring)
         };
@@ -1052,12 +1044,7 @@ impl StandardResolver {
             .z_index(reg.z_index);
 
         if reg.instant {
-            let identity = ViewTransition {
-                opacity: 1.0,
-                scale: 1.0,
-                scale_anchor: [0.5, 0.5],
-                offset: [0.0, 0.0],
-            };
+            let identity = ViewTransition::identity();
             layer = layer.entry(identity).spring(Transition::INSTANT);
         }
 
@@ -1091,12 +1078,7 @@ impl StandardResolver {
 
         // Identity: opacity 1, scale 1, zero offset — the layer appears
         // as-is at any spring progress.
-        let identity = ViewTransition {
-            opacity: 1.0,
-            scale: 1.0,
-            scale_anchor: [0.5, 0.5],
-            offset: [0.0, 0.0],
-        };
+        let identity = ViewTransition::identity();
 
         Some(
             OverlayLayer::new(key, overlay_tree)

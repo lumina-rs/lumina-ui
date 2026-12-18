@@ -31,6 +31,7 @@ pub fn reset_overlay_keys() {
 
 /// Reason an overlay was dismissed by user interaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum UserDismissReason {
     /// User clicked outside the overlay.
     ClickedOutside,
@@ -47,6 +48,7 @@ pub enum UserDismissReason {
 /// `OverlayContext::sync_with_tree()` discovers these registrations
 /// and creates/destroys overlays based on their state.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum OverlayRegistration {
     /// Presentation registration — modal, sheet, drawer, or fullscreen cover.
     ///
@@ -81,6 +83,7 @@ pub enum OverlayRegistration {
 /// the [`Presentation`] style. The existing [`Modal`](super::Modal) builder
 /// emits this with [`Presentation::Modal`].
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PresentationRegistration {
     /// Controls visibility — when true, the presentation is shown.
     pub visible: Signal<bool>,
@@ -145,6 +148,7 @@ pub enum TooltipContent {
 ///
 /// Tooltips appear on hover after a delay and auto-dismiss on mouse leave.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct TooltipRegistration {
     /// Tooltip content (text or custom).
     pub content: TooltipContent,
@@ -204,6 +208,7 @@ impl Default for TooltipRegistration {
 ///
 /// Dropdowns are anchored overlays that dismiss on click-outside or selection.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct DropdownRegistration {
     /// Controls visibility - when true, dropdown is shown.
     pub visible: Signal<bool>,
@@ -246,6 +251,7 @@ pub struct DropdownRegistration {
 /// signal write. Content sizes intrinsically; content that can grow tall
 /// should wrap itself in a [`scroll_view`](crate::scroll_view).
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct PopoverRegistration {
     /// Controls visibility - when true, popover is shown.
     pub visible: Signal<bool>,
@@ -308,6 +314,7 @@ impl Default for PopoverRegistration {
 /// Context menus appear at the pointer position on right-click and dismiss
 /// on click-outside, Escape, or item activation.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ContextMenuRegistration {
     /// Controls visibility - set to true by the `on_context_menu` handler.
     pub visible: Signal<bool>,
@@ -374,6 +381,7 @@ impl Default for ContextMenuRegistration {
 /// system ([`OverlayFocus::Unreachable`](lumina::layout::OverlayFocus::Unreachable)),
 /// and has no backdrop. The overlay exists while `visible` is true.
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct FloatingRegistration {
     /// Controls visibility.
     pub visible: Signal<bool>,
@@ -420,6 +428,7 @@ impl Default for FloatingRegistration {
 /// dismisses.
 #[cfg(feature = "toast")]
 #[derive(Clone)]
+#[non_exhaustive]
 pub struct ToastStackRegistration {
     /// The host whose active toasts the resolver renders each frame.
     pub host: crate::widgets::ToastHost,

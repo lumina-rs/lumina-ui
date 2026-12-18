@@ -65,6 +65,7 @@ pub use winit::platform::android::activity::AndroidApp;
 /// the ways startup or the event loop can fail instead — each fatal, with no
 /// state left to recover to.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum AppRunError {
     /// The winit event loop could not be created, or ran into an OS error.
     EventLoop(winit::error::EventLoopError),
@@ -277,6 +278,7 @@ fn install_before_unload_listener(
 /// multiple `Dropped` events in sequence.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub enum FileDropEvent {
     /// A file is being dragged over the window.
     Hovered {
@@ -328,6 +330,7 @@ impl From<&'static str> for ActionId {
 
 /// Configuration for registering a named, remappable action via [`AppBuilder::action`].
 #[derive(Clone, Debug)]
+#[non_exhaustive]
 pub struct ActionSpec {
     /// Stable dotted command identifier (e.g. `"file.save"`).
     pub id: ActionId,
@@ -384,6 +387,7 @@ impl ActionSpec {
 
 /// Live metadata and active key binding for one registered command.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ActionBinding {
     /// Stable dotted identifier for this command.
     pub id: ActionId,
@@ -1032,9 +1036,10 @@ impl AppBuilder {
             continuous_redraw: false,
             profiler_target_fps: None,
             devtools_port: None,
-            renderer_config: lumina::RendererConfig {
-                blend_space: lumina::BlendSpace::Srgb,
-                ..Default::default()
+            renderer_config: {
+                let mut cfg = lumina::RendererConfig::default();
+                cfg.blend_space = lumina::BlendSpace::Srgb;
+                cfg
             },
         }
     }
@@ -3130,6 +3135,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                                     self.dispatch_app_key(key, pressed, mods, tree_consumed);
                                 }
                             }
+                            _ => {}
                         }
                     }
 

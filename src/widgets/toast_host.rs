@@ -109,6 +109,7 @@ impl ToastId {
 /// the newest toast always appears at the screen edge and pushes older ones
 /// inward.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ToastPosition {
     /// Top-left in LTR.
     TopLeading,

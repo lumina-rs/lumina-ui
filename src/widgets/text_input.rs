@@ -2185,15 +2185,14 @@ mod tests {
 
     #[test]
     fn a_click_on_the_mask_lands_in_the_text() {
+        let mut cache = lumina::TextHitCache::default();
+        cache.text_origin = [0.0, 0.0];
+        // "pä" masked: boundaries at 0, 3 and 6 drawn bytes.
+        cache.rows = vec![vec![(0.0, 0), (8.0, 3), (16.0, 6)]];
+        cache.line_height = 20.0;
         crate::set_text_hit_cache(std::collections::HashMap::from([(
             "pw-text".to_string(),
-            lumina::TextHitCache {
-                text_origin: [0.0, 0.0],
-                // "pä" masked: boundaries at 0, 3 and 6 drawn bytes.
-                rows: vec![vec![(0.0, 0), (8.0, 3), (16.0, 6)]],
-                row_bounds: Vec::new(),
-                line_height: 20.0,
-            },
+            cache,
         )]));
         let state = TextFieldState::new("pä");
         let at = |x| hit_text_offset(&state, "pw-text", x, 10.0, Some('\u{2022}'));
@@ -2310,12 +2309,10 @@ mod tests {
             StyledSpan::color(3..8, green), // straddles insertion at 5
             StyledSpan::color(8..12, blue), // after preedit
         ];
-        let style = PreeditStyle {
-            underline: true,
-            underline_color: Some(Color::srgb(0.2, 0.6, 1.0)),
-            cursor_background: Some(Color::srgba(1.0, 1.0, 0.0, 0.3)),
-            ..PreeditStyle::default()
-        };
+        let mut style = PreeditStyle::default();
+        style.underline = true;
+        style.underline_color = Some(Color::srgb(0.2, 0.6, 1.0));
+        style.cursor_background = Some(Color::srgba(1.0, 1.0, 0.0, 0.3));
 
         // Preedit of length 4 inserted at byte 5 => display range 5..9.
         let mapped = map_spans_for_ime(&spans, Some((5, 9)), Some((1, 3)), &style);

@@ -26,9 +26,10 @@ fn centre(tree: &ViewTree, key: &str) -> (f32, f32) {
 /// Drags from the view keyed `from` to the centre of the view keyed `to`, as
 /// a user does, and holds it there.
 fn drag(harness: &mut WidgetTestHarness, tree: &mut ViewTree, from: &str, to: &str) {
-    let held = |(x, y): (f32, f32)| PointerEvent {
-        buttons_down: 1,
-        ..PointerEvent::new(x, y)
+    let held = |(x, y): (f32, f32)| {
+        let mut e = PointerEvent::new(x, y);
+        e.buttons_down = 1;
+        e
     };
     let (start, end) = (centre(tree, from), centre(tree, to));
     harness.pointer(tree, PointerEventKind::Down, held(start));

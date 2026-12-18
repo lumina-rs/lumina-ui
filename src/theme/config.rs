@@ -26,7 +26,6 @@ use std::time::Duration;
 use lumina::{Color, MaterialConfig};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-#[cfg(feature = "overlays")]
 use super::ContextMenuTheme;
 use super::color_math::{
     Oklch, ThemeColorRole, ThemePolarity, best_ink, derive_focus_ring, derive_hover,
@@ -51,6 +50,7 @@ use super::{
 
 /// Errors returned when parsing, resolving, or serializing a [`ThemeConfig`].
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum ThemeError {
     /// Failed to parse TOML syntax.
     TomlParse(String),
@@ -878,7 +878,6 @@ pub struct ThemeConfig {
     /// Popup / dropdown menu styling.
     pub menu: MenuTheme,
     /// Context menu positioning and flip behavior.
-    #[cfg(feature = "overlays")]
     pub context_menu: ContextMenuTheme,
     /// Top / sidebar menu bar styling.
     pub menu_bar: MenuBarTheme,
@@ -965,7 +964,6 @@ impl ThemeConfig {
             scroll_view: theme.scroll_view().clone(),
             tabs: theme.tabs().clone(),
             menu: theme.menu().clone(),
-            #[cfg(feature = "overlays")]
             context_menu: theme.context_menu(),
             menu_bar: theme.menu_bar().clone(),
             toast: theme.toast().clone(),
@@ -2072,7 +2070,6 @@ impl CustomTheme {
 impl Theme for CustomTheme {
     super::delegate_theme_fields!(self.config, icons: widget_icons);
 
-    #[cfg(feature = "overlays")]
     fn context_menu(&self) -> ContextMenuTheme {
         self.config.context_menu.clone()
     }

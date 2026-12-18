@@ -1509,80 +1509,52 @@ fn mock_inspector_snapshot() -> WidgetSnapshot {
 
 #[cfg(feature = "inspector")]
 fn mock_inspector_data() -> InspectorData {
-    InspectorData {
-        view_id: lumina::ViewId(1),
-        display_label: "Submit".into(),
-        bounds: Rect {
-            x: 10.0,
-            y: 10.0,
-            width: 100.0,
-            height: 40.0,
-        },
-        padding: [8.0; 4],
-        margin: [0.0; 4],
-        children_count: 1,
-        path: Some("Root > Button".into()),
-        background: Some(Color::hex(0x0066FF)),
-        corner_radii: Some([8.0; 4]),
-        z_index: None,
-        opacity: None,
-        shape_name: "RoundedRect".into(),
-        display: lumina::Display::Flex,
-        flex_direction: lumina::FlexDirection::Row,
-        justify_content: lumina::JustifyContent::Center,
-        align_items: lumina::AlignItems::Center,
-        align_content: lumina::AlignContent::Stretch,
-        align_self: None,
-        gap: Some(8.0),
-        row_gap: None,
-        column_gap: None,
-        overflow: lumina::Overflow::Visible,
-        position: lumina::Position::default(),
-        grid_template_columns: Vec::new(),
-        grid_template_rows: Vec::new(),
-        grid_auto_rows: Vec::new(),
-        grid_auto_columns: Vec::new(),
-        grid_auto_flow: lumina::GridAutoFlow::Row,
-        grid_column: lumina::GridPlacement::Auto,
-        grid_row: lumina::GridPlacement::Auto,
-        borders: [None; 4],
-        border_gradient: false,
-        shadow_softness: None,
-        shadow_color: None,
-        shadow_offset: None,
-        rotation: None,
-        skew_x: None,
-        translation: None,
-        material_id: None,
-        gradient_enabled: false,
-        texture_id: None,
-        texture_mix: None,
-        text_info: Some(TextInspectorData {
-            content: "Submit".into(),
-            font_size: 14.0,
-            color: Color::WHITE,
-            font_family: Some("Inter".into()),
-            font_weight: Some("600".into()),
-            line_height: None,
-            letter_spacing: 0.0,
-        }),
-        a11y: Some(A11yInspectorData {
-            role: "Button".into(),
-            label: Some("Submit".into()),
-            value: None,
-            disabled: false,
-            expanded: None,
-            selected: None,
-            checked: None,
-        }),
-        parent_id: Some(lumina::ViewId(0)),
-        parent_bounds: Some(Rect {
-            x: 0.0,
-            y: 0.0,
-            width: 800.0,
-            height: 600.0,
-        }),
-    }
+    let mut text_info = TextInspectorData::default();
+    text_info.content = "Submit".into();
+    text_info.font_size = 14.0;
+    text_info.color = Color::WHITE;
+    text_info.font_family = Some("Inter".into());
+    text_info.font_weight = Some("600".into());
+
+    let mut a11y = A11yInspectorData::default();
+    a11y.role = "Button".into();
+    a11y.label = Some("Submit".into());
+
+    let mut data = InspectorData::default();
+    data.view_id = lumina::ViewId(1);
+    data.display_label = "Submit".into();
+    data.bounds = Rect {
+        x: 10.0,
+        y: 10.0,
+        width: 100.0,
+        height: 40.0,
+    };
+    data.padding = [8.0; 4];
+    data.children_count = 1;
+    data.path = Some("Root > Button".into());
+    data.background = Some(Color::hex(0x0066FF));
+    data.corner_radii = Some([8.0; 4]);
+    data.shape_name = "RoundedRect".into();
+    data.display = lumina::Display::Flex;
+    data.flex_direction = lumina::FlexDirection::Row;
+    data.justify_content = lumina::JustifyContent::Center;
+    data.align_items = lumina::AlignItems::Center;
+    data.align_content = lumina::AlignContent::Stretch;
+    data.gap = Some(8.0);
+    data.overflow = lumina::Overflow::Visible;
+    data.grid_auto_flow = lumina::GridAutoFlow::Row;
+    data.grid_column = lumina::GridPlacement::Auto;
+    data.grid_row = lumina::GridPlacement::Auto;
+    data.text_info = Some(text_info);
+    data.a11y = Some(a11y);
+    data.parent_id = Some(lumina::ViewId(0));
+    data.parent_bounds = Some(Rect {
+        x: 0.0,
+        y: 0.0,
+        width: 800.0,
+        height: 600.0,
+    });
+    data
 }
 
 /// Inspector panel with tree + selected properties (dark mode).
@@ -2849,54 +2821,38 @@ fn mock_profiler_timeline() -> Vec<TimelineBar> {
         .collect()
 }
 
+#[cfg(feature = "profiler")]
+fn mock_rolling_stat(min: f64, max: f64, avg: f64, p95: f64) -> RollingStat {
+    let mut s = RollingStat::default();
+    s.min = min;
+    s.max = max;
+    s.avg = avg;
+    s.p95 = p95;
+    s
+}
+
+#[cfg(feature = "profiler")]
+fn mock_cpu_span(label: &'static str, duration_us: f64) -> CpuSpan {
+    let mut s = CpuSpan::default();
+    s.label = label;
+    s.duration_us = duration_us;
+    s
+}
+
 /// Builds a mock ProfileSummary with realistic values.
 #[cfg(feature = "profiler")]
 fn mock_profiler_summary() -> ProfileSummary {
-    ProfileSummary {
-        frame_time: RollingStat {
-            min: 6200.0,
-            max: 22000.0,
-            avg: 8400.0,
-            p95: 11000.0,
-        },
-        gpu_time: RollingStat {
-            min: 900.0,
-            max: 1800.0,
-            avg: 1150.0,
-            p95: 1500.0,
-        },
-        fps: 58.5,
-        cpu_phases: vec![
-            (
-                "prepare",
-                RollingStat {
-                    min: 800.0,
-                    max: 2200.0,
-                    avg: 1200.0,
-                    p95: 1800.0,
-                },
-            ),
-            (
-                "render",
-                RollingStat {
-                    min: 1500.0,
-                    max: 4000.0,
-                    avg: 2400.0,
-                    p95: 3200.0,
-                },
-            ),
-            (
-                "submit",
-                RollingStat {
-                    min: 200.0,
-                    max: 800.0,
-                    avg: 400.0,
-                    p95: 600.0,
-                },
-            ),
-        ],
-        frame_count: 60,
-    }
+    let mut summary = ProfileSummary::default();
+    summary.frame_time = mock_rolling_stat(6200.0, 22000.0, 8400.0, 11000.0);
+    summary.gpu_time = mock_rolling_stat(900.0, 1800.0, 1150.0, 1500.0);
+    summary.fps = 58.5;
+    summary.cpu_phases = vec![
+        ("prepare", mock_rolling_stat(800.0, 2200.0, 1200.0, 1800.0)),
+        ("render", mock_rolling_stat(1500.0, 4000.0, 2400.0, 3200.0)),
+        ("submit", mock_rolling_stat(200.0, 800.0, 400.0, 600.0)),
+    ];
+    summary.frame_count = 60;
+    summary
 }
 
 /// Builds mock FrameDetail for a normal frame.
@@ -2906,22 +2862,10 @@ fn mock_profiler_detail() -> FrameDetail {
         1042,
         8400.0,
         vec![
-            CpuSpan {
-                label: "prepare",
-                duration_us: 1200.0,
-            },
-            CpuSpan {
-                label: "render",
-                duration_us: 2400.0,
-            },
-            CpuSpan {
-                label: "submit",
-                duration_us: 400.0,
-            },
-            CpuSpan {
-                label: "convert_quads",
-                duration_us: 600.0,
-            },
+            mock_cpu_span("prepare", 1200.0),
+            mock_cpu_span("render", 2400.0),
+            mock_cpu_span("submit", 400.0),
+            mock_cpu_span("convert_quads", 600.0),
         ],
     )
 }
@@ -2947,18 +2891,9 @@ pub fn profiler_panel_selected() -> View {
         1084,
         22000.0,
         vec![
-            CpuSpan {
-                label: "prepare",
-                duration_us: 3800.0,
-            },
-            CpuSpan {
-                label: "render",
-                duration_us: 12000.0,
-            },
-            CpuSpan {
-                label: "submit",
-                duration_us: 1200.0,
-            },
+            mock_cpu_span("prepare", 3800.0),
+            mock_cpu_span("render", 12000.0),
+            mock_cpu_span("submit", 1200.0),
         ],
     );
     panel.set_mock_snapshot(ProfileSnapshot::new(

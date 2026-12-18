@@ -26,6 +26,7 @@ use crate::widgets::icon::icon;
 
 /// Semantic severity variant for an [`Alert`] banner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum AlertVariant {
     /// Neutral / informational banner (`Role::Status`, `Live::Polite`).
     #[default]

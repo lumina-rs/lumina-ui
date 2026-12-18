@@ -723,6 +723,7 @@ impl<T: Clone> InteractionStates<T> {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ThumbMaterial {
     /// Solid opaque fill.
     #[default]
@@ -1575,6 +1576,7 @@ impl Default for FocusRingTheme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum FocusIndicatorStyle {
     /// Outline ring around the element (macOS, GNOME).
     #[default]
@@ -1603,6 +1605,7 @@ pub enum FocusIndicatorStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum InteractionFeedback {
     /// Darken or lighten the background on hover/press (macOS/Windows default).
     #[default]
@@ -1666,6 +1669,7 @@ impl InteractionFeedback {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ControlShape {
     /// Fixed corner radius in logical pixels.
     Rounded {
@@ -1722,6 +1726,7 @@ impl Default for ControlShape {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ElevationStyle {
     /// Drop shadow with softness and offset.
     #[default]
@@ -1753,6 +1758,7 @@ pub enum ElevationStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ShadowLevel {
     /// No shadow.
     #[default]
@@ -1822,6 +1828,7 @@ pub use lumina::OverscrollMode as ScrollOverscroll;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ButtonOrder {
     /// Confirm/primary on the trailing end (macOS).
     #[default]
@@ -1836,6 +1843,7 @@ pub enum ButtonOrder {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum SeparatorStyle {
     /// Full-width line (Android, Windows).
     #[default]
@@ -1856,6 +1864,7 @@ pub enum SeparatorStyle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum TextFieldVariant {
     /// Bordered rectangle.
     #[default]
@@ -1866,12 +1875,18 @@ pub enum TextFieldVariant {
     Filled,
 }
 
+mod styled_text_sealed {
+    pub trait Sealed {}
+    impl Sealed for lumina::View {}
+    impl Sealed for crate::layout::Label {}
+}
+
 /// Applies a resolved [`TextMetrics`] in a [`View`] builder chain.
 ///
 /// ```ignore
 /// View::new().text("Save").typography(theme.text_style(TextTier::Control))
 /// ```
-pub trait StyledText: Sized {
+pub trait StyledText: styled_text_sealed::Sealed + Sized {
     /// Sets font size, line height, weight, and letter spacing from `style`.
     fn typography(self, style: TextMetrics) -> Self;
 
@@ -2413,6 +2428,7 @@ impl Default for TextInputTheme {
 ///   under the finger and reveals handles and the edit menu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum HandleStyle {
     /// Circular knob on a thin stem along the selection edge.
     Lollipop,
@@ -2495,6 +2511,7 @@ impl Default for HandleTheme {
 /// Visual shape of the floating touch text-selection magnifier loupe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum MagnifierStyle {
     /// Circular/oval loupe centered above the finger.
     Round,
@@ -2983,6 +3000,7 @@ impl Default for RadioTheme {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum SpinnerStyle {
     /// Discrete dots arranged in a circle with a fading trail (macOS/iOS).
     Dots {
@@ -3769,7 +3787,6 @@ impl Default for MenuTheme {
 /// Controls where a context menu appears relative to the right-click position
 /// and how it interacts with viewport edges. Visual styling (colors, fonts,
 /// item dimensions) is inherited from [`MenuTheme`].
-#[cfg(feature = "overlays")]
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
@@ -3778,7 +3795,7 @@ pub struct ContextMenuTheme {
     ///
     /// `BottomStart` (default) opens the menu with the cursor at the top-left
     /// corner, matching standard desktop behavior. Use `BottomEnd` for RTL layouts.
-    pub placement: crate::overlay::Alignment,
+    pub placement: crate::Alignment,
 
     /// Offset from the click position in pixels (default: 0.0).
     pub offset: f32,
@@ -3787,11 +3804,10 @@ pub struct ContextMenuTheme {
     pub flip: bool,
 }
 
-#[cfg(feature = "overlays")]
 impl Default for ContextMenuTheme {
     fn default() -> Self {
         Self {
-            placement: crate::overlay::Alignment::BottomStart,
+            placement: crate::Alignment::BottomStart,
             offset: 0.0,
             flip: false,
         }
@@ -4355,6 +4371,7 @@ impl Default for ScrollViewTheme {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ControlPlacement {
     /// Flows inline with content (e.g., at the end of a row).
     #[default]
@@ -5760,7 +5777,6 @@ pub trait Theme {
     fn menu(&self) -> &MenuTheme;
 
     /// Get context menu positioning and behavior configuration.
-    #[cfg(feature = "overlays")]
     fn context_menu(&self) -> ContextMenuTheme {
         ContextMenuTheme::default()
     }
@@ -6364,7 +6380,6 @@ pub struct DefaultTheme {
     /// Dialog widget configuration.
     pub dialog: DialogTheme,
     /// Context menu positioning and behavior configuration.
-    #[cfg(feature = "overlays")]
     pub context_menu: ContextMenuTheme,
     /// Icon button metrics (close, clear, disclosure).
     pub icon_button: IconButtonMetrics,
@@ -6628,7 +6643,6 @@ impl DefaultTheme {
             shortcut: ShortcutTheme::default(),
             drag: DragTheme::default(),
             dialog: DialogTheme::default(),
-            #[cfg(feature = "overlays")]
             context_menu: ContextMenuTheme::default(),
             icon_button: IconButtonMetrics::default(),
             interaction_feedback: InteractionFeedback::default(),
@@ -6693,7 +6707,6 @@ impl Theme for DefaultTheme {
         self.selection_magnifier.clone()
     }
 
-    #[cfg(feature = "overlays")]
     fn context_menu(&self) -> ContextMenuTheme {
         self.context_menu.clone()
     }

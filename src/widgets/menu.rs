@@ -580,6 +580,7 @@ fn key_to_char(key: Key) -> Option<char> {
 
 /// A single entry in a menu (item, separator, or section header).
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum MenuEntry {
     /// An actionable menu item.
     Item(MenuItem),

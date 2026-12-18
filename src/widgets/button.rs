@@ -55,6 +55,7 @@ use crate::widgets::icon::{IconSource, icon};
 
 /// Visual style variants for buttons.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ButtonVariant {
     /// Primary action button - filled with accent color, high emphasis.
     #[default]
@@ -245,26 +246,6 @@ impl ButtonThemeColors {
             focus_danger_color: focus.danger_color,
         }
     }
-}
-
-// =============================================================================
-// Text Info for Rendering
-// =============================================================================
-
-/// Text rendering information for the button.
-///
-/// This struct contains all the information needed for the render layer
-/// to draw the button's text using lumina's TextRenderer.
-#[derive(Debug, Clone)]
-pub struct ButtonTextInfo {
-    /// The button label text.
-    pub text: String,
-    /// Text color.
-    pub color: Color,
-    /// Font size in points.
-    pub font_size: f32,
-    /// Whether text should be centered.
-    pub centered: bool,
 }
 
 // =============================================================================
@@ -486,41 +467,6 @@ impl Button {
         &self.label
     }
 
-    /// Returns text rendering information for this button.
-    ///
-    /// Use this to render the button's text via lumina's TextRenderer.
-    ///
-    /// # Example
-    ///
-    /// ```ignore
-    /// let btn = button("Save");
-    /// let text_info = btn.text_info();
-    ///
-    /// // In render loop:
-    /// let buffer = text_renderer.create_buffer(
-    ///     &text_info.text,
-    ///     text_info.font_size,
-    ///     text_info.font_size * 1.2,
-    /// );
-    /// let instances = text_renderer.prepare_buffer(
-    ///     &buffer, atlas, queue,
-    ///     button_position,
-    ///     [text_info.color.r, text_info.color.g, text_info.color.b, text_info.color.a],
-    /// );
-    /// ```
-    pub fn text_info(&self) -> ButtonTextInfo {
-        let colors = self.resolve_colors();
-        let (_, text_color, _, _) = self.compute_colors(&colors);
-        let size = self.size.unwrap_or_else(current_control_size);
-        let base_font = colors.sizes.get(size).font;
-        ButtonTextInfo {
-            text: self.label.clone(),
-            color: text_color,
-            font_size: self.font_size_override.unwrap_or(base_font.size),
-            centered: true,
-        }
-    }
-
     /// Overrides the theme font size.
     pub fn font_size(mut self, size: f32) -> Self {
         self.font_size_override = Some(size);
@@ -531,13 +477,6 @@ impl Button {
     pub fn font_weight(mut self, weight: FontWeight) -> Self {
         self.font_weight_override = Some(weight);
         self
-    }
-
-    /// Resolves theme colors, using the ambient theme if none was set explicitly.
-    fn resolve_colors(&self) -> ButtonThemeColors {
-        self.colors
-            .clone()
-            .unwrap_or_else(|| ButtonThemeColors::from_theme(&*ThemeContext::current_theme()))
     }
 
     /// Resolves the effective corner radius from control shape and resolved height.
@@ -1123,11 +1062,6 @@ impl From<Button> for View {
 /// let view = button("Tab to me")
 ///     .focused(true)
 ///     .build();
-///
-/// // Get text info for rendering
-/// let btn = button("Render me");
-/// let text_info = btn.text_info();
-/// let view = btn.build();
 /// ```
 pub fn button(label: impl Into<String>) -> Button {
     Button::new(label)
@@ -1263,15 +1197,6 @@ mod tests {
     }
 
     #[test]
-    fn button_text_info() {
-        let btn = button("Test Label");
-        let info = btn.text_info();
-        assert_eq!(info.text, "Test Label");
-        assert_eq!(info.font_size, 14.0);
-        assert!(info.centered);
-    }
-
-    #[test]
     fn button_focus_ring_added_when_focused() {
         let view = button("Focused").focused(true).build();
         let _ = view.id();
@@ -1308,23 +1233,41 @@ mod tests {
 
     #[test]
     fn button_theme_affects_colors() {
-        // Test that ghost buttons use text_primary color which differs by theme
-        let light_ghost = button("Ghost").variant(ButtonVariant::Ghost);
-        let dark_ghost_info = crate::theme::with_dark_theme(|| {
-            button("Ghost").variant(ButtonVariant::Ghost).text_info()
-        });
+        use lumina::ViewTree;
 
-        let light_ghost_info = light_ghost.text_info();
+        // Test that ghost buttons use text_primary color which differs by theme
+        let light_view = button("Ghost").variant(ButtonVariant::Ghost).build();
+        let mut light_tree = ViewTree::new(light_view).expect("light tree");
+        light_tree
+            .compute_layout(200.0, 100.0)
+            .expect("light layout");
+        let light_color = Color::from_linear_array(
+            light_tree
+                .generate_positioned_text(None)
+                .into_iter()
+                .find(|t| t.text == "Ghost")
+                .expect("light ghost text")
+                .color,
+        );
+
+        let dark_view =
+            crate::theme::with_dark_theme(|| button("Ghost").variant(ButtonVariant::Ghost).build());
+        let mut dark_tree = ViewTree::new(dark_view).expect("dark tree");
+        dark_tree.compute_layout(200.0, 100.0).expect("dark layout");
+        let dark_color = Color::from_linear_array(
+            dark_tree
+                .generate_positioned_text(None)
+                .into_iter()
+                .find(|t| t.text == "Ghost")
+                .expect("dark ghost text")
+                .color,
+        );
 
         // Light theme text should be dark (low luminance)
-        let light_lum = 0.2126 * light_ghost_info.color.r
-            + 0.7152 * light_ghost_info.color.g
-            + 0.0722 * light_ghost_info.color.b;
+        let light_lum = 0.2126 * light_color.r + 0.7152 * light_color.g + 0.0722 * light_color.b;
 
         // Dark theme text should be light (high luminance)
-        let dark_lum = 0.2126 * dark_ghost_info.color.r
-            + 0.7152 * dark_ghost_info.color.g
-            + 0.0722 * dark_ghost_info.color.b;
+        let dark_lum = 0.2126 * dark_color.r + 0.7152 * dark_color.g + 0.0722 * dark_color.b;
 
         assert!(light_lum < 0.5, "Light theme ghost text should be dark");
         assert!(dark_lum > 0.5, "Dark theme ghost text should be light");

@@ -376,6 +376,7 @@ impl ValidationRule for RegexPattern {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ValidationTrigger {
     /// Validate on every value change.
     OnChange,
@@ -390,6 +391,7 @@ pub enum ValidationTrigger {
 /// Declarative, static-typed validation rule with a custom error message.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum FieldRule {
     /// Field must not be empty (or whitespace-only).
     Required {

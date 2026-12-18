@@ -420,6 +420,7 @@ pub(crate) fn apply_edit_action(
             }
             EditMode::Numeric => false,
         },
+        _ => false,
     }
 }
 

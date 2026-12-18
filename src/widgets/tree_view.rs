@@ -1350,12 +1350,10 @@ mod tests {
             .and_then(|h| h.on_context_menu.as_ref())
             .expect("handler slot must be populated");
 
-        let event = PointerEvent {
-            x: 123.5,
-            y: 456.5,
-            button: 1,
-            ..PointerEvent::default()
-        };
+        let mut event = PointerEvent::default();
+        event.x = 123.5;
+        event.y = 456.5;
+        event.button = 1;
         let result = handler(&event);
 
         assert_eq!(fired.get(), 1, "handler should have fired exactly once");

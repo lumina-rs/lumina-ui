@@ -67,6 +67,7 @@ const DEFAULT_OVERSCAN: usize = 8;
 // =============================================================================
 
 /// How tall each row is.
+#[non_exhaustive]
 pub enum RowExtent<T> {
     /// Every row has the same height.
     Fixed(f32),

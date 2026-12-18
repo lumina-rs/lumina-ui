@@ -410,12 +410,7 @@ impl SegmentedControl {
             track_style = track_style.width_percent(100.0);
         }
 
-        let identity = ViewTransition {
-            opacity: 1.0,
-            scale: 1.0,
-            scale_anchor: [0.5, 0.5],
-            offset: [0.0, 0.0],
-        };
+        let identity = ViewTransition::identity();
         let motion = ThemeContext::current_theme().motion_profile().transition();
 
         View::new()

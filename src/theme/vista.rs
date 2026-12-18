@@ -571,17 +571,16 @@ fn inactive_tab_gloss() -> Gloss {
 /// set: it was a straight blur. The grain is Aero's own, and it doubles as
 /// dithering that keeps a 26px blur from banding across a gradient desktop.
 fn aero_glass_material(fill: Color) -> Material {
+    let mut cfg = BackdropConfig::default();
+    cfg.blur_radius = 26.0;
+    cfg.vibrancy = 1.20;
+    cfg.brightness = 0.04;
+    cfg.glass_fill_color = fill;
+    cfg.effect_strength = 0.85;
+    cfg.noise_intensity = 0.035;
+    cfg.blue_noise = true;
     Material::new()
-        .backdrop_blur(BackdropConfig {
-            blur_radius: 26.0,
-            vibrancy: 1.20,
-            brightness: 0.04,
-            glass_fill_color: fill,
-            effect_strength: 0.85,
-            noise_intensity: 0.035,
-            blue_noise: true,
-            ..Default::default()
-        })
+        .backdrop_blur(cfg)
         // The bright edge that made an Aero frame read as a sheet of glass
         // rather than a hole in the window.
         .fresnel(0.35)

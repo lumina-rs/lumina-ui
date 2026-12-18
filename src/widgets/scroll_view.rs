@@ -74,6 +74,7 @@ const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 ///
 /// Mirrors CSS `scrollbar-gutter`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ScrollbarGutter {
     /// Reserves space along the scrolling edge(s) (`padding_right` for vertical,
     /// `padding_bottom` for horizontal) whenever scrollbars are enabled.

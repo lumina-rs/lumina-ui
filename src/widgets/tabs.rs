@@ -502,12 +502,7 @@ impl Tabs {
             tab_views.push(indicator);
         }
 
-        let identity = ViewTransition {
-            opacity: 1.0,
-            scale: 1.0,
-            scale_anchor: [0.5, 0.5],
-            offset: [0.0, 0.0],
-        };
+        let identity = ViewTransition::identity();
         let motion = ThemeContext::current_theme().motion_profile().transition();
 
         View::new()

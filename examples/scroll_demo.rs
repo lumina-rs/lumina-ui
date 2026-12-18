@@ -34,6 +34,7 @@ fn cycle_overscroll(mode: ScrollOverscroll) -> ScrollOverscroll {
         ScrollOverscroll::Bounce => ScrollOverscroll::Clamp,
         ScrollOverscroll::Clamp => ScrollOverscroll::Glow,
         ScrollOverscroll::Glow => ScrollOverscroll::Bounce,
+        _ => ScrollOverscroll::Bounce,
     }
 }
 

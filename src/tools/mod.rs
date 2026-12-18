@@ -10,6 +10,7 @@
 /// Which edge of the screen a developer-tool panel is docked to.
 #[cfg(any(feature = "inspector", feature = "profiler"))]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DockSide {
     /// Right edge (default for the inspector).
     Right,
@@ -42,5 +43,6 @@ pub use element_tree::ElementInfo;
 pub use inspector_panel::{InspectorPanel, PropertyEdit};
 #[cfg(feature = "profiler")]
 pub use profiler_panel::ProfilerPanel;
+#[doc(hidden)]
 #[cfg(all(feature = "profiler", feature = "testing"))]
 pub use profiler_panel::{FrameDetail, ProfileSnapshot, TimelineBar};

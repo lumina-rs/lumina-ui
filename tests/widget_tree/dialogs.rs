@@ -76,6 +76,7 @@ fn assert_panel(tree: &ViewTree, theme: &dyn Theme, title: &str, message: &str) 
         }
         ControlShape::Pill => d.corner_radius,
         ControlShape::Sharp => 0.0,
+        other => unreachable!("unhandled control shape {other:?}"),
     };
     assert_eq!(s.corner_radii_px(), [radius; 4], "the panel's radius");
     let shadow: Vec<Shadow> = (d.shadow > 0.0)

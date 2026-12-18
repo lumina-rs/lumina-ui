@@ -18,6 +18,7 @@ use super::{TextMetrics, TextTier, Theme};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
 pub enum ControlSize {
     /// Compact chrome size for panel headers, toolbars, and dense inspectors.
     Small,

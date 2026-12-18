@@ -127,6 +127,7 @@ impl ProfilerColors {
 ///
 /// This avoids holding references to the Profiler across the view build phase.
 /// Public for building visual test scenes; not part of the stable API.
+#[doc(hidden)]
 pub struct ProfileSnapshot {
     pub(super) summary: ProfileSummary,
     pub(super) timeline: Vec<TimelineBar>,
@@ -139,6 +140,7 @@ pub struct ProfileSnapshot {
 /// One bar in the frame timeline.
 ///
 /// Public for building visual test scenes; not part of the stable API.
+#[doc(hidden)]
 #[derive(Debug, Clone, Copy)]
 pub struct TimelineBar {
     pub(super) wall_time_us: f64,
@@ -147,6 +149,7 @@ pub struct TimelineBar {
 /// Detailed data for a single selected frame.
 ///
 /// Public for building visual test scenes; not part of the stable API.
+#[doc(hidden)]
 pub struct FrameDetail {
     pub(super) frame_number: u64,
     pub(super) wall_time_us: f64,
@@ -354,21 +357,9 @@ impl ProfilerPanel {
             let _ = overlay_tree.set_root(overlay_view);
             crate::scroll_registry::snap_offsets(overlay_tree);
             crate::scroll_registry::drive_fades(overlay_tree);
-            overlay_tree.set_transform(lumina::RenderTransform {
-                offset: (offset_x, 0.0),
-                scale: 1.0,
-                opacity: 1.0,
-                pivot: None,
-                force_rtt: false,
-            });
+            overlay_tree.set_transform(lumina::RenderTransform::with_offset(offset_x, 0.0));
         } else if let Ok(mut overlay_tree) = ViewTree::new(overlay_view) {
-            overlay_tree.set_transform(lumina::RenderTransform {
-                offset: (offset_x, 0.0),
-                scale: 1.0,
-                opacity: 1.0,
-                pivot: None,
-                force_rtt: false,
-            });
+            overlay_tree.set_transform(lumina::RenderTransform::with_offset(offset_x, 0.0));
             tree.set_overlay(OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1000));
         }
     }
@@ -896,36 +887,39 @@ impl FrameDetail {
             text_region_count: 5,
             draw_call_count: 3,
             render_target_count: 2,
-            delta_upload: DeltaUploadStats {
-                total_instances: 800,
-                dirty_instances: 40,
-                bytes_uploaded: 3200,
-                full_upload: false,
+            delta_upload: {
+                let mut d = DeltaUploadStats::default();
+                d.total_instances = 800;
+                d.dirty_instances = 40;
+                d.bytes_uploaded = 3200;
+                d.full_upload = false;
+                d
             },
             damage_region_count: 2,
             damage_area_fraction: 0.15,
-            gpu_timing: Some(GpuFrameTiming {
-                passes: vec![
-                    lumina::compositor::GpuPassTiming {
-                        label: "sdf_render".into(),
-                        gpu_us: 800.0,
-                    },
-                    lumina::compositor::GpuPassTiming {
-                        label: "blur_down".into(),
-                        gpu_us: 200.0,
-                    },
-                    lumina::compositor::GpuPassTiming {
-                        label: "composite".into(),
-                        gpu_us: 150.0,
-                    },
-                ],
-                gpu_total_us: 1150.0,
+            gpu_timing: Some({
+                let pass = |label: &str, gpu_us: f64| {
+                    let mut p = lumina::compositor::GpuPassTiming::default();
+                    p.label = label.into();
+                    p.gpu_us = gpu_us;
+                    p
+                };
+                let mut g = GpuFrameTiming::default();
+                g.passes = vec![
+                    pass("sdf_render", 800.0),
+                    pass("blur_down", 200.0),
+                    pass("composite", 150.0),
+                ];
+                g.gpu_total_us = 1150.0;
+                g
             }),
-            text_cache: Some(lumina::text::TextInstanceCacheStats {
-                hits: 94,
-                misses: 6,
-                stale_misses: 0,
-                entries: 48,
+            text_cache: Some({
+                let mut tc = lumina::text::TextInstanceCacheStats::default();
+                tc.hits = 94;
+                tc.misses = 6;
+                tc.stale_misses = 0;
+                tc.entries = 48;
+                tc
             }),
         }
     }

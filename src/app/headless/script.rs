@@ -12,6 +12,7 @@ use super::SnapError;
 /// A scripted action executed during a headless run (`--script` or
 /// [`SnapConfig::script`](super::SnapConfig::script)).
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum ScriptAction {
     /// Moves the pointer to logical coordinates `(x, y)`.
     Move {

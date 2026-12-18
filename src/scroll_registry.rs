@@ -71,6 +71,7 @@ pub struct BarFade {
 
 /// One registered scroll container.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScrollContainer {
     /// Key of the view carrying `Overflow::Scroll`; also the registry key.
     pub viewport_key: String,

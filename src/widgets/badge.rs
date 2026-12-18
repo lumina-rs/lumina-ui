@@ -30,6 +30,7 @@ use crate::theme::{
 
 /// Visual variant for badges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum BadgeVariant {
     /// Neutral/default appearance.
     #[default]

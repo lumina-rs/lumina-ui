@@ -41,6 +41,7 @@ pub const CAPTURE_VIDEO_ENV: &str = "LUMINA_CAPTURE_VIDEO";
 
 /// Errors produced while configuring or running a headless capture session.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum SnapError {
     /// A CLI flag or environment variable controlling headless capture was malformed.
     InvalidArg(String),
@@ -91,6 +92,7 @@ impl From<std::io::Error> for SnapError {
 /// Configuration for direct headless PNG rendering and scripted CLI execution
 /// of an [`AppBuilder`](super::AppBuilder).
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SnapConfig {
     /// Optional final output PNG file path (`--snap`).
     pub path: Option<PathBuf>,

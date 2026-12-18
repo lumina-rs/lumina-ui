@@ -24,6 +24,7 @@ const SCREEN_TRANSITION_SPRING: Transition = Transition::SMOOTH;
 /// [`preferences`](crate::preferences)), every variant collapses to an
 /// instant swap.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum NavTransition {
     /// Incoming slides in from the trailing edge while the outgoing screen
     /// parallaxes out beneath it (drill-in push).

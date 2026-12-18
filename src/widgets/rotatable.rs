@@ -1008,19 +1008,18 @@ mod tests {
     use std::cell::Cell;
 
     fn pd(button: u8, alt: bool) -> PointerEvent {
-        PointerEvent {
-            button,
-            modifiers: Modifiers {
-                alt,
-                ..Modifiers::default()
-            },
-            buttons_down: if button == 0 { 1 } else { 0 },
-            view_width: 200.0,
-            view_height: 100.0,
-            local_x: 150.0,
-            local_y: 50.0,
-            ..PointerEvent::default()
-        }
+        let mut e = PointerEvent::default();
+        e.button = button;
+        e.modifiers = Modifiers {
+            alt,
+            ..Modifiers::default()
+        };
+        e.buttons_down = if button == 0 { 1 } else { 0 };
+        e.view_width = 200.0;
+        e.view_height = 100.0;
+        e.local_x = 150.0;
+        e.local_y = 50.0;
+        e
     }
 
     #[test]
@@ -1102,17 +1101,16 @@ mod tests {
     }
 
     fn pointer_at(x: f32, y: f32, button: u8, buttons_down: u8, alt: bool) -> PointerEvent {
-        PointerEvent {
-            x,
-            y,
-            button,
-            buttons_down,
-            modifiers: Modifiers {
-                alt,
-                ..Modifiers::default()
-            },
-            ..PointerEvent::default()
-        }
+        let mut e = PointerEvent::default();
+        e.x = x;
+        e.y = y;
+        e.button = button;
+        e.buttons_down = buttons_down;
+        e.modifiers = Modifiers {
+            alt,
+            ..Modifiers::default()
+        };
+        e
     }
 
     fn rebuild(tree: &mut ViewTree, view: View) {

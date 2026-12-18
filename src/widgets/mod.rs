@@ -482,7 +482,7 @@ pub use crate::theme::{ControlSize, ControlSizeMetrics, current_control_size, wi
 pub use alert::{Alert, AlertVariant, alert};
 pub use badge::{Badge, BadgeVariant, Chip, badge, chip};
 pub use breadcrumb::{Breadcrumb, breadcrumb};
-pub use button::{Button, ButtonTextInfo, ButtonVariant, button};
+pub use button::{Button, ButtonVariant, button};
 pub use canvas::{Canvas, canvas};
 pub use checkbox::{Checkbox, checkbox};
 pub use collapsible::{Collapsible, collapsible};

@@ -406,6 +406,7 @@ impl<T: Interpolate> Animated<T> {
 
 /// How animations in a group are coordinated.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum GroupMode {
     /// All animations run simultaneously.
     ///

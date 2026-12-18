@@ -38,6 +38,7 @@ fn accent(theme: &dyn Theme, variant: ToastVariant) -> Color {
         ToastVariant::Success => colors.success,
         ToastVariant::Warning => colors.warning,
         ToastVariant::Error => colors.error,
+        other => unreachable!("unhandled toast variant {other:?}"),
     }
 }
 
@@ -51,6 +52,7 @@ fn tint(theme: &dyn Theme, variant: ToastVariant) -> Color {
         ToastVariant::Success => (t.success_background, 0.08),
         ToastVariant::Warning => (t.warning_background, 0.10),
         ToastVariant::Error => (t.error_background, 0.08),
+        other => unreachable!("unhandled toast variant {other:?}"),
     };
     set.unwrap_or_else(|| base.lerp(accent(theme, variant), amount))
 }

@@ -179,9 +179,6 @@ file-dialogs = ["lumina/desktop"]
 # Bundled Inter fonts — a guaranteed default face on every platform
 default-fonts = ["lumina/default-fonts"]
 
-# IME support for international text input (requires lumina Phase 8.5)
-ime = []
-
 # =============================================================================
 # Build Profiles
 # =============================================================================
@@ -198,7 +195,6 @@ desktop = [
   "overlays",
   "toast",
   "a11y",
-  "ime",
   "svg",
   "raster-images",
   "app-runner",

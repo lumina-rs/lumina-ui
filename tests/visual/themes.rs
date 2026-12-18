@@ -756,10 +756,8 @@ fn assert_faces_are_live<T: Theme + Clone + 'static>(
             Face::Hovered => harness.pointer(&mut live, PointerEventKind::Move, at),
             Face::Pressed => {
                 harness.pointer(&mut live, PointerEventKind::Move, at);
-                let held = PointerEvent {
-                    buttons_down: 1,
-                    ..at
-                };
+                let mut held = at;
+                held.buttons_down = 1;
                 harness.pointer(&mut live, PointerEventKind::Down, held);
             }
             Face::Rest => unreachable!(),
@@ -1591,6 +1589,7 @@ fn flat_face(variant: ButtonVariant, face: Face) -> (Color, Option<(f32, Color)>
             named(b.danger_text),
         ),
         ButtonVariant::Ghost => (Color::TRANSPARENT, None, named(b.ghost_text_color)),
+        other => unreachable!("unhandled button variant {other:?}"),
     }
 }
 

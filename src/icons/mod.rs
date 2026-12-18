@@ -299,6 +299,7 @@ pub const PIN_SVG: &[u8] = include_bytes!("pin.svg");
 /// Icons are organized into logical groups. See the [module docs](self) for
 /// the full list.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct WidgetIcons {
     // -- Widget chrome --
     /// Chevron pointing down (select triggers, collapsible headers).
@@ -544,6 +545,100 @@ impl WidgetIcons {
             calendar: IconSource::Svg(CALENDAR_SVG),
             clock: IconSource::Svg(CLOCK_SVG),
             pin: IconSource::Svg(PIN_SVG),
+        }
+    }
+
+    /// A Unicode-glyph icon set that requires neither the `svg` feature nor
+    /// pre-loaded textures.
+    ///
+    /// Useful as a starting point on builds without `svg` (mutate individual
+    /// fields to substitute custom [`IconSource::Texture`] or glyph entries).
+    pub const fn glyphs() -> Self {
+        Self {
+            chevron_down: IconSource::Glyph('\u{25BE}'),
+            chevron_up: IconSource::Glyph('\u{25B4}'),
+            chevron_right: IconSource::Glyph('\u{25B8}'),
+            chevron_left: IconSource::Glyph('\u{25C2}'),
+            close: IconSource::Glyph('\u{2715}'),
+            checkmark: IconSource::Glyph('\u{2713}'),
+            disclosure_right: IconSource::Glyph('\u{25B8}'),
+            disclosure_down: IconSource::Glyph('\u{25BE}'),
+            sort_asc: IconSource::Glyph('\u{25B2}'),
+            sort_desc: IconSource::Glyph('\u{25BC}'),
+            search: IconSource::Glyph('\u{1F50D}'),
+            plus: IconSource::Glyph('+'),
+            minus: IconSource::Glyph('\u{2212}'),
+            undo: IconSource::Glyph('\u{21B6}'),
+            redo: IconSource::Glyph('\u{21B7}'),
+            copy: IconSource::Glyph('\u{2398}'),
+            cut: IconSource::Glyph('\u{2702}'),
+            paste: IconSource::Glyph('\u{1F4CB}'),
+            trash: IconSource::Glyph('\u{1F5D1}'),
+            refresh: IconSource::Glyph('\u{21BB}'),
+            settings: IconSource::Glyph('\u{2699}'),
+            arrow_left: IconSource::Glyph('\u{2190}'),
+            arrow_right: IconSource::Glyph('\u{2192}'),
+            arrow_up: IconSource::Glyph('\u{2191}'),
+            arrow_down: IconSource::Glyph('\u{2193}'),
+            home: IconSource::Glyph('\u{2302}'),
+            fullscreen: IconSource::Glyph('\u{26F6}'),
+            fullscreen_exit: IconSource::Glyph('\u{2750}'),
+            zoom_in: IconSource::Glyph('+'),
+            zoom_out: IconSource::Glyph('\u{2212}'),
+            info: IconSource::Glyph('\u{2139}'),
+            warning: IconSource::Glyph('\u{26A0}'),
+            error: IconSource::Glyph('\u{2297}'),
+            eye: IconSource::Glyph('\u{25C9}'),
+            palette: IconSource::Glyph('\u{1F3A8}'),
+            eye_off: IconSource::Glyph('\u{25CE}'),
+            more_horizontal: IconSource::Glyph('\u{22EF}'),
+            menu: IconSource::Glyph('\u{2630}'),
+            grid_view: IconSource::Glyph('\u{229E}'),
+            list_view: IconSource::Glyph('\u{2630}'),
+            sidebar: IconSource::Glyph('\u{25E7}'),
+            filter: IconSource::Glyph('\u{25BD}'),
+            document: IconSource::Glyph('\u{1F4C4}'),
+            document_new: IconSource::Glyph('\u{1F4C4}'),
+            folder: IconSource::Glyph('\u{1F4C1}'),
+            folder_open: IconSource::Glyph('\u{1F4C2}'),
+            save: IconSource::Glyph('\u{1F4BE}'),
+            download: IconSource::Glyph('\u{2193}'),
+            upload: IconSource::Glyph('\u{2191}'),
+            play: IconSource::Glyph('\u{25B6}'),
+            pause: IconSource::Glyph('\u{23F8}'),
+            stop: IconSource::Glyph('\u{25A0}'),
+            skip_forward: IconSource::Glyph('\u{23ED}'),
+            skip_back: IconSource::Glyph('\u{23EE}'),
+            bold: IconSource::Glyph('B'),
+            italic: IconSource::Glyph('I'),
+            underline: IconSource::Glyph('U'),
+            align_left: IconSource::Glyph('\u{2261}'),
+            align_center: IconSource::Glyph('\u{2261}'),
+            align_right: IconSource::Glyph('\u{2261}'),
+            star: IconSource::Glyph('\u{2606}'),
+            star_filled: IconSource::Glyph('\u{2605}'),
+            link: IconSource::Glyph('\u{1F517}'),
+            external_link: IconSource::Glyph('\u{2197}'),
+            drag_handle: IconSource::Glyph('\u{22EE}'),
+            user: IconSource::Glyph('\u{1F464}'),
+            lock: IconSource::Glyph('\u{1F512}'),
+            unlock: IconSource::Glyph('\u{1F513}'),
+            calendar: IconSource::Glyph('\u{1F4C5}'),
+            clock: IconSource::Glyph('\u{1F551}'),
+            pin: IconSource::Glyph('\u{1F4CC}'),
+        }
+    }
+}
+
+impl Default for WidgetIcons {
+    fn default() -> Self {
+        #[cfg(feature = "svg")]
+        {
+            Self::builtin()
+        }
+        #[cfg(not(feature = "svg"))]
+        {
+            Self::glyphs()
         }
     }
 }
