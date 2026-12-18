@@ -2,7 +2,7 @@
 
 **Type-safe visual infrastructure for Rust.**
 
-[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT%2FApache--2.0-blue.svg)](LICENSE-MIT)
 [![Rust Version](https://img.shields.io/badge/rust-1.94%2B-orange.svg)](https://www.rust-lang.org/)
 
 ---
@@ -17,8 +17,8 @@ The point of making that cheap is the software that becomes viable once it is: t
 
 | Property | What it means |
 |----------|---------------|
-| **`#![deny(unsafe_code)]`** | Zero unsafe in the entire widget layer. Not a guideline — a compiler-enforced invariant. |
-| **Deterministic rendering** | Same code produces the same pixels on every platform. Visual output is a pure function of state. |
+| **`unsafe_code = "forbid"`** | Zero unsafe in the entire widget layer across every target. Not a guideline — a compiler-enforced invariant. |
+| **Consistent GPU rendering** | One rendering pipeline across macOS, Windows, Linux, and WebAssembly; text hinting follows platform conventions. |
 | **Typed state** | `Signal<T>` means your UI state is checked at compile time. No stringly-typed attributes, no nil widget refs at runtime. |
 | **Accessible by construction** | Every widget carries `Role`, `label`, and keyboard support. Accessibility isn't a feature — it's a protocol that widgets must implement to be complete. |
 | **Smaller attack surface** | No HTML parser, no JS runtime, no cookies. XSS, CSRF, clickjacking, and prototype pollution are structurally impossible — not mitigated, eliminated. No inherited browser CVEs. |
@@ -60,50 +60,53 @@ Lumina solves this at the compositor level—blur, backdrop effects, shadows, an
 **Lumina UI completes the picture.** Where Lumina gives you portable visual effects, Lumina UI gives you widgets that *use* those effects to feel native everywhere:
 
 ```rust
+use lumina::{Color, Radius};
+use lumina_ui::prelude::*;
+
 // A frosted glass panel that looks right on every platform
-let settings_panel = Panel::new()
-    .backdrop_blur(24.0)                    // Real blur, not compositor-dependent
+let settings_panel = panel()
+    .glass(24.0)                             // Real blur, not compositor-dependent
     .background(Color::WHITE.with_alpha(0.1))
     .border(1.0, Color::WHITE.with_alpha(0.2))
-    .corner_radius(16.0)
-    .children([
-        Label::new("Settings").bold(),
+    .corner_radius(Radius::Xl)
+    .build(vec![
+        label("Settings").title().build(),
         // ... your content
     ]);
 ```
 
-No platform checks. No fallback code paths. No "on Linux, we skip the blur because Mutter doesn't support it." The same code produces the same visual result everywhere.
+No platform checks. No fallback code paths. No "on Linux, we skip the blur because Mutter doesn't support it." The same code produces consistent visual effects everywhere.
 
 This is what "native feel, cross-platform" actually means: not lowest-common-denominator, but highest-common-quality.
 
 ## Show Me The Code
 
 ```rust
-use lumina::Signal;
+use lumina::{ImeContentKind, ImeContentType, View};
 use lumina_ui::prelude::*;
 
-fn login_form() -> impl Widget {
-    let username = Signal::new(String::new());
-    let password = Signal::new(String::new());
-
-    Panel::new()
-        .padding(24.0)
-        .children([
-            Label::new("Sign In")
-                .font_size(24.0)
-                .bold(),
-
-            TextInput::new()
+fn login_form(email: &TextFieldState, password: &TextFieldState) -> View {
+    panel()
+        .padding(Space::Xl)
+        .gap(Space::Md)
+        .build(vec![
+            label("Sign In").title().build(),
+            text_input(email)
                 .placeholder("Email")
-                .on_change(|text| username.set(text.to_string())),
-
-            TextInput::new()
+                .content_type(ImeContentType::new(ImeContentKind::Email))
+                .build(),
+            text_input(password)
                 .placeholder("Password")
-                .password(true)
-                .on_change(|text| password.set(text.to_string())),
-
-            Button::primary("Sign In")
-                .on_click(|| authenticate(&username.get(), &password.get())),
+                .content_type(ImeContentType::new(ImeContentKind::Password))
+                .build(),
+            button("Sign In")
+                .variant(ButtonVariant::Primary)
+                .build()
+                .on_click({
+                    let email = email.clone();
+                    let password = password.clone();
+                    move || authenticate(&email.text(), &password.text())
+                }),
         ])
 }
 ```
@@ -117,13 +120,11 @@ No DSL. No macros. No ceremony. Just Rust.
 Every widget ships with proper screen reader support:
 
 ```rust
-// This just works with VoiceOver, NVDA, and Narrator
-let slider = Slider::new()
-    .label("Volume")
-    .value(0.75)
-    .on_change(|v| volume.set(v));
-
-// Screen reader announces: "Volume, 75%, slider"
+// Works with VoiceOver, NVDA, and Orca out of the box
+let volume_slider = slider(&volume)
+    .range(0.0, 100.0)
+    .build()
+    .label("Volume");
 ```
 
 We use [AccessKit](https://github.com/AccessKit/accesskit) for cross-platform accessibility. If a widget doesn't work with a screen reader, it's a bug.
@@ -133,9 +134,10 @@ We use [AccessKit](https://github.com/AccessKit/accesskit) for cross-platform ac
 IME support isn't a feature request—it's a requirement:
 
 ```rust
-// Japanese, Chinese, Korean input works correctly
-let input = TextInput::new()
-    .placeholder("名前を入力"); // "Enter your name"
+// Japanese, Chinese, Korean input works out of the box
+let input = text_input(&name)
+    .placeholder("名前を入力") // "Enter your name"
+    .build();
 
 // IME composition shows with proper underline
 // Cursor positions correctly within composition
@@ -146,35 +148,28 @@ Tested with real IME input on macOS, Windows, and Linux.
 
 ### 3. Native Feel, Cross-Platform
 
-Spring physics animations for responsive, tactile motion:
+Closed-form spring animations for responsive, tactile motion:
 
 ```rust
-// Button press animation uses spring physics
-// Matches the tactile feel of native controls
-let button = Button::primary("Submit")
+// Button press animation uses the active theme's spring motion profile
+let submit_btn = button("Submit")
+    .variant(ButtonVariant::Primary)
+    .build()
     .on_click(|| submit());
-
-// Spring parameters in theme:
-// duration: 0.2, bounce: 0.0
 ```
 
 Focus rings, cursor styles, and hover states all follow platform conventions.
 
 ### 4. Performance By Design
 
-GPU-accelerated rendering via wgpu:
+GPU-accelerated rendering via `wgpu` with built-in virtualization:
 
 ```rust
-// Virtualized list handles millions of items
-let list = List::new()
-    .item_count(1_000_000)
-    .item_height(44.0)
-    .render_item(|index| {
-        Label::new(format!("Item {}", index))
-    });
-
-// Only visible items are rendered
-// Smooth 60fps scrolling
+// Virtualized list renders only the visible window of rows
+let list = virtual_list(&list_state, items, |index, item| {
+    label(format!("{index}: {}", item.data)).build()
+})
+.build();
 ```
 
 Minimal allocations. Retained mode with precise invalidation.
@@ -189,15 +184,18 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 |--------|-------------|
 | `button` | Primary, secondary, ghost, danger variants |
 | `icon_button` | Icon-only button that shows its label as a tooltip |
+| `menu_button` | Trigger button opening an anchored popup menu |
+| `segmented_control` | Segmented single-choice bar with animated selection |
 | `toggle` | Pill switch with a spring-animated knob |
 | `checkbox` | Boolean value with a check mark that springs in |
 | `radio_button` / `radio_group` | Mutually exclusive selection |
 | `slider` | Numeric value with drag, keyboard, and spring physics |
-| `xy_pad` | Two values by direct 2D manipulation |
+| `widgets::xy_pad` | Two values by direct 2D manipulation |
 | `number_input` | Text-first numeric entry with stepper assist and scroll-to-step |
 | `select` | Dropdown choice from a list of options |
-| `color_picker` / `color_swatch` | HSV picker, inline or in a popover |
-| `rotatable` | Alt-drag and keyboard rotation gesture wrapper |
+| `color_picker` / `widgets::color_swatch` | HSV picker, inline or in a popover |
+| `widgets::rotatable` | Alt-drag and keyboard rotation gesture wrapper |
+| `interactive_surface` | Clickable/focusable custom container with theme hover/press states |
 | `draggable` / `drop_zone` / `drag_preview` | Drag-and-drop builders over Lumina's drag primitives |
 
 **Text**
@@ -216,13 +214,14 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | Widget | Description |
 |--------|-------------|
 | `panel` | Grouping container with glass, border, and shadow from the theme |
+| `canvas` | Custom GPU/overlay drawing surface integrated with layout |
 | `scroll_view` | Momentum scrolling, rubber-band overscroll, auto-hiding scrollbar |
 | `split_view` | Two panes with a draggable divider |
 | `tabs` | Horizontal tab bar with arrow-key navigation and active indicator |
-| `disclosure_group` | Collapsible section behind a header |
+| `collapsible` / `widgets::disclosure_group` | Collapsible section behind a header |
 | `breadcrumb` | Clickable path trail |
 | `toolbar` | Icon buttons, separators, and spacers |
-| `menu_bar` / `menu` | Application menu bar and nested menus with sections and separators |
+| `menu_bar` / `menu` / `ContextMenu` | Application menu bar, nested menus, and right-click context menus |
 | `status_bar` | Bottom bar with left, center, and right sections |
 
 **Data display**
@@ -243,7 +242,8 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | Widget | Description |
 |--------|-------------|
 | `toast` / `ToastHost` | Queued notifications with auto-dismiss and stacking |
-| `alert_dialog` / `confirm_dialog` / `input_dialog` | Standard dialogs with title, body, and actions |
+| `alert` | Inline informational, warning, success, or error banner |
+| `alert_dialog` / `confirm_dialog` / `input_dialog` / `dialog` | Standard and custom-content modal dialogs with title, body, and actions |
 | `empty_state` | Icon, title, description, and optional action for empty content |
 | `skeleton` | Animated loading placeholders |
 | `error_state` | Icon, message, and optional retry for an error the app holds as a value |
@@ -254,177 +254,70 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 
 ## Theming
 
-Every aspect of widget appearance is customizable:
+Every aspect of widget appearance is customizable — either by swapping any of the **19 built-in themes** (`FrostedTheme`, `ObsidianTheme`, `GlassTheme` Light/Dark, `Win11Theme` Light/Dark, `BreezeTheme` Light/Dark, `AdwaitaTheme` Light/Dark, `AquaTheme` + Graphite, `VistaTheme` + Graphite, `HighContrastTheme` Light/Dark, `DefaultTheme`, `EmberTheme`, `SolsticeTheme`) or by loading a `.theme.toml` / `.theme.json` file (behind the `serde` feature):
 
 ```rust
-use lumina_ui::{DefaultTheme, ThemeColors, ButtonTheme};
-use lumina::Color;
+use lumina_ui::prelude::*;
+use lumina_ui::theme::{GlassTheme, ThemeContext};
 
-let theme = DefaultTheme {
-    colors: ThemeColors {
-        primary: Color::hex(0x7C3AED),    // Purple brand
-        background: Color::hex(0xFAFAFA), // Light gray
-        ..Default::default()
-    },
-    button: ButtonTheme {
-        corner_radius: 20.0,  // Pill-shaped
-        height: 48.0,
-        ..Default::default()
-    },
-    ..Default::default()
-};
+// Pair light and dark themes so the app follows OS appearance automatically
+ThemeContext::set_current(ThemeContext::new(
+    GlassTheme::light(),
+    GlassTheme::dark(),
+));
 
-// Or use the built-in dark theme
-let dark = DefaultTheme::dark();
+// Or load a custom theme from TOML (requires `features = ["serde"]`)
+let custom = CustomTheme::from_file("midnight-amber.theme.toml")?;
+ThemeContext::set_current(ThemeContext::new(custom.clone(), custom));
 ```
 
-Widget themes use `Option<Color>` for fallback—unset values inherit from base colors.
+Widget sub-themes use `Option<Color>` for fallback—unset values inherit from semantic theme colors.
 
 ### Themes Are Just Data
 
-A Lumina theme is plain structured data — colors, spacing, radii, spring parameters. No code, no shaders, no platform bindings. This means themes can be shared as simple text files:
+A Lumina theme is plain structured data (`ThemeConfig`) — colors, spacing, radii, materials, and spring parameters. Sparse theme files inherit any built-in theme via `base = "..."` and override only what you want:
 
 ```toml
-# studio.theme.toml — drop this in for a clean light glass theme
-name = "Studio Light"
-dark = false
+# midnight-amber.theme.toml — sparse override inheriting Obsidian
+name = "Midnight Amber"
+base = "obsidian"
+
+[palette]
+amber = "#F1CF88"
+amber_ring = "rgba(241, 207, 136, 0.5)"
+
+[materials.panel_glass]
+corner_smoothing = 0.6
+specular_intensity = 0.35
 
 [colors]
-accent = "#007AFF"
-accent_hover = "#0066CC"
-accent_pressed = "#004C99"
-accent_subtle = "rgba(0, 122, 255, 0.10)"
-background = "#FFFFFF"
-background_secondary = "#F2F2F7"
-background_tertiary = "#FFFFFF"
-surface = "#FFFFFF"
-surface_elevated = "#FFFFFF"
-text_primary = "#1D1D1F"
-text_secondary = "#86868B"
-text_tertiary = "#AEAEB2"
-text_disabled = "#C7C7CC"
-text_on_accent = "#FFFFFF"
-border = "rgba(0, 0, 0, 0.10)"
-border_focused = "#007AFF"
-divider = "#C6C6C8"
-focus_ring = "rgba(0, 122, 255, 0.40)"
-selection = "rgba(0, 122, 255, 0.25)"
-error = "#FF3B30"
-warning = "#FF9500"
-success = "#34C759"
-
-[spacing]
-unit = 4.0
-sm = 8.0
-md = 12.0
-lg = 16.0
-xl = 24.0
-
-[radii]
-sm = 6.0
-md = 8.0
-lg = 12.0
-xl = 16.0
-full = 9999.0
-
-[typography]
-font_size_base = 13.0
-font_size_sm = 12.0
-font_size_lg = 17.0
-font_weight_regular = 400
-font_weight_medium = 500
-line_height_normal = 1.4
-
-[shadows.raised]
-softness = 8.0
-offset = [0.0, 2.0]
-color = "rgba(0, 0, 0, 0.10)"
-
-[shadows.floating]
-softness = 16.0
-offset = [0.0, 4.0]
-color = "rgba(0, 0, 0, 0.15)"
-
-[shadows.modal]
-softness = 24.0
-offset = [0.0, 8.0]
-color = "rgba(0, 0, 0, 0.20)"
-
-[materials.panel]
-blur_radius = 20.0
-vibrancy = 1.8
-brightness = 0.05
-tint = [1.0, 1.0, 1.0, 0.72]
-noise_intensity = 0.025
-
-[materials.sidebar]
-blur_radius = 40.0
-vibrancy = 1.5
-brightness = -0.05
-tint = [0.9, 0.9, 0.92, 0.9]
-noise_intensity = 0.035
-
-[materials.popover]
-blur_radius = 30.0
-vibrancy = 1.3
-tint = [1.0, 1.0, 1.0, 0.4]
-noise_intensity = 0.02
-
-[animation.spring]
-snappy = { duration = 0.15, bounce = 0.0 }
-smooth = { duration = 0.25, bounce = 0.0 }
-bouncy = { duration = 0.3, bounce = 0.3 }
-gentle = { duration = 0.4, bounce = 0.0 }
+primary = "$amber"
+focus_ring = "$amber_ring"
 
 [button]
-height = 28.0
-corner_radius = 6.0
-press_scale = 0.97
-font_size = 13.0
-font_weight = 500
-padding_x = 12.0
+corner_radius = 12.0
 
-[text_input]
-height = 22.0
-corner_radius = 4.0
-cursor_width = 1.0
-cursor_blink_rate = 500.0
+[panel]
+material = "$panel_glass"
 
-[checkbox]
-box_size = 14.0
-corner_radius = 4.0
-border_width = 1.0
-
-[slider.thumb]
-idle = { size = 20.0, material = "solid" }
-pressed = { size = 26.0, material = "glass" }
+[timing]
+fast = 80
 ```
 
 **Why this matters:**
 
 - **Community themes are free.** Anyone can share a `.theme.toml` file. No crate to publish, no code to review — just color values and numbers.
 - **Platform tracking is fast.** When an OS ships a new visual style, updating a theme file to match is hours of work, not months. It's just colors and numbers — compare, adjust, done.
-- **AI can generate themes.** The format is structured data with obvious semantics. Ask any LLM "create a warm dark theme with orange accents" and it can produce a valid theme file. This extends to the upcoming Lumina Builder — describe your design, get a working theme.
-- **No runtime cost.** Theme files are parsed once at startup and become the same `Theme` trait objects as built-in themes. Zero overhead compared to hardcoded Rust.
+- **Visual editing & AI generation.** The format is structured data with obvious semantics — edit visually in [Lumina Builder](https://github.com/lumina-rs/lumina-builder)'s Theme Studio or generate a valid `.theme.toml` directly.
+- **No runtime cost.** Theme files are parsed once at startup into `CustomTheme` implementing `Theme` — zero overhead compared to built-in themes.
 
-Built-in themes (`FrostedTheme`, `ObsidianTheme`) are just pre-populated instances of this same data. They have no special status.
+## Keyboard Navigation & Focus
 
-## Focus Management
+Focus order and keyboard navigation are handled automatically by the engine's `ViewTree` and `AppBuilder`:
 
-Keyboard navigation is built-in:
-
-```rust
-let mut focus = FocusManager::new();
-
-// Register widgets in tab order
-focus.register(email_input.id());
-focus.register(password_input.id());
-focus.register(submit_button.id());
-
-// Tab/Shift+Tab navigation works automatically
-// Focus ring shows only during keyboard navigation
-// Hides after mouse interaction (platform convention)
-```
+- Interactive widgets register as focusable automatically (`Tab` / `Shift+Tab` traverses in tree order; composite controls like `tabs`, `menu_bar`, `table`, `tree_view`, and `radio_group` handle arrow keys).
+- Focus rings appear during keyboard navigation and stay hidden after pointer clicks, following desktop conventions.
+- Modal overlays (`Modal`, `Sheet`, `Drawer`, `Fullscreen`) trap focus and restore it to the trigger when dismissed.
 
 ## Architecture
 
@@ -449,8 +342,10 @@ Lumina handles the hard parts—GPU rendering, text shaping, accessibility tree,
 
 ```toml
 [dependencies]
-lumina-engine = "0.1"   # the library is still `use lumina::…`
 lumina-ui = "0.1"
+# Optional: add lumina-engine with default-features = false if you import lower-level
+# engine types directly, so lumina-ui keeps control of engine features:
+# lumina-engine = { version = "0.1", default-features = false }
 
 # Cargo ignores [profile.release] in dependency crates, so add this to your
 # app's Cargo.toml for lean binaries. Lumina renders on the GPU, so
@@ -541,30 +436,10 @@ lumina-ui = { version = "0.1", default-features = false, features = ["embedded"]
 | Profile | Engine footprint | Accessibility backend | Use Case |
 |---------|------------------|-----------------------|----------|
 | `default` | Desktop (clipboard, SVG, PNG/JPEG/WebP, bundled Inter) | Yes | Desktop apps |
-| `desktop` | `default` + `ime` + `file-dialogs` (rfd/tray) | Yes | Apps using native file dialogs |
+| `desktop` | `default` + `file-dialogs` (`rfd`/`tray-icon`) | Yes | Apps using native file dialogs or system tray |
 | `embedded` | DRM/KMS + text, no desktop deps | No | Pi, kiosks, HMIs |
 
-To trim a text-only app even further, set `default-features = false` and opt into only the capabilities you use (omitting `svg`, `raster-images`, or `default-fonts` when unused; add `raster-images-extra` for GIF/BMP/TIFF/ICO/TGA/QOI/PNM/DDS/Farbfeld). Every profile compiles the full widget set — the linker strips what an app doesn't use. Text-free extreme-constraint builds (icon-only displays, pre-rendered assets) compose lumina directly with its `embedded-minimal` profile; a widget toolkit without text isn't a meaningful product.
-
-### Memory-Efficient Rendering
-
-Use `StaticRenderOutput` to avoid allocations during rendering:
-
-```rust
-use lumina_ui::embedded::*;
-
-// Pre-allocate at startup
-let mut output = StaticRenderOutput::new(200, 50);
-
-// Render loop - no heap allocations
-loop {
-    output.clear();  // O(1)
-    for widget in &widgets {
-        output.extend_from(&widget.render(&theme));
-    }
-    gpu.submit(output.quads());
-}
-```
+To trim a text-only app even further, set `default-features = false` and opt into only the capabilities you use (omitting `svg`, `raster-images`, or `default-fonts` when unused; add `raster-images-extra` for GIF/BMP/TIFF/ICO/TGA/QOI/PNM/DDS/Farbfeld). Every profile compiles the full widget set — the linker strips what an app doesn't use. Text-free extreme-constraint builds (icon-only displays, pre-rendered assets) compose `lumina-engine` directly with its `embedded-minimal` profile; a widget toolkit without text isn't a meaningful product.
 
 ### Target Platforms
 
@@ -577,7 +452,7 @@ loop {
 
 ## Roadmap
 
-The detailed implementation plan has been moved to [docs/implementation_plans/IMPLEMENTATION_PLAN.md](docs/implementation_plans/IMPLEMENTATION_PLAN.md).
+The detailed implementation plan lives in [docs/implementation_plans/IMPLEMENTATION_PLAN.md](https://github.com/lumina-rs/lumina-ui/blob/main/docs/implementation_plans/IMPLEMENTATION_PLAN.md).
 
 ## Acknowledgments
 
@@ -594,14 +469,15 @@ Lumina UI is built on the work of many:
 
 Bug reports and feature requests are welcome without a patch — open an [issue](https://github.com/lumina-rs/lumina-ui/issues). See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide, including:
 
-- **Feature gating discipline** — new widgets and dependencies must be behind feature flags to protect binary size for embedded and minimal builds
+- **Feature gating discipline** — optional dependencies and heavy capabilities (image codecs, SVG, file dialogs, devtools, serde) stay behind feature flags to protect binary size for minimal and embedded builds; pure-Rust widgets rely on dead-code elimination by the linker
 - **AI contributions** — welcome, with clear standards for documentation, code clarity, and visual tests
 - **Platform vendor contributions** — the feature gate architecture lets organizations like Apple, Google, KDE, or System76 contribute platform-specific features independently, without affecting other users' binaries or requiring universal consensus
 
 ### Quick Reference
 
-- `#![deny(unsafe_code)]` — No unsafe in the widget layer
-- `#![warn(missing_docs)]` — Document all public items
+- `unsafe_code = "forbid"` — No unsafe in the widget layer across every target
+- `missing_docs = "warn"` — Document all public items
+- `unwrap_used` / `expect_used` / `panic` denied in library code (`cargo lint`)
 - All widgets support accessibility (`Role`, `label`, keyboard navigation)
 - All widgets handle IME correctly
 - Tests pass: `cargo test`
