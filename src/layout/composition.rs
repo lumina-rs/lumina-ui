@@ -324,6 +324,60 @@ const DEFAULT_MIN_SIDEBAR_WIDTH: f32 = 200.0;
 /// Default upper bound for the drag-resizable docked sidebar.
 const DEFAULT_MAX_SIDEBAR_WIDTH: f32 = 400.0;
 
+/// Controlled vs. uncontrolled `f32` state slot for layout builders.
+enum WidthSlot {
+    Controlled(Signal<f32>),
+    Uncontrolled(f32),
+}
+
+impl WidthSlot {
+    fn resolve(self, prefix: &str, explicit_key: Option<&str>) -> Signal<f32> {
+        match self {
+            Self::Controlled(sig) => sig,
+            Self::Uncontrolled(init) => {
+                let key = crate::widgets::uncontrolled_slot_key(prefix, explicit_key);
+                crate::widgets::cached_uncontrolled_f32(&key, init)
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn get(&self) -> f32 {
+        match self {
+            Self::Controlled(sig) => sig.get(),
+            Self::Uncontrolled(init) => *init,
+        }
+    }
+}
+
+/// Controlled vs. uncontrolled `bool` state slot for layout builders.
+#[cfg(feature = "overlays")]
+enum OpenSlot {
+    Controlled(Signal<bool>),
+    Uncontrolled(bool),
+}
+
+#[cfg(feature = "overlays")]
+impl OpenSlot {
+    fn resolve(self, prefix: &str, explicit_key: Option<&str>) -> Signal<bool> {
+        match self {
+            Self::Controlled(sig) => sig,
+            Self::Uncontrolled(init) => {
+                let key = crate::widgets::uncontrolled_slot_key(prefix, explicit_key);
+                crate::widgets::cached_uncontrolled_bool(&key, init)
+            }
+        }
+    }
+
+    #[cfg(test)]
+    fn get(&self) -> bool {
+        match self {
+            Self::Controlled(sig) => sig.get(),
+            Self::Uncontrolled(init) => *init,
+        }
+    }
+}
+
 #[cfg(feature = "overlays")]
 /// A navigation pane beside main content that **docks and drag-resizes when the
 /// viewport is wide, and becomes an edge drawer when it is
@@ -349,12 +403,11 @@ const DEFAULT_MAX_SIDEBAR_WIDTH: f32 = 400.0;
 /// ([`open`](SidebarLayout::open), [`sidebar_width`](SidebarLayout::sidebar_width)),
 /// or set a plain initial value the widget owns
 /// ([`initial_open`](SidebarLayout::initial_open),
-/// [`initial_width`](SidebarLayout::initial_width)). A responsive app that
-/// reaches Compact should bind `open` to persistent state — the drawer's
-/// open/closed state must outlive the content rebuilds that a plain initial
-/// value is reset by. The uncontrolled default is `open` (shown); on a Compact
-/// viewport that means the drawer starts open, so initialize the bound `Signal`
-/// to `false` (or from the initial size class) to start closed.
+/// [`initial_width`](SidebarLayout::initial_width)). Uncontrolled values persist
+/// automatically across reactive rebuilds and Compact ↔ Regular resizes. The
+/// uncontrolled default is `open` (shown); on a Compact viewport that means the
+/// drawer starts open, so pass `.initial_open(false)` (or bind a `Signal`) to
+/// start closed.
 ///
 /// # Keyboard
 ///
@@ -378,8 +431,9 @@ const DEFAULT_MAX_SIDEBAR_WIDTH: f32 = 400.0;
 pub struct SidebarLayout {
     sidebar: Rc<dyn Fn() -> View>,
     main: View,
-    width: Signal<f32>,
-    open: Signal<bool>,
+    width: WidthSlot,
+    open: OpenSlot,
+    key: Option<String>,
     min_width: f32,
     max_width: f32,
 }
@@ -398,8 +452,9 @@ pub fn sidebar_layout(
     SidebarLayout {
         sidebar: Rc::new(sidebar),
         main: main.into(),
-        width: Signal::new(DEFAULT_SIDEBAR_WIDTH),
-        open: Signal::new(true),
+        width: WidthSlot::Uncontrolled(DEFAULT_SIDEBAR_WIDTH),
+        open: OpenSlot::Uncontrolled(true),
+        key: None,
         min_width: DEFAULT_MIN_SIDEBAR_WIDTH,
         max_width: DEFAULT_MAX_SIDEBAR_WIDTH,
     }
@@ -407,31 +462,42 @@ pub fn sidebar_layout(
 
 #[cfg(feature = "overlays")]
 impl SidebarLayout {
+    /// Sets an explicit persistence key for uncontrolled sidebar state
+    /// (`initial_width`, `initial_open`, or the defaults).
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
     /// Binds the docked sidebar's pixel width to a caller `Signal` — drag the
     /// divider to change it, persist it across sessions. Default: 260.
     pub fn sidebar_width(mut self, width: &Signal<f32>) -> Self {
-        self.width = width.clone();
+        self.width = WidthSlot::Controlled(width.clone());
         self
     }
 
     /// Sets the docked sidebar's initial pixel width as a value the widget owns
     /// (the uncontrolled counterpart to [`sidebar_width`](Self::sidebar_width)).
+    ///
+    /// Dragged width persists automatically across reactive rebuilds.
     pub fn initial_width(mut self, width: f32) -> Self {
-        self.width = Signal::new(width.max(0.0));
+        self.width = WidthSlot::Uncontrolled(width.max(0.0));
         self
     }
 
     /// Binds whether the sidebar is shown to a caller `Signal` (`true` = docked
     /// sidebar visible / Compact drawer open). Default: shown.
     pub fn open(mut self, open: &Signal<bool>) -> Self {
-        self.open = open.clone();
+        self.open = OpenSlot::Controlled(open.clone());
         self
     }
 
     /// Sets the initial shown/hidden state as a value the widget owns (the
     /// uncontrolled counterpart to [`open`](Self::open)).
+    ///
+    /// Toggled state persists automatically across reactive rebuilds.
     pub fn initial_open(mut self, open: bool) -> Self {
-        self.open = Signal::new(open);
+        self.open = OpenSlot::Uncontrolled(open);
         self
     }
 
@@ -451,77 +517,96 @@ impl SidebarLayout {
     /// re-runs when the viewport crosses a breakpoint, swapping docked split for
     /// drawer.
     pub fn build(self) -> View {
+        // Resolve uncontrolled signals before branching on viewport width so
+        // dragged widths and open state survive Compact ↔ Regular resizes.
+        let width = self.width.resolve("sidebar-width", self.key.as_deref());
+        let open = self.open.resolve("sidebar-open", self.key.as_deref());
         if width_class() == SizeClass::Compact {
-            self.build_compact()
+            build_sidebar_compact(self.sidebar, self.main, open)
         } else {
-            self.build_docked()
+            build_sidebar_docked(
+                self.sidebar,
+                self.main,
+                width,
+                open,
+                self.min_width,
+                self.max_width,
+            )
         }
     }
+}
 
-    /// Regular / Expanded: a drag-resizable split with a fixed-width sidebar, or
-    /// just the main content when hidden.
-    fn build_docked(self) -> View {
-        if self.open.get() {
-            let sidebar = (self.sidebar)();
-            split_view(sidebar, self.main)
-                .first_size(&self.width)
-                .min_first(self.min_width)
-                .max_first(self.max_width)
-                .build()
-        } else {
-            fill(self.main)
-        }
+#[cfg(feature = "overlays")]
+/// Regular / Expanded: a drag-resizable split with a fixed-width sidebar, or
+/// just the main content when hidden.
+fn build_sidebar_docked(
+    sidebar: Rc<dyn Fn() -> View>,
+    main: View,
+    width: Signal<f32>,
+    open: Signal<bool>,
+    min_width: f32,
+    max_width: f32,
+) -> View {
+    if open.get() {
+        let sidebar = sidebar();
+        split_view(sidebar, main)
+            .first_size(&width)
+            .min_first(min_width)
+            .max_first(max_width)
+            .build()
+    } else {
+        fill(main)
     }
+}
 
-    /// Compact: main content under a slim toggle bar, with the sidebar attached
-    /// as a leading drawer bound to `open`.
-    fn build_compact(self) -> View {
-        let theme = ThemeContext::current_theme();
-        let sp = theme.spacing();
-        let colors = theme.colors();
-        let safe = safe_area_insets();
+#[cfg(feature = "overlays")]
+/// Compact: main content under a slim toggle bar, with the sidebar attached
+/// as a leading drawer bound to `open`.
+fn build_sidebar_compact(sidebar: Rc<dyn Fn() -> View>, main: View, open: Signal<bool>) -> View {
+    let theme = ThemeContext::current_theme();
+    let sp = theme.spacing();
+    let colors = theme.colors();
+    let safe = safe_area_insets();
 
-        // A hamburger that flips `open`; the drawer follows the same Signal.
-        let toggle = {
-            let open = self.open.clone();
-            icon_button(sidebar_icon_source(), "Show sidebar")
-                .size(sp.lg)
-                .build()
-                .on_click(move || open.set(!open.get()))
-        };
+    // A hamburger that flips `open`; the drawer follows the same Signal.
+    let toggle = {
+        let open = open.clone();
+        icon_button(sidebar_icon_source(), "Show sidebar")
+            .size(sp.lg)
+            .build()
+            .on_click(move || open.set(!open.get()))
+    };
 
-        // Slim top bar: surface-tinted, clearing the safe area, holding the
-        // toggle at the leading edge.
-        let bar = hstack([toggle]).build().with_style(move |s| {
+    // Slim top bar: surface-tinted, clearing the safe area, holding the
+    // toggle at the leading edge.
+    let bar = hstack([toggle]).build().with_style(move |s| {
+        s.width_percent(100.0)
+            .align(AlignItems::Center)
+            .background(colors.surface)
+            .padding_edges(
+                Space::Px(sp.sm + safe.top),
+                Space::Md,
+                Space::Sm,
+                Space::Px(sp.md + safe.left),
+            )
+    });
+
+    // Main fills the height beneath the bar.
+    let main = fill(main).with_style(|s| s.flex_grow(1.0).min_height(0.0));
+
+    // Zero gap: the bar is chrome, and chrome sits flush against the
+    // content it labels rather than floating a step above it.
+    let body = vstack([bar, main])
+        .gap(Space::None)
+        .build()
+        .with_style(|s| {
             s.width_percent(100.0)
-                .align(AlignItems::Center)
-                .background(colors.surface)
-                .padding_edges(
-                    Space::Px(sp.sm + safe.top),
-                    Space::Md,
-                    Space::Sm,
-                    Space::Px(sp.md + safe.left),
-                )
+                .height_percent(100.0)
+                .background(colors.background)
         });
 
-        // Main fills the height beneath the bar.
-        let main = fill(self.main).with_style(|s| s.flex_grow(1.0).min_height(0.0));
-
-        // Zero gap: the bar is chrome, and chrome sits flush against the
-        // content it labels rather than floating a step above it.
-        let body = vstack([bar, main])
-            .gap(Space::None)
-            .build()
-            .with_style(|s| {
-                s.width_percent(100.0)
-                    .height_percent(100.0)
-                    .background(colors.background)
-            });
-
-        // The drawer rebuilds the sidebar on each open; bind it to `open`.
-        let sidebar = self.sidebar.clone();
-        body.drawer(DrawerEdge::Leading, &self.open, move || (sidebar)())
-    }
+    // The drawer rebuilds the sidebar on each open; bind it to `open`.
+    body.drawer(DrawerEdge::Leading, &open, move || (sidebar)())
 }
 
 #[cfg(feature = "overlays")]
@@ -593,7 +678,8 @@ pub struct ListDetail {
     list: View,
     detail: Rc<dyn Fn(u64) -> View>,
     placeholder: Option<View>,
-    width: Signal<f32>,
+    width: WidthSlot,
+    key: Option<String>,
     min_width: f32,
     max_width: f32,
 }
@@ -614,13 +700,21 @@ pub fn list_detail(
         list: list.into(),
         detail: Rc::new(detail),
         placeholder: None,
-        width: Signal::new(DEFAULT_SIDEBAR_WIDTH),
+        width: WidthSlot::Uncontrolled(DEFAULT_SIDEBAR_WIDTH),
+        key: None,
         min_width: DEFAULT_MIN_SIDEBAR_WIDTH,
         max_width: DEFAULT_MAX_SIDEBAR_WIDTH,
     }
 }
 
 impl ListDetail {
+    /// Sets an explicit persistence key for uncontrolled list width
+    /// (`initial_list_width` or the default `260px` width).
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
     /// Sets the view shown in the detail pane when nothing is selected (wide
     /// layouts only — Compact simply shows the list). Defaults to an
     /// [`empty_state`](crate::empty_state) prompting a selection.
@@ -632,14 +726,16 @@ impl ListDetail {
     /// Binds the wide-layout list pane's pixel width to a caller `Signal` —
     /// drag-resizable and persistable, as in [`SidebarLayout`]. Default: 260.
     pub fn list_width(mut self, width: &Signal<f32>) -> Self {
-        self.width = width.clone();
+        self.width = WidthSlot::Controlled(width.clone());
         self
     }
 
     /// Sets the wide-layout list pane's initial pixel width (the uncontrolled
     /// counterpart to [`list_width`](Self::list_width)).
+    ///
+    /// Dragged width persists automatically across reactive rebuilds.
     pub fn initial_list_width(mut self, width: f32) -> Self {
-        self.width = Signal::new(width.max(0.0));
+        self.width = WidthSlot::Uncontrolled(width.max(0.0));
         self
     }
 
@@ -659,63 +755,94 @@ impl ListDetail {
     /// re-runs when the viewport crosses a breakpoint, swapping the side-by-side
     /// split for the push/pop drill-down.
     pub fn build(self) -> View {
+        // Resolve uncontrolled width before branching so dragged widths
+        // survive Compact ↔ Regular resizes.
+        let Self {
+            selection,
+            list,
+            detail,
+            placeholder,
+            width,
+            key,
+            min_width,
+            max_width,
+        } = self;
+        let width = width.resolve("list-detail-width", key.as_deref());
         if width_class() == SizeClass::Compact {
-            self.build_compact()
+            build_list_detail_compact(selection, list, detail)
         } else {
-            self.build_wide()
+            build_list_detail_wide(
+                selection,
+                list,
+                detail,
+                placeholder,
+                width,
+                min_width,
+                max_width,
+            )
         }
     }
+}
 
-    /// Regular / Expanded: list pane beside the selected item's detail.
-    fn build_wide(self) -> View {
-        let detail = match self.selection.get() {
-            Some(id) => (self.detail)(id),
-            None => self
-                .placeholder
-                .unwrap_or_else(|| empty_state("Nothing selected").build()),
-        };
-        split_view(fill(self.list), fill(detail))
-            .first_size(&self.width)
-            .min_first(self.min_width)
-            .max_first(self.max_width)
-            .build()
-    }
+/// Regular / Expanded: list pane beside the selected item's detail.
+fn build_list_detail_wide(
+    selection: Signal<Option<u64>>,
+    list: View,
+    detail: Rc<dyn Fn(u64) -> View>,
+    placeholder: Option<View>,
+    width: Signal<f32>,
+    min_width: f32,
+    max_width: f32,
+) -> View {
+    let detail = match selection.get() {
+        Some(id) => (detail)(id),
+        None => placeholder.unwrap_or_else(|| empty_state("Nothing selected").build()),
+    };
+    split_view(fill(list), fill(detail))
+        .first_size(&width)
+        .min_first(min_width)
+        .max_first(max_width)
+        .build()
+}
 
-    /// Compact: the list fills the screen; a selection slides its detail in over
-    /// it, and a back request slides back to the list.
-    fn build_compact(self) -> View {
-        let child = match self.selection.get() {
-            Some(id) => {
-                // The detail owns a back-request scope: a platform back / Escape
-                // clears the selection (returning to the list) and consumes the
-                // request; with nothing selected it declines so an enclosing
-                // scope can take it.
-                let selection = self.selection.clone();
-                let back = BackHandlerRegistration::new(move || {
-                    if selection.get().is_some() {
-                        selection.set(None);
-                        true
-                    } else {
-                        false
-                    }
-                });
-                fill((self.detail)(id)).key("ld-detail").user_data(back)
-            }
-            None => fill(self.list).key("ld-list"),
-        };
+/// Compact: the list fills the screen; a selection slides its detail in over
+/// it, and a back request slides back to the list.
+fn build_list_detail_compact(
+    selection: Signal<Option<u64>>,
+    list: View,
+    detail: Rc<dyn Fn(u64) -> View>,
+) -> View {
+    let child = match selection.get() {
+        Some(id) => {
+            // The detail owns a back-request scope: a platform back / Escape
+            // clears the selection (returning to the list) and consumes the
+            // request; with nothing selected it declines so an enclosing
+            // scope can take it.
+            let sel = selection.clone();
+            let back = BackHandlerRegistration::new(move || {
+                if sel.get().is_some() {
+                    sel.set(None);
+                    true
+                } else {
+                    false
+                }
+            });
+            fill((detail)(id)).key("ld-detail").user_data(back)
+        }
+        None => fill(list).key("ld-list"),
+    };
 
-        // `animate_children` reconciles the single keyed child across the swap:
-        // the outgoing pane slides out and the incoming one slides in, the
-        // drill-down feel without a navigation stack.
-        let motion = crate::theme::ThemeContext::current_theme()
-            .motion_profile()
-            .transition();
-        View::new()
-            .key("ld-compact")
-            .style(Style::new().width_percent(100.0).height_percent(100.0))
-            .animate_children(ChildAnimation::slide(Edge::Right, 48.0).spring(motion))
-            .child(child)
-    }
+    // `animate_children` reconciles the single keyed child across the swap:
+    // the outgoing pane slides out and the incoming one slides in, the
+    // drill-down feel without a navigation stack.
+    let motion = crate::theme::ThemeContext::current_theme()
+        .motion_profile()
+        .transition();
+    View::new()
+        .key("ld-compact")
+        .style(Style::new().width_percent(100.0).height_percent(100.0))
+        .animate_children(ChildAnimation::slide(Edge::Right, 48.0).spring(motion))
+        .child(child)
 }
 
 impl From<ListDetail> for View {

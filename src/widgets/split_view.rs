@@ -173,6 +173,38 @@ fn clamp_size(
 // Split View Builder
 // =============================================================================
 
+/// Builder-time sizing specification before uncontrolled signals are resolved.
+enum SplitSizingSpec {
+    RatioControlled(Signal<f32>),
+    RatioUncontrolled(f32),
+    FirstSizeControlled(Signal<f32>),
+    FirstSizeUncontrolled(f32),
+    SecondSizeControlled(Signal<f32>),
+    SecondSizeUncontrolled(f32),
+}
+
+impl SplitSizingSpec {
+    fn resolve(self, explicit_key: Option<&str>) -> SplitSizing {
+        match self {
+            Self::RatioControlled(s) => SplitSizing::Ratio(s),
+            Self::RatioUncontrolled(init) => {
+                let key = crate::widgets::uncontrolled_slot_key("split-ratio", explicit_key);
+                SplitSizing::Ratio(crate::widgets::cached_uncontrolled_f32(&key, init))
+            }
+            Self::FirstSizeControlled(s) => SplitSizing::FirstSize(s),
+            Self::FirstSizeUncontrolled(init) => {
+                let key = crate::widgets::uncontrolled_slot_key("split-first", explicit_key);
+                SplitSizing::FirstSize(crate::widgets::cached_uncontrolled_f32(&key, init))
+            }
+            Self::SecondSizeControlled(s) => SplitSizing::SecondSize(s),
+            Self::SecondSizeUncontrolled(init) => {
+                let key = crate::widgets::uncontrolled_slot_key("split-second", explicit_key);
+                SplitSizing::SecondSize(crate::widgets::cached_uncontrolled_f32(&key, init))
+            }
+        }
+    }
+}
+
 /// How the split view allocates space between its two panes along the split axis.
 enum SplitSizing {
     /// Proportional allocation (`0.0..=1.0` to the first pane).
@@ -191,7 +223,8 @@ pub struct SplitView {
     first: View,
     second: View,
     direction: SplitDirection,
-    sizing: SplitSizing,
+    sizing: SplitSizingSpec,
+    key: Option<String>,
     min_first: f32,
     min_second: f32,
     max_first: f32,
@@ -209,7 +242,8 @@ impl SplitView {
             first,
             second,
             direction: SplitDirection::Horizontal,
-            sizing: SplitSizing::Ratio(Signal::new(0.5)),
+            sizing: SplitSizingSpec::RatioUncontrolled(0.5),
+            key: None,
             min_first: 0.0,
             min_second: 0.0,
             max_first: 0.0,
@@ -220,6 +254,15 @@ impl SplitView {
             second_collapsed: None,
             colors: None,
         }
+    }
+
+    /// Sets an explicit persistence key for uncontrolled split state
+    /// (`initial_ratio`, `initial_first_size`, `initial_second_size`, or the
+    /// default `0.5` ratio) so conditional sibling split views keep independent
+    /// dragged positions across rebuilds.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
     }
 
     /// Sets the split direction.
@@ -242,13 +285,15 @@ impl SplitView {
     /// The ratio is a value between 0.0 and 1.0 representing the proportion
     /// of the total size allocated to the first pane.
     pub fn ratio(mut self, ratio: &Signal<f32>) -> Self {
-        self.sizing = SplitSizing::Ratio(ratio.clone());
+        self.sizing = SplitSizingSpec::RatioControlled(ratio.clone());
         self
     }
 
     /// Sets the initial ratio as a fixed value (0.0 to 1.0).
+    ///
+    /// The dragged ratio persists automatically across reactive rebuilds.
     pub fn initial_ratio(mut self, ratio: f32) -> Self {
-        self.sizing = SplitSizing::Ratio(Signal::new(ratio.clamp(0.0, 1.0)));
+        self.sizing = SplitSizingSpec::RatioUncontrolled(ratio.clamp(0.0, 1.0));
         self
     }
 
@@ -263,15 +308,17 @@ impl SplitView {
     /// scaling up like [`ratio`](Self::ratio) would. Setting this overrides any
     /// ratio or [`second_size`](Self::second_size) binding.
     pub fn first_size(mut self, size: &Signal<f32>) -> Self {
-        self.sizing = SplitSizing::FirstSize(size.clone());
+        self.sizing = SplitSizingSpec::FirstSizeControlled(size.clone());
         self
     }
 
     /// Sets the first pane's fixed pixel size as an initial value the widget
     /// owns — the uncontrolled counterpart to [`first_size`](Self::first_size),
     /// for callers that don't need to persist or drive it.
+    ///
+    /// The dragged width persists automatically across reactive rebuilds.
     pub fn initial_first_size(mut self, size: f32) -> Self {
-        self.sizing = SplitSizing::FirstSize(Signal::new(size.max(0.0)));
+        self.sizing = SplitSizingSpec::FirstSizeUncontrolled(size.max(0.0));
         self
     }
 
@@ -284,14 +331,16 @@ impl SplitView {
     /// Ideal for right-docked inspectors and bottom drawers. Setting this
     /// overrides any ratio or [`first_size`](Self::first_size) binding.
     pub fn second_size(mut self, size: &Signal<f32>) -> Self {
-        self.sizing = SplitSizing::SecondSize(size.clone());
+        self.sizing = SplitSizingSpec::SecondSizeControlled(size.clone());
         self
     }
 
     /// Sets the second pane's fixed pixel size as an initial value the widget
     /// owns — the uncontrolled counterpart to [`second_size`](Self::second_size).
+    ///
+    /// The dragged width persists automatically across reactive rebuilds.
     pub fn initial_second_size(mut self, size: f32) -> Self {
-        self.sizing = SplitSizing::SecondSize(Signal::new(size.max(0.0)));
+        self.sizing = SplitSizingSpec::SecondSizeUncontrolled(size.max(0.0));
         self
     }
 
@@ -388,7 +437,9 @@ impl SplitView {
             .take()
             .unwrap_or_else(|| SplitViewThemeColors::from_theme(&*ThemeContext::current_theme()));
 
-        let a11y_ratio = match &self.sizing {
+        let sizing = self.sizing.resolve(self.key.as_deref());
+
+        let a11y_ratio = match &sizing {
             SplitSizing::Ratio(r) => r.get(),
             SplitSizing::FirstSize(_) | SplitSizing::SecondSize(_) => 0.5,
         };
@@ -476,7 +527,7 @@ impl SplitView {
         // Stable signal-derived keys for the divider AND both panes so nested
         // split views never steal each other's size springs via positional
         // auto-keys when an outer split mounts or unmounts.
-        let (divider_key, first_pane_key, second_pane_key) = match &self.sizing {
+        let (divider_key, first_pane_key, second_pane_key) = match &sizing {
             SplitSizing::FirstSize(s) => (
                 format!("__split_divider_px_{:?}", s.id()),
                 format!("__split_first_px_{:?}", s.id()),
@@ -524,7 +575,7 @@ impl SplitView {
 
         let mut divider = View::new().key(divider_key.clone()).style(divider_style);
         if self.resizable {
-            let drag_sizing = match &self.sizing {
+            let drag_sizing = match &sizing {
                 SplitSizing::Ratio(r) => SplitSizing::Ratio(r.clone()),
                 SplitSizing::FirstSize(s) => SplitSizing::FirstSize(s.clone()),
                 SplitSizing::SecondSize(s) => SplitSizing::SecondSize(s.clone()),
@@ -611,7 +662,7 @@ impl SplitView {
 
         // Double-click divider to collapse/restore.
         if self.resizable && self.collapsible {
-            match &self.sizing {
+            match &sizing {
                 SplitSizing::FirstSize(s) => {
                     let size = s.clone();
                     let restore = if max_first > 0.0 {
@@ -717,7 +768,7 @@ impl SplitView {
             v
         };
 
-        let (first_content, second_content, animate_first, animate_second) = match &self.sizing {
+        let (first_content, second_content, animate_first, animate_second) = match &sizing {
             SplitSizing::FirstSize(sig) => {
                 let size = sig.get();
                 if first_is_collapsed {

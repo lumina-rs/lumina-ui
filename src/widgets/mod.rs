@@ -83,7 +83,9 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+
+use lumina::Signal;
 
 /// A family of generated keys with its own counter.
 #[derive(Clone, Copy)]
@@ -104,9 +106,13 @@ pub(crate) enum KeySpace {
     Caption,
     /// Check marks for unlabelled checkboxes: `checkbox-mark-0`.
     CheckMark,
+    /// Uncontrolled layout/widget state slots (`split-view`, `list-detail`,
+    /// `sidebar-layout`): isolated from general widget keys so conditional
+    /// sibling buttons/labels never shift a split divider's persisted state.
+    Uncontrolled,
 }
 
-const KEY_SPACES: usize = 5;
+const KEY_SPACES: usize = 6;
 
 thread_local! {
     /// Counters for keys generated at the root (outside any scope).
@@ -263,6 +269,90 @@ impl Drop for KeyScopeGuard {
         SCOPES.with(|scopes| {
             scopes.borrow_mut().pop();
         });
+    }
+}
+
+// =============================================================================
+// Uncontrolled Widget Signal Caches
+// =============================================================================
+//
+// Widgets that offer an uncontrolled form (`split_view`, `list_detail`,
+// `sidebar_layout` when the caller omits the explicit `Signal` binding) must
+// keep their internal `Signal` alive across reactive rebuilds. Constructing a
+// fresh `Signal::new(...)` on every build resets dragged widths and toggled
+// drawers the moment the build Effect re-runs.
+//
+// Entries are keyed by explicit widget key or scoped positional `KeySpace::Uncontrolled`
+// key, touched on each build, and swept in `gc_uncontrolled_caches()` from
+// `crate::reset_build_ids()` — the same mark-and-sweep lifecycle used by
+// `menu.rs` and `rotatable.rs`.
+
+struct CachedSignal<T> {
+    signal: Signal<T>,
+    touched: bool,
+}
+
+thread_local! {
+    static UNCONTROLLED_F32: RefCell<HashMap<String, CachedSignal<f32>>> =
+        RefCell::new(HashMap::new());
+    static UNCONTROLLED_BOOL: RefCell<HashMap<String, CachedSignal<bool>>> =
+        RefCell::new(HashMap::new());
+}
+
+fn cached_signal<T: Clone + 'static>(
+    map: &mut HashMap<String, CachedSignal<T>>,
+    key: &str,
+    initial: T,
+) -> Signal<T> {
+    if let Some(entry) = map.get_mut(key) {
+        entry.touched = true;
+        return entry.signal.clone();
+    }
+    let signal = Signal::new(initial);
+    map.insert(
+        key.to_owned(),
+        CachedSignal {
+            signal: signal.clone(),
+            touched: true,
+        },
+    );
+    signal
+}
+
+fn gc_signal_map<T>(map: &mut HashMap<String, CachedSignal<T>>) {
+    map.retain(|_, entry| entry.touched);
+    for entry in map.values_mut() {
+        entry.touched = false;
+    }
+}
+
+/// Returns a persistent uncontrolled `Signal<f32>` for `key`, initializing it
+/// to `initial` on first build and reusing the same signal across rebuilds.
+pub(crate) fn cached_uncontrolled_f32(key: &str, initial: f32) -> Signal<f32> {
+    UNCONTROLLED_F32.with(|cache| cached_signal(&mut cache.borrow_mut(), key, initial))
+}
+
+/// Returns a persistent uncontrolled `Signal<bool>` for `key`, initializing it
+/// to `initial` on first build and reusing the same signal across rebuilds.
+#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+pub(crate) fn cached_uncontrolled_bool(key: &str, initial: bool) -> Signal<bool> {
+    UNCONTROLLED_BOOL.with(|cache| cached_signal(&mut cache.borrow_mut(), key, initial))
+}
+
+/// Evicts uncontrolled widget signals no build touched since the last frame and
+/// resets touch flags for the next frame. Called from [`crate::reset_build_ids`].
+pub(crate) fn gc_uncontrolled_caches() {
+    UNCONTROLLED_F32.with(|cache| gc_signal_map(&mut cache.borrow_mut()));
+    UNCONTROLLED_BOOL.with(|cache| gc_signal_map(&mut cache.borrow_mut()));
+}
+
+/// Resolves a stable key in `KeySpace::Uncontrolled`: claims `"{prefix}:{k}"`
+/// when an explicit key `Some(k)` is supplied, or allocates the next scoped
+/// positional key `"{prefix}-{n}"` otherwise.
+pub(crate) fn uncontrolled_slot_key(prefix: &str, explicit_key: Option<&str>) -> String {
+    match explicit_key {
+        Some(k) => claim_scoped_key(&format!("{prefix}:{k}"), None),
+        None => generate_scoped_key(KeySpace::Uncontrolled, prefix),
     }
 }
 

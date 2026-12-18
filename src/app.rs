@@ -136,11 +136,154 @@ impl From<SnapError> for AppRunError {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+type SignalOp<T> = Box<dyn FnOnce(&Signal<T>) + Send>;
+
+#[cfg(not(target_arch = "wasm32"))]
+thread_local! {
+    /// UI-thread signal drain closures bound by [`MainThreadSender::bind`].
+    /// Each slot lives until the last cloned [`SignalSender`] drops its lease
+    /// (which posts a final drain + removal on the FIFO main-thread channel).
+    static SIGNAL_SLOTS: RefCell<std::collections::HashMap<u64, Box<dyn FnMut()>>> =
+        RefCell::new(std::collections::HashMap::new());
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn next_signal_slot_id() -> u64 {
+    static NEXT_SLOT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT_SLOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn drain_signal_slot(slot_id: u64) {
+    // Take the drain closure out of the thread-local map before running it so
+    // any signal write inside cannot re-enter `SIGNAL_SLOTS` while borrowed.
+    let Some(mut drainer) = SIGNAL_SLOTS.with(|slots| slots.borrow_mut().remove(&slot_id)) else {
+        return;
+    };
+    drainer();
+    SIGNAL_SLOTS.with(|slots| {
+        slots.borrow_mut().entry(slot_id).or_insert(drainer);
+    });
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+fn signal_slot_count() -> usize {
+    SIGNAL_SLOTS.with(|slots| slots.borrow().len())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn remove_signal_slot(slot_id: u64) {
+    // Perform one final drain before discarding so writes enqueued right
+    // before the last `SignalSender` dropped are never lost.
+    if let Some(mut f) = SIGNAL_SLOTS.with(|slots| slots.borrow_mut().remove(&slot_id)) {
+        f();
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+struct SlotLease {
+    slot_id: u64,
+    sender: MainThreadSender,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for SlotLease {
+    fn drop(&mut self) {
+        let slot_id = self.slot_id;
+        self.sender.send(move || remove_signal_slot(slot_id));
+    }
+}
+
+/// A cloneable, `Send` handle bound to a UI-thread [`Signal<T>`].
+///
+/// Created on the UI thread via [`MainThreadSender::bind`]. Because
+/// [`Signal<T>`] is single-threaded (`Rc`), move a `SignalSender<T>` into
+/// `std::thread::spawn` or a worker task to update the signal without
+/// `thread_local!` boilerplate.
+///
+/// Updates are delivered on the main thread during the next frame's
+/// `RedrawRequested` handling, waking an idle window automatically.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct SignalSender<T> {
+    lease: Arc<SlotLease>,
+    pending: Arc<std::sync::Mutex<Vec<SignalOp<T>>>>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T> Clone for SignalSender<T> {
+    fn clone(&self) -> Self {
+        Self {
+            lease: Arc::clone(&self.lease),
+            pending: Arc::clone(&self.pending),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T> std::fmt::Debug for SignalSender<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignalSender")
+            .field("slot_id", &self.lease.slot_id)
+            .finish()
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<T: Clone + Send + 'static> SignalSender<T> {
+    fn enqueue(&self, op: SignalOp<T>) {
+        if let Ok(mut guard) = self.pending.lock() {
+            guard.push(op);
+        }
+        let slot_id = self.lease.slot_id;
+        self.lease.sender.send(move || drain_signal_slot(slot_id));
+    }
+
+    /// Schedules `signal.set(value)` on the UI thread (notifies only if
+    /// `value` differs per `PartialEq`).
+    pub fn set(&self, value: T)
+    where
+        T: PartialEq,
+    {
+        self.enqueue(Box::new(move |sig| sig.set(value)));
+    }
+
+    /// Schedules `signal.set_unchecked(value)` on the UI thread (works for
+    /// types that do not implement `PartialEq`).
+    pub fn set_unchecked(&self, value: T) {
+        self.enqueue(Box::new(move |sig| sig.set_unchecked(value)));
+    }
+
+    /// Schedules `signal.update(f)` on the UI thread.
+    pub fn update(&self, f: impl FnOnce(&mut T) + Send + 'static)
+    where
+        T: PartialEq,
+    {
+        self.enqueue(Box::new(move |sig| sig.update(f)));
+    }
+
+    /// Schedules `signal.update_unchecked(f)` on the UI thread without cloning
+    /// `T` or requiring `PartialEq`.
+    pub fn update_unchecked(&self, f: impl FnOnce(&mut T) + Send + 'static) {
+        self.enqueue(Box::new(move |sig| sig.update_unchecked(f)));
+    }
+
+    /// Schedules `signal.mutate(f)` on the UI thread, notifying observers only
+    /// when `f` returns `true`.
+    pub fn mutate(&self, f: impl FnOnce(&mut T) -> bool + Send + 'static) {
+        self.enqueue(Box::new(move |sig| {
+            sig.mutate(f);
+        }));
+    }
+}
+
 /// A cloneable, `Send` handle for posting closures to the main thread.
 ///
 /// Background threads can use this to safely update signals after completing
-/// async work. Closures sent through this channel run on the main thread
-/// during the next frame, where signal updates are safe.
+/// work. Use [`bind`](Self::bind) to obtain a `Send` [`SignalSender<T>`] bound
+/// to a specific UI-thread [`Signal<T>`], or [`send`](Self::send) to post an
+/// arbitrary `Send` closure. For reactive async fetches driven by signals,
+/// prefer [`lumina::Resource`].
 ///
 /// Obtained via [`AppContext::main_thread_sender()`].
 #[cfg(not(target_arch = "wasm32"))]
@@ -169,6 +312,44 @@ impl MainThreadSender {
         // Wake the event loop so the callback is drained even when idle.
         if let Some(proxy) = &self.proxy {
             let _ = proxy.send_event(());
+        }
+    }
+
+    /// Binds a UI-thread [`Signal<T>`] to a cloneable, `Send`
+    /// [`SignalSender<T>`] that worker threads can write to directly.
+    ///
+    /// Must be called on the UI thread (for example inside `build` or an event
+    /// handler). When all clones of the returned `SignalSender<T>` are dropped,
+    /// the UI-thread slot is cleaned up automatically after draining any final
+    /// queued updates.
+    pub fn bind<T: Clone + Send + 'static>(&self, signal: &Signal<T>) -> SignalSender<T> {
+        let slot_id = next_signal_slot_id();
+        let pending: Arc<std::sync::Mutex<Vec<SignalOp<T>>>> =
+            Arc::new(std::sync::Mutex::new(Vec::new()));
+        let pending_for_drain = Arc::clone(&pending);
+        let signal = signal.clone();
+
+        SIGNAL_SLOTS.with(|slots| {
+            slots.borrow_mut().insert(
+                slot_id,
+                Box::new(move || {
+                    let ops: Vec<SignalOp<T>> = match pending_for_drain.lock() {
+                        Ok(mut guard) => std::mem::take(&mut *guard),
+                        Err(_) => Vec::new(),
+                    };
+                    for op in ops {
+                        op(&signal);
+                    }
+                }),
+            );
+        });
+
+        SignalSender {
+            lease: Arc::new(SlotLease {
+                slot_id,
+                sender: self.clone(),
+            }),
+            pending,
         }
     }
 }
@@ -728,19 +909,25 @@ impl AppContext {
         &self.actions
     }
 
-    /// Returns a sender for posting closures to the main thread.
+    /// Returns a sender for posting closures or signal updates to the main thread.
     ///
-    /// Use this to safely update signals from background threads.
+    /// Because [`Signal<T>`] is single-threaded (`Rc`), call
+    /// [`MainThreadSender::bind`] on the UI thread to get a `Send`
+    /// [`SignalSender<T>`] you can move into `std::thread::spawn`. For reactive
+    /// async fetches driven by signals, prefer [`lumina::Resource`].
     ///
     /// # Example
     ///
-    /// ```ignore
-    /// let sender = cx.main_thread_sender();
-    /// let data = data_signal.clone();
-    /// std::thread::spawn(move || {
-    ///     let result = expensive_work();
-    ///     sender.send(move || data.set(result));
-    /// });
+    /// ```no_run
+    /// use lumina_ui::prelude::*;
+    ///
+    /// fn spawn_load(cx: &AppContext, data: &Signal<String>) {
+    ///     let tx = cx.main_thread_sender().bind(data);
+    ///     std::thread::spawn(move || {
+    ///         let result = "loaded from worker".to_string();
+    ///         tx.set(result);
+    ///     });
+    /// }
     /// ```
     #[cfg(not(target_arch = "wasm32"))]
     pub fn main_thread_sender(&self) -> MainThreadSender {
@@ -4777,5 +4964,67 @@ mod tests {
             &mut on_complete,
             &mut after_layout,
         ));
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn signal_sender_updates_signals_from_worker_threads_including_non_partial_eq_and_cleans_up() {
+        #[derive(Clone, Debug)]
+        struct NonEqPayload {
+            tag: String,
+        }
+
+        let (tx_chan, rx_chan) = std::sync::mpsc::channel();
+        let main_sender = MainThreadSender {
+            tx: tx_chan,
+            proxy: None,
+        };
+
+        let text_sig = Signal::new("initial".to_string());
+        let non_eq_sig = Signal::new(NonEqPayload {
+            tag: "before".into(),
+        });
+        let count_sig = Signal::new(10_i32);
+
+        let text_runs = Rc::new(Cell::new(0));
+        let _eff = lumina::Effect::new({
+            let text_sig = text_sig.clone();
+            let text_runs = Rc::clone(&text_runs);
+            move || {
+                let _ = text_sig.get();
+                text_runs.set(text_runs.get() + 1);
+            }
+        });
+        assert_eq!(text_runs.get(), 1);
+
+        let text_tx = main_sender.bind(&text_sig);
+        let non_eq_tx = main_sender.bind(&non_eq_sig);
+        let count_tx = main_sender.bind(&count_sig);
+        assert_eq!(signal_slot_count(), 3);
+
+        // Move SignalSenders into a real worker thread and drop them on exit.
+        let handle = std::thread::spawn(move || {
+            text_tx.set("from-worker".to_string());
+            non_eq_tx.set_unchecked(NonEqPayload {
+                tag: "after".into(),
+            });
+            count_tx.mutate(|n| {
+                *n += 5;
+                true
+            });
+        });
+        handle.join().expect("worker thread completes");
+
+        // Drain the main-thread channel just as `AppRunner` / `HeadlessSession` does.
+        while let Ok(f) = rx_chan.try_recv() {
+            f();
+        }
+
+        assert_eq!(text_sig.get_untracked(), "from-worker");
+        assert_eq!(text_runs.get(), 2);
+        assert_eq!(non_eq_sig.with_untracked(|p| p.tag.clone()), "after");
+        assert_eq!(count_sig.get_untracked(), 15);
+        // All three worker handles dropped -> slot leases cleaned up with zero leaks.
+        assert_eq!(signal_slot_count(), 0);
     }
 }

@@ -259,3 +259,177 @@ fn store_linked_signal_resource_and_component_partial_rebuild_end_to_end() {
     tree.set_root(View::new()).expect("clear root");
     sync_components(&tree);
 }
+
+/// Regression test for uncontrolled `list_detail` / `split_view` / `sidebar_layout`
+/// dividers snapping back to their initial width on the first drag rebuild.
+#[test]
+fn uncontrolled_list_detail_and_split_view_preserve_dragged_width_across_rebuilds() {
+    use lumina::{InteractionContext, PointerEvent, PointerEventKind};
+    use lumina_ui::{Viewport, list_detail, reset_build_ids, split_view, viewport};
+
+    viewport().set(Viewport {
+        width: 1000.0,
+        height: 600.0,
+    });
+
+    let selection = Signal::new(Some(1u64));
+    let pending: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+    let builds = Rc::new(Cell::new(0));
+    let mounted = Signal::new(true);
+
+    // Simulates `AppRunner`'s build Effect: resets generated keys & runs GC
+    // before every full rebuild, then builds an uncontrolled `list_detail`
+    // (no `.list_width(&sig)` supplied) beside an uncontrolled `split_view`.
+    let _build_effect = Effect::new(clone!([selection, pending, builds, mounted], move || {
+        reset_build_ids();
+        builds.set(builds.get() + 1);
+        let view = if mounted.get() {
+            list_detail(&selection, View::new().key("list-pane"), |_| {
+                split_view(
+                    View::new()
+                        .key("inner-a")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    View::new()
+                        .key("inner-b")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                )
+                .initial_first_size(180.0)
+                .build()
+            })
+            .build()
+        } else {
+            View::new()
+        };
+        *pending.borrow_mut() = Some(view);
+    }));
+
+    assert_eq!(builds.get(), 1);
+    let mut tree = ViewTree::new(pending.borrow_mut().take().expect("initial view"))
+        .expect("initial ViewTree");
+    tree.compute_layout(1000.0, 600.0).expect("initial layout");
+
+    let bounds = |tree: &ViewTree, key: &str| {
+        let id = tree.find_view_by_key(key).expect("key present in tree");
+        tree.get_bounds(id).expect("bounds computed for key")
+    };
+
+    let list_rect_before = bounds(&tree, "list-pane");
+    assert!(
+        (list_rect_before.width - 260.0).abs() < 1.5,
+        "initial uncontrolled list_detail width should start at 260px, got {}",
+        list_rect_before.width
+    );
+
+    // Drag the outer list_detail divider +80px to the right (260 -> ~340px).
+    let divider_x = list_rect_before.x + list_rect_before.width + 2.0;
+    let mut ctx = InteractionContext::new();
+    tree.handle_pointer_event(
+        &mut ctx,
+        PointerEvent::new(divider_x, 300.0),
+        PointerEventKind::Down,
+    );
+    let mut move_ev = PointerEvent::new(divider_x + 80.0, 300.0);
+    move_ev.buttons_down = 1;
+    tree.handle_pointer_event(&mut ctx, move_ev, PointerEventKind::Move);
+    tree.handle_pointer_event(
+        &mut ctx,
+        PointerEvent::new(divider_x + 80.0, 300.0),
+        PointerEventKind::Up,
+    );
+
+    // Dragging wrote the internal uncontrolled signal, triggering a full rebuild.
+    assert!(
+        builds.get() >= 2,
+        "dragging uncontrolled divider must trigger a rebuild"
+    );
+    let rebuilt = pending.borrow_mut().take().expect("rebuilt view");
+    tree.set_root(rebuilt).expect("install rebuilt tree");
+    tree.compute_layout(1000.0, 600.0).expect("rebuilt layout");
+
+    let list_rect_after = bounds(&tree, "list-pane");
+    assert!(
+        list_rect_after.width > 320.0,
+        "uncontrolled list_detail must keep dragged width (~340px) across rebuild instead of snapping back to 260px; got {}",
+        list_rect_after.width
+    );
+
+    // Also drag the nested uncontrolled `split_view` (.initial_first_size(180.0))
+    // +50px and verify BOTH the outer list_detail AND inner split_view hold
+    // their dragged widths across the resulting rebuild.
+    let inner_before = bounds(&tree, "inner-a");
+    assert!(
+        (inner_before.width - 180.0).abs() < 1.5,
+        "initial uncontrolled split_view width should start at 180px, got {}",
+        inner_before.width
+    );
+    let inner_div_x = inner_before.x + inner_before.width + 2.0;
+    tree.handle_pointer_event(
+        &mut ctx,
+        PointerEvent::new(inner_div_x, 300.0),
+        PointerEventKind::Down,
+    );
+    let mut inner_move = PointerEvent::new(inner_div_x + 50.0, 300.0);
+    inner_move.buttons_down = 1;
+    tree.handle_pointer_event(&mut ctx, inner_move, PointerEventKind::Move);
+    tree.handle_pointer_event(
+        &mut ctx,
+        PointerEvent::new(inner_div_x + 50.0, 300.0),
+        PointerEventKind::Up,
+    );
+    let rebuilt_inner = pending
+        .borrow_mut()
+        .take()
+        .expect("rebuilt after inner drag");
+    tree.set_root(rebuilt_inner).expect("install rebuilt inner");
+    tree.compute_layout(1000.0, 600.0)
+        .expect("layout after inner drag");
+    let inner_after = bounds(&tree, "inner-a");
+    assert!(
+        inner_after.width > 215.0,
+        "nested uncontrolled split_view must keep dragged width (~230px), got {}",
+        inner_after.width
+    );
+    let list_rect_still = bounds(&tree, "list-pane");
+    assert!(
+        (list_rect_still.width - list_rect_after.width).abs() < 1.5,
+        "dragging inner split must not reset outer uncontrolled list_detail width"
+    );
+
+    // Resize narrow (Compact) and back to wide (Regular): dragged width survives.
+    viewport().set(Viewport {
+        width: 420.0,
+        height: 600.0,
+    });
+    viewport().set(Viewport {
+        width: 1000.0,
+        height: 600.0,
+    });
+    let after_resize = pending.borrow_mut().take().expect("resized view");
+    tree.set_root(after_resize).expect("install resized tree");
+    tree.compute_layout(1000.0, 600.0).expect("resized layout");
+    let list_rect_resized = bounds(&tree, "list-pane");
+    assert!(
+        (list_rect_resized.width - list_rect_after.width).abs() < 1.5,
+        "dragged width should survive Compact <-> Regular resize (was {}, got {})",
+        list_rect_after.width,
+        list_rect_resized.width
+    );
+
+    // Unmount across two frames so GC sweeps the uncontrolled cache; remounting
+    // starts fresh at 260px (proving zero leaked uncontrolled signals).
+    mounted.set(false);
+    // Second frame while unmounted sweeps untouched entries.
+    selection.set(Some(2u64));
+    reset_build_ids();
+    mounted.set(true);
+    let remounted = pending.borrow_mut().take().expect("remounted view");
+    tree.set_root(remounted).expect("install remounted tree");
+    tree.compute_layout(1000.0, 600.0)
+        .expect("remounted layout");
+    let list_rect_remounted = bounds(&tree, "list-pane");
+    assert!(
+        (list_rect_remounted.width - 260.0).abs() < 1.5,
+        "evicted uncontrolled list_detail should reset to 260px on fresh mount, got {}",
+        list_rect_remounted.width
+    );
+}

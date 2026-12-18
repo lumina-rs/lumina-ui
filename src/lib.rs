@@ -143,7 +143,7 @@ mod app_root;
 #[cfg(all(feature = "app-runner", target_os = "android"))]
 pub use app::AndroidApp;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-pub use app::{FileDropEvent, MainThreadSender, request_close};
+pub use app::{FileDropEvent, MainThreadSender, SignalSender, request_close};
 #[cfg(all(
     feature = "app-runner",
     feature = "headless",
@@ -898,6 +898,7 @@ pub fn reset_build_ids() {
     #[cfg(feature = "overlays")]
     widgets::menu::gc_menu_caches();
     widgets::rotatable::gc_rotatable_caches();
+    widgets::gc_uncontrolled_caches();
 }
 
 /// Resets the generated-key counters (widget keys, overlay keys, menu ids)
@@ -1171,6 +1172,11 @@ pub mod prelude {
         preference_overrides, preferences, set_preference_overrides, system_preferences,
         toggle_color_scheme,
     };
+
+    #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
+    pub use crate::AppContext;
+    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+    pub use crate::{AppContext, MainThreadSender, SignalSender};
 
     // Re-export commonly used lumina types
     pub use lumina::{
