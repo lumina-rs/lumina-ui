@@ -558,6 +558,7 @@ impl HeadlessSession {
         self.virtual_elapsed.set(now_virtual);
 
         drain_channel(&self.main_rx);
+        lumina::drain_async_tasks();
         crate::follow_headless(&mut self.ctx);
 
         let rebuilt = self.needs_rebuild.replace(false);
@@ -636,6 +637,7 @@ impl HeadlessSession {
     fn converge(&mut self) -> Result<(), AppRunError> {
         for _ in 0..MAX_CONVERGENCE_PASSES {
             drain_channel(&self.main_rx);
+            lumina::drain_async_tasks();
             crate::follow_headless(&mut self.ctx);
 
             let rebuilt = self.needs_rebuild.replace(false);

@@ -118,7 +118,11 @@ default = [
   "app-runner",
   "clipboard",
   "default-fonts",
+  "macros",
 ]
+
+# Derive macros (`#[derive(Store)]`) forwarded from `lumina-engine`
+macros = ["lumina/macros"]
 
 # Resolution-independent MTSDF text — enables label(...).scalable() to
 # actually take lumina's SDF pipeline (raster fallback without it).

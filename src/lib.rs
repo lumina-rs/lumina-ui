@@ -79,8 +79,9 @@ pub use alignment::Alignment;
 pub mod animation;
 pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Tween};
 
-// Re-export lumina's capture-cloning helper macro for closure ergonomics
-pub use lumina::clone;
+// Re-export lumina's capture-cloning helper macro and Store types at crate root
+// so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
+pub use lumina::{OptionField, PathSegment, Store, StoreField, StorePath, clone};
 
 // Theming system
 pub mod theme;
