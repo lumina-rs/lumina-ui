@@ -153,7 +153,7 @@ fn image_viewer_bar_narrow() {
     let unresolved: Vec<_> = tree
         .collect_svg_image_requests(1.0)
         .into_iter()
-        .filter(|request| inspect::style(tree, request.view_id).texture == TextureId::NONE)
+        .filter(|request| inspect::style(tree, request.view_id).texture_id() == TextureId::NONE)
         .map(|request| request.view_id)
         .collect();
     assert!(

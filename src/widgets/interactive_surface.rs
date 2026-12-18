@@ -408,7 +408,7 @@ mod tests {
         let rings = ring_tree
             .generate_animated_quads(&ring_ctx)
             .into_iter()
-            .filter(|q| q.style.outline_only)
+            .filter(|q| q.style.is_outline_only())
             .count();
         assert_eq!(rings, 1, "Ring focus style must paint one outline quad");
 

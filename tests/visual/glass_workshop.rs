@@ -201,9 +201,13 @@ fn glass_workshop_default_and_selected() {
     };
     let ring = theme().colors().focus_ring.with_alpha(1.0);
     let s = style(tree, upper);
-    assert_eq!((s.outline_width, s.outline_color), (2.0, ring), "the ring");
     assert_eq!(
-        style(tree, lower).outline_width,
+        (s.outline_width_val(), s.outline_color_val()),
+        (2.0, ring),
+        "the ring"
+    );
+    assert_eq!(
+        style(tree, lower).outline_width_val(),
         0.0,
         "the lower lens has none"
     );
@@ -215,7 +219,7 @@ fn glass_workshop_default_and_selected() {
         unreachable!()
     };
     assert_eq!(
-        style(&minified, upper_min).outline_width,
+        style(&minified, upper_min).outline_width_val(),
         0.0,
         "minified, no ring"
     );

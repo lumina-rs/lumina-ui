@@ -137,7 +137,7 @@ mod glass_workshop {
             "backdrop image",
         );
         assert_eq!(
-            style(&tree, backdrop).image_fit,
+            style(&tree, backdrop).image_fit_val(),
             ImageFit::Cover,
             "the backdrop style uses Cover fit"
         );

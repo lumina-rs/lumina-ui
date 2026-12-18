@@ -336,7 +336,7 @@ fn toolbar_overflow_folded() {
         "the ⋯ draws the more icon"
     );
     assert_ne!(
-        inspect::style(tree, glyph).texture,
+        inspect::style(tree, glyph).texture_id(),
         TextureId::NONE,
         "its icon resolved"
     );

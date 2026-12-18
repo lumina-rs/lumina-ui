@@ -123,7 +123,7 @@ fn assert_tokens(hovered: &Hovered, theme: &dyn Theme, text: &str) {
                 })
                 .into_iter()
                 .collect::<Vec<_>>();
-            assert_eq!(s.box_shadows, expected, "the tooltip's shadow");
+            assert_eq!(s.box_shadows(), expected.as_slice(), "the tooltip's shadow");
             if tt.border_width > 0.0 {
                 let border = tt.border_color.unwrap_or(colors.border);
                 assert_border(tree, root, tt.border_width, border, "the tooltip");
@@ -190,8 +190,8 @@ fn assert_points_at_trigger(hovered: &Hovered, theme: &dyn Theme, edge: Edge) ->
     };
     let position = ((trigger_x - p.x) / p.width).clamp(0.1, 0.9);
     assert_eq!(
-        style(tree, root).deferred_shape,
-        Some(DeferredShape::Callout(
+        style(tree, root).deferred_shape_ref(),
+        Some(&DeferredShape::Callout(
             CalloutConfig::new(edge)
                 .pointer_size(tt.pointer_width(), tt.arrow_size)
                 .position(position)
@@ -369,8 +369,8 @@ fn popover_panel_themed() {
     assert_eq!(s.padding_px(), [pt.padding; 4], "the panel's padding");
     let shadow = theme.shadow_preset(pt.shadow_level);
     assert_eq!(
-        s.box_shadows,
-        vec![Shadow {
+        s.box_shadows(),
+        &[Shadow {
             offset: shadow.offset,
             blur: shadow.softness,
             spread: 0.0,

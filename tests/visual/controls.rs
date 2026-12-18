@@ -133,7 +133,11 @@ fn button_variants_states_and_disabled() {
             let id = text_view(tree, label);
             assert_eq!(style(tree, id).background, fill, "{label}'s fill");
             assert_no_border(tree, id, label);
-            assert_eq!(style(tree, id).outline_width, 0.0, "{label} draws no ring");
+            assert_eq!(
+                style(tree, id).outline_width_val(),
+                0.0,
+                "{label} draws no ring"
+            );
             assert_eq!(text_color(tree, label), text, "{label}'s label colour");
         }
         let (x, y) = inside_left(&scene, text_view(tree, "Primary"));
@@ -199,7 +203,11 @@ fn assert_band(shown: &Rendered, id: ViewId, ring: Color, straight_top_and_botto
     let focus = theme().focus_ring().clone();
     let s = style(&shown.tree, id);
     assert_eq!(
-        (s.outline_width, s.outline_offset, s.outline_color),
+        (
+            s.outline_width_val(),
+            s.outline_offset_val(),
+            s.outline_color_val()
+        ),
         (focus.width, focus.offset, ring),
         "the ring is the control's own outline"
     );
@@ -334,9 +342,9 @@ fn controls_focus_rings() {
         let outline = style(&shown.tree, thumb);
         assert_eq!(
             (
-                outline.outline_width,
-                outline.outline_offset,
-                outline.outline_color
+                outline.outline_width_val(),
+                outline.outline_offset_val(),
+                outline.outline_color_val()
             ),
             (focus.width, focus.offset, focus.color),
             "the ring is the thumb's own outline"

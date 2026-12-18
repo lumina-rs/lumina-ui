@@ -88,7 +88,7 @@ fn assert_panel(tree: &ViewTree, theme: &dyn Theme, title: &str, message: &str) 
         })
         .into_iter()
         .collect();
-    assert_eq!(s.box_shadows, shadow, "the panel's shadow");
+    assert_eq!(s.box_shadows(), shadow.as_slice(), "the panel's shadow");
     if d.border_width > 0.0 {
         let border = d.border_color.unwrap_or(colors.border);
         assert_border(tree, panel, d.border_width, border, "the panel");

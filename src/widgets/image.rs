@@ -223,7 +223,7 @@ impl Image {
                 if let Some(tint) = self.tint {
                     style = style.background(tint);
                     // Leaving room in the mix is what lets the tint show through.
-                    style.texture_mix = 0.85;
+                    style.set_texture_mix(0.85);
                 }
                 View::new().style(style)
             }

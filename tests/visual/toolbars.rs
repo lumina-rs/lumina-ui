@@ -51,7 +51,7 @@ fn assert_icon_item(scene: &Rendered, id: ViewId, source: IconSource, tint: Colo
     let glyph = children(tree, id)[0];
     assert!(svg_of(tree, glyph) == icon_svg(source), "{what}'s icon");
     assert_ne!(
-        style(tree, glyph).texture,
+        style(tree, glyph).texture_id(),
         TextureId::NONE,
         "{what}'s icon resolved"
     );

@@ -134,12 +134,12 @@ fn the_library_pane_shows_that_a_file_can_be_dropped() {
     assert!(pane.width > 0.0);
 
     let library = tree.find_view_by_key("library").expect("library");
-    let hinted = tree.get_style(library).expect("style").outline_width;
+    let hinted = tree.get_style(library).expect("style").outline_width_val();
     assert!(hinted > 0.0, "the pane shows a drop affordance");
 
     state.drop_target().set(false);
     tree.set_root(scene(&state)).expect("rebuild");
     let library = tree.find_view_by_key("library").expect("library");
-    let plain = tree.get_style(library).expect("style").outline_width;
+    let plain = tree.get_style(library).expect("style").outline_width_val();
     assert_eq!(plain, 0.0, "and drops it when the drag leaves");
 }

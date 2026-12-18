@@ -285,7 +285,11 @@ fn apple_long_press_places_caret_with_round_magnifier_and_drags_caret() {
         .view_by_key("apple-msg::magnifier-loupe")
         .expect("loupe view");
     assert_eq!(
-        mag_layer.tree.get_style(loupe_id).expect("loupe").shape,
+        *mag_layer
+            .tree
+            .get_style(loupe_id)
+            .expect("loupe")
+            .shape_ref(),
         Shape::Ellipse,
         "Apple themes render a round ellipse loupe"
     );

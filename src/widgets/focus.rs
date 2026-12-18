@@ -149,7 +149,7 @@ pub(crate) mod tests {
         let mut rings: Vec<Quad> = tree
             .generate_quads()
             .into_iter()
-            .filter(|q| q.style.outline_only)
+            .filter(|q| q.style.is_outline_only())
             .collect();
         assert_eq!(rings.len(), 1, "one quad paints the focus ring");
         (row, rings.remove(0))
@@ -177,16 +177,16 @@ pub(crate) mod tests {
         let rings: Vec<Quad> = tree
             .generate_animated_quads(&state)
             .into_iter()
-            .filter(|q| q.style.outline_only)
+            .filter(|q| q.style.is_outline_only())
             .collect();
         assert_eq!(rings.len(), 1, "keyboard focus draws one ring");
         let geometry = |q: &Quad| {
             (
                 q.position,
                 q.size,
-                q.style.outline_width,
-                q.style.outline_offset,
-                q.style.outline_color,
+                q.style.outline_width_val(),
+                q.style.outline_offset_val(),
+                q.style.outline_color_val(),
             )
         };
         assert_eq!(geometry(&rings[0]), geometry(&shown));
@@ -328,8 +328,8 @@ pub(crate) mod tests {
             true,
         ));
         assert_eq!(ring.size, [18.0, 18.0], "the ring is drawn on the control");
-        assert_eq!(ring.style.outline_width, 3.0);
-        assert_eq!(ring.style.outline_offset, 1.0);
+        assert_eq!(ring.style.outline_width_val(), 3.0);
+        assert_eq!(ring.style.outline_offset_val(), 1.0);
     }
 
     #[test]

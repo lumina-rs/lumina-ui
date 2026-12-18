@@ -811,7 +811,7 @@ mod tests {
         let thumb = theme.slider().thumb.idle.size;
         assert_eq!(ring.size, [thumb, thumb], "the ring is the thumb's");
         assert!(slider.width > thumb, "and not the slider's");
-        assert_eq!(ring.style.outline_offset, theme.focus_ring().offset);
+        assert_eq!(ring.style.outline_offset_val(), theme.focus_ring().offset);
 
         assert_tab_draws_the_static_ring(build(false), build(true));
     }
@@ -842,11 +842,14 @@ mod tests {
         let rings: Vec<_> = tree
             .generate_animated_quads(&state)
             .into_iter()
-            .filter(|q| q.style.outline_only)
+            .filter(|q| q.style.is_outline_only())
             .collect();
         assert_eq!(rings.len(), 1, "one ring");
-        assert_eq!(rings[0].style.scale_3d, [grown, grown, 1.0]);
-        assert_eq!(rings[0].style.outline_offset, theme.focus_ring().offset);
+        assert_eq!(rings[0].style.scale_3d_val(), [grown, grown, 1.0]);
+        assert_eq!(
+            rings[0].style.outline_offset_val(),
+            theme.focus_ring().offset
+        );
     }
 
     #[test]

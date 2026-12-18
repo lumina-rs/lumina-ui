@@ -555,19 +555,18 @@ mod tests {
 
         assert!(
             matches!(
-                style.shape,
+                style.shape_ref(),
                 Shape::Arc {
                     cap: CapStyle::Round,
                     ..
                 }
             ),
             "arc spinner should use rounded caps, got {:?}",
-            style.shape
+            style.shape_ref()
         );
 
         let grad = style
-            .inline_gradient
-            .as_deref()
+            .inline_gradient_ref()
             .expect("gradient arc spinner should use an inline conic gradient");
         // Starts at 12 o'clock (-PI/2 in +x-origin conic space).
         assert!((grad.params0[2] - (-std::f32::consts::FRAC_PI_2)).abs() < 1e-4);

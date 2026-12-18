@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(
             tree.get_style(header_id)
                 .expect("header style")
-                .outline_width,
+                .outline_width_val(),
             0.0
         );
     }

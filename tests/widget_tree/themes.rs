@@ -121,17 +121,20 @@ fn assert_high_contrast(harness: &mut TreeTestHarness, tree: &ViewTree, scheme: 
         let id = view.id();
         let s = style(tree, id);
         let mut fault = |what: String| broken.push(format!("{id:?} {what}"));
-        if s.box_shadows.iter().any(|shadow| paints(shadow.color)) {
-            fault(format!("casts a shadow: {:?}", s.box_shadows));
+        if s.box_shadows().iter().any(|shadow| paints(shadow.color)) {
+            fault(format!("casts a shadow: {:?}", s.box_shadows()));
         }
-        if s.gradient_enabled || s.inline_gradient.is_some() || s.border_gradient.is_some() {
+        if s.gradient_enabled_val()
+            || s.inline_gradient_ref().is_some()
+            || s.border_gradient_def().is_some()
+        {
             fault("paints a gradient".into());
         }
         if s.inline_material.is_some() || s.backdrop || s.backdrop_blur > 0.0 {
             fault("is glass or blurs".into());
         }
-        if !s.filter.is_empty() {
-            fault(format!("filters: {:?}", s.filter));
+        if !s.filter_chain().is_empty() {
+            fault(format!("filters: {:?}", s.filter_chain()));
         }
         if paints(s.background) && !in_palette(s.background) {
             fault(format!("fills {:?}", s.background));
@@ -141,10 +144,13 @@ fn assert_high_contrast(harness: &mut TreeTestHarness, tree: &ViewTree, scheme: 
                 fault(format!("draws a {width} px border in {color:?}"));
             }
         }
-        if s.outline_width > 0.0 && (s.outline_width < 3.0 || !in_palette(s.outline_color)) {
+        if s.outline_width_val() > 0.0
+            && (s.outline_width_val() < 3.0 || !in_palette(s.outline_color_val()))
+        {
             fault(format!(
                 "draws a {} px ring in {:?}",
-                s.outline_width, s.outline_color
+                s.outline_width_val(),
+                s.outline_color_val()
             ));
         }
     });
@@ -325,8 +331,7 @@ fn brightened(color: Color, amount: f32) -> Color {
 /// The gradient `id`'s face paints, as `(colour, position)` stops.
 fn face_stops(tree: &ViewTree, id: ViewId) -> Vec<(Color, f32)> {
     style(tree, id)
-        .inline_gradient
-        .as_ref()
+        .inline_gradient_ref()
         .map(|gradient| {
             gradient
                 .stops
@@ -397,12 +402,16 @@ fn assert_surfaced(
     let (fill, shadows) = surface_face(surface, face);
     assert_eq!(face_stops(tree, id), fill, "{what}'s face");
     assert_eq!(
-        painting(&style(tree, id).box_shadows),
+        painting(style(tree, id).box_shadows()),
         shadows,
         "{what}'s shadows"
     );
     if surface.focus_shadow.is_some() {
-        assert_eq!(style(tree, id).outline_width, 0.0, "{what} draws no ring");
+        assert_eq!(
+            style(tree, id).outline_width_val(),
+            0.0,
+            "{what} draws no ring"
+        );
     }
     let b = bounds(tree, id);
     let layers = highlights(tree, id);
@@ -444,8 +453,11 @@ fn assert_faceless(tree: &ViewTree, label: &str, fill: Color, text: Color) {
     let id = text_view(tree, label);
     let s = style(tree, id);
     assert_eq!(s.background, fill, "{label}'s fill");
-    assert!(s.inline_gradient.is_none(), "{label} has no face");
-    assert!(painting(&s.box_shadows).is_empty(), "{label} casts nothing");
+    assert!(s.inline_gradient_ref().is_none(), "{label} has no face");
+    assert!(
+        painting(s.box_shadows()).is_empty(),
+        "{label} casts nothing"
+    );
     assert!(highlights(tree, id).is_empty(), "{label} has no highlights");
     assert_eq!(text_color(tree, label), text, "{label}'s label");
 }
@@ -579,8 +591,7 @@ fn aqua_button_truncated() {
 fn assert_style_gloss(resolved: &lumina::Style, gloss: Option<&Gloss>, what: &str) {
     let gloss = gloss.unwrap_or_else(|| panic!("the theme gives {what} a gloss"));
     let stops: Vec<(Color, f32)> = resolved
-        .inline_gradient
-        .as_deref()
+        .inline_gradient_ref()
         .map(|g| g.stops.iter().map(|s| (s.color, s.position)).collect())
         .unwrap_or_default();
     assert_eq!(stops.len(), gloss.fill.len(), "{what}'s stop count");
@@ -589,11 +600,11 @@ fn assert_style_gloss(resolved: &lumina::Style, gloss: Option<&Gloss>, what: &st
         assert!((got_p - exp_p).abs() < 1e-5, "{what}'s face stop position");
     }
     assert_eq!(
-        resolved.box_shadows.len(),
+        resolved.box_shadows().len(),
         gloss.shadows.len(),
         "{what}'s shadow count"
     );
-    for (got, exp) in resolved.box_shadows.iter().zip(gloss.shadows.iter()) {
+    for (got, exp) in resolved.box_shadows().iter().zip(gloss.shadows.iter()) {
         assert_eq!(got.offset, exp.offset, "{what}'s shadow offset");
         assert!((got.blur - exp.blur).abs() < 1e-5, "{what}'s shadow blur");
         assert!(
@@ -907,7 +918,7 @@ fn breeze_widgets() {
     let mut faces = Vec::new();
     tree.for_each_view(|view| {
         let s = style(&tree, view.id());
-        if s.inline_gradient.is_some() || s.gradient_enabled {
+        if s.inline_gradient_ref().is_some() || s.gradient_enabled_val() {
             faces.push(view.id());
         }
     });
@@ -935,7 +946,7 @@ fn breeze_list_selection() {
         "the selected row"
     );
     assert!(
-        face_stops(&tree, users).is_empty() && s.box_shadows.is_empty(),
+        face_stops(&tree, users).is_empty() && s.box_shadows().is_empty(),
         "no gloss"
     );
     assert_no_border(&tree, users, "the selected row");

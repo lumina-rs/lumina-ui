@@ -142,8 +142,8 @@ fn assert_surface(tree: &ViewTree, theme: &dyn Theme, id: ViewId) {
         "the menu's radius"
     );
     assert_eq!(
-        s.box_shadows,
-        vec![Shadow {
+        s.box_shadows(),
+        &[Shadow {
             offset: [0.0, m.shadow / 3.0],
             blur: m.shadow,
             spread: 0.0,
@@ -501,7 +501,7 @@ fn menu_aqua() {
     let menu = menu_holding(tree, save);
     assert_surface(tree, &*theme, menu);
     assert_eq!(
-        style(tree, menu).inline_gradient.as_deref(),
+        style(tree, menu).inline_gradient_ref(),
         theme.menu().background_gradient.as_ref(),
         "the menu paints the theme's pinstripe"
     );
