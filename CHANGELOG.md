@@ -7,10 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-18
+
 ### Breaking
 - **`table` and `tree_view` `'static` bounds:** Rebasing `table` and virtualized `tree_view` onto `virtual_list` requires `T: Clone + 'static` and `'static` cell/row render closures (matching `virtual_list` and `list_view`). Callers that previously borrowed local state in row/cell closures should clone or move owned values into the closure.
 
 ### Changed
+- **Updated `lumina-engine` dependency floor to `0.1.3`:** picks up chained view key/focus/blur handlers (`0.1.2`) and compositor fixes for transformed-tree overlays, clipped overlay text phases, `ContentLayerCache` texture generation invalidation, and zero-opacity backdrop short-circuiting (`0.1.3`).
 - **Rebased `table` and virtualized `tree_view` onto `virtual_list`:** both widgets now share block-quantized component windowing, unified runner-driven scroll physics, render-time scrollbar fades, and full `RowExtent` support — including auto-measured variable-height `RowExtent::Estimated` rows, `VirtualListState` bindings (`.state(&VirtualListState)`), `.row_extent(...)`, `.overscan(...)`, `.overscroll(...)`, and `.key(...)`. Both now carry `focus_on_itself` keyboard focus indicators and full keyboard navigation (including `on_activate` via Enter/double-click and Shift/Cmd/Ctrl click selection on `table`, plus arrow expand/collapse/parent navigation on virtualized `tree_view`).
 
 ### Fixed
