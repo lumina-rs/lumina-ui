@@ -119,6 +119,23 @@ struct TextFieldInner {
     /// Single touch tap coordinates deferred from `on_pointer_down` to `on_click`
     /// so swipe-scrolling over selected text never collapses the selection.
     pending_touch_tap: Cell<Option<(f32, f32, bool)>>,
+    /// Active mouse drag granularity latched on primary-button pointer-down
+    /// (single-click char, double-click word, triple-click line/all).
+    pointer_drag: Cell<PointerDragMode>,
+}
+
+/// Active mouse drag granularity for [`TextFieldState`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PointerDragMode {
+    #[default]
+    None,
+    /// Single-click drag: extend selection character-by-character.
+    Char,
+    /// Double-click drag: extend selection word-by-word around `anchor_word`.
+    Word { anchor_word: (usize, usize) },
+    /// Triple-click drag: extend selection line-by-line (or whole single-line
+    /// field) around `anchor_line`.
+    Line { anchor_line: (usize, usize) },
 }
 
 /// A just-typed grapheme a password field draws in clear: shown while the
@@ -155,6 +172,7 @@ impl TextFieldState {
                 touch_magnifier_visible: Signal::new(false),
                 just_focused: Cell::new(false),
                 pending_touch_tap: Cell::new(None),
+                pointer_drag: Cell::new(PointerDragMode::None),
             })),
         }
     }
@@ -509,6 +527,21 @@ impl TextFieldState {
     /// Clears any pending deferred single touch tap.
     pub(crate) fn clear_pending_touch_tap(&self) {
         self.inner.borrow().pending_touch_tap.set(None);
+    }
+
+    /// Returns the active mouse drag granularity.
+    pub(crate) fn pointer_drag_mode(&self) -> PointerDragMode {
+        self.inner.borrow().pointer_drag.get()
+    }
+
+    /// Latches the mouse drag granularity for the current primary-button press.
+    pub(crate) fn set_pointer_drag_mode(&self, mode: PointerDragMode) {
+        self.inner.borrow().pointer_drag.set(mode);
+    }
+
+    /// Clears the active mouse drag granularity (on pointer-up or blur).
+    pub(crate) fn clear_pointer_drag_mode(&self) {
+        self.inner.borrow().pointer_drag.set(PointerDragMode::None);
     }
 }
 
@@ -1369,20 +1402,23 @@ impl TextInput {
                     if e.pointer_type == PointerType::Touch {
                         return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
                     }
+                    if e.button != 0 {
+                        return EventResult::Propagate;
+                    }
                     state.clear_pending_touch_tap();
                     state.dismiss_touch_selection();
                     let len = state.with_field_ref(|f| f.text().len());
                     let byte_idx =
                         hit_text_offset(&state, &text_key, e.x, e.y, mask).unwrap_or(len);
 
-                    if e.modifiers.shift {
-                        state.with_field(|f| {
-                            let anchor = f.selection().anchor;
-                            f.set_selection(anchor, byte_idx);
-                        });
-                    } else {
-                        state.with_field(|f| f.set_cursor(byte_idx));
-                    }
+                    crate::widgets::text_edit_common::apply_mouse_pointer_down(
+                        &state,
+                        byte_idx,
+                        e.click_count,
+                        e.modifiers.shift,
+                        false,
+                        mask.is_some(),
+                    );
                     EventResult::ConsumeAndCapture
                 }
             });
@@ -1407,10 +1443,12 @@ impl TextInput {
                         let len = state.with_field_ref(|f| f.text().len());
                         let byte_idx =
                             hit_text_offset(&state, &text_key, e.x, e.y, mask).unwrap_or(len);
-                        state.with_field(|f| {
-                            let anchor = f.selection().anchor;
-                            f.set_selection(anchor, byte_idx);
-                        });
+                        crate::widgets::text_edit_common::apply_mouse_pointer_move(
+                            &state,
+                            byte_idx,
+                            false,
+                            mask.is_some(),
+                        );
                     }
                     EventResult::Consume
                 }
@@ -1418,11 +1456,13 @@ impl TextInput {
 
             // Pointer up: end drag, release capture, and reveal touch edit toolbar
             input_view = input_view.on_pointer_up({
+                let state = state.clone();
                 let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
                     if e.pointer_type == PointerType::Touch {
                         return handle_touch_up(&touch_cfg);
                     }
+                    state.clear_pointer_drag_mode();
                     EventResult::Release
                 }
             });
@@ -1452,6 +1492,7 @@ impl TextInput {
                 move || {
                     focused.set(false);
                     state.clear_pending_touch_tap();
+                    state.clear_pointer_drag_mode();
                     state.dismiss_touch_selection();
                     if let Some(ref cb) = user_blur {
                         cb();
@@ -2506,5 +2547,97 @@ mod tests {
         assert_eq!(state.get_untracked(), "world!");
         assert_eq!(state.with_field(|f| f.cursor()), 6);
         assert_eq!(runs.get(), 2);
+    }
+
+    #[test]
+    fn double_and_triple_click_select_word_and_all_across_rebuilds() {
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, ViewTree};
+
+        let state = TextFieldState::new("hello world again");
+        let build = || text_input(&state).key("word-sel").build();
+
+        let mut tree = ViewTree::new(build()).expect("tree");
+        tree.compute_layout(300.0, 44.0).expect("layout");
+        let (_, text_bounds) = tree.view_by_key("word-sel-text").expect("text node");
+
+        // Monospace 10px/char hit cache anchored at the laid-out text node origin.
+        let mut cache = lumina::TextHitCache::default();
+        cache.text_origin = [text_bounds.x, text_bounds.y];
+        cache.line_height = 20.0;
+        let row: Vec<(f32, usize)> = (0..="hello world again".len())
+            .map(|i| (i as f32 * 10.0, i))
+            .collect();
+        cache.rows = vec![row];
+        crate::set_text_hit_cache(std::collections::HashMap::from([(
+            "word-sel-text".to_string(),
+            cache,
+        )]));
+
+        let mut ctx = InteractionContext::new();
+        let word_x = text_bounds.x + 80.0; // byte 8, inside "world" (6..11)
+        let word_y = text_bounds.y + 8.0;
+
+        // Click 1: places caret at byte 8.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(word_x, word_y),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(word_x, word_y),
+            PointerEventKind::Up,
+        );
+        assert_eq!(state.selection(), (8, 8));
+
+        // Rebuild between clicks (just like AppRunner does when revision bumps).
+        tree.set_root(build()).expect("rebuild after click 1");
+        tree.compute_layout(300.0, 44.0).expect("layout 2");
+
+        // Click 2 (double-click): selects "world" (6..11), survives 1px jitter,
+        // and extends word-by-word on drag.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(word_x, word_y),
+            PointerEventKind::Down,
+        );
+        assert_eq!(state.selection(), (6, 11));
+
+        let mut jitter = PointerEvent::new(word_x - 1.0, word_y);
+        jitter.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, jitter, PointerEventKind::Move);
+        assert_eq!(
+            state.selection(),
+            (6, 11),
+            "1px mouse jitter during double-click must not collapse word selection"
+        );
+
+        let mut drag_right = PointerEvent::new(text_bounds.x + 130.0, word_y); // inside "again"
+        drag_right.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag_right, PointerEventKind::Move);
+        assert_eq!(state.selection(), (6, 17));
+
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(word_x, word_y),
+            PointerEventKind::Up,
+        );
+
+        // Rebuild again before Click 3.
+        tree.set_root(build()).expect("rebuild after click 2");
+        tree.compute_layout(300.0, 44.0).expect("layout 3");
+
+        // Click 3 (triple-click): selects entire single-line input value.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(word_x, word_y),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(word_x, word_y),
+            PointerEventKind::Up,
+        );
+        assert_eq!(state.selection(), (0, "hello world again".len()));
     }
 }

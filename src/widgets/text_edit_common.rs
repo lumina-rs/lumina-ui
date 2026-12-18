@@ -612,3 +612,212 @@ pub(crate) fn handle_text_ime(
     }
     EventResult::Consume
 }
+
+// =============================================================================
+// Mouse multi-click & drag selection (shared across text_input, text_area,
+// number_input)
+// =============================================================================
+
+/// Computes the combined selection range when extending a line-anchored drag
+/// (`anchor_line`) to the line under `current_offset`.
+fn extend_line_drag(
+    text: &str,
+    anchor_line: (usize, usize),
+    current_offset: usize,
+    multiline: bool,
+    password: bool,
+) -> (usize, usize) {
+    if !multiline || password {
+        return (0, text.len());
+    }
+    let (cl_start, cl_end) = lumina::api::line_boundary_at(text, current_offset);
+    if cl_start < anchor_line.0 {
+        (anchor_line.1, cl_start)
+    } else if cl_end > anchor_line.1 {
+        (anchor_line.0, cl_end)
+    } else {
+        anchor_line
+    }
+}
+
+/// Applies a mouse primary-button press (`click_count`: 1 = caret, 2 = word,
+/// 3+ = line in multiline fields or all in single-line/password fields) and
+/// latches the matching drag granularity on `state`.
+pub(crate) fn apply_mouse_pointer_down(
+    state: &TextFieldState,
+    byte_idx: usize,
+    click_count: u8,
+    shift: bool,
+    multiline: bool,
+    password: bool,
+) {
+    use crate::widgets::text_input::PointerDragMode;
+    use crate::widgets::touch_selection::{extend_word_drag, select_word_range};
+
+    let mut drag_mode = PointerDragMode::Char;
+    state.with_field(|f| {
+        let text = f.text().to_owned();
+        let clamped = byte_idx.min(text.len());
+        if shift {
+            let old_anchor = f.selection().anchor;
+            match click_count {
+                2 => {
+                    let (anchor, active) =
+                        extend_word_drag(&text, (old_anchor, old_anchor), clamped, password);
+                    f.set_selection(anchor, active);
+                    drag_mode = PointerDragMode::Word {
+                        anchor_word: (old_anchor, old_anchor),
+                    };
+                }
+                3.. => {
+                    let (anchor, active) = extend_line_drag(
+                        &text,
+                        (old_anchor, old_anchor),
+                        clamped,
+                        multiline,
+                        password,
+                    );
+                    f.set_selection(anchor, active);
+                    drag_mode = PointerDragMode::Line {
+                        anchor_line: (old_anchor, old_anchor),
+                    };
+                }
+                _ => {
+                    f.set_selection(old_anchor, clamped);
+                    drag_mode = PointerDragMode::Char;
+                }
+            }
+        } else {
+            match click_count {
+                2 => {
+                    let (start, end) = select_word_range(&text, clamped, password);
+                    f.set_selection(start, end);
+                    drag_mode = PointerDragMode::Word {
+                        anchor_word: (start, end),
+                    };
+                }
+                3.. => {
+                    let (start, end) = if multiline && !password {
+                        lumina::api::line_boundary_at(&text, clamped)
+                    } else {
+                        (0, text.len())
+                    };
+                    f.set_selection(start, end);
+                    drag_mode = PointerDragMode::Line {
+                        anchor_line: (start, end),
+                    };
+                }
+                _ => {
+                    f.set_cursor(clamped);
+                    drag_mode = PointerDragMode::Char;
+                }
+            }
+        }
+    });
+    state.set_pointer_drag_mode(drag_mode);
+}
+
+/// Extends the active mouse drag according to the granularity latched on
+/// pointer-down (character, word, or line).
+pub(crate) fn apply_mouse_pointer_move(
+    state: &TextFieldState,
+    byte_idx: usize,
+    multiline: bool,
+    password: bool,
+) {
+    use crate::widgets::text_input::PointerDragMode;
+    use crate::widgets::touch_selection::extend_word_drag;
+
+    let mode = state.pointer_drag_mode();
+    state.with_field(|f| {
+        let text = f.text().to_owned();
+        let clamped = byte_idx.min(text.len());
+        match mode {
+            PointerDragMode::Word { anchor_word } => {
+                let (anchor, active) = extend_word_drag(&text, anchor_word, clamped, password);
+                f.set_selection(anchor, active);
+            }
+            PointerDragMode::Line { anchor_line } => {
+                let (anchor, active) =
+                    extend_line_drag(&text, anchor_line, clamped, multiline, password);
+                f.set_selection(anchor, active);
+            }
+            PointerDragMode::None | PointerDragMode::Char => {
+                let anchor = f.selection().anchor;
+                f.set_selection(anchor, clamped);
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn double_click_selects_word_and_extends_word_by_word() {
+        let state = TextFieldState::new("hello world again");
+        // Double-click inside "world" (bytes 6..11).
+        apply_mouse_pointer_down(&state, 8, 2, false, false, false);
+        assert_eq!(state.selection(), (6, 11));
+
+        // 1px micro-jitter inside the same word must NOT chop the word selection.
+        apply_mouse_pointer_move(&state, 7, false, false);
+        assert_eq!(state.selection(), (6, 11));
+
+        // Dragging right into "again" extends to end of "again".
+        apply_mouse_pointer_move(&state, 13, false, false);
+        assert_eq!(state.selection(), (6, 17));
+
+        // Dragging left into "hello" extends backward while keeping "world" selected.
+        apply_mouse_pointer_move(&state, 2, false, false);
+        assert_eq!(state.selection(), (11, 0));
+
+        // Releasing clears drag mode so next single-click places caret.
+        state.clear_pointer_drag_mode();
+        apply_mouse_pointer_down(&state, 3, 1, false, false, false);
+        assert_eq!(state.selection(), (3, 3));
+    }
+
+    #[test]
+    fn triple_click_selects_all_in_single_line_and_line_in_multiline() {
+        let single = TextFieldState::new("hello world");
+        apply_mouse_pointer_down(&single, 2, 3, false, false, false);
+        assert_eq!(single.selection(), (0, 11));
+        // Jitter before mouse-up must preserve select-all.
+        apply_mouse_pointer_move(&single, 4, false, false);
+        assert_eq!(single.selection(), (0, 11));
+
+        let multi = TextFieldState::new("line one\nline two\nline three");
+        // Triple-click on "line two" (bytes 9..17).
+        apply_mouse_pointer_down(&multi, 12, 3, false, true, false);
+        assert_eq!(multi.selection(), (9, 17));
+        // Jitter within the line preserves the full line.
+        apply_mouse_pointer_move(&multi, 10, true, false);
+        assert_eq!(multi.selection(), (9, 17));
+        // Dragging down into line three extends line-by-line.
+        apply_mouse_pointer_move(&multi, 22, true, false);
+        assert_eq!(multi.selection(), (9, 28));
+        // Dragging up into line one extends backward line-by-line.
+        apply_mouse_pointer_move(&multi, 3, true, false);
+        assert_eq!(multi.selection(), (17, 0));
+    }
+
+    #[test]
+    fn password_double_click_selects_all_without_leaking_word_boundaries() {
+        let state = TextFieldState::new("correct horse battery");
+        apply_mouse_pointer_down(&state, 9, 2, false, false, true);
+        assert_eq!(state.selection(), (0, 21));
+        apply_mouse_pointer_move(&state, 3, false, true);
+        assert_eq!(state.selection(), (0, 21));
+    }
+
+    #[test]
+    fn shift_double_click_extends_existing_anchor_by_word() {
+        let state = TextFieldState::new("alpha beta gamma");
+        apply_mouse_pointer_down(&state, 2, 1, false, false, false);
+        assert_eq!(state.selection(), (2, 2));
+        apply_mouse_pointer_down(&state, 12, 2, true, false, false);
+        assert_eq!(state.selection(), (2, 16));
+    }
+}

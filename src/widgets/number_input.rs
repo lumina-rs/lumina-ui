@@ -1123,6 +1123,7 @@ impl NumberInput {
                     state.focused.set(false);
                     state.field.focused_signal().set(false);
                     state.field.clear_pending_touch_tap();
+                    state.field.clear_pointer_drag_mode();
                     state.field.dismiss_touch_selection();
                     state.scrub.set(ScrubPhase::Idle);
                     if state.editing.get_untracked()
@@ -1397,18 +1398,19 @@ impl NumberInput {
                         return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
                     }
                     state.field.clear_pending_touch_tap();
+                    state.field.clear_pointer_drag_mode();
                     state.field.dismiss_touch_selection();
                     let len = state.field.with_field_ref(|f| f.text().len());
                     let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
-                    if e.modifiers.shift {
-                        state.field.with_field(|f| {
-                            let anchor = f.selection().anchor;
-                            f.set_selection(anchor, byte_idx);
-                        });
-                    } else {
-                        state.field.with_field(|f| f.set_cursor(byte_idx));
-                    }
+                    crate::widgets::text_edit_common::apply_mouse_pointer_down(
+                        &state.field,
+                        byte_idx,
+                        e.click_count,
+                        e.modifiers.shift,
+                        false,
+                        false,
+                    );
                     state.bump();
                     EventResult::ConsumeAndCapture
                 }
@@ -1443,10 +1445,12 @@ impl NumberInput {
                         if state.editing.get_untracked() {
                             let len = state.field.with_field_ref(|f| f.text().len());
                             let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
-                            state.field.with_field(|f| {
-                                let anchor = f.selection().anchor;
-                                f.set_selection(anchor, byte_idx);
-                            });
+                            crate::widgets::text_edit_common::apply_mouse_pointer_move(
+                                &state.field,
+                                byte_idx,
+                                false,
+                                false,
+                            );
                             state.bump();
                         } else if drag_to_scrub
                             && let Some(new) = state.apply_scrub_move(
@@ -1477,6 +1481,7 @@ impl NumberInput {
                     if e.pointer_type == PointerType::Touch && state.editing.get_untracked() {
                         return handle_touch_up(&touch_cfg);
                     }
+                    state.field.clear_pointer_drag_mode();
                     if state.end_scrub_press() && !state.editing.get_untracked() {
                         state.start_editing(precision);
                         state.bump();

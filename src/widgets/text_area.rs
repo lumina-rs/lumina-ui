@@ -835,19 +835,22 @@ impl TextArea {
                     if e.pointer_type == PointerType::Touch {
                         return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
                     }
+                    if e.button != 0 {
+                        return EventResult::Propagate;
+                    }
                     state.clear_pending_touch_tap();
                     state.dismiss_touch_selection();
                     let len = state.with_field_ref(|f| f.text().len());
                     let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
 
-                    if e.modifiers.shift {
-                        state.with_field(|f| {
-                            let anchor = f.selection().anchor;
-                            f.set_selection(anchor, byte_idx);
-                        });
-                    } else {
-                        state.with_field(|f| f.set_cursor(byte_idx));
-                    }
+                    crate::widgets::text_edit_common::apply_mouse_pointer_down(
+                        &state,
+                        byte_idx,
+                        e.click_count,
+                        e.modifiers.shift,
+                        true,
+                        false,
+                    );
                     EventResult::ConsumeAndCapture
                 }
             });
@@ -870,10 +873,9 @@ impl TextArea {
                     if e.buttons_down & 1 != 0 {
                         let len = state.with_field_ref(|f| f.text().len());
                         let byte_idx = crate::text_hit_test(&text_key, e.x, e.y).unwrap_or(len);
-                        state.with_field(|f| {
-                            let anchor = f.selection().anchor;
-                            f.set_selection(anchor, byte_idx);
-                        });
+                        crate::widgets::text_edit_common::apply_mouse_pointer_move(
+                            &state, byte_idx, true, false,
+                        );
                     }
                     EventResult::Consume
                 }
@@ -881,11 +883,13 @@ impl TextArea {
 
             // Pointer up: end drag, release capture, and reveal touch edit toolbar
             area_view = area_view.on_pointer_up({
+                let state = state.clone();
                 let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
                     if e.pointer_type == PointerType::Touch {
                         return handle_touch_up(&touch_cfg);
                     }
+                    state.clear_pointer_drag_mode();
                     EventResult::Release
                 }
             });
@@ -920,6 +924,7 @@ impl TextArea {
                 move || {
                     focused.set(false);
                     state.clear_pending_touch_tap();
+                    state.clear_pointer_drag_mode();
                     state.dismiss_touch_selection();
                     if let Some(ref cb) = on_blur {
                         cb();
@@ -1482,5 +1487,57 @@ mod tests {
                 "{label} changed column widths: ({l}, {r}) vs empty ({empty_l}, {empty_r})"
             );
         }
+    }
+
+    #[test]
+    fn double_and_triple_click_select_word_and_line_in_text_area() {
+        use lumina::{InteractionContext, PointerEvent, PointerEventKind, ViewTree};
+
+        let text = "first line\nsecond word here\nthird line";
+        let state = TextFieldState::new(text);
+        let build = || text_area(&state).key("area-sel").rows(3).build();
+
+        let mut tree = ViewTree::new(build()).expect("tree");
+        tree.compute_layout(320.0, 120.0).expect("layout");
+        let (_, text_bounds) = tree.view_by_key("area-sel-text").expect("text node");
+
+        let mut cache = lumina::TextHitCache::default();
+        cache.text_origin = [text_bounds.x, text_bounds.y];
+        cache.line_height = 20.0;
+        let line0: Vec<(f32, usize)> = (0..=10).map(|i| (i as f32 * 10.0, i)).collect();
+        let line1: Vec<(f32, usize)> = (0..=16).map(|i| (i as f32 * 10.0, 11 + i)).collect();
+        let line2: Vec<(f32, usize)> = (0..=10).map(|i| (i as f32 * 10.0, 28 + i)).collect();
+        cache.rows = vec![line0, line1, line2];
+        crate::set_text_hit_cache(std::collections::HashMap::from([(
+            "area-sel-text".to_string(),
+            cache,
+        )]));
+
+        let mut ctx = InteractionContext::new();
+        // Inside "word" on line 1 (bytes 18..22 -> col 7..11 on line 1).
+        let x = text_bounds.x + 90.0;
+        let y = text_bounds.y + 30.0;
+
+        // Click 1: caret at byte 20.
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Up);
+        assert_eq!(state.selection(), (20, 20));
+
+        // Click 2: double-click selects "word" (18..22).
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Up);
+        assert_eq!(state.selection(), (18, 22));
+
+        // Click 3: triple-click selects line 1 ("second word here", 11..27).
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Down);
+        assert_eq!(state.selection(), (11, 27));
+
+        // Dragging down onto line 2 extends line-by-line to end of line 2 (38).
+        let mut drag_down = PointerEvent::new(text_bounds.x + 30.0, text_bounds.y + 50.0);
+        drag_down.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag_down, PointerEventKind::Move);
+        assert_eq!(state.selection(), (11, 38));
+
+        tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Up);
     }
 }
