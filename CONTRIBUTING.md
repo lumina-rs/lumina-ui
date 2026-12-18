@@ -236,6 +236,8 @@ cargo check --no-default-features --features embedded
 cargo run --example widgets_demo
 ```
 
+You don't need to edit `CHANGELOG.md` in your PR (concurrent PRs conflict on it); summarize any user-visible change in your PR description and a maintainer will update `## [Unreleased]` on merge.
+
 ## License
 
 By contributing, you agree that your contributions will be dual-licensed under MIT and Apache 2.0, at the user's option.
