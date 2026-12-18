@@ -2,11 +2,6 @@
 # tree and pixels are checked by assertions and same-run reftests, so they
 # run on any GPU, this runner's software rasterizer included. Nothing is
 # compared with a stored image.
-#
-# Repo layout: lumina-ui reaches lumina via `path = "../lumina"`, so both
-# repos check out side by side *inside* the workspace (actions/checkout
-# rejects paths that escape it). lumina is private; LUMINA_DEPLOY_KEY holds
-# the private half of a read-only deploy key registered on lumina-rs/lumina.
 
 name: Visual Tests
 
@@ -34,42 +29,10 @@ jobs:
     # Vulkan loader apt installs, and what the software rasterizer draws
     # moves with them, so it changes only on purpose.
     runs-on: ubuntu-26.04
-    defaults:
-      run:
-        working-directory: lumina-ui
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          path: lumina-ui
-
-      - name: Checkout lumina dependency
-        uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/lumina
-          ssh-key: ${{ secrets.LUMINA_DEPLOY_KEY }}
-          path: lumina
-
-      # Transitive siblings: cargo loads path-dependency manifests during
-      # resolution even for optional, feature-disabled, or target-gated
-      # dependencies — lumina needs ../fontdf and ../android-text-input, and
-      # lumina-ui needs ../lumina-devtools present.
-      - uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/fontdf
-          ssh-key: ${{ secrets.FONTDF_DEPLOY_KEY }}
-          path: fontdf
-      - uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/android-text-input
-          ssh-key: ${{ secrets.ANDROID_TEXT_INPUT_DEPLOY_KEY }}
-          path: android-text-input
-      - uses: actions/checkout@v4
-        with:
-          repository: lumina-rs/lumina-devtools
-          ssh-key: ${{ secrets.LUMINA_DEVTOOLS_DEPLOY_KEY }}
-          path: lumina-devtools
 
       - name: Install system dependencies
         run: |
@@ -93,7 +56,6 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          workspaces: lumina-ui
 
       - uses: taiki-e/install-action@v2
         with:
@@ -120,6 +82,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: render-mismatch
-          path: lumina-ui/target/render-mismatch/
+          path: target/render-mismatch/
           retention-days: 7
           if-no-files-found: ignore
