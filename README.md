@@ -420,6 +420,26 @@ Each Rust GUI library makes different trade-offs. Here's how Lumina UI compares�
 - **Slint**: Best for embedded systems or when designers need visual tooling
 - **Floem**: Best for editor-style applications with huge virtualized lists — it powers Lapce and shares Lumina's fine-grained-reactivity architecture, though accessibility and a stable release cadence are still ahead of it
 
+## AI Agents & Live Inspection (MCP)
+
+`lumina-ui` integrates with [`lumina-devtools`](https://github.com/lumina-rs/lumina-devtools) so AI coding agents (Claude Code, Cursor, Codex) and Lumina Builder's Live Connect can launch, inspect, drive, screenshot, and profile your running app directly over a local WebSocket — no OS input automation or screen-scraping required.
+
+1. Add an opt-in `devtools` feature to your app's `Cargo.toml` (zero overhead in release builds):
+
+```toml
+[features]
+devtools = ["lumina-ui/devtools"]
+```
+
+2. Install the MCP server once and register it with your agent:
+
+```bash
+cargo install lumina-devtools --features mcp
+claude mcp add lumina -- lumina-mcp   # or add `{"mcpServers":{"lumina":{"command":"lumina-mcp"}}}` to `.mcp.json`
+```
+
+3. Instruct your agent (e.g. in `CLAUDE.md` / `AGENTS.md`) to call `launch` with `features: ["devtools"]`, inspect with `list_elements`, drive flows with `click`/`type_text`/`press_key`, and verify with `screenshot`, `check_continuity`, and `get_frame_stats`.
+
 ## Embedded Support
 
 Lumina UI supports Linux-based embedded systems with careful feature gating:
