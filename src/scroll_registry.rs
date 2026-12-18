@@ -402,6 +402,32 @@ fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
 }
 
 #[cfg(any(feature = "app-runner", test))]
+pub(crate) fn snap_container_by_key(tree: &mut ViewTree, viewport_key: &str) {
+    let container = CONTAINERS.with(|cell| cell.borrow().get(viewport_key).cloned());
+    let Some(container) = container else {
+        return;
+    };
+    snap_container_in_tree_or_overlays(tree, &container);
+}
+
+#[cfg(any(feature = "app-runner", test))]
+fn snap_container_in_tree_or_overlays(tree: &mut ViewTree, container: &ScrollContainer) -> bool {
+    if tree.id_for_key(&container.viewport_key).is_some() {
+        snap_container_offsets(tree, container);
+        return true;
+    }
+    let keys: Vec<String> = tree.overlays().map(|o| o.key.clone()).collect();
+    for key in keys {
+        if let Some(overlay_tree) = tree.overlay_mut(&key)
+            && snap_container_in_tree_or_overlays(overlay_tree, container)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+#[cfg(any(feature = "app-runner", test))]
 fn snap_container_offsets(tree: &mut ViewTree, container: &ScrollContainer) {
     let state = container.signal().get_untracked();
     if let Some(content_key) = &container.content_key {

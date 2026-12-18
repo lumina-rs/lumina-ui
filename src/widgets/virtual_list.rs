@@ -16,11 +16,16 @@
 //!   the true size.
 //! - **Identity**: each row is keyed by its [`ListItem::id`], so hover, press,
 //!   and presence follow the datum across window shifts and insertions.
-//! - **Extents** are model-driven: [`RowExtent::Fixed`] is arithmetic,
-//!   [`RowExtent::PerItem`] is a prefix sum computed once per build.
+//! - **Extents** are either model-driven ([`RowExtent::Fixed`] is arithmetic,
+//!   [`RowExtent::PerItem`] is a prefix sum computed once per build) or
+//!   layout-measured ([`RowExtent::Estimated`] lets rows lay out at their
+//!   natural height, caches each height by [`ListItem::id`], updates spacers
+//!   in O(log n) via a Fenwick tree, and compensates the scroll offset when
+//!   rows above the viewport change height).
 //!
-//! Row heights are declared, not measured; a row taller than its extent is
-//! clipped by the row below.
+//! Declared extents ([`RowExtent::Fixed`] and [`RowExtent::PerItem`]) clamp
+//! each row to its declared height; use [`RowExtent::Estimated`] when rows
+//! wrap or size to their own contents.
 //!
 //! # Example
 //!
@@ -44,11 +49,12 @@
 //! ```
 
 use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use lumina::a11y::Role;
-use lumina::{Computed, Signal, Space, Style, View};
+use lumina::{Computed, Signal, Space, Style, View, ViewTree};
 
 use crate::layout::Viewport;
 
@@ -61,6 +67,20 @@ use crate::widgets::scrollbar::ScrollbarConfig;
 
 const DEFAULT_ROW_HEIGHT: f32 = 44.0;
 const DEFAULT_OVERSCAN: usize = 8;
+/// Deadband for measured height and width comparisons, preventing sub-pixel
+/// layout jitter from triggering rebuild loops.
+const MEASURE_DEADBAND: f32 = 0.5;
+/// Maximum post-measurement settle passes for a single `scroll_to_index` call
+/// in [`RowExtent::Estimated`] mode.
+const MAX_SCROLL_TO_SETTLES: u8 = 4;
+
+fn sanitize_estimate(height: f32) -> f32 {
+    if height.is_finite() && height > 0.0 {
+        height.max(1.0)
+    } else {
+        DEFAULT_ROW_HEIGHT
+    }
+}
 
 // =============================================================================
 // Row extents
@@ -74,6 +94,15 @@ pub enum RowExtent<T> {
     /// Each row declares its own height. Evaluated for every item once per
     /// build of the list, so keep it cheap.
     PerItem(Rc<dyn Fn(&ListItem<T>) -> f32>),
+    /// Auto-measured variable row heights, seeded with an estimated height (in
+    /// logical pixels) until each row enters the visible window.
+    ///
+    /// Rows lay out at their natural height rather than being clamped to the
+    /// estimate. After layout, mounted rows are measured and cached by
+    /// [`ListItem::id`], spacers and scroll bounds update without rebuilding
+    /// the parent view, and rows above the viewport compensate the scroll
+    /// offset so visible rows stay stationary when scrolling upward.
+    Estimated(f32),
 }
 
 impl<T> RowExtent<T> {
@@ -88,6 +117,7 @@ impl<T> Clone for RowExtent<T> {
         match self {
             Self::Fixed(h) => Self::Fixed(*h),
             Self::PerItem(f) => Self::PerItem(Rc::clone(f)),
+            Self::Estimated(h) => Self::Estimated(*h),
         }
     }
 }
@@ -97,24 +127,56 @@ impl<T> std::fmt::Debug for RowExtent<T> {
         match self {
             Self::Fixed(h) => f.debug_tuple("Fixed").field(h).finish(),
             Self::PerItem(_) => f.write_str("PerItem(..)"),
+            Self::Estimated(h) => f.debug_tuple("Estimated").field(h).finish(),
         }
     }
+}
+
+#[derive(Debug, Clone)]
+enum RowLayoutKind {
+    Fixed(f32),
+    /// `len + 1` prefix sums (`tops[0] == 0.0`).
+    Prefix(Vec<f64>),
+    /// O(log n) point-updatable variable heights backed by a 1-indexed Fenwick
+    /// (Binary Indexed) tree.
+    Fenwick {
+        heights: Vec<f32>,
+        /// Length `len + 1`, with `tree[0] == 0.0`.
+        tree: Vec<f64>,
+        total: f64,
+    },
 }
 
 /// Resolved row positions for one build: where every row starts and the
 /// total extent.
 ///
-/// Fixed extents are arithmetic; variable extents keep f64 prefix sums so a
-/// million-row total stays exact (taffy's f32 layout is the real ceiling).
-#[derive(Debug, Clone, PartialEq)]
+/// Fixed extents are arithmetic; variable extents keep f64 prefix sums (or an
+/// f64 Fenwick tree when heights are measured incrementally) so a million-row
+/// total stays exact (taffy's f32 layout is the real ceiling).
+#[derive(Debug, Clone)]
 pub struct RowLayout {
     len: usize,
-    fixed: Option<f32>,
-    /// `len + 1` prefix sums when extents vary; empty when fixed.
-    tops: Vec<f64>,
+    kind: RowLayoutKind,
     /// Empty content above the first row and below the last. See
     /// [`with_inset`](Self::with_inset).
     inset: f32,
+}
+
+impl PartialEq for RowLayout {
+    fn eq(&self, other: &Self) -> bool {
+        if self.len != other.len || self.inset != other.inset {
+            return false;
+        }
+        match (&self.kind, &other.kind) {
+            (RowLayoutKind::Fixed(a), RowLayoutKind::Fixed(b)) => a == b,
+            (RowLayoutKind::Prefix(a), RowLayoutKind::Prefix(b)) => a == b,
+            (
+                RowLayoutKind::Fenwick { heights: a, .. },
+                RowLayoutKind::Fenwick { heights: b, .. },
+            ) => a == b,
+            _ => (0..self.len).all(|i| self.height(i) == other.height(i)),
+        }
+    }
 }
 
 impl RowLayout {
@@ -122,8 +184,7 @@ impl RowLayout {
     pub fn fixed(len: usize, height: f32) -> Self {
         Self {
             len,
-            fixed: Some(height.max(0.0)),
-            tops: Vec::new(),
+            kind: RowLayoutKind::Fixed(height.max(0.0)),
             inset: 0.0,
         }
     }
@@ -137,10 +198,75 @@ impl RowLayout {
         }
         Self {
             len: tops.len() - 1,
-            fixed: None,
-            tops,
+            kind: RowLayoutKind::Prefix(tops),
             inset: 0.0,
         }
+    }
+
+    /// Positions for rows of the given heights, backed by an O(log n)
+    /// point-updatable Fenwick tree (built in linear O(n) time).
+    pub(crate) fn fenwick(heights: impl IntoIterator<Item = f32>) -> Self {
+        let heights: Vec<f32> = heights
+            .into_iter()
+            .map(|h| if h.is_finite() { h.max(0.0) } else { 0.0 })
+            .collect();
+        let len = heights.len();
+        let mut tree = vec![0.0_f64; len + 1];
+        let mut total = 0.0_f64;
+        for (i, &h) in heights.iter().enumerate() {
+            let h64 = f64::from(h);
+            total += h64;
+            let idx = i + 1;
+            tree[idx] += h64;
+            let parent = idx + (idx & idx.wrapping_neg());
+            if parent <= len {
+                tree[parent] += tree[idx];
+            }
+        }
+        Self {
+            len,
+            kind: RowLayoutKind::Fenwick {
+                heights,
+                tree,
+                total,
+            },
+            inset: 0.0,
+        }
+    }
+
+    /// Updates a single row's height in O(log n) time when backed by a Fenwick
+    /// tree, returning the signed delta (`new - old`).
+    pub(crate) fn set_height(&mut self, index: usize, new_height: f32) -> f32 {
+        let new_h = if new_height.is_finite() {
+            new_height.max(0.0)
+        } else {
+            return 0.0;
+        };
+        let RowLayoutKind::Fenwick {
+            heights,
+            tree,
+            total,
+        } = &mut self.kind
+        else {
+            return 0.0;
+        };
+        if index >= heights.len() {
+            return 0.0;
+        }
+        let old_h = heights[index];
+        let delta = f64::from(new_h) - f64::from(old_h);
+        if delta == 0.0 {
+            return 0.0;
+        }
+        heights[index] = new_h;
+        *total = (*total + delta).max(0.0);
+        let len = heights.len();
+        let mut idx = index + 1;
+        while idx <= len {
+            tree[idx] += delta;
+            idx += idx & idx.wrapping_neg();
+        }
+        delta as f32
     }
 
     /// The same rows with `inset` pixels of empty content above the first and
@@ -173,19 +299,35 @@ impl RowLayout {
     /// Top edge of row `index`; `index == len` is the bottom of the last row.
     pub fn top(&self, index: usize) -> f32 {
         let index = index.min(self.len);
-        let top = match self.fixed {
-            Some(h) => (index as f64 * f64::from(h)) as f32,
-            None => self.tops[index] as f32,
+        let top = match &self.kind {
+            RowLayoutKind::Fixed(h) => (index as f64 * f64::from(*h)) as f32,
+            RowLayoutKind::Prefix(tops) => tops[index] as f32,
+            RowLayoutKind::Fenwick { tree, total, .. } => {
+                if index == self.len {
+                    *total as f32
+                } else {
+                    let mut sum = 0.0_f64;
+                    let mut idx = index;
+                    while idx > 0 {
+                        sum += tree[idx];
+                        idx &= idx - 1;
+                    }
+                    sum as f32
+                }
+            }
         };
         top + self.inset
     }
 
     /// Height of row `index`.
     pub fn height(&self, index: usize) -> f32 {
-        match self.fixed {
-            Some(h) => h,
-            None if index < self.len => (self.tops[index + 1] - self.tops[index]) as f32,
-            None => 0.0,
+        match &self.kind {
+            RowLayoutKind::Fixed(h) => *h,
+            RowLayoutKind::Prefix(tops) if index < self.len => {
+                (tops[index + 1] - tops[index]) as f32
+            }
+            RowLayoutKind::Fenwick { heights, .. } if index < self.len => heights[index],
+            RowLayoutKind::Prefix(_) | RowLayoutKind::Fenwick { .. } => 0.0,
         }
     }
 
@@ -196,11 +338,25 @@ impl RowLayout {
             return 0;
         }
         let y = f64::from((y - self.inset).max(0.0));
-        let row = match self.fixed {
-            Some(h) if h > 0.0 => (y / f64::from(h)) as usize,
-            Some(_) => 0,
+        let row = match &self.kind {
+            RowLayoutKind::Fixed(h) if *h > 0.0 => (y / f64::from(*h)) as usize,
+            RowLayoutKind::Fixed(_) => 0,
             // First row whose bottom is past `y`.
-            None => self.tops[1..].partition_point(|&bottom| bottom <= y),
+            RowLayoutKind::Prefix(tops) => tops[1..].partition_point(|&bottom| bottom <= y),
+            RowLayoutKind::Fenwick { tree, .. } => {
+                let mut idx = 0usize;
+                let mut acc = 0.0_f64;
+                let mut step = 1usize << (usize::BITS - 1 - self.len.leading_zeros());
+                while step > 0 {
+                    let next = idx + step;
+                    if next <= self.len && acc + tree[next] <= y {
+                        acc += tree[next];
+                        idx = next;
+                    }
+                    step >>= 1;
+                }
+                idx
+            }
         };
         row.min(self.len - 1)
     }
@@ -233,6 +389,372 @@ pub fn window(
 // State
 // =============================================================================
 
+#[derive(Debug, Clone, Copy)]
+struct PendingScrollTo {
+    index: usize,
+    animated: bool,
+    remaining_settles: u8,
+}
+
+#[derive(Debug, Clone)]
+struct MountedRow {
+    index: usize,
+    item_id: u64,
+    row_key: String,
+}
+
+#[derive(Debug)]
+struct MeasuredStore {
+    /// Cached measured heights keyed by [`ListItem::id`].
+    heights: HashMap<u64, f32>,
+    /// Viewport width at which `heights` were measured.
+    measured_width: Option<f32>,
+    /// Fallback height (logical pixels) for unmeasured rows.
+    estimate: f32,
+    /// Vertical inset (padding) in logical pixels.
+    padding: f32,
+    /// Live Fenwick-backed layout when in [`RowExtent::Estimated`] mode.
+    fenwick: Option<RowLayout>,
+    /// Lazily refreshed `Rc<RowLayout>` snapshot for [`VirtualListState::layout`].
+    cached_layout: Option<Rc<RowLayout>>,
+    /// Rows mounted in the most recent build of the list's component.
+    mounted: Vec<MountedRow>,
+    /// Pending post-measurement settle for [`VirtualListState::scroll_to_index`].
+    pending_scroll_to: Option<PendingScrollTo>,
+}
+
+impl MeasuredStore {
+    fn new() -> Self {
+        Self {
+            heights: HashMap::new(),
+            measured_width: None,
+            estimate: DEFAULT_ROW_HEIGHT,
+            padding: 0.0,
+            fenwick: None,
+            cached_layout: None,
+            mounted: Vec::new(),
+            pending_scroll_to: None,
+        }
+    }
+}
+
+#[derive(Clone)]
+struct MeasuredListEntry {
+    measured: Weak<RefCell<MeasuredStore>>,
+    scroll: Signal<ScrollState>,
+    measure_rev: Signal<u64>,
+}
+
+thread_local! {
+    static MEASURED_LISTS: RefCell<HashMap<String, MeasuredListEntry>> =
+        RefCell::new(HashMap::new());
+}
+
+fn register_measured_list(viewport_key: String, state: &VirtualListState) {
+    MEASURED_LISTS.with(|cell| {
+        cell.borrow_mut().insert(
+            viewport_key,
+            MeasuredListEntry {
+                measured: Rc::downgrade(&state.measured),
+                scroll: state.scroll.scroll_signal().clone(),
+                measure_rev: state.measure_rev.clone(),
+            },
+        );
+    });
+}
+
+fn unregister_measured_list(viewport_key: &str) {
+    MEASURED_LISTS.with(|cell| {
+        cell.borrow_mut().remove(viewport_key);
+    });
+}
+
+/// Computes the minimal vertical scroll offset that brings `index` into view
+/// inside `[offset, offset + viewport]`, or `None` if already visible.
+///
+/// Oversized rows (taller than `viewport`) align their leading edge so repeated
+/// calls never ping-pong between top and bottom.
+fn reveal_row_offset(layout: &RowLayout, index: usize, offset: f32, viewport: f32) -> Option<f32> {
+    if index >= layout.len() {
+        return None;
+    }
+    // An edge row reveals the inset beside it: stopping flush against
+    // the viewport would drop the gutter every other edge of the content
+    // still has.
+    let top = if index == 0 { 0.0 } else { layout.top(index) };
+    let bottom = if index + 1 == layout.len() {
+        layout.total()
+    } else {
+        layout.top(index) + layout.height(index)
+    };
+    if bottom - top > viewport {
+        if (top - offset).abs() > MEASURE_DEADBAND {
+            Some(top)
+        } else {
+            None
+        }
+    } else if top < offset {
+        Some(top)
+    } else if bottom > offset + viewport {
+        Some(bottom - viewport)
+    } else {
+        None
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PostMeasureScrollAction {
+    None,
+    Shift(f32),
+    ScrollTo { target: f32, animated: bool },
+}
+
+/// Measures mounted rows of every live [`RowExtent::Estimated`] virtual list
+/// after layout, updating Fenwick heights, compensating the scroll offset when
+/// rows above the viewport change height, and settling pending
+/// `scroll_to_index` jumps.
+///
+/// Returns `(any_changed, shifted_viewport_keys)` so callers with mutable
+/// access to the `ViewTree` can immediately snap the shifted scroll offsets
+/// before rendering the current frame.
+pub(crate) fn apply_measured_row_heights(tree: &ViewTree) -> (bool, Vec<String>) {
+    let entries: Vec<(
+        String,
+        Rc<RefCell<MeasuredStore>>,
+        Signal<ScrollState>,
+        Signal<u64>,
+    )> = MEASURED_LISTS.with(|cell| {
+        let mut map = cell.borrow_mut();
+        map.retain(|_, entry| entry.measured.strong_count() > 0);
+        map.iter()
+            .filter_map(|(key, entry)| {
+                entry.measured.upgrade().map(|measured| {
+                    (
+                        key.clone(),
+                        measured,
+                        entry.scroll.clone(),
+                        entry.measure_rev.clone(),
+                    )
+                })
+            })
+            .collect()
+    });
+
+    let mut any_dirty = false;
+    let mut shifted_viewport_keys = Vec::new();
+
+    for (viewport_key, measured, scroll_signal, measure_rev) in entries {
+        let Some((owner_tree, _, viewport_rect)) = crate::find_tree_with_key(tree, &viewport_key)
+        else {
+            continue;
+        };
+        let scroll_before = scroll_signal.get_untracked();
+        let scroll_offset = scroll_before.offset();
+        let viewport_h = if viewport_rect.height > MEASURE_DEADBAND {
+            viewport_rect.height
+        } else {
+            scroll_before.viewport_height()
+        };
+
+        let (layout_changed, new_total, scroll_action) = {
+            let mut m = measured.borrow_mut();
+            let estimate = m.estimate;
+            let padding = m.padding;
+            let Some(len) = m.fenwick.as_ref().map(RowLayout::len) else {
+                continue;
+            };
+            if len == 0 {
+                m.pending_scroll_to = None;
+                continue;
+            }
+
+            let anchor_eligible = scroll_offset > MEASURE_DEADBAND && !m.mounted.is_empty();
+            let (anchor_index, old_anchor_top) = match m.fenwick.as_ref() {
+                Some(f) => {
+                    let idx = f.row_at(scroll_offset);
+                    (idx, f.top(idx))
+                }
+                None => continue,
+            };
+            let anchor_in_window = m
+                .mounted
+                .first()
+                .is_some_and(|first| anchor_index >= first.index)
+                && m.mounted
+                    .last()
+                    .is_some_and(|last| anchor_index <= last.index);
+
+            // Invalidate cached heights when the viewport width changes so
+            // wrapped text and width-dependent rows re-measure cleanly.
+            let mut invalidated = false;
+            if viewport_rect.width > MEASURE_DEADBAND {
+                match m.measured_width {
+                    None => {
+                        m.measured_width = Some(viewport_rect.width);
+                    }
+                    Some(prev_w) if (viewport_rect.width - prev_w).abs() > MEASURE_DEADBAND => {
+                        m.measured_width = Some(viewport_rect.width);
+                        m.heights.clear();
+                        if let Some(fenwick) = m.fenwick.as_mut() {
+                            invalidated = (0..len)
+                                .any(|i| (fenwick.height(i) - estimate).abs() > MEASURE_DEADBAND);
+                            *fenwick = RowLayout::fenwick(std::iter::repeat_n(estimate, len))
+                                .with_inset(padding);
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+
+            let mut any_row_changed = false;
+            let mut updates: Vec<(usize, u64, f32)> = Vec::new();
+            for mounted in &m.mounted {
+                if mounted.index >= len {
+                    continue;
+                }
+                let Some((_, rect)) = owner_tree.view_by_key(&mounted.row_key) else {
+                    continue;
+                };
+                if !rect.height.is_finite() {
+                    continue;
+                }
+                let measured_h = rect.height.max(0.0);
+                if m.heights
+                    .get(&mounted.item_id)
+                    .is_some_and(|&cached| (measured_h - cached).abs() <= MEASURE_DEADBAND)
+                {
+                    continue;
+                }
+                updates.push((mounted.index, mounted.item_id, measured_h));
+            }
+            for (index, item_id, measured_h) in updates {
+                m.heights.insert(item_id, measured_h);
+                if let Some(fenwick) = m.fenwick.as_mut() {
+                    let prev_h = fenwick.height(index);
+                    if (measured_h - prev_h).abs() > MEASURE_DEADBAND {
+                        fenwick.set_height(index, measured_h);
+                        any_row_changed = true;
+                    }
+                }
+            }
+
+            let layout_changed = any_row_changed || invalidated;
+            if layout_changed {
+                m.cached_layout = None;
+            }
+
+            let (new_total, raw_anchor_delta) = match m.fenwick.as_ref() {
+                Some(f) => (f.total(), f.top(anchor_index) - old_anchor_top),
+                None => continue,
+            };
+
+            let mut scroll_action = PostMeasureScrollAction::None;
+            if let Some(mut pending) = m.pending_scroll_to {
+                if pending.index >= len {
+                    m.pending_scroll_to = None;
+                } else {
+                    let target_mounted = m.mounted.iter().any(|r| r.index == pending.index);
+                    if !pending.animated {
+                        if target_mounted {
+                            let reveal = m.fenwick.as_ref().and_then(|f| {
+                                reveal_row_offset(f, pending.index, scroll_offset, viewport_h)
+                            });
+                            if let Some(target) = reveal
+                                && (target - scroll_offset).abs() > MEASURE_DEADBAND
+                            {
+                                scroll_action = PostMeasureScrollAction::ScrollTo {
+                                    target,
+                                    animated: false,
+                                };
+                                if pending.remaining_settles > 1 {
+                                    pending.remaining_settles -= 1;
+                                    m.pending_scroll_to = Some(pending);
+                                } else {
+                                    m.pending_scroll_to = None;
+                                }
+                            } else {
+                                m.pending_scroll_to = None;
+                            }
+                        }
+                    } else if target_mounted {
+                        let ref_offset = scroll_before.scroll_target().unwrap_or(scroll_offset);
+                        let reveal = m.fenwick.as_ref().and_then(|f| {
+                            reveal_row_offset(f, pending.index, ref_offset, viewport_h)
+                        });
+                        if let Some(target) = reveal
+                            && (target - ref_offset).abs() > MEASURE_DEADBAND
+                        {
+                            scroll_action = PostMeasureScrollAction::ScrollTo {
+                                target,
+                                animated: true,
+                            };
+                        }
+                        if pending.remaining_settles > 1 && layout_changed {
+                            pending.remaining_settles -= 1;
+                            m.pending_scroll_to = Some(pending);
+                        } else {
+                            m.pending_scroll_to = None;
+                        }
+                    } else if scroll_before.scroll_target().is_none() {
+                        // Animated scroll completed or was cancelled by user input
+                        // before reaching the target row.
+                        m.pending_scroll_to = None;
+                    } else if anchor_eligible
+                        && anchor_in_window
+                        && raw_anchor_delta.abs() > MEASURE_DEADBAND
+                    {
+                        scroll_action = PostMeasureScrollAction::Shift(raw_anchor_delta);
+                    }
+                }
+            } else if anchor_eligible
+                && anchor_in_window
+                && raw_anchor_delta.abs() > MEASURE_DEADBAND
+            {
+                scroll_action = PostMeasureScrollAction::Shift(raw_anchor_delta);
+            }
+
+            (layout_changed, new_total, scroll_action)
+        };
+
+        let mut after = scroll_signal.get_untracked();
+        let mut offset_shifted = false;
+        if (after.content_height() - new_total).abs() > MEASURE_DEADBAND
+            || scroll_action != PostMeasureScrollAction::None
+        {
+            after.set_vertical_bounds(new_total, viewport_h);
+        }
+        match scroll_action {
+            PostMeasureScrollAction::None => {}
+            PostMeasureScrollAction::Shift(delta) => {
+                after.shift_vertical_offset(delta);
+                offset_shifted = true;
+            }
+            PostMeasureScrollAction::ScrollTo { target, animated } => {
+                after.scroll_to(target, animated);
+                offset_shifted = !animated;
+            }
+        }
+
+        let scroll_changed = after != scroll_before;
+        if scroll_changed || layout_changed {
+            any_dirty = true;
+            lumina::batch(|| {
+                if scroll_changed {
+                    scroll_signal.set(after);
+                }
+                if layout_changed {
+                    measure_rev.set(measure_rev.get_untracked().wrapping_add(1));
+                }
+            });
+        }
+        if offset_shifted {
+            shifted_viewport_keys.push(viewport_key);
+        }
+    }
+
+    (any_dirty, shifted_viewport_keys)
+}
+
 /// Persistent state of a [`virtual_list`]: the scroll controller, the
 /// measured viewport height, and the row layout of the latest build.
 ///
@@ -244,6 +766,8 @@ pub struct VirtualListState {
     scroll: ScrollController,
     viewport_size: Signal<Viewport>,
     layout: Rc<RefCell<Option<Rc<RowLayout>>>>,
+    measured: Rc<RefCell<MeasuredStore>>,
+    measure_rev: Signal<u64>,
 }
 
 impl Default for VirtualListState {
@@ -262,6 +786,8 @@ impl VirtualListState {
                 height: 0.0,
             }),
             layout: Rc::new(RefCell::new(None)),
+            measured: Rc::new(RefCell::new(MeasuredStore::new())),
+            measure_rev: Signal::new(0),
         }
     }
 
@@ -291,7 +817,42 @@ impl VirtualListState {
 
     /// Row positions from the latest build, if the list has been built.
     pub fn layout(&self) -> Option<Rc<RowLayout>> {
-        self.layout.borrow().clone()
+        if let Some(layout) = self.layout.borrow().as_ref() {
+            return Some(Rc::clone(layout));
+        }
+        let mut m = self.measured.borrow_mut();
+        if let Some(cached) = m.cached_layout.as_ref() {
+            return Some(Rc::clone(cached));
+        }
+        let snapshot = Rc::new(m.fenwick.as_ref()?.clone());
+        m.cached_layout = Some(Rc::clone(&snapshot));
+        Some(snapshot)
+    }
+
+    /// Clears cached row heights measured in [`RowExtent::Estimated`] mode so
+    /// rows re-measure on the next layout pass (for example after changing font
+    /// scale or row density without resizing the viewport).
+    pub fn invalidate_measured_heights(&self) {
+        let changed = {
+            let mut m = self.measured.borrow_mut();
+            let had_heights = !m.heights.is_empty();
+            m.heights.clear();
+            m.cached_layout = None;
+            let estimate = m.estimate;
+            let padding = m.padding;
+            if let Some(fenwick) = m.fenwick.as_mut() {
+                let len = fenwick.len();
+                *fenwick =
+                    RowLayout::fenwick(std::iter::repeat_n(estimate, len)).with_inset(padding);
+                had_heights
+            } else {
+                false
+            }
+        };
+        if changed {
+            self.measure_rev
+                .set(self.measure_rev.get_untracked().wrapping_add(1));
+        }
     }
 
     /// Scrolls the least distance that brings row `index` fully into view.
@@ -299,31 +860,42 @@ impl VirtualListState {
     /// Returns `false` when the list has not been built yet or `index` is out
     /// of range. An already-visible row leaves the position alone.
     pub fn scroll_to_index(&self, index: usize, animated: bool) -> bool {
-        let Some(layout) = self.layout() else {
-            return false;
-        };
-        if index >= layout.len() {
-            return false;
-        }
         let signal = self.scroll.scroll_signal();
         let mut state = signal.get_untracked();
         let viewport = state.viewport_height();
-        // An edge row reveals the inset beside it: stopping flush against
-        // the viewport would drop the gutter every other edge of the content
-        // still has.
-        let top = if index == 0 { 0.0 } else { layout.top(index) };
-        let bottom = if index + 1 == layout.len() {
-            layout.total()
+
+        let (found, target, is_estimated) = if let Some(layout) = self.layout.borrow().as_ref() {
+            if index >= layout.len() {
+                (false, None, false)
+            } else {
+                (
+                    true,
+                    reveal_row_offset(layout, index, state.offset(), viewport),
+                    false,
+                )
+            }
         } else {
-            layout.top(index) + layout.height(index)
+            let m = self.measured.borrow();
+            match m.fenwick.as_ref() {
+                Some(fenwick) if index < fenwick.len() => (
+                    true,
+                    reveal_row_offset(fenwick, index, state.offset(), viewport),
+                    true,
+                ),
+                _ => (false, None, false),
+            }
         };
-        let target = if top < state.offset() {
-            Some(top)
-        } else if bottom > state.offset() + viewport {
-            Some(bottom - viewport)
-        } else {
-            None
-        };
+
+        if !found {
+            return false;
+        }
+        if is_estimated {
+            self.measured.borrow_mut().pending_scroll_to = Some(PendingScrollTo {
+                index,
+                animated,
+                remaining_settles: MAX_SCROLL_TO_SETTLES,
+            });
+        }
         if let Some(target) = target {
             state.scroll_to(target, animated);
             signal.set(state);
@@ -505,14 +1077,58 @@ where
             .tokens()
             .space(self.content_padding)
             .max(0.0);
-        let layout = Rc::new(
-            match &self.extent {
-                RowExtent::Fixed(h) => RowLayout::fixed(self.items.len(), *h),
-                RowExtent::PerItem(f) => RowLayout::variable(self.items.iter().map(|item| f(item))),
+        let fixed_layout: Option<Rc<RowLayout>> = match &self.extent {
+            RowExtent::Fixed(h) => {
+                unregister_measured_list(&viewport_key);
+                let mut m = self.state.measured.borrow_mut();
+                m.fenwick = None;
+                m.cached_layout = None;
+                m.mounted.clear();
+                m.pending_scroll_to = None;
+                let layout = Rc::new(RowLayout::fixed(self.items.len(), *h).with_inset(padding));
+                *self.state.layout.borrow_mut() = Some(Rc::clone(&layout));
+                Some(layout)
             }
-            .with_inset(padding),
-        );
-        *self.state.layout.borrow_mut() = Some(Rc::clone(&layout));
+            RowExtent::PerItem(f) => {
+                unregister_measured_list(&viewport_key);
+                let mut m = self.state.measured.borrow_mut();
+                m.fenwick = None;
+                m.cached_layout = None;
+                m.mounted.clear();
+                m.pending_scroll_to = None;
+                let layout = Rc::new(
+                    RowLayout::variable(self.items.iter().map(|item| f(item))).with_inset(padding),
+                );
+                *self.state.layout.borrow_mut() = Some(Rc::clone(&layout));
+                Some(layout)
+            }
+            RowExtent::Estimated(h) => {
+                let estimate = sanitize_estimate(*h);
+                {
+                    let mut m = self.state.measured.borrow_mut();
+                    m.estimate = estimate;
+                    m.padding = padding;
+                    // Prune stale IDs when item churn grows the cache well past
+                    // the active item count so streaming lists stay O(n).
+                    let prune_threshold = self.items.len().saturating_mul(2).max(256);
+                    if m.heights.len() > prune_threshold {
+                        let live: HashSet<u64> = self.items.iter().map(|item| item.id).collect();
+                        m.heights.retain(|id, _| live.contains(id));
+                    }
+                    let fenwick = RowLayout::fenwick(
+                        self.items
+                            .iter()
+                            .map(|item| m.heights.get(&item.id).copied().unwrap_or(estimate)),
+                    )
+                    .with_inset(padding);
+                    m.fenwick = Some(fenwick);
+                    m.cached_layout = None;
+                }
+                *self.state.layout.borrow_mut() = None;
+                register_measured_list(viewport_key, &self.state);
+                None
+            }
+        };
 
         let state = self.state;
         let items = self.items;
@@ -526,22 +1142,59 @@ where
         let component_key = key.clone();
 
         component(component_key, move || {
-            // The window is the only tracked read: a per-build Computed the
-            // effect keeps alive. Every physics tick recomputes it (O(log n))
+            let is_estimated = fixed_layout.is_none();
+            if is_estimated {
+                // Track measurement updates on this component's effect only, so
+                // spacer/content-height updates never rebuild the parent view.
+                let _rev = state.measure_rev.get();
+            }
+
+            // The window is the only scroll-tracked read: a per-build Computed
+            // the effect keeps alive. Every physics tick recomputes it (O(log n))
             // and, while the range holds, the effect skips this closure.
             let window = Computed::new({
                 let scroll = state.scroll.scroll_signal().clone();
                 let viewport_size = viewport_size.clone();
-                let layout = Rc::clone(&layout);
+                let fixed_layout = fixed_layout.clone();
+                let measured = Rc::clone(&state.measured);
                 move || {
                     let offset = scroll.get().offset();
                     let vh = viewport_size.get().height;
-                    window(&layout, offset, vh, overscan)
+                    if let Some(layout) = fixed_layout.as_ref() {
+                        window(layout, offset, vh, overscan)
+                    } else {
+                        let m = measured.borrow();
+                        match m.fenwick.as_ref() {
+                            Some(layout) => window(layout, offset, vh, overscan),
+                            None => 0..0,
+                        }
+                    }
                 }
             });
             let range = window.get();
 
-            let total = layout.total();
+            let (total, lead_height, trail_height) = if let Some(layout) = fixed_layout.as_ref() {
+                let total = layout.total();
+                (
+                    total,
+                    layout.top(range.start),
+                    (total - layout.top(range.end)).max(0.0),
+                )
+            } else {
+                let m = state.measured.borrow();
+                match m.fenwick.as_ref() {
+                    Some(layout) => {
+                        let total = layout.total();
+                        (
+                            total,
+                            layout.top(range.start),
+                            (total - layout.top(range.end)).max(0.0),
+                        )
+                    }
+                    None => (0.0, 0.0, 0.0),
+                }
+            };
+
             // The spacers stand in for the rows that are not built; a reader
             // counting the list must not count them.
             let spacer = |name: &str, height: f32| {
@@ -556,24 +1209,42 @@ where
                     .a11y_hidden(true)
             };
             let mut children = Vec::with_capacity(range.len() + 2);
-            children.push(spacer("lead", layout.top(range.start)));
+            children.push(spacer("lead", lead_height));
             let total_rows = items.len();
+            let mut mounted = if is_estimated {
+                Vec::with_capacity(range.len())
+            } else {
+                Vec::new()
+            };
             for index in range.clone() {
                 let item = &items[index];
-                let height = layout.height(index);
-                // Rows stretch to the column's width; only the height is the
-                // list's to set. Where a row stands is stated, not counted:
-                // only the rows on screen are built, and the first of those is
-                // rarely the first of the list. What a row *is* stays the
-                // caller's to say — a row here may be one item or a whole
-                // shelf of them, and the list cannot tell.
-                let view = row(index, item)
-                    .key(format!("{key}-row-{}", item.id))
-                    .a11y_in_set(index, total_rows)
-                    .with_style(move |s| s.height(height).flex_shrink(0.0));
+                let row_key = format!("{key}-row-{}", item.id);
+                // Rows stretch to the column's width. Declared extents pin the
+                // height; estimated extents leave height unconstrained so layout
+                // measures each row's natural height without clipping.
+                let view = if let Some(layout) = fixed_layout.as_ref() {
+                    let height = layout.height(index);
+                    row(index, item)
+                        .key(row_key)
+                        .a11y_in_set(index, total_rows)
+                        .with_style(move |s| s.height(height).flex_shrink(0.0))
+                } else {
+                    mounted.push(MountedRow {
+                        index,
+                        item_id: item.id,
+                        row_key: row_key.clone(),
+                    });
+                    row(index, item)
+                        .key(row_key)
+                        .a11y_in_set(index, total_rows)
+                        .with_style(|s| s.flex_shrink(0.0))
+                };
                 children.push(view);
             }
-            children.push(spacer("trail", total - layout.top(range.end)));
+            if is_estimated {
+                state.measured.borrow_mut().mounted = mounted;
+            }
+            children.push(spacer("trail", trail_height));
 
             let rows = View::new()
                 .key(format!("{key}-rows"))
@@ -959,5 +1630,240 @@ mod tests {
         assert_eq!(r1.height, 25.0);
         assert_eq!(r1.y, 25.0);
         assert_eq!(r1.width, viewport.width);
+    }
+
+    #[test]
+    fn fenwick_layout_matches_variable_prefix_layout_across_mutations() {
+        let mut heights = vec![10.0, 30.0, 0.0, 20.0, 55.0, 12.5, 44.0, 100.0, 18.0];
+        let mut fenwick = RowLayout::fenwick(heights.iter().copied()).with_inset(7.0);
+
+        let verify = |fenwick: &RowLayout, heights: &[f32]| {
+            let reference = RowLayout::variable(heights.iter().copied()).with_inset(7.0);
+            assert_eq!(fenwick.len(), reference.len());
+            assert!((fenwick.total() - reference.total()).abs() < 1e-3);
+            for i in 0..=heights.len() {
+                assert!(
+                    (fenwick.top(i) - reference.top(i)).abs() < 1e-3,
+                    "top({i}) mismatch: {} vs {}",
+                    fenwick.top(i),
+                    reference.top(i)
+                );
+            }
+            for i in 0..heights.len() {
+                assert_eq!(fenwick.height(i), reference.height(i));
+            }
+            let max_y = reference.total() + 20.0;
+            let mut y = -5.0;
+            while y <= max_y {
+                assert_eq!(
+                    fenwick.row_at(y),
+                    reference.row_at(y),
+                    "row_at({y}) mismatch"
+                );
+                y += 3.5;
+            }
+        };
+
+        verify(&fenwick, &heights);
+
+        for &(idx, new_h) in &[(0, 88.0), (2, 16.0), (4, 0.0), (8, 250.0), (1, 14.0)] {
+            let delta = fenwick.set_height(idx, new_h);
+            assert!((delta - (new_h - heights[idx])).abs() < 1e-4);
+            heights[idx] = new_h;
+            verify(&fenwick, &heights);
+        }
+    }
+
+    #[test]
+    fn fenwick_handles_100k_rows_accurately() {
+        let n = 100_000usize;
+        let mut fenwick = RowLayout::fenwick(std::iter::repeat_n(44.0, n));
+        assert_eq!(fenwick.len(), n);
+        assert_eq!(fenwick.total(), 4_400_000.0);
+        assert_eq!(fenwick.row_at(2_200_000.0), 50_000);
+
+        let delta = fenwick.set_height(49_999, 144.0);
+        assert_eq!(delta, 100.0);
+        assert_eq!(fenwick.total(), 4_400_100.0);
+        assert_eq!(fenwick.top(50_000), 2_200_100.0);
+        assert_eq!(fenwick.row_at(2_200_050.0), 49_999);
+        assert_eq!(fenwick.row_at(2_200_100.0), 50_000);
+    }
+
+    #[test]
+    fn estimated_fractional_heights_settle_within_deadband_with_zero_oscillation() {
+        let state = VirtualListState::new();
+        // Fractional heights under Taffy's pixel rounding produce alternating
+        // rounded row heights (64px / 65px) and must still converge cleanly.
+        let build_list = || {
+            virtual_list(&state, items(30), |_, _| {
+                View::new().child(View::new().style(Style::new().height(64.3)))
+            })
+            .key("vl-deadband")
+            .extent(RowExtent::Estimated(44.3))
+            .viewport_height(200.0)
+            .overscan(4)
+            .build()
+        };
+
+        let mut tree = ViewTree::new(build_list()).expect("tree");
+        tree.compute_layout(300.0, 200.0).expect("layout");
+        assert!(
+            crate::apply_measured_sizes_with_dirty(&tree),
+            "first pass records rounded fractional heights vs estimate"
+        );
+        // Rebuild with updated spacers and re-layout: must settle cleanly.
+        tree.set_root(build_list()).expect("rebuilt root");
+        tree.compute_layout(300.0, 200.0).expect("rebuilt layout");
+        assert!(
+            !crate::apply_measured_sizes_with_dirty(&tree),
+            "settled fractional heights must not oscillate"
+        );
+
+        // Sub-0.5px jitter on an aligned row stays within the deadband and must
+        // not dirty the list.
+        let aligned_state = VirtualListState::new();
+        let aligned = virtual_list(&aligned_state, items(10), |_, _| {
+            View::new().child(View::new().style(Style::new().height(64.0)))
+        })
+        .key("vl-deadband-aligned")
+        .extent(RowExtent::Estimated(44.0))
+        .viewport_height(200.0)
+        .overscan(4)
+        .build();
+        tree.set_root(aligned).expect("aligned root");
+        tree.compute_layout(300.0, 200.0).expect("aligned layout");
+        assert!(crate::apply_measured_sizes_with_dirty(&tree));
+
+        let jittered = virtual_list(&aligned_state, items(10), |i, _| {
+            let h = if i == 0 { 64.1 } else { 64.0 };
+            View::new().child(View::new().style(Style::new().height(h)))
+        })
+        .key("vl-deadband-aligned")
+        .extent(RowExtent::Estimated(44.0))
+        .viewport_height(200.0)
+        .overscan(4)
+        .build();
+        tree.set_root(jittered).expect("jittered root");
+        tree.compute_layout(300.0, 200.0).expect("jittered layout");
+        assert!(
+            !crate::apply_measured_sizes_with_dirty(&tree),
+            "sub-0.5px jitter must stay suppressed by deadband"
+        );
+    }
+
+    #[test]
+    fn apply_measured_sizes_and_sync_snaps_shifted_offset_on_same_frame() {
+        let state = VirtualListState::new();
+        let tall_items: Rc<[ListItem<f32>]> = (0..100u64)
+            .map(|i| ListItem::new(i, if i < 50 { 120.0 } else { 44.0 }))
+            .collect();
+        let view = virtual_list(&state, Rc::clone(&tall_items), |_, item| {
+            View::new().child(View::new().style(Style::new().height(item.data)))
+        })
+        .key("vl-sync")
+        .extent(RowExtent::Estimated(44.0))
+        .viewport_height(200.0)
+        .overscan(4)
+        .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(400.0, 200.0).expect("initial layout");
+        crate::scroll_registry::drive_bounds_and_sync(&mut tree);
+        let _ = crate::apply_measured_sizes_and_sync(&mut tree);
+        let _ = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch failed for {k}: {e:?}")
+        });
+        tree.compute_layout(400.0, 200.0).expect("settled layout");
+
+        // Jump to row 52 (offset = 52 * 44 = 2288) where rows < 50 are unmeasured,
+        // then patch + layout so unmeasured 120px rows enter the leading overscan.
+        let mut scroller = state.scroll_signal().get_untracked();
+        scroller.scroll_to(state.layout().expect("layout").top(52), false);
+        state.scroll_signal().set(scroller);
+        let _ = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch failed for {k}: {e:?}")
+        });
+        tree.compute_layout(400.0, 200.0).expect("jump layout");
+
+        // Same-frame `apply_measured_sizes_and_sync` must update the tree's
+        // scroll offset for `vl-sync-scroll-content` immediately before render.
+        assert!(crate::apply_measured_sizes_and_sync(&mut tree));
+        let shifted_offset = state.offset();
+        let viewport_id = tree
+            .id_for_key("vl-sync-scroll-viewport")
+            .expect("scroll viewport key");
+        let (_, tree_scroll_y) = tree
+            .scroll_offset(viewport_id)
+            .expect("scroll offset snapped on same frame");
+        assert!(
+            (tree_scroll_y - (-shifted_offset)).abs() < 0.5,
+            "tree scroll offset ({tree_scroll_y}) must immediately match -shifted_offset ({})",
+            -shifted_offset
+        );
+
+        tree.set_root(View::new()).expect("clear root");
+        crate::component::sync_components(&tree);
+    }
+
+    #[test]
+    fn estimated_invalidate_and_churn_prune_cache() {
+        let state = VirtualListState::new();
+        let build_with = |list_items: Rc<[ListItem<String>]>| {
+            virtual_list(&state, list_items, |_, _| {
+                View::new().child(View::new().style(Style::new().height(90.0)))
+            })
+            .key("vl-churn")
+            .extent(RowExtent::Estimated(44.0))
+            .viewport_height(200.0)
+            .overscan(4)
+            .build()
+        };
+
+        let mut tree = ViewTree::new(build_with(items(20))).expect("tree");
+        tree.compute_layout(300.0, 200.0).expect("layout");
+        assert!(crate::apply_measured_sizes_with_dirty(&tree));
+        assert_eq!(state.layout().expect("layout").height(0), 90.0);
+
+        // Explicit invalidation resets cached heights back to estimate.
+        state.invalidate_measured_heights();
+        assert_eq!(state.layout().expect("layout").height(0), 44.0);
+
+        // Seed 300 stale IDs into the cache, then rebuild with 10 fresh IDs:
+        // prune threshold is max(2 * 10, 256) = 256, so stale IDs must be evicted.
+        {
+            let mut m = state.measured.borrow_mut();
+            for stale_id in 10_000..10_300u64 {
+                m.heights.insert(stale_id, 77.0);
+            }
+        }
+        let fresh: Rc<[ListItem<String>]> = (20_000..20_010u64)
+            .map(|id| ListItem::new(id, format!("Fresh {id}")))
+            .collect();
+        let _ = build_with(fresh);
+        assert!(
+            state.measured.borrow().heights.len() <= 10,
+            "churned stale IDs should be pruned on rebuild"
+        );
+    }
+
+    #[test]
+    fn scroll_to_index_aligns_leading_edge_for_oversized_row() {
+        let state = VirtualListState::new();
+        let _ = virtual_list(&state, items(5), |_, _| View::new())
+            .extent(RowExtent::per_item(
+                |item| {
+                    if item.id == 2 { 400.0 } else { 40.0 }
+                },
+            ))
+            .viewport_height(150.0)
+            .build();
+
+        assert!(state.scroll_to_index(2, false));
+        assert_eq!(state.offset(), 80.0, "oversized row aligns its top edge");
+        // Calling again must be idempotent (no top/bottom ping-pong).
+        assert!(state.scroll_to_index(2, false));
+        assert_eq!(state.offset(), 80.0);
     }
 }

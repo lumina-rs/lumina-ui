@@ -393,7 +393,7 @@ where
         self
     }
 
-    /// Row heights, fixed or per item.
+    /// Row heights: fixed, per item, or auto-measured ([`RowExtent::Estimated`]).
     pub fn row_extent(mut self, extent: RowExtent<T>) -> Self {
         self.extent = extent;
         self

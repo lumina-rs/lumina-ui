@@ -709,7 +709,7 @@ pub fn register_measured_size(view_key: impl Into<String>, signal: &Signal<Viewp
 
 /// Finds the tree (either `tree` itself or one of its overlays) that contains
 /// `key`, returning that tree alongside the view's ID and laid-out bounds.
-fn find_tree_with_key<'a>(
+pub(crate) fn find_tree_with_key<'a>(
     tree: &'a lumina::ViewTree,
     key: &str,
 ) -> Option<(&'a lumina::ViewTree, lumina::ViewId, lumina::Rect)> {
@@ -733,11 +733,28 @@ pub fn apply_measured_sizes(tree: &lumina::ViewTree) {
     let _ = apply_measured_sizes_with_dirty(tree);
 }
 
-/// Same as [`apply_measured_sizes`], returning `true` when any measured size or
-/// slot-bar geometry changed this frame (so manual overlays that don't build
-/// inside a reactive effect still schedule a follow-up frame to pick up the
-/// freshly measured bounds).
+/// Same as [`apply_measured_sizes`], returning `true` when any measured size,
+/// slot-bar geometry, or estimated virtual-list row height changed this frame
+/// (so manual overlays that don't build inside a reactive effect still schedule
+/// a follow-up frame to pick up the freshly measured bounds).
 pub(crate) fn apply_measured_sizes_with_dirty(tree: &lumina::ViewTree) -> bool {
+    let (dirty, _) = apply_measured_sizes_inner(tree);
+    dirty
+}
+
+/// Like [`apply_measured_sizes_with_dirty`], and immediately snaps the tree's
+/// scroll offsets for any virtualized list whose scroll position was
+/// anchor-compensated so visible rows stay stationary even on the current frame.
+#[cfg(any(feature = "app-runner", test))]
+pub(crate) fn apply_measured_sizes_and_sync(tree: &mut lumina::ViewTree) -> bool {
+    let (dirty, shifted_keys) = apply_measured_sizes_inner(tree);
+    for viewport_key in shifted_keys {
+        crate::scroll_registry::snap_container_by_key(tree, &viewport_key);
+    }
+    dirty
+}
+
+fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
     let mut any_changed = false;
 
     ANIMATING_SIZE_KEYS.with(|cell| {
@@ -814,7 +831,11 @@ pub(crate) fn apply_measured_sizes_with_dirty(tree: &lumina::ViewTree) -> bool {
     for sig in slot_bumps {
         sig.set(sig.get_untracked().wrapping_add(1));
     }
-    any_changed
+
+    let (vlist_changed, shifted_keys) = widgets::apply_measured_row_heights(tree);
+    any_changed |= vlist_changed;
+
+    (any_changed, shifted_keys)
 }
 
 // ---------------------------------------------------------------------------

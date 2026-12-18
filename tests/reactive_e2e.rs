@@ -433,3 +433,420 @@ fn uncontrolled_list_detail_and_split_view_preserve_dragged_width_across_rebuild
         list_rect_remounted.width
     );
 }
+
+fn settle_virtual_list(tree: &mut ViewTree, width: f32, height: f32) -> usize {
+    let mut patches = 0;
+    for _ in 0..8 {
+        lumina_ui::scroll_registry::drive_bounds(tree);
+        lumina_ui::apply_measured_sizes(tree);
+        let n = process_partial_updates(tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+        if n == 0 {
+            break;
+        }
+        patches += n;
+        tree.compute_layout(width, height).expect("settle layout");
+    }
+    lumina_ui::scroll_registry::snap_offsets(tree);
+    patches
+}
+
+#[test]
+fn estimated_virtual_list_measures_variable_rows_without_clipping_or_oscillation() {
+    use lumina_ui::widgets::{ListItem, RowExtent, VirtualListState, virtual_list};
+
+    let state = VirtualListState::new();
+    let items: Rc<[ListItem<f32>]> = (0..200u64)
+        .map(|i| {
+            let natural_h = match i % 3 {
+                0 => 84.0,
+                1 => 32.0,
+                _ => 128.0,
+            };
+            ListItem::new(i, natural_h)
+        })
+        .collect();
+
+    let parent_builds = Rc::new(Cell::new(0usize));
+    let build_root = {
+        let state = state.clone();
+        let items = Rc::clone(&items);
+        let parent_builds = Rc::clone(&parent_builds);
+        move || {
+            parent_builds.set(parent_builds.get() + 1);
+            virtual_list(&state, Rc::clone(&items), |_, item| {
+                // Natural height comes from child content — no outer clamp.
+                View::new().child(View::new().style(Style::new().height(item.data)))
+            })
+            .key("vl-est")
+            .extent(RowExtent::Estimated(44.0))
+            .viewport_height(300.0)
+            .overscan(4)
+            .build()
+        }
+    };
+
+    let mut tree = ViewTree::new(build_root()).expect("initial ViewTree");
+    sync_components(&tree);
+    tree.compute_layout(400.0, 300.0).expect("initial layout");
+
+    let patches = settle_virtual_list(&mut tree, 400.0, 300.0);
+    assert!(patches >= 1, "initial measurement should update spacers");
+    assert_eq!(
+        parent_builds.get(),
+        1,
+        "row height measurement must rebuild only the virtual_list component, never the parent"
+    );
+
+    // Every mounted row must keep its full natural height (no 44px clipping).
+    let (_, r0) = tree.view_by_key("vl-est-row-0").expect("row 0 mounted");
+    let (_, r1) = tree.view_by_key("vl-est-row-1").expect("row 1 mounted");
+    let (_, r2) = tree.view_by_key("vl-est-row-2").expect("row 2 mounted");
+    assert!(
+        (r0.height - 84.0).abs() < 0.5,
+        "row 0 height: {}",
+        r0.height
+    );
+    assert!(
+        (r1.height - 32.0).abs() < 0.5,
+        "row 1 height: {}",
+        r1.height
+    );
+    assert!(
+        (r2.height - 128.0).abs() < 0.5,
+        "row 2 height: {}",
+        r2.height
+    );
+
+    // Layout total matches `vl-est-rows` laid-out height and ScrollState bounds.
+    let layout = state.layout().expect("layout present");
+    let (_, rows_rect) = tree.view_by_key("vl-est-rows").expect("rows container");
+    assert!(
+        (rows_rect.height - layout.total()).abs() < 1.0,
+        "rows container {} must match measured layout total {}",
+        rows_rect.height,
+        layout.total()
+    );
+    assert!((state.scroll_signal().get_untracked().content_height() - layout.total()).abs() < 1.0);
+
+    // Zero oscillation: subsequent measurement passes must produce zero patches.
+    lumina_ui::apply_measured_sizes(&tree);
+    let extra_patches =
+        process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+    assert_eq!(
+        extra_patches, 0,
+        "settled estimated list must not oscillate"
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}
+
+#[test]
+fn estimated_virtual_list_scroll_up_preserves_anchor_and_momentum() {
+    use lumina_ui::widgets::{ListItem, RowExtent, VirtualListState, virtual_list};
+
+    let state = VirtualListState::new();
+    // Rows 0..100 are much taller (120px) than the 44px estimate; rows 100..200
+    // match the 44px estimate.
+    let items: Rc<[ListItem<f32>]> = (0..200u64)
+        .map(|i| ListItem::new(i, if i < 100 { 120.0 } else { 44.0 }))
+        .collect();
+
+    let view = virtual_list(&state, Rc::clone(&items), |_, item| {
+        View::new().child(View::new().style(Style::new().height(item.data)))
+    })
+    .key("vl-anchor")
+    .extent(RowExtent::Estimated(44.0))
+    .viewport_height(300.0)
+    .overscan(4)
+    .build();
+
+    let mut tree = ViewTree::new(view).expect("initial tree");
+    sync_components(&tree);
+    tree.compute_layout(400.0, 300.0).expect("initial layout");
+    settle_virtual_list(&mut tree, 400.0, 300.0);
+
+    // Jump deep into the 44px region (row 108) so rows < 100 remain unmeasured.
+    let mut scroller = state.scroll_signal().get_untracked();
+    let start_offset = state.layout().expect("layout").top(108);
+    scroller.scroll_to(start_offset, false);
+    state.scroll_signal().set(scroller);
+    let _ = process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+    tree.compute_layout(400.0, 300.0).expect("jump layout");
+    settle_virtual_list(&mut tree, 400.0, 300.0);
+
+    // Scroll upward into rows 100..104 so unmeasured 120px rows (< 100) enter
+    // the leading overscan block while row 101 is the visible anchor.
+    let pre_scroll_offset = state.layout().expect("layout").top(101) + 12.0;
+    let mut scroller = state.scroll_signal().get_untracked();
+    scroller.scroll_to(pre_scroll_offset, false);
+    scroller.set_velocity(-420.0);
+    state.scroll_signal().set(scroller);
+
+    // Capture the expected screen position of anchor row 101 before measurement:
+    // `top(101) - (top(101) + 12.0) == -12.0`.
+    let expected_anchor_screen_y = -12.0_f32;
+
+    // Component rebuild mounts the unmeasured 120px rows above row 101.
+    let mounted_patches =
+        process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+    assert!(
+        mounted_patches >= 1,
+        "scrolling up should mount upper block"
+    );
+    tree.compute_layout(400.0, 300.0).expect("up-scroll layout");
+
+    // Measure & settle: anchor compensation must shift scroll offset up by the
+    // exact delta of the newly measured rows above row 101 without killing momentum.
+    settle_virtual_list(&mut tree, 400.0, 300.0);
+
+    let after_scroller = state.scroll_signal().get_untracked();
+    assert!(
+        after_scroller.offset() > pre_scroll_offset + 200.0,
+        "offset should shift down to compensate for 120px rows above anchor (was {pre_scroll_offset}, now {})",
+        after_scroller.offset()
+    );
+    assert!(
+        (after_scroller.velocity() - (-420.0)).abs() < 0.5,
+        "anchor compensation must preserve upward momentum velocity (-420.0), got {}",
+        after_scroller.velocity()
+    );
+
+    let (_, rows_rect) = tree.view_by_key("vl-anchor-rows").expect("rows");
+    let (_, anchor_rect) = tree.view_by_key("vl-anchor-row-101").expect("anchor row");
+    let anchor_content_y = anchor_rect.y - rows_rect.y;
+    let anchor_screen_y = anchor_content_y - after_scroller.offset();
+    assert!(
+        (anchor_screen_y - expected_anchor_screen_y).abs() < 1.0,
+        "anchor row 101 must stay pixel-stationary at {expected_anchor_screen_y}, got {anchor_screen_y}"
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}
+
+#[test]
+fn estimated_virtual_list_scroll_to_index_converges_on_unmeasured_tall_rows() {
+    use lumina_ui::widgets::{ListItem, RowExtent, VirtualListState, virtual_list};
+
+    let state = VirtualListState::new();
+    // Every row is 110px tall, 2.5x the 44px estimate.
+    let items: Rc<[ListItem<f32>]> = (0..500u64).map(|i| ListItem::new(i, 110.0)).collect();
+
+    let view = virtual_list(&state, Rc::clone(&items), |_, item| {
+        View::new().child(View::new().style(Style::new().height(item.data)))
+    })
+    .key("vl-jump")
+    .extent(RowExtent::Estimated(44.0))
+    .viewport_height(300.0)
+    .overscan(4)
+    .build();
+
+    let mut tree = ViewTree::new(view).expect("initial tree");
+    sync_components(&tree);
+    tree.compute_layout(400.0, 300.0).expect("initial layout");
+    settle_virtual_list(&mut tree, 400.0, 300.0);
+
+    // Jump to unmeasured row 300.
+    assert!(state.scroll_to_index(300, false));
+    let _ = process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+    tree.compute_layout(400.0, 300.0).expect("jump layout");
+    settle_virtual_list(&mut tree, 400.0, 300.0);
+
+    let offset = state.offset();
+    let (_, rows_rect) = tree.view_by_key("vl-jump-rows").expect("rows");
+    let (_, row300) = tree
+        .view_by_key("vl-jump-row-300")
+        .expect("target row 300 must be mounted after settle");
+    let top_in_vp = (row300.y - rows_rect.y) - offset;
+    let bottom_in_vp = top_in_vp + row300.height;
+    assert!(
+        top_in_vp >= -1.0 && bottom_in_vp <= 301.0,
+        "row 300 must land fully inside [0, 300], got [{top_in_vp}, {bottom_in_vp}]"
+    );
+
+    // Zero oscillation once settled.
+    lumina_ui::apply_measured_sizes(&tree);
+    assert_eq!(
+        process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}")),
+        0
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}
+
+struct WrappingTextMeasurer;
+
+impl lumina::TextMeasurer for WrappingTextMeasurer {
+    fn measure_text(
+        &mut self,
+        text: &str,
+        font_size: f32,
+        line_height: f32,
+        max_width: Option<f32>,
+        _font_weight: Option<u16>,
+        _font_family: Option<&str>,
+    ) -> (f32, f32) {
+        let char_w = (font_size * 0.6).max(6.0);
+        let line_h = line_height.max(font_size * 1.25).max(16.0);
+        let natural_w = text.chars().count() as f32 * char_w;
+        match max_width {
+            Some(limit) if limit > 0.0 && natural_w > limit => {
+                let chars_per_line = (limit / char_w).floor().max(1.0);
+                let lines = (text.chars().count() as f32 / chars_per_line)
+                    .ceil()
+                    .max(1.0);
+                (limit, lines * line_h)
+            }
+            _ => (natural_w, line_h),
+        }
+    }
+}
+
+fn settle_virtual_list_with_text(tree: &mut ViewTree, width: f32, height: f32) -> usize {
+    let mut measurer = WrappingTextMeasurer;
+    let mut patches = 0;
+    for _ in 0..8 {
+        lumina_ui::scroll_registry::drive_bounds(tree);
+        lumina_ui::apply_measured_sizes(tree);
+        let n = process_partial_updates(tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+        if n == 0 {
+            break;
+        }
+        patches += n;
+        tree.compute_layout_with_text(width, height, &mut measurer)
+            .expect("settle text layout");
+    }
+    lumina_ui::scroll_registry::snap_offsets(tree);
+    patches
+}
+
+#[test]
+fn estimated_virtual_list_width_resize_invalidates_cached_heights() {
+    use lumina_ui::widgets::{ListItem, RowExtent, VirtualListState, virtual_list};
+
+    let state = VirtualListState::new();
+    let items: Rc<[ListItem<String>]> = (0..60u64)
+        .map(|i| {
+            ListItem::new(
+                i,
+                format!(
+                    "Row {i}: a wrapped multi-line description that occupies more vertical lines when the list viewport becomes narrower"
+                ),
+            )
+        })
+        .collect();
+
+    // Real wrapped text rows whose height depends on the viewport width.
+    let view = virtual_list(&state, Rc::clone(&items), |_, item| {
+        View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .padding(Space::Px(8.0)),
+            )
+            .child(View::new().text(item.data.clone()).wrap())
+    })
+    .key("vl-wrap")
+    .extent(RowExtent::Estimated(44.0))
+    .viewport_height(240.0)
+    .overscan(4)
+    .build();
+
+    let mut measurer = WrappingTextMeasurer;
+    let mut tree = ViewTree::new(view).expect("initial tree");
+    sync_components(&tree);
+    tree.compute_layout_with_text(600.0, 240.0, &mut measurer)
+        .expect("wide layout");
+    settle_virtual_list_with_text(&mut tree, 600.0, 240.0);
+
+    let wide_h = state.layout().expect("wide layout").height(0);
+    assert!(
+        wide_h > 30.0,
+        "wide wrapped row 0 should have realistic measured height, got {wide_h}"
+    );
+
+    // Scroll to the bottom so row 0 is offscreen while still cached at `wide_h`.
+    assert!(state.scroll_to_index(59, false));
+    let _ = process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+    tree.compute_layout_with_text(600.0, 240.0, &mut measurer)
+        .expect("bottom layout");
+    settle_virtual_list_with_text(&mut tree, 600.0, 240.0);
+    assert!(tree.view_by_key("vl-wrap-row-0").is_none());
+
+    // Narrow the viewport to 160px: offscreen row 0's cached height must
+    // invalidate back to the 44px estimate, and mounted row 59 must re-measure
+    // taller due to wrapping onto more lines.
+    tree.compute_layout_with_text(160.0, 240.0, &mut measurer)
+        .expect("narrow layout");
+    settle_virtual_list_with_text(&mut tree, 160.0, 240.0);
+
+    let layout_narrow = state.layout().expect("narrow layout");
+    let narrow_row59 = layout_narrow.height(59);
+    assert!(
+        narrow_row59 > wide_h + 40.0,
+        "narrow wrapped row 59 should grow substantially taller than wide height ({wide_h}), got {narrow_row59}"
+    );
+    assert!(
+        (layout_narrow.height(0) - 44.0).abs() < 0.5,
+        "narrow resize must invalidate offscreen row 0 back to 44px estimate, got {}",
+        layout_narrow.height(0)
+    );
+
+    // Scroll back to top: row 0 now re-measures at the taller wrapped height.
+    assert!(state.scroll_to_index(0, false));
+    let _ = process_partial_updates(&mut tree, |k, e| panic!("patch failed for {k}: {e:?}"));
+    tree.compute_layout_with_text(160.0, 240.0, &mut measurer)
+        .expect("top narrow layout");
+    settle_virtual_list_with_text(&mut tree, 160.0, 240.0);
+
+    let narrow_row0 = state.layout().expect("top narrow layout").height(0);
+    assert!(
+        narrow_row0 > wide_h + 40.0,
+        "row 0 should re-measure taller at narrow width (was {wide_h}, got {narrow_row0})"
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}
+
+#[test]
+fn list_view_supports_estimated_variable_height_rows_without_clipping() {
+    use lumina_ui::widgets::{ListItem, ListState, RowExtent, list_view};
+
+    let state = ListState::new();
+    let items: Rc<[ListItem<f32>]> = (0..40u64)
+        .map(|i| ListItem::new(i, if i % 2 == 0 { 92.0 } else { 36.0 }))
+        .collect();
+
+    let view = list_view(&state, Rc::clone(&items), |&h, _| {
+        View::new().style(Style::new().height(h))
+    })
+    .key("lv-est")
+    .row_extent(RowExtent::Estimated(44.0))
+    .viewport_height(240.0)
+    .build();
+
+    let mut tree = ViewTree::new(view).expect("list_view tree");
+    sync_components(&tree);
+    tree.compute_layout(400.0, 240.0).expect("list_view layout");
+    settle_virtual_list(&mut tree, 400.0, 240.0);
+
+    let (_, r0) = tree.view_by_key("lv-est-rows-row-0").expect("row 0");
+    let (_, r1) = tree.view_by_key("lv-est-rows-row-1").expect("row 1");
+    assert!(
+        (r0.height - 92.0).abs() < 0.5,
+        "list_view row 0 should keep natural height 92px, got {}",
+        r0.height
+    );
+    assert!(
+        (r1.height - 36.0).abs() < 0.5,
+        "list_view row 1 should keep natural height 36px, got {}",
+        r1.height
+    );
+
+    tree.set_root(View::new()).expect("clear root");
+    sync_components(&tree);
+}
