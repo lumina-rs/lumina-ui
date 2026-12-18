@@ -88,6 +88,11 @@ pub mod palette {
     pub const DISABLED_BG: Color = Color::hex(0xD0D0D0);
     pub const DISABLED_TEXT: Color = Color::hex(0x555555);
 
+    // Interactive tracks (slider, toggle off, progress, scrollbar):
+    // >= 3:1 against both white page (3.36:1) and accent fill (3.34:1),
+    // and >= 6:1 against black knob/thumb (6.25:1).
+    pub const TRACK_BG: Color = Color::hex(0x8C8C8C);
+
     // Alternating table rows
     pub const ROW_STRIPE: Color = Color::hex(0xF0F0F0);
 
@@ -123,6 +128,10 @@ pub mod palette {
     pub const DARK_DISABLED_BG: Color = Color::hex(0x2F2F2F);
     pub const DARK_DISABLED_TEXT: Color = Color::hex(0xAAAAAA);
 
+    // Interactive tracks on black: >= 3:1 against both black page (3.39:1)
+    // and dark accent fill (3.22:1), and >= 6:1 against white knob/thumb (6.19:1).
+    pub const DARK_TRACK_BG: Color = Color::hex(0x616161);
+
     pub const DARK_ROW_STRIPE: Color = Color::hex(0x0F0F0F);
 }
 
@@ -146,6 +155,7 @@ struct Palette {
     press: Color,
     disabled_bg: Color,
     disabled_text: Color,
+    track_bg: Color,
     row_stripe: Color,
 }
 
@@ -167,6 +177,7 @@ const LIGHT: Palette = Palette {
     press: palette::PRESS_OVERLAY,
     disabled_bg: palette::DISABLED_BG,
     disabled_text: palette::DISABLED_TEXT,
+    track_bg: palette::TRACK_BG,
     row_stripe: palette::ROW_STRIPE,
 };
 
@@ -188,6 +199,7 @@ const DARK: Palette = Palette {
     press: palette::DARK_PRESS_OVERLAY,
     disabled_bg: palette::DARK_DISABLED_BG,
     disabled_text: palette::DARK_DISABLED_TEXT,
+    track_bg: palette::DARK_TRACK_BG,
     row_stripe: palette::DARK_ROW_STRIPE,
 };
 
@@ -318,7 +330,7 @@ impl HighContrastTheme {
                 slider: SliderTheme {
                     track_height: 6.0, // Thicker track for visibility
                     track_radius: 3.0,
-                    track_background: Some(p.disabled_bg),
+                    track_background: Some(p.track_bg),
                     track_fill: Some(p.accent),
                     thumb: InteractionStates {
                         idle: ThumbVisuals {
@@ -416,7 +428,7 @@ impl HighContrastTheme {
                 },
                 scroll_view: ScrollViewTheme {
                     scrollbar_width: 10.0, // Wider for visibility
-                    track_color: Some(p.disabled_bg),
+                    track_color: Some(p.track_bg),
                     thumb_color: Some(p.text_secondary),
                     thumb_hover_color: Some(p.text),
                     auto_hide: false, // Always show scrollbars
@@ -441,7 +453,7 @@ impl HighContrastTheme {
                 },
                 toggle: ToggleTheme {
                     on_color: Some(p.accent),
-                    off_color: Some(p.disabled_bg),
+                    off_color: Some(p.track_bg),
                     knob_color: Some(p.text),
                     on_knob_color: Some(p.on_fill),
                     track_border_width: 2.0,
@@ -463,7 +475,7 @@ impl HighContrastTheme {
                 progress: ProgressTheme {
                     bar_height: 8.0, // Thicker bar
                     bar_radius: 4.0,
-                    track_color: Some(p.disabled_bg),
+                    track_color: Some(p.track_bg),
                     fill_color: Some(p.accent),
                     spinner_color: Some(p.accent),
                     spinner_style: SpinnerStyle::Arc {
@@ -707,6 +719,7 @@ mod tests {
                 p.press,
                 p.disabled_bg,
                 p.disabled_text,
+                p.track_bg,
                 p.row_stripe,
             ] {
                 assert_eq!(color.a, 1.0, "{scheme}: {color:?} is not opaque");
@@ -867,6 +880,75 @@ mod tests {
                 );
                 assert_eq!(preset.color, ShadowPreset::NONE.color);
             }
+        }
+    }
+
+    #[test]
+    fn interactive_tracks_meet_wcag_non_text_contrast() {
+        const NON_TEXT: f32 = 3.0;
+        for (scheme, theme, p) in both() {
+            let slider = theme.slider();
+            let slider_track = slider.track_background.expect("slider track");
+            let slider_fill = slider.track_fill.expect("slider fill");
+            assert!(
+                contrast_ratio(slider_track, p.background) >= NON_TEXT,
+                "{scheme}: slider track vs page is {:.2}:1, under 3:1",
+                contrast_ratio(slider_track, p.background)
+            );
+            assert!(
+                contrast_ratio(slider_track, slider_fill) >= NON_TEXT,
+                "{scheme}: slider track vs fill is {:.2}:1, under 3:1",
+                contrast_ratio(slider_track, slider_fill)
+            );
+
+            let toggle = theme.toggle();
+            let toggle_off = toggle.off_color.expect("toggle off");
+            let toggle_on = toggle.on_color.expect("toggle on");
+            let toggle_knob = toggle.knob_color.expect("toggle knob");
+            let toggle_on_knob = toggle.on_knob_color.expect("toggle on knob");
+            assert!(
+                contrast_ratio(toggle_off, p.background) >= NON_TEXT,
+                "{scheme}: toggle off track vs page is {:.2}:1, under 3:1",
+                contrast_ratio(toggle_off, p.background)
+            );
+            assert!(
+                contrast_ratio(toggle_knob, toggle_off) >= NON_TEXT,
+                "{scheme}: toggle off knob vs track is {:.2}:1, under 3:1",
+                contrast_ratio(toggle_knob, toggle_off)
+            );
+            assert!(
+                contrast_ratio(toggle_on_knob, toggle_on) >= AAA,
+                "{scheme}: toggle on knob vs track is {:.2}:1, under 7:1",
+                contrast_ratio(toggle_on_knob, toggle_on)
+            );
+
+            let progress = theme.progress();
+            let prog_track = progress.track_color.expect("progress track");
+            let prog_fill = progress.fill_color.expect("progress fill");
+            assert!(
+                contrast_ratio(prog_track, p.background) >= NON_TEXT,
+                "{scheme}: progress track vs page is {:.2}:1, under 3:1",
+                contrast_ratio(prog_track, p.background)
+            );
+            assert!(
+                contrast_ratio(prog_track, prog_fill) >= NON_TEXT,
+                "{scheme}: progress track vs fill is {:.2}:1, under 3:1",
+                contrast_ratio(prog_track, prog_fill)
+            );
+
+            let scroll = theme.scroll_view();
+            let scroll_track = scroll.track_color.expect("scroll track");
+            let scroll_thumb = scroll.thumb_color.expect("scroll thumb");
+            assert!(
+                contrast_ratio(scroll_track, p.background) >= NON_TEXT,
+                "{scheme}: scrollbar track vs page is {:.2}:1, under 3:1",
+                contrast_ratio(scroll_track, p.background)
+            );
+            assert!(
+                contrast_ratio(scroll_thumb, scroll_track) >= NON_TEXT,
+                "{scheme}: scrollbar thumb vs track is {:.2}:1, under 3:1",
+                contrast_ratio(scroll_thumb, scroll_track)
+            );
         }
     }
 }

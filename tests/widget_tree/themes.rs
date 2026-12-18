@@ -81,6 +81,7 @@ fn hc_colors(scheme: ColorScheme) -> Vec<Color> {
             hc::PRESS_OVERLAY,
             hc::DISABLED_BG,
             hc::DISABLED_TEXT,
+            hc::TRACK_BG,
             hc::ROW_STRIPE,
         ],
         ColorScheme::Dark => vec![
@@ -101,6 +102,7 @@ fn hc_colors(scheme: ColorScheme) -> Vec<Color> {
             hc::DARK_PRESS_OVERLAY,
             hc::DARK_DISABLED_BG,
             hc::DARK_DISABLED_TEXT,
+            hc::DARK_TRACK_BG,
             hc::DARK_ROW_STRIPE,
         ],
     }
@@ -207,7 +209,7 @@ fn hc_form_controls() {
 
     for (label, fill, rim) in [
         ("On", hc::ACCENT, hc::ACCENT),
-        ("Off", hc::DISABLED_BG, hc::BORDER),
+        ("Off", hc::TRACK_BG, hc::BORDER),
     ] {
         let track = control_of(&tree, label);
         let settled = effective_style(&tree, harness.interaction_state_mut(), track);

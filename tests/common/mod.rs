@@ -248,6 +248,7 @@ impl WidgetTestHarness {
         let (x, y) = (event.x, event.y);
         let state = self.context.interaction_state_mut();
         tree.handle_pointer_event(state, event, kind);
+        lumina_ui::sync_focus_visibility(state);
         if kind == PointerEventKind::Move
             && let Some(resolver) = tree.overlay_resolver()
         {
@@ -510,6 +511,7 @@ impl TreeTestHarness {
     pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
         let (x, y) = (event.x, event.y);
         tree.handle_pointer_event(&mut self.interaction_state, event, kind);
+        lumina_ui::sync_focus_visibility(&mut self.interaction_state);
         if kind == PointerEventKind::Move
             && let Some(resolver) = tree.overlay_resolver()
         {

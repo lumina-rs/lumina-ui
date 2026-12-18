@@ -20,8 +20,8 @@ use lumina::{AlignItems, Color, CursorStyle, FontWeight, Radius, Space, Style, V
 use lumina::Role;
 
 use crate::theme::{
-    ControlSize, ControlSizeSet, StyledText, TextMetrics, Theme, ThemeContext, accessible_ink,
-    best_ink, composite_over_srgb, current_control_size, tinted_surface,
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, StyledText, TextMetrics, Theme, ThemeContext,
+    accessible_ink, best_ink, composite_over_srgb, current_control_size, tinted_surface,
 };
 
 // =============================================================================
@@ -80,6 +80,10 @@ struct BadgeThemeData {
     chip_hover_bg: Color,
 
     density_scale: f32,
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_color: Color,
+    focus_offset: f32,
 }
 
 impl BadgeThemeData {
@@ -88,6 +92,7 @@ impl BadgeThemeData {
         let colors = theme.colors();
         let bt = theme.badge();
         let density = theme.density();
+        let focus = theme.focus_ring();
 
         let is_dark = {
             let bg = colors.background;
@@ -146,6 +151,10 @@ impl BadgeThemeData {
             chip_hover_bg: colors.hover_on(colors.surface),
 
             density_scale: density.scale,
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_color: focus.color,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -385,16 +394,24 @@ impl Chip {
         let mut children = vec![label_view];
 
         if let Some(on_remove) = self.on_remove {
-            children.push(
+            let remove_btn = super::focus::focus_on_itself(
                 View::new()
                     .text("\u{00D7}") // ×
                     .font_size(font.size + 2.0)
                     .text_color(text_color.with_alpha(0.6))
                     .style(Style::new().cursor(CursorStyle::Pointer))
+                    .focusable(true)
+                    .role(Role::Button)
+                    .label(format!("Remove {label}"))
                     .on_click(move || {
                         on_remove();
                     }),
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
             );
+            children.push(remove_btn);
         }
 
         let mut view = View::new()
@@ -411,9 +428,15 @@ impl Chip {
         }
 
         if let Some(on_click) = self.on_click {
-            view = view.on_click(move || {
-                on_click();
-            });
+            view = super::focus::focus_on_itself(
+                view.focusable(true).on_click(move || {
+                    on_click();
+                }),
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+            );
         }
 
         {

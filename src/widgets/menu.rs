@@ -1872,6 +1872,10 @@ struct MenuBarThemeColors {
     icon_size: f32,
     sidebar_width: f32,
     sidebar_icon_size: f32,
+    focus_style: crate::theme::FocusIndicatorStyle,
+    focus_width: f32,
+    focus_color: Color,
+    focus_offset: f32,
     /// The menu theme colors used for dropdown menus.
     menu_colors: MenuThemeColors,
 }
@@ -1882,6 +1886,7 @@ impl MenuBarThemeColors {
         theme.menu_bar().debug_validate();
         let colors = theme.colors();
         let bar = theme.menu_bar();
+        let focus = theme.focus_ring();
 
         Self {
             height: bar.height,
@@ -1898,6 +1903,10 @@ impl MenuBarThemeColors {
             icon_size: bar.icon_size,
             sidebar_width: bar.sidebar_width,
             sidebar_icon_size: bar.sidebar_icon_size,
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_color: focus.color,
+            focus_offset: focus.offset,
             menu_colors: MenuThemeColors::from_theme(theme),
         }
     }
@@ -2161,68 +2170,71 @@ impl MenuBar {
             // Each title can delegate to ANY open menu's NavState via all_navs.
             let sigs_key = signals.clone();
             let navs = all_navs.clone();
-            title_view =
-                title_view
-                    .focusable(true)
-                    .tab_index(0)
-                    .on_key_down(move |e: &KeyEvent| {
-                        if let Some(key) = e.key() {
-                            // Find which menu is currently open (if any)
-                            let open_idx = sigs_key.iter().position(|s| s.get());
+            title_view = super::focus::focus_on_itself(
+                title_view.focusable(true).tab_index(0),
+                tc.focus_style,
+                tc.focus_width,
+                tc.focus_color,
+                tc.focus_offset,
+            )
+            .on_key_down(move |e: &KeyEvent| {
+                if let Some(key) = e.key() {
+                    // Find which menu is currently open (if any)
+                    let open_idx = sigs_key.iter().position(|s| s.get());
 
-                            // Delegate into the open menu's NavState
-                            if let Some(idx) = open_idx {
-                                let result = navs[idx].handle_key(key);
-                                if result != EventResult::Propagate {
-                                    return result;
-                                }
-                            }
-
-                            // Title-level bar navigation (Left/Right or Up/Down for vertical)
-                            // Use the open menu's index (not this title's index) so
-                            // Left/Right cycle through all titles correctly even when
-                            // focus stays on the originally-clicked title.
-                            if let Some(oi) = open_idx {
-                                if key == key_prev {
-                                    let prev = if oi == 0 { n - 1 } else { oi - 1 };
-                                    for (j, s) in sigs_key.iter().enumerate() {
-                                        s.set(j == prev);
-                                    }
-                                    return EventResult::Consume;
-                                } else if key == key_next {
-                                    let next = if oi + 1 >= n { 0 } else { oi + 1 };
-                                    for (j, s) in sigs_key.iter().enumerate() {
-                                        s.set(j == next);
-                                    }
-                                    return EventResult::Consume;
-                                }
-                            }
-
-                            match key {
-                                Key::Enter | Key::Space => {
-                                    let currently_open = sigs_key[i].get();
-                                    for s in sigs_key.iter() {
-                                        s.set(false);
-                                    }
-                                    if !currently_open {
-                                        sigs_key[i].set(true);
-                                    }
-                                    EventResult::Consume
-                                }
-                                // With no menu open Escape is not the bar's; it
-                                // goes on to the app.
-                                Key::Escape if open_idx.is_some() => {
-                                    for s in sigs_key.iter() {
-                                        s.set(false);
-                                    }
-                                    EventResult::Consume
-                                }
-                                _ => EventResult::Propagate,
-                            }
-                        } else {
-                            EventResult::Propagate
+                    // Delegate into the open menu's NavState
+                    if let Some(idx) = open_idx {
+                        let result = navs[idx].handle_key(key);
+                        if result != EventResult::Propagate {
+                            return result;
                         }
-                    });
+                    }
+
+                    // Title-level bar navigation (Left/Right or Up/Down for vertical)
+                    // Use the open menu's index (not this title's index) so
+                    // Left/Right cycle through all titles correctly even when
+                    // focus stays on the originally-clicked title.
+                    if let Some(oi) = open_idx {
+                        if key == key_prev {
+                            let prev = if oi == 0 { n - 1 } else { oi - 1 };
+                            for (j, s) in sigs_key.iter().enumerate() {
+                                s.set(j == prev);
+                            }
+                            return EventResult::Consume;
+                        } else if key == key_next {
+                            let next = if oi + 1 >= n { 0 } else { oi + 1 };
+                            for (j, s) in sigs_key.iter().enumerate() {
+                                s.set(j == next);
+                            }
+                            return EventResult::Consume;
+                        }
+                    }
+
+                    match key {
+                        Key::Enter | Key::Space => {
+                            let currently_open = sigs_key[i].get();
+                            for s in sigs_key.iter() {
+                                s.set(false);
+                            }
+                            if !currently_open {
+                                sigs_key[i].set(true);
+                            }
+                            EventResult::Consume
+                        }
+                        // With no menu open Escape is not the bar's; it
+                        // goes on to the app.
+                        Key::Escape if open_idx.is_some() => {
+                            for s in sigs_key.iter() {
+                                s.set(false);
+                            }
+                            EventResult::Consume
+                        }
+                        _ => EventResult::Propagate,
+                    }
+                } else {
+                    EventResult::Propagate
+                }
+            });
 
             // Accessibility
             {

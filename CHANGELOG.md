@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+- **`table` and `tree_view` `'static` bounds:** Rebasing `table` and virtualized `tree_view` onto `virtual_list` requires `T: Clone + 'static` and `'static` cell/row render closures (matching `virtual_list` and `list_view`). Callers that previously borrowed local state in row/cell closures should clone or move owned values into the closure.
+
+### Changed
+- **Rebased `table` and virtualized `tree_view` onto `virtual_list`:** both widgets now share block-quantized component windowing, unified runner-driven scroll physics, render-time scrollbar fades, and full `RowExtent` support — including auto-measured variable-height `RowExtent::Estimated` rows, `VirtualListState` bindings (`.state(&VirtualListState)`), `.row_extent(...)`, `.overscan(...)`, `.overscroll(...)`, and `.key(...)`. Both now carry `focus_on_itself` keyboard focus indicators and full keyboard navigation (including `on_activate` via Enter/double-click and Shift/Cmd/Ctrl click selection on `table`, plus arrow expand/collapse/parent navigation on virtualized `tree_view`).
+
+### Fixed
+- **Wired `FocusRingTheme::keyboard_only`:** themes with `keyboard_only: false` (High Contrast, Breeze) now keep focus indicators visible after pointer clicks across `AppRunner`, `HeadlessSession`, `run_post_build`, and the visual test harness (exposed via `sync_focus_visibility`).
+- **Fixed missing `FocusIndicatorStyle::Underline` under keyboard focus:** lifted underline indicators to `z_index(1.0)` so cached scroll containers (`list_view`, `table`, `tree_view`) no longer paint over them, gated gel-button focus halos on `FocusIndicatorStyle::Ring` so `Underline` is honored on all themes, and wired `focus_on_itself` onto `table`, `tree_view`, `color_picker` (`Role::Slider` SV/hue/alpha controls), `menu_bar` titles, and interactive `chip` controls.
+- **Fixed High Contrast switch/slider track contrast:** added dedicated `TRACK_BG` (`#8C8C8C`, 3.36:1 on white / 3.34:1 vs accent / 6.25:1 vs knob) and `DARK_TRACK_BG` (`#616161`, 3.39:1 on black / 3.22:1 vs accent / 6.19:1 vs knob) palette tokens replacing the 1.5:1 `DISABLED_BG` on enabled slider, switch, progress, and scrollbar tracks to clear WCAG 2.1 SC 1.4.11 (>= 3:1).
+
 ## [0.1.1] - 2026-12-18
 
 ### Added

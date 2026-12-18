@@ -576,7 +576,11 @@ impl Button {
                 .inline_gradient(vertical_gradient(static_fill, static_brightness))
                 .box_shadow(
                     stacks
-                        .static_stack(self.hovered, self.pressed, self.focused)
+                        .static_stack(
+                            self.hovered,
+                            self.pressed,
+                            self.focused && colors.focus_style == FocusIndicatorStyle::Ring,
+                        )
                         .to_vec(),
                 );
             if !surf.highlights.is_empty() {
@@ -619,7 +623,8 @@ impl Button {
         // Manual focus indicator for programmatic `.focused(true)` without an
         // InteractionContext. A gel focus halo is already baked into the
         // static shadow stack, so nothing is added for it.
-        let focus_halo_active = surface_stacks.as_ref().is_some_and(|s| s.focused.is_some());
+        let focus_halo_active = colors.focus_style == FocusIndicatorStyle::Ring
+            && surface_stacks.as_ref().is_some_and(|s| s.focused.is_some());
         let manual_focus = self.focused && !self.disabled && !focus_halo_active;
 
         // Build the base view — when icon or shortcut hint is present, use child views
@@ -764,8 +769,11 @@ impl Button {
 
             // Focus indicator style. A gel focus halo is the resting stack
             // with the glow's alpha raised — the stacks share a length, so
-            // the halo fades in element-wise instead of popping.
-            if let Some(stack) = surface_stacks.as_ref().and_then(|s| s.focused.as_ref()) {
+            // the halo fades in element-wise instead of popping. Only used for
+            // Ring style; Underline always draws the bottom focus bar.
+            if colors.focus_style == FocusIndicatorStyle::Ring
+                && let Some(stack) = surface_stacks.as_ref().and_then(|s| s.focused.as_ref())
+            {
                 view = view.focused_style(StyleOverride::new().box_shadow(stack.clone()));
             } else {
                 view = super::focus::focus_on_itself_with(

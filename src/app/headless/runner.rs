@@ -519,6 +519,7 @@ impl HeadlessSession {
         let mut event = PointerEvent::new(x, y).with_button(button);
         event.buttons_down = self.buttons_down;
         tree.handle_pointer_event(self.ctx.interaction_state_mut(), event, kind);
+        crate::sync_focus_visibility(self.ctx.interaction_state_mut());
         if kind == PointerEventKind::Move
             && let Some(resolver) = tree.overlay_resolver()
         {

@@ -113,6 +113,7 @@ fn hc_colors(scheme: ColorScheme) -> Vec<Color> {
             hc::PRESS_OVERLAY,
             hc::DISABLED_BG,
             hc::DISABLED_TEXT,
+            hc::TRACK_BG,
             hc::ROW_STRIPE,
         ],
         ColorScheme::Dark => vec![
@@ -133,6 +134,7 @@ fn hc_colors(scheme: ColorScheme) -> Vec<Color> {
             hc::DARK_PRESS_OVERLAY,
             hc::DARK_DISABLED_BG,
             hc::DARK_DISABLED_TEXT,
+            hc::DARK_TRACK_BG,
             hc::DARK_ROW_STRIPE,
         ],
     }
@@ -295,7 +297,7 @@ fn hc_scenes_borders_and_shadows() {
         let parts = children(tree, slider);
         let track = children(tree, parts[0])[0];
         let fill = children(tree, parts[1])[0];
-        assert_eq!(style(tree, track).background, hc::DISABLED_BG, "the track");
+        assert_eq!(style(tree, track).background, hc::TRACK_BG, "the track");
         assert_eq!(style(tree, fill).background, hc::ACCENT, "the fill");
         let (track, fill) = (bounds(tree, track), bounds(tree, fill));
         assert!(
@@ -324,7 +326,7 @@ fn hc_scenes_borders_and_shadows() {
             .iter()
             .find(|&&id| tree.get_a11y(id).and_then(|a| a.label.clone()).is_none())
             .expect("the progress bar is the unnamed one");
-        assert_eq!(style(tree, track).background, hc::DISABLED_BG, "the track");
+        assert_eq!(style(tree, track).background, hc::TRACK_BG, "the track");
         let fill = children(tree, track)[0];
         assert_eq!(style(tree, fill).background, hc::ACCENT, "the fill");
         let (t, f) = (bounds(tree, track), bounds(tree, fill));
@@ -437,6 +439,39 @@ fn hc_focus_ring() {
     );
     assert_eq!(theme().focus_ring().width, 3.0);
     assert!(!theme().focus_ring().keyboard_only);
+
+    // Because HighContrast sets `keyboard_only: false`, clicking the button
+    // with a pointer (then moving the pointer away to clear hover) must show
+    // the exact same 3 px focus ring as static `.focused(true)`.
+    harness.reset_interaction_state();
+    let shown = harness
+        .render("hc_focus_ring_static", lone(Face::Focused))
+        .expect("render");
+    harness.reset_interaction_state();
+    let mut clicked = harness.view_to_tree(lone(Face::Rest)).expect("layout");
+    let save_bounds = bounds(&clicked, text_view(&clicked, "Save"));
+    let center = PointerEvent::new(
+        save_bounds.x + save_bounds.width / 2.0,
+        save_bounds.y + save_bounds.height / 2.0,
+    );
+    harness.pointer(&mut clicked, PointerEventKind::Down, center);
+    harness.pointer(&mut clicked, PointerEventKind::Up, center);
+    harness.pointer(
+        &mut clicked,
+        PointerEventKind::Move,
+        PointerEvent::new(1.0, 1.0),
+    );
+    let pointer_focused = harness.draw(&clicked).expect("render");
+    let (width, height) = harness.dimensions();
+    lumina::testing::compare_renders(
+        "hc_focus_ring_pointer",
+        &pointer_focused,
+        &shown.pixels,
+        width,
+        height,
+        lumina::testing::Fuzz::EXACT,
+    )
+    .expect("HighContrast (keyboard_only = false) draws its focus ring after pointer click");
 }
 
 /// The pointer anywhere on the slider gives its thumb the hover look, and a
@@ -740,9 +775,25 @@ fn assert_faces_are_live<T: Theme + Clone + 'static>(
     let (width, height) = harness.dimensions();
     for face in [Face::Hovered, Face::Pressed, Face::Focused] {
         harness.reset_interaction_state();
-        let shown = harness
-            .view_to_tree(scenes::lone_button(theme, variant, face))
-            .expect("layout");
+        // Themes with `keyboard_only: false` (such as Breeze) keep their focus
+        // ring visible on pointer press, so a live pointer-down button shows
+        // both its pressed face and its focus ring.
+        let reference_view = if face == Face::Pressed && !theme.focus_ring().keyboard_only {
+            lumina_ui::theme::ThemeContext::set_current(lumina_ui::theme::ThemeContext::new(
+                theme.clone(),
+                theme.clone(),
+            ));
+            scenes::center_in_frame(
+                lumina_ui::widgets::button("Save")
+                    .variant(variant)
+                    .pressed(true)
+                    .focused(true)
+                    .build(),
+            )
+        } else {
+            scenes::lone_button(theme, variant, face)
+        };
+        let shown = harness.view_to_tree(reference_view).expect("layout");
         let shown = harness.draw(&shown).expect("render");
 
         harness.reset_interaction_state();

@@ -2633,6 +2633,7 @@ pub(crate) fn step_fixed_tick(
     tree: &mut ViewTree,
     tick_fns: &mut [Box<dyn FnMut(f32)>],
 ) -> bool {
+    crate::sync_focus_visibility(interaction_state);
     let mut active = interaction_state.update_animations(dt);
     active |= tree.update_overlay_animations(dt);
     active |= tree.update_screen_transition(dt);
@@ -3152,6 +3153,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 tree_consumed = true;
             } else {
                 tree_consumed = renderer.dispatch_to_tree(tree, &event);
+                crate::sync_focus_visibility(renderer.interaction_state_mut());
             }
 
             // Update overlay hover tracking for tooltips

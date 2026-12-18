@@ -943,7 +943,10 @@ pub fn run_post_build(ctx: &mut lumina::InteractionContext) {
             cb(ctx);
         }
     });
+    widgets::sync_focus_visibility(ctx);
 }
+
+pub use widgets::sync_focus_visibility;
 
 /// Library version
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -38,7 +38,7 @@ use lumina::{
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextMetrics, TextTier, Theme, ThemeContext};
+use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, TextTier, Theme, ThemeContext};
 
 use super::generate_widget_key;
 
@@ -382,11 +382,16 @@ struct ColorPickerThemeColors {
     font: TextMetrics,
     corner_radius: f32,
     spacing: f32,
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_color: Color,
+    focus_offset: f32,
 }
 
 impl ColorPickerThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
         let colors = theme.colors();
+        let focus = theme.focus_ring();
 
         Self {
             text: colors.text,
@@ -396,6 +401,10 @@ impl ColorPickerThemeColors {
             font: theme.text_style(TextTier::Caption),
             corner_radius: theme.radii().md,
             spacing: theme.spacing().md,
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_color: focus.color,
+            focus_offset: focus.offset,
         }
     }
 }
@@ -636,12 +645,13 @@ fn build_sv_area(
             .pointer_events(false),
     );
 
-    // Event capture layer (transparent, keyed so pointer capture survives rebuilds)
+    // Event capture layer (transparent, keyed so pointer capture survives rebuilds).
+    // Focus lives on the outer `Role::Slider` container so Tab lands once on the
+    // named slider and clicking the hit layer focuses that container cleanly.
     let mut event_layer = View::new()
         .key(format!("{key}__sv"))
         .style(fill.clone().cursor(CursorStyle::Crosshair))
-        .focusable(true)
-        .tab_index(0);
+        .focusable(false);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -679,18 +689,26 @@ fn build_sv_area(
         .corner_radius(Radius::Px(radius))
         .overflow(Overflow::Hidden);
 
-    View::new()
-        .style(container_style)
-        .children(vec![hue_layer, black_layer, event_layer, crosshair])
-        .role(Role::Slider)
-        .label(format!(
-            "Saturation: {:.0}%, Brightness: {:.0}%",
-            hsv.s * 100.0,
-            hsv.v * 100.0
-        ))
-        // Two axes on one control: brightness is the one a platform can
-        // announce as a proportion, and saturation stays in the label.
-        .a11y_number(hsv.v as f64, 0.0..=1.0)
+    super::focus::focus_on_itself(
+        View::new()
+            .style(container_style)
+            .children(vec![hue_layer, black_layer, event_layer, crosshair])
+            .focusable(true)
+            .tab_index(0)
+            .role(Role::Slider)
+            .label(format!(
+                "Saturation: {:.0}%, Brightness: {:.0}%",
+                hsv.s * 100.0,
+                hsv.v * 100.0
+            ))
+            // Two axes on one control: brightness is the one a platform can
+            // announce as a proportion, and saturation stays in the label.
+            .a11y_number(hsv.v as f64, 0.0..=1.0),
+        tc.focus_style,
+        tc.focus_width,
+        tc.focus_color,
+        tc.focus_offset,
+    )
 }
 
 /// Builds an indicator dot (crosshair or thumb) using a 0x0 anchor positioned
@@ -743,7 +761,7 @@ fn update_sv(sig: &Signal<Hsv>, on_change: &Option<Rc<dyn Fn(Color)>>, e: &Point
 // =============================================================================
 
 fn build_hue_bar(
-    _tc: &ColorPickerThemeColors,
+    tc: &ColorPickerThemeColors,
     hsv: Hsv,
     hsv_signal: &Option<Signal<Hsv>>,
     on_change: &Option<Rc<dyn Fn(Color)>>,
@@ -785,8 +803,7 @@ fn build_hue_bar(
     let mut event_layer = View::new()
         .key(format!("{key}__hue"))
         .style(hit_style)
-        .focusable(true)
-        .tab_index(0);
+        .focusable(false);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -817,12 +834,20 @@ fn build_hue_bar(
         .height(HUE_BAR_HEIGHT)
         .position(Position::Relative);
 
-    View::new()
-        .style(container_style)
-        .children(vec![gradient_bar, event_layer, thumb])
-        .role(Role::Slider)
-        .label(format!("Hue: {:.0}\u{00B0}", hsv.h))
-        .a11y_number(hsv.h as f64, 0.0..=360.0)
+    super::focus::focus_on_itself(
+        View::new()
+            .style(container_style)
+            .children(vec![gradient_bar, event_layer, thumb])
+            .focusable(true)
+            .tab_index(0)
+            .role(Role::Slider)
+            .label(format!("Hue: {:.0}\u{00B0}", hsv.h))
+            .a11y_number(hsv.h as f64, 0.0..=360.0),
+        tc.focus_style,
+        tc.focus_width,
+        tc.focus_color,
+        tc.focus_offset,
+    )
 }
 
 fn update_hue(
@@ -846,7 +871,7 @@ fn update_hue(
 // =============================================================================
 
 fn build_alpha_bar(
-    _tc: &ColorPickerThemeColors,
+    tc: &ColorPickerThemeColors,
     hsv: Hsv,
     hsv_signal: &Option<Signal<Hsv>>,
     on_change: &Option<Rc<dyn Fn(Color)>>,
@@ -894,8 +919,7 @@ fn build_alpha_bar(
     let mut event_layer = View::new()
         .key(format!("{key}__alpha"))
         .style(hit_style)
-        .focusable(true)
-        .tab_index(0);
+        .focusable(false);
 
     if let Some(sig) = hsv_signal.clone() {
         let on_change_down = on_change.clone();
@@ -926,12 +950,20 @@ fn build_alpha_bar(
         .height(ALPHA_BAR_HEIGHT)
         .position(Position::Relative);
 
-    View::new()
-        .style(container_style)
-        .children(vec![pill, event_layer, thumb])
-        .role(Role::Slider)
-        .label(format!("Opacity: {:.0}%", hsv.a * 100.0))
-        .a11y_number(hsv.a as f64, 0.0..=1.0)
+    super::focus::focus_on_itself(
+        View::new()
+            .style(container_style)
+            .children(vec![pill, event_layer, thumb])
+            .focusable(true)
+            .tab_index(0)
+            .role(Role::Slider)
+            .label(format!("Opacity: {:.0}%", hsv.a * 100.0))
+            .a11y_number(hsv.a as f64, 0.0..=1.0),
+        tc.focus_style,
+        tc.focus_width,
+        tc.focus_color,
+        tc.focus_offset,
+    )
 }
 
 fn update_alpha(

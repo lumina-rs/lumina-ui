@@ -831,8 +831,7 @@ impl Select {
         }
 
         // Keyboard focus draws what a static `.focused(true)` draws: the focus
-        // border, and the theme's ring when it is one. An underline is a
-        // child, which a style override cannot add.
+        // border plus the theme's ring or underline indicator.
         if !disabled {
             let focus_border = match &validation {
                 ValidationResult::Error(_) => tc.error_color,
