@@ -1732,6 +1732,13 @@ impl AppBuilder {
         #[cfg(not(target_arch = "wasm32"))]
         let proxy = event_loop.create_proxy();
         #[cfg(not(target_arch = "wasm32"))]
+        {
+            let wake_proxy = proxy.clone();
+            lumina::set_task_waker(Some(std::sync::Arc::new(move || {
+                let _ = wake_proxy.send_event(());
+            })));
+        }
+        #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = MainThreadSender {
             tx: main_tx,
             proxy: Some(proxy),
@@ -1863,7 +1870,9 @@ impl AppBuilder {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut runner = runner;
-            event_loop.run_app(&mut runner)?;
+            let run_result = event_loop.run_app(&mut runner);
+            lumina::set_task_waker(None);
+            run_result?;
             // A fatal error inside a winit callback (renderer init) can't
             // propagate out of `run_app`; the callback stashes it here and
             // exits the loop, so surface it once the loop unwinds.
@@ -3092,10 +3101,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
 
                 // Drain main-thread callback channel (background task results)
+                // and completed async `lumina::Resource` tasks before rebuild.
                 #[cfg(not(target_arch = "wasm32"))]
                 while let Ok(f) = self.main_thread_rx.try_recv() {
                     f();
                 }
+                lumina::drain_async_tasks();
 
                 // Replay input a devtools client (the MCP server) injected,
                 // before this frame's rebuild and layout. Pointer events go

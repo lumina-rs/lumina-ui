@@ -47,7 +47,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use lumina::{Effect, LayoutError, View, ViewTree};
+use lumina::{Effect, LayoutError, Owner, View, ViewTree, create_root};
 
 use crate::state_store::StateStore;
 
@@ -113,6 +113,9 @@ pub(crate) fn request_redraw() {
 
 /// Per-component state held in the thread-local registry.
 struct ComponentState {
+    /// Detached ownership scope for this component's effect, child effects,
+    /// and `on_cleanup` callbacks. Dropped on parent rebuild or unmount.
+    _owner: Owner,
     /// The active reactive effect tracking this component's signal
     /// dependencies. Dropped and recreated on each parent rebuild.
     _effect: Effect,
@@ -211,48 +214,51 @@ where
     // partial rebuild paths and isolating the component from the
     // parent's widget count. The guard is dropped on closure exit,
     // including in the panic case.
-    let effect = {
+    let (effect, owner) = {
         let pending_view = pending_view.clone();
         let dirty = dirty.clone();
         let scope_key = key.clone();
         let inherited_control_size = crate::theme::current_control_size();
         let inherited_theme_scope = crate::theme::current_scoped_theme();
         let first_run = Cell::new(true);
-        Effect::new(move || {
-            let view = {
-                let _scope = crate::widgets::enter_component_scope(scope_key.clone());
-                let _store = enter_component_store(store.clone());
-                let _control_size = crate::theme::enter_control_size(inherited_control_size);
-                let _theme_scope = inherited_theme_scope
-                    .as_ref()
-                    .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
-                build_fn()
-            };
-            // Apply the component key so partial-update Views carry the
-            // same key that `component()` applies on the initial return.
-            // Without this, a build_fn that sets its own key on the root
-            // view (e.g. `.key("canvas-viewport")`) would shadow the
-            // component key after the first `patch_subtree`, making the
-            // component key vanish from `key_to_id` and causing
-            // KeyNotFound on subsequent patches.
-            let view = view.key(scope_key.clone());
-            *pending_view.borrow_mut() = Some(view);
-            if first_run.get() {
-                first_run.set(false);
-            } else {
-                dirty.set(true);
-                request_redraw();
-            }
+        create_root(move || {
+            Effect::new(move || {
+                let view = {
+                    let _scope = crate::widgets::enter_component_scope(scope_key.clone());
+                    let _store = enter_component_store(store.clone());
+                    let _control_size = crate::theme::enter_control_size(inherited_control_size);
+                    let _theme_scope = inherited_theme_scope
+                        .as_ref()
+                        .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
+                    build_fn()
+                };
+                // Apply the component key so partial-update Views carry the
+                // same key that `component()` applies on the initial return.
+                // Without this, a build_fn that sets its own key on the root
+                // view (e.g. `.key("canvas-viewport")`) would shadow the
+                // component key after the first `patch_subtree`, making the
+                // component key vanish from `key_to_id` and causing
+                // KeyNotFound on subsequent patches.
+                let view = view.key(scope_key.clone());
+                *pending_view.borrow_mut() = Some(view);
+                if first_run.get() {
+                    first_run.set(false);
+                } else {
+                    dirty.set(true);
+                    request_redraw();
+                }
+            })
         })
     };
 
     // Install in the registry, replacing any prior state for this key.
-    // Dropping the prior `ComponentState` drops its `Effect`, which
-    // releases all of the old effect's signal subscriptions.
+    // Dropping the prior `ComponentState` disposes its `Owner` (and `Effect`),
+    // releasing all subscriptions, child effects, and `on_cleanup` callbacks.
     REGISTRY.with(|reg| {
         reg.borrow_mut().components.insert(
             key.clone(),
             ComponentState {
+                _owner: owner,
                 _effect: effect,
                 pending_view: pending_view.clone(),
                 dirty: dirty.clone(),
@@ -1229,6 +1235,62 @@ mod tests {
             detached_a.bool("flag", false).set(true);
             let detached_b = component_state();
             assert!(!detached_b.bool("flag", false).get_untracked());
+        });
+    }
+
+    #[test]
+    fn component_disposes_child_effects_and_on_cleanup_on_rebuild_and_unmount() {
+        with_clean_registry(|| {
+            let trigger = Signal::new(1_i32);
+            let child_sig = Signal::new(10_i32);
+            let child_runs = Rc::new(Cell::new(0));
+            let cleanups = Rc::new(RefCell::new(Vec::new()));
+
+            let _view = component("scoped", {
+                let trigger = trigger.clone();
+                let child_sig = child_sig.clone();
+                let child_runs = child_runs.clone();
+                let cleanups = cleanups.clone();
+                move || {
+                    let generation = trigger.get();
+                    let _ = Effect::new({
+                        let child_sig = child_sig.clone();
+                        let child_runs = child_runs.clone();
+                        move || {
+                            let _ = child_sig.get();
+                            child_runs.set(child_runs.get() + 1);
+                        }
+                    });
+                    lumina::on_cleanup({
+                        let cleanups = cleanups.clone();
+                        move || cleanups.borrow_mut().push(generation)
+                    });
+                    View::new()
+                }
+            });
+
+            assert_eq!(child_runs.get(), 1);
+            assert!(cleanups.borrow().is_empty());
+
+            // Child effect responds while component is mounted.
+            child_sig.set(11);
+            assert_eq!(child_runs.get(), 2);
+
+            // Component partial rebuild runs cleanup for generation 1 and
+            // replaces the child effect without leaking.
+            trigger.set(2);
+            assert_eq!(*cleanups.borrow(), vec![1]);
+            assert_eq!(child_runs.get(), 3);
+
+            child_sig.set(12);
+            assert_eq!(child_runs.get(), 4);
+
+            // Unmounting via `sync_with_tree` disposes the component Owner,
+            // running generation 2's cleanup and stopping the child effect.
+            sync_with_tree(|_| false);
+            assert_eq!(*cleanups.borrow(), vec![1, 2]);
+            child_sig.set(13);
+            assert_eq!(child_runs.get(), 4);
         });
     }
 }

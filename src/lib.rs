@@ -1191,9 +1191,15 @@ pub mod prelude {
         GpuCanvasId,
         Key,
         KeyEvent,
+        LinkedSignal,
         Modifier,
+        OptionField,
+        Owner,
+        PathSegment,
         PointerEvent,
         Quad,
+        Resource,
+        ResourceState,
         ScrollKeyframes,
         ScrollSource,
         ScrollTimeline, // Scroll-driven styles
@@ -1201,6 +1207,9 @@ pub mod prelude {
         Shortcut,
         ShortcutRegistry, // Keyboard shortcuts
         Signal,
+        Store,
+        StoreField,
+        StorePath,
         Style,
         StyleOverride, // Drag-and-drop
         TimelineAxis,
@@ -1209,7 +1218,15 @@ pub mod prelude {
         View,
         ViewRange,
         ViewTree,
+        batch,
         clone,
+        create_root,
+        drain_async_tasks,
+        effect,
+        linked_signal,
+        memo,
+        on_cleanup,
+        untrack,
     };
 
     // Compositor bridge — Material system & renderer access

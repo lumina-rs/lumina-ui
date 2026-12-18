@@ -54,7 +54,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 ### Ingest
 
 1. **Web only: adopt the async renderer.** If GPU init finished, run `finish_init` and resize to the canvas; otherwise request another frame and return.
-2. **Drain the main-thread channel.** Closures posted through `MainThreadSender` run here. *Why before the rebuild check:* their signal writes must land in this frame, not the next.
+2. **Drain the main-thread channel and async `Resource` completions.** Closures posted through `MainThreadSender` and completed `lumina::Resource` futures (`lumina::drain_async_tasks()`, woken via `lumina::set_task_waker` → `EventLoopProxy`) run here. *Why before the rebuild check:* their signal writes must land in this frame, not the next.
 3. **Replay devtools-injected input and drain remote inspector commands.** Pointer events re-enter through `window_event` so they take exactly the path a real mouse does; text goes straight to the renderer. Remote `Highlight`, `Select`, and `ClearSelection` commands preserved by `drain_input` update the remote highlight state (and mirror into `InspectorPanel` when `inspector` is also enabled, without echoing back); when all clients disconnect, any active remote highlight is cleared.
 
 ### Rebuild
