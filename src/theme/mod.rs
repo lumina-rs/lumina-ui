@@ -1359,15 +1359,18 @@ pub struct ThemeColors {
     pub selection: Color,
     /// Hover overlay color (typically semi-transparent).
     ///
-    /// Apply directly only on transparent backgrounds. For opaque or tinted
-    /// surfaces, use [`hover_on`](Self::hover_on) so the surface stays opaque
-    /// instead of dropping alpha mid-transition.
+    /// Apply via [`lumina::StyleOverride::background_overlay`] so the tint
+    /// composites monotonically over any resting fill (transparent, opaque, or
+    /// translucent panels). Only pass it to [`lumina::StyleOverride::background`]
+    /// on transparent views; for a pre-composited concrete color over a known
+    /// fill, use [`hover_on`](Self::hover_on).
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub hover_overlay: Color,
     /// Press overlay color.
     ///
-    /// Apply directly only on transparent backgrounds. For opaque or tinted
-    /// surfaces, use [`press_on`](Self::press_on).
+    /// Apply via [`lumina::StyleOverride::background_overlay`] (or
+    /// [`press_on`](Self::press_on) for a pre-composited color over a known
+    /// fill).
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
     pub press_overlay: Color,
     /// The tint every other row of a striped list or table takes. A list or

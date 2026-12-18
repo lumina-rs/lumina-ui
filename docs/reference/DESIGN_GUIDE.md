@@ -116,7 +116,7 @@ Color is the most powerful and most abused visual tool. In a well-designed inter
 - **Semantic colors are reserved for their meaning.** `error` is for errors. `success` is for success. Don't use `error` red for a decorative element. Don't use `success` green for a brand color.
 - **Most of the interface is neutral.** Surfaces, text, and borders are doing the structural work. Color is punctuation, not prose.
 
-The theme provides `hover_overlay` and `press_overlay` as semi-transparent layers for interaction feedback. Use these rather than inventing hover colors — they automatically work on any background because they're alpha-composited.
+The theme provides `hover_overlay` and `press_overlay` as semi-transparent tint layers for interaction feedback. Apply them with `StyleOverride::new().background_overlay(colors.hover_overlay)` (and `.background_overlay(colors.press_overlay)`) rather than `.background(...)` — `StyleOverride::background` *replaces* the resting fill and drops opacity on opaque or translucent surfaces (like `panel()`), whereas `background_overlay` composites the tint over whatever fill the view already has. When computing a concrete hover color directly, use `colors.hover_on(base)` / `colors.press_on(base)`.
 
 ### 5. Whitespace Is Structure
 

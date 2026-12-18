@@ -720,4 +720,74 @@ mod tests {
             .expect("panel should carry inline material");
         assert_eq!(mat.quad().border_widths, [3.0; 4]);
     }
+
+    #[test]
+    fn panel_background_overlay_hover_is_monotonic_without_alpha_drop() {
+        use crate::theme::{FrostedTheme, composite_over_srgb};
+        use lumina::{StyleOverride, layout::ViewTree};
+
+        let themes: [(&str, Box<dyn Theme>, bool); 2] = [
+            ("Obsidian", Box::new(ObsidianTheme::new()), true),
+            ("Frosted", Box::new(FrostedTheme::new()), false),
+        ];
+
+        for (name, theme, expect_lighter) in themes {
+            let colors = theme.colors();
+            let view = panel()
+                .theme(&*theme)
+                .build(vec![])
+                .hover_style(StyleOverride::new().background_overlay(colors.hover_overlay));
+            let id = view.id();
+            let hover = view
+                .interactive_styles()
+                .and_then(|i| i.hover().cloned())
+                .expect("panel hover override");
+            let tree = ViewTree::new(view).expect("tree");
+            let base = tree.get_style(id).expect("style").clone();
+
+            let mut prev_luma: Option<f32> = None;
+            let mut prev_alpha = base.background.a;
+            let mut first_luma = 0.0;
+            let mut last_luma = 0.0;
+            for step in 0..=20 {
+                let t = step as f32 / 20.0;
+                let bg = base.apply_override(&hover, t).background;
+                assert!(
+                    bg.a + 1e-6 >= prev_alpha,
+                    "{name}: panel alpha dropped at t={t:.2} ({prev_alpha} -> {})",
+                    bg.a
+                );
+                prev_alpha = bg.a;
+
+                let composited = composite_over_srgb(bg, colors.background);
+                let [r, g, b, _] = composited.to_srgba();
+                let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+                if step == 0 {
+                    first_luma = luma;
+                }
+                if step == 20 {
+                    last_luma = luma;
+                }
+                if let Some(prev) = prev_luma {
+                    if expect_lighter {
+                        assert!(
+                            luma + 1e-5 >= prev,
+                            "{name}: panel hover darkened at t={t:.2} ({prev:.5} -> {luma:.5})"
+                        );
+                    } else {
+                        assert!(
+                            luma - 1e-5 <= prev,
+                            "{name}: panel hover lightened at t={t:.2} ({prev:.5} -> {luma:.5})"
+                        );
+                    }
+                }
+                prev_luma = Some(luma);
+            }
+            if expect_lighter {
+                assert!(last_luma > first_luma + 1e-3);
+            } else {
+                assert!(last_luma < first_luma - 1e-3);
+            }
+        }
+    }
 }
