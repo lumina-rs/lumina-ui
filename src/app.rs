@@ -3431,10 +3431,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // through `window_event` so they take exactly the path a
                 // real mouse does; key events enter at the renderer, since
                 // winit's key events cannot be constructed outside winit.
-                #[cfg(all(
-                    feature = "devtools",
-                    not(any(target_arch = "wasm32", target_os = "android"))
-                ))]
+                #[cfg(all(feature = "devtools", not(target_os = "android")))]
                 if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
                     let injected = match &self.devtools {
                         Some(dt) => dt.drain_input(self.renderer.as_mut()),
