@@ -211,6 +211,15 @@ impl CalendarState {
         }
     }
 
+    /// Synchronizes the selected range with an external model without redundant
+    /// signal writes.
+    pub fn sync_range(&self, range: Option<DateRange>) {
+        if self.selected_range_untracked() == range {
+            return;
+        }
+        self.set_range(range);
+    }
+
     /// Clears any selection (single date or range).
     pub fn clear(&self) {
         self.selected.set(None);
@@ -305,7 +314,7 @@ impl CalendarState {
 
 /// Resolved theme snapshot for a [`Calendar`] build.
 #[derive(Clone)]
-struct CalendarStyle {
+pub(crate) struct CalendarStyle {
     header_font: TextMetrics,
     weekday_font: TextMetrics,
     day_font: TextMetrics,
@@ -338,7 +347,7 @@ struct CalendarStyle {
 }
 
 impl CalendarStyle {
-    fn from_theme(theme: &dyn Theme, control_size: ControlSize) -> Self {
+    pub(crate) fn from_theme(theme: &dyn Theme, control_size: ControlSize) -> Self {
         let cal: CalendarTheme = theme.calendar();
         cal.debug_validate();
 
@@ -621,6 +630,12 @@ impl Calendar {
     #[cfg(feature = "overlays")]
     pub(crate) fn constraints_shared(mut self, constraints: DateConstraints) -> Self {
         self.constraints = constraints;
+        self
+    }
+
+    #[cfg(feature = "overlays")]
+    pub(crate) fn with_style_override(mut self, style: CalendarStyle) -> Self {
+        self.style_override = Some(style);
         self
     }
 

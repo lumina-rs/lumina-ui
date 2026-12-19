@@ -45,9 +45,11 @@ use std::rc::Rc;
 use lumina::Color;
 use lumina::Signal;
 
+use crate::widgets::{
+    CalendarState, CivilDate, DateRange, Hsv, NumberInputState, ScrollController, TextFieldState,
+};
 #[cfg(feature = "overlays")]
-use crate::widgets::{ColorSwatchState, SelectState};
-use crate::widgets::{Hsv, NumberInputState, ScrollController, TextFieldState};
+use crate::widgets::{ColorSwatchState, DatePickerState, SelectState};
 
 /// Keyed persistent store for interactive widget states and reactive signals.
 ///
@@ -73,6 +75,9 @@ struct StateStoreInner {
     selects: HashMap<String, SelectState>,
     #[cfg(feature = "overlays")]
     swatches: HashMap<String, ColorSwatchState>,
+    calendars: HashMap<String, CalendarState>,
+    #[cfg(feature = "overlays")]
+    date_pickers: HashMap<String, DatePickerState>,
     hsvs: HashMap<String, Signal<Hsv>>,
     bools: HashMap<String, Signal<bool>>,
     f32s: HashMap<String, Signal<f32>>,
@@ -91,7 +96,9 @@ impl StateStoreInner {
         {
             self.selects.clear();
             self.swatches.clear();
+            self.date_pickers.clear();
         }
+        self.calendars.clear();
         self.hsvs.clear();
         self.bools.clear();
         self.f32s.clear();
@@ -294,6 +301,104 @@ impl StateStore {
             .swatches
             .entry(key.to_string())
             .or_insert_with(|| ColorSwatchState::new(initial))
+            .clone()
+    }
+
+    /// Returns the cached [`CalendarState`] for `key`, creating it in single-date
+    /// mode on first access and synchronizing it to `value` via [`CalendarState::sync`].
+    pub fn calendar(&self, key: &str, value: Option<CivilDate>) -> CalendarState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.calendars.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created = CalendarState::new(value);
+                inner.calendars.insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed {
+            state.sync(value);
+        }
+        state
+    }
+
+    /// Returns a cached single-date [`CalendarState`] seeded once with `initial`
+    /// on creation, without synchronizing on subsequent rebuilds.
+    pub fn calendar_draft(&self, key: &str, initial: Option<CivilDate>) -> CalendarState {
+        let mut inner = self.inner.borrow_mut();
+        inner
+            .calendars
+            .entry(key.to_string())
+            .or_insert_with(|| CalendarState::new(initial))
+            .clone()
+    }
+
+    /// Returns the cached range-mode [`CalendarState`] for `key`, creating it on
+    /// first access and synchronizing it to `range` via [`CalendarState::sync_range`].
+    pub fn calendar_range(&self, key: &str, range: Option<DateRange>) -> CalendarState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.calendars.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created =
+                    CalendarState::range(range.map(DateRange::start), range.map(DateRange::end));
+                inner.calendars.insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed {
+            state.sync_range(range);
+        }
+        state
+    }
+
+    /// Returns a cached range-mode [`CalendarState`] seeded once with `start` and
+    /// `end` on creation, without synchronizing on subsequent rebuilds.
+    pub fn calendar_range_draft(
+        &self,
+        key: &str,
+        start: Option<CivilDate>,
+        end: Option<CivilDate>,
+    ) -> CalendarState {
+        let mut inner = self.inner.borrow_mut();
+        inner
+            .calendars
+            .entry(key.to_string())
+            .or_insert_with(|| CalendarState::range(start, end))
+            .clone()
+    }
+
+    /// Returns the cached [`DatePickerState`] for `key`, creating it on first
+    /// access and synchronizing it to `value` via [`DatePickerState::sync`].
+    #[cfg(feature = "overlays")]
+    pub fn date_picker(&self, key: &str, value: Option<CivilDate>) -> DatePickerState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.date_pickers.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created = DatePickerState::new(value);
+                inner.date_pickers.insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed {
+            state.sync(value);
+        }
+        state
+    }
+
+    /// Returns a cached [`DatePickerState`] seeded once with `initial` on
+    /// creation, without synchronizing on subsequent rebuilds.
+    #[cfg(feature = "overlays")]
+    pub fn date_picker_draft(&self, key: &str, initial: Option<CivilDate>) -> DatePickerState {
+        let mut inner = self.inner.borrow_mut();
+        inner
+            .date_pickers
+            .entry(key.to_string())
+            .or_insert_with(|| DatePickerState::new(initial))
             .clone()
     }
 
@@ -627,5 +732,59 @@ mod tests {
         dsw.hsv.set(Hsv::new(60.0, 1.0, 1.0));
         let dsw2 = store.swatch_draft("new_col", Color::WHITE);
         assert_eq!(dsw2.hsv.get_untracked().h, 60.0);
+    }
+
+    #[test]
+    fn calendar_and_date_picker_slots_sync_and_preserve_drafts() {
+        let store = StateStore::new();
+        let d1 = CivilDate::new(2026, 6, 15).unwrap();
+        let d2 = CivilDate::new(2026, 7, 20).unwrap();
+
+        let cal = store.calendar("due", Some(d1));
+        assert_eq!(cal.selected_untracked(), Some(d1));
+        assert_eq!(
+            store.calendar("due", Some(d2)).selected_untracked(),
+            Some(d2)
+        );
+
+        let draft = store.calendar_draft("draft_cal", Some(d1));
+        draft.set_selected(Some(d2));
+        assert_eq!(
+            store
+                .calendar_draft("draft_cal", Some(d1))
+                .selected_untracked(),
+            Some(d2)
+        );
+
+        let r1 = DateRange::new(d1, d2);
+        let rc = store.calendar_range("span", Some(r1));
+        assert_eq!(rc.selected_range_untracked(), Some(r1));
+        let rd = store.calendar_range_draft("span_draft", Some(d1), None);
+        rd.set_range(Some(r1));
+        assert_eq!(
+            store
+                .calendar_range_draft("span_draft", None, None)
+                .selected_range_untracked(),
+            Some(r1)
+        );
+
+        #[cfg(feature = "overlays")]
+        {
+            let dp = store.date_picker("start", Some(d1));
+            assert_eq!(dp.get_untracked(), Some(d1));
+            assert_eq!(
+                store.date_picker("start", Some(d2)).get_untracked(),
+                Some(d2)
+            );
+
+            let dpd = store.date_picker_draft("start_draft", Some(d1));
+            dpd.set(Some(d2));
+            assert_eq!(
+                store
+                    .date_picker_draft("start_draft", Some(d1))
+                    .get_untracked(),
+                Some(d2)
+            );
+        }
     }
 }

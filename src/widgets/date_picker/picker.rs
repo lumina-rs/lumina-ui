@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use lumina::a11y::HasPopup;
 use lumina::{
-    AlignItems, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Overflow, Radius, Role,
-    Signal, Space, Style, StyleOverride, TextOverflow, View,
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Overflow, Radius,
+    Role, Signal, Space, Style, StyleOverride, TextOverflow, View,
 };
 
 use crate::icons::WidgetIcons;
@@ -15,15 +15,16 @@ use crate::overlay::{
     Alignment, OverlayRegistration, Popover, PopoverRegistration, PopoverSurface,
 };
 use crate::theme::{
-    ControlSize, ControlSizeSet, StyledText, Theme, ThemeContext, current_control_size,
+    ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, ShadowPreset, StyledText, TextMetrics,
+    TextTier, Theme, ThemeContext, current_control_size,
 };
 use crate::widgets::focus::focus_on_itself_with;
 use crate::widgets::icon::icon;
-use crate::widgets::text_input::{TextFieldState, text_input};
+use crate::widgets::text_input::{TextFieldState, TextInputThemeData, text_input};
 use crate::widgets::validation::{ValidationResult, validation_message_drawer};
 use crate::widgets::{KeySpace, claim_scoped_key, generate_scoped_key};
 
-use super::calendar::{CalendarState, CalendarView, DateConstraints, calendar};
+use super::calendar::{CalendarState, CalendarStyle, CalendarView, DateConstraints, calendar};
 use super::{CalendarLocale, CivilDate, Weekday};
 
 /// Default logical width of a [`DatePicker`] field before `ControlSize` /
@@ -160,6 +161,86 @@ pub fn date_picker(state: &DatePickerState) -> DatePicker {
     DatePicker::new(state)
 }
 
+/// Resolved theme snapshot for [`DatePicker`] when `.theme(...)` is explicitly supplied.
+#[derive(Clone)]
+struct DatePickerThemeData {
+    input_theme: TextInputThemeData,
+    calendar_styles: [CalendarStyle; 3],
+    density: f32,
+    icons: WidgetIcons,
+    sizes: ControlSizeSet,
+    input_height: f32,
+    padding_horizontal: f32,
+    border_width: f32,
+    corner_radius: f32,
+    spacing_sm: f32,
+    background: Color,
+    border_color: Color,
+    text: Color,
+    text_secondary: Color,
+    text_tertiary: Color,
+    primary: Color,
+    error: Color,
+    warning: Color,
+    hover_overlay: Color,
+    trigger_gloss: Option<Gloss>,
+    focus_style: FocusIndicatorStyle,
+    focus_width: f32,
+    focus_offset: f32,
+    focus_color: Color,
+    error_font: TextMetrics,
+    popover_shadow: ShadowPreset,
+}
+
+impl DatePickerThemeData {
+    fn from_theme(theme: &dyn Theme) -> Self {
+        let colors = theme.colors();
+        let input_theme_cfg = theme.text_input();
+        let select_theme = theme.select();
+        let focus = theme.focus_ring();
+        Self {
+            input_theme: TextInputThemeData::from_theme(theme),
+            calendar_styles: [
+                CalendarStyle::from_theme(theme, ControlSize::Small),
+                CalendarStyle::from_theme(theme, ControlSize::Regular),
+                CalendarStyle::from_theme(theme, ControlSize::Large),
+            ],
+            density: theme.density().scale,
+            icons: theme.widget_icons().unwrap_or_else(WidgetIcons::glyphs),
+            sizes: ControlSizeSet::from_theme(theme, input_theme_cfg.text),
+            input_height: input_theme_cfg.height,
+            padding_horizontal: input_theme_cfg.padding_horizontal,
+            border_width: input_theme_cfg.border_width,
+            corner_radius: input_theme_cfg.corner_radius,
+            spacing_sm: theme.spacing().sm,
+            background: input_theme_cfg.background.unwrap_or(colors.surface),
+            border_color: input_theme_cfg.border_color.unwrap_or(colors.border),
+            text: colors.text,
+            text_secondary: colors.text_secondary,
+            text_tertiary: colors.text_tertiary,
+            primary: colors.primary,
+            error: colors.error,
+            warning: colors.warning,
+            hover_overlay: colors.hover_overlay,
+            trigger_gloss: select_theme.trigger_gloss.clone(),
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_offset: focus.offset,
+            focus_color: focus.color,
+            error_font: theme.text_style(TextTier::Caption),
+            popover_shadow: theme.shadow_preset(theme.popover_theme().shadow_level),
+        }
+    }
+
+    fn calendar_style(&self, size: ControlSize) -> CalendarStyle {
+        match size {
+            ControlSize::Small => self.calendar_styles[0].clone(),
+            ControlSize::Regular => self.calendar_styles[1].clone(),
+            ControlSize::Large => self.calendar_styles[2].clone(),
+        }
+    }
+}
+
 /// Builder for [`date_picker`].
 pub struct DatePicker {
     state: DatePickerState,
@@ -179,7 +260,9 @@ pub struct DatePicker {
     label: Option<String>,
     validation: ValidationResult,
     on_change: Option<Rc<dyn Fn(Option<CivilDate>)>>,
+    on_blur: Option<Rc<dyn Fn()>>,
     placement: Alignment,
+    theme_data: Option<DatePickerThemeData>,
 }
 
 impl DatePicker {
@@ -206,7 +289,9 @@ impl DatePicker {
             label: None,
             validation: ValidationResult::Valid,
             on_change: None,
+            on_blur: None,
             placement: Alignment::BottomStart,
+            theme_data: None,
         }
     }
 
@@ -332,24 +417,43 @@ impl DatePicker {
         self
     }
 
+    /// Applies an explicit theme instead of the ambient theme context.
+    ///
+    /// Both the trigger (direct-entry text input or button) and the popover
+    /// calendar adopt the supplied theme.
+    pub fn theme(mut self, theme: &dyn Theme) -> Self {
+        self.theme_data = Some(DatePickerThemeData::from_theme(theme));
+        self
+    }
+
     /// Sets a callback fired whenever the selected date changes (or is cleared).
     pub fn on_change<F: Fn(Option<CivilDate>) + 'static>(mut self, f: F) -> Self {
         self.on_change = Some(Rc::new(f));
         self
     }
 
+    /// Sets a callback invoked when the date picker trigger loses focus.
+    pub fn on_blur<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_blur = Some(Rc::new(f));
+        self
+    }
+
     /// Builds the date picker [`View`].
     pub fn build(mut self) -> View {
-        let theme = ThemeContext::current_theme();
         let control_size = self.size.unwrap_or_else(current_control_size);
-        let density = theme.density().scale;
-        let cs_metrics = theme.control_size_metrics(control_size);
+        let explicit_theme = self.theme_data.is_some();
+        let td = self
+            .theme_data
+            .take()
+            .unwrap_or_else(|| DatePickerThemeData::from_theme(&*ThemeContext::current_theme()));
+        let density = td.density;
+        let cs_metrics = td.sizes.get(control_size).metrics;
         let width = self.width.unwrap_or_else(|| {
             cs_metrics
                 .resolve_dimension(DEFAULT_PICKER_WIDTH, density)
                 .round()
         });
-        let icons = theme.widget_icons().unwrap_or_else(WidgetIcons::glyphs);
+        let icons = td.icons;
 
         let format_fn: FormatFn = self
             .format_fn
@@ -392,6 +496,14 @@ impl DatePicker {
             .key
             .take()
             .unwrap_or_else(|| generate_scoped_key(KeySpace::Overlay, "date-picker"));
+        let explicit_cal_style = explicit_theme.then(|| td.calendar_style(control_size));
+        let explicit_popover_shadow =
+            (explicit_theme && td.popover_shadow.softness > 0.0).then_some(td.popover_shadow);
+        let popover_surface = if explicit_theme {
+            PopoverSurface::Bare
+        } else {
+            PopoverSurface::Themed
+        };
         let popover_content = {
             let state = self.state.clone();
             let constraints = self.constraints.clone();
@@ -410,6 +522,7 @@ impl DatePicker {
                 let on_change = on_change.clone();
                 let format_fn = format_fn.clone();
                 let cal_key = cal_key.clone();
+                let cal_style = explicit_cal_style.clone();
                 crate::component(comp_key.clone(), move || {
                     let state_for_change = state.clone();
                     let on_change_cb = on_change.clone();
@@ -421,7 +534,7 @@ impl DatePicker {
                         .locale(locale.clone())
                         .show_today(show_today)
                         .show_clear(clearable)
-                        .framed(false)
+                        .framed(cal_style.is_some())
                         .on_change(move |picked| {
                             let text = picked.map(|d| format_cb(d)).unwrap_or_default();
                             state_for_change.input.set(&text);
@@ -432,16 +545,27 @@ impl DatePicker {
                                 cb(picked);
                             }
                         });
+                    if let Some(ref style) = cal_style {
+                        cal = cal.with_style_override(style.clone());
+                    }
                     if let Some(t) = today {
                         cal = cal.today(t);
                     }
-                    cal.build()
+                    let view = cal.build();
+                    if let Some(shadow) = explicit_popover_shadow {
+                        view.with_style(move |s| {
+                            s.shadow(shadow.softness, shadow.color, shadow.offset)
+                        })
+                    } else {
+                        view
+                    }
                 })
             }) as Rc<dyn Fn() -> View>
         };
 
         if self.editable {
             self.build_editable(
+                td.input_theme,
                 base_key,
                 width,
                 control_size,
@@ -449,11 +573,12 @@ impl DatePicker {
                 format_fn,
                 parse_fn,
                 effective_validation,
+                popover_surface,
                 popover_content,
             )
         } else {
             self.build_button_trigger(
-                &*theme,
+                &td,
                 base_key,
                 width,
                 control_size,
@@ -462,6 +587,7 @@ impl DatePicker {
                 open,
                 format_fn,
                 effective_validation,
+                popover_surface,
                 popover_content,
             )
         }
@@ -470,6 +596,7 @@ impl DatePicker {
     #[allow(clippy::too_many_arguments)]
     fn build_editable(
         self,
+        input_theme: TextInputThemeData,
         base_key: String,
         width: f32,
         control_size: ControlSize,
@@ -477,6 +604,7 @@ impl DatePicker {
         format_fn: FormatFn,
         parse_fn: ParseFn,
         validation: ValidationResult,
+        popover_surface: PopoverSurface,
         popover_content: Rc<dyn Fn() -> View>,
     ) -> View {
         let state = self.state.clone();
@@ -539,11 +667,13 @@ impl DatePicker {
 
         let submit_cb = commit_text.clone();
         let blur_cb = commit_text.clone();
+        let on_blur = self.on_blur.clone();
         let input_for_blur = self.state.input.clone();
         let state_for_change = self.state.clone();
 
         let mut field = text_input(&self.state.input)
             .key(format!("{base_key}-input"))
+            .theme_data(input_theme)
             .size(control_size)
             .placeholder(&self.placeholder)
             .disabled(self.disabled)
@@ -558,7 +688,12 @@ impl DatePicker {
                 }
             })
             .on_submit(move |raw| submit_cb(raw))
-            .on_blur(move || blur_cb(&input_for_blur.get_untracked()));
+            .on_blur(move || {
+                blur_cb(&input_for_blur.get_untracked());
+                if let Some(ref cb) = on_blur {
+                    cb();
+                }
+            });
 
         if !self.disabled {
             let state_toggle = self.state.clone();
@@ -586,7 +721,7 @@ impl DatePicker {
                 dismiss_on_outside: true,
                 dismiss_on_escape: true,
                 trap_focus: true,
-                surface: PopoverSurface::Themed,
+                surface: popover_surface,
                 control_size,
                 theme_scope: crate::theme::current_scoped_theme(),
             });
@@ -610,7 +745,7 @@ impl DatePicker {
     #[allow(clippy::too_many_arguments)]
     fn build_button_trigger(
         self,
-        theme: &dyn Theme,
+        td: &DatePickerThemeData,
         base_key: String,
         width: f32,
         control_size: ControlSize,
@@ -619,36 +754,32 @@ impl DatePicker {
         open: bool,
         format_fn: FormatFn,
         validation: ValidationResult,
+        popover_surface: PopoverSurface,
         popover_content: Rc<dyn Fn() -> View>,
     ) -> View {
-        let colors = theme.colors();
-        let input_theme = theme.text_input();
-        let select_theme = theme.select();
-        let focus = theme.focus_ring();
-        let density = theme.density().scale;
-        let sizes = ControlSizeSet::from_theme(theme, input_theme.text);
-        let resolved = sizes.get(control_size);
+        let density = td.density;
+        let resolved = td.sizes.get(control_size);
         let height = resolved
             .metrics
-            .resolve_dimension(input_theme.height, density)
+            .resolve_dimension(td.input_height, density)
             .round();
-        let pad_h = (input_theme.padding_horizontal * density).round();
+        let pad_h = (td.padding_horizontal * density).round();
         let has_validation = !validation.is_valid();
 
         let border_color = match &validation {
-            ValidationResult::Error(_) => colors.error,
-            ValidationResult::Warning(_) => colors.warning,
-            ValidationResult::Valid => input_theme.border_color.unwrap_or(colors.border),
+            ValidationResult::Error(_) => td.error,
+            ValidationResult::Warning(_) => td.warning,
+            ValidationResult::Valid => td.border_color,
         };
-        let bg = input_theme.background.unwrap_or(colors.surface);
+        let bg = td.background;
 
         let display_text = selected
             .map(|d| format_fn(d))
             .unwrap_or_else(|| self.placeholder.clone());
         let text_color = if selected.is_some() {
-            colors.text
+            td.text
         } else {
-            colors.text_tertiary
+            td.text_tertiary
         };
 
         let label_view = View::new()
@@ -667,7 +798,7 @@ impl DatePicker {
 
         let icon_view = icon(icons.calendar)
             .size(resolved.font.size)
-            .color(colors.text_secondary)
+            .color(td.text_secondary)
             .build()
             .with_style(|s| s.flex_shrink(0.0).pointer_events(false))
             .a11y_hidden(true);
@@ -679,12 +810,12 @@ impl DatePicker {
             .row()
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)
-            .gap(Space::Px(theme.spacing().sm * density))
+            .gap(Space::Px(td.spacing_sm * density))
             .padding_inline_start(Space::Px(pad_h))
             .padding_inline_end(Space::Px(pad_h))
-            .border(input_theme.border_width, border_color)
-            .corner_radius(Radius::Px(input_theme.corner_radius));
-        trigger_style = match &select_theme.trigger_gloss {
+            .border(td.border_width, border_color)
+            .corner_radius(Radius::Px(td.corner_radius));
+        trigger_style = match &td.trigger_gloss {
             Some(gloss) => gloss.apply(trigger_style),
             None => trigger_style.background(bg),
         };
@@ -711,33 +842,33 @@ impl DatePicker {
 
         if !self.disabled {
             let focus_border = match &validation {
-                ValidationResult::Error(_) => colors.error,
-                ValidationResult::Warning(_) => colors.warning,
-                ValidationResult::Valid => colors.primary,
+                ValidationResult::Error(_) => td.error,
+                ValidationResult::Warning(_) => td.warning,
+                ValidationResult::Valid => td.primary,
             };
             let focus_ring_color = match &validation {
-                ValidationResult::Error(_) => colors.error.with_alpha(0.4),
-                ValidationResult::Warning(_) => colors.warning.with_alpha(0.4),
-                ValidationResult::Valid => focus.color,
+                ValidationResult::Error(_) => td.error.with_alpha(0.4),
+                ValidationResult::Warning(_) => td.warning.with_alpha(0.4),
+                ValidationResult::Valid => td.focus_color,
             };
             let state_key = self.state.clone();
             let clearable = self.clearable;
             let on_change = self.on_change.clone();
 
-            let hover_override = if select_theme.trigger_gloss.is_some() {
+            let hover_override = if td.trigger_gloss.is_some() {
                 StyleOverride::new().brightness(0.05)
             } else {
-                StyleOverride::new().background_overlay(colors.hover_overlay)
+                StyleOverride::new().background_overlay(td.hover_overlay)
             };
             trigger = focus_on_itself_with(
                 trigger
                     .focusable(true)
                     .tab_index(0)
                     .hover_style(hover_override),
-                focus.style,
-                focus.width,
+                td.focus_style,
+                td.focus_width,
                 focus_ring_color,
-                focus.offset,
+                td.focus_offset,
                 Some(StyleOverride::new().border_color(focus_border)),
                 false,
             )
@@ -765,11 +896,18 @@ impl DatePicker {
                     _ => EventResult::Propagate,
                 }
             });
+            if let Some(cb) = self.on_blur {
+                trigger = trigger.on_blur(move || {
+                    cb();
+                    EventResult::Propagate
+                });
+            }
 
             trigger = Popover::new(&self.state.open)
                 .key(base_key.clone())
                 .trigger(trigger)
                 .placement(self.placement)
+                .surface(popover_surface)
                 .trap_focus(true)
                 .content(move || popover_content())
                 .build();
@@ -779,13 +917,12 @@ impl DatePicker {
 
         if has_validation {
             let val_key = claim_scoped_key(&format!("__date_picker_validation_{base_key}"), None);
-            let error_font = theme.text_style(crate::theme::TextTier::Caption);
             let drawer = validation_message_drawer(
                 &val_key,
                 &validation,
-                colors.error,
-                colors.warning,
-                error_font,
+                td.error,
+                td.warning,
+                td.error_font,
             );
             View::new()
                 .style(Style::new().column().width(width).gap(Space::Px(0.0)))
