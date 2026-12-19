@@ -593,9 +593,22 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
 
     // Cards slide in from the screen edge the stack hugs; centered stacks
     // slide from the top/bottom edge they anchor to.
+    let is_rtl = crate::current_direction().is_rtl();
     let edge = match position {
-        ToastPosition::TopLeading | ToastPosition::BottomLeading => Edge::Left,
-        ToastPosition::TopTrailing | ToastPosition::BottomTrailing => Edge::Right,
+        ToastPosition::TopLeading | ToastPosition::BottomLeading => {
+            if is_rtl {
+                Edge::Right
+            } else {
+                Edge::Left
+            }
+        }
+        ToastPosition::TopTrailing | ToastPosition::BottomTrailing => {
+            if is_rtl {
+                Edge::Left
+            } else {
+                Edge::Right
+            }
+        }
         ToastPosition::TopCenter => Edge::Top,
         ToastPosition::BottomCenter => Edge::Bottom,
     };

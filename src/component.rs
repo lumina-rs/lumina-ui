@@ -220,6 +220,7 @@ where
         let scope_key = key.clone();
         let inherited_control_size = crate::theme::current_control_size();
         let inherited_theme_scope = crate::theme::current_scoped_theme();
+        let inherited_direction = crate::current_direction();
         let first_run = Cell::new(true);
         create_root(move || {
             Effect::new(move || {
@@ -230,6 +231,7 @@ where
                     let _theme_scope = inherited_theme_scope
                         .as_ref()
                         .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
+                    let _direction = crate::enter_direction_scope(inherited_direction);
                     build_fn()
                 };
                 // Apply the component key so partial-update Views carry the

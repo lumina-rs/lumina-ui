@@ -1,6 +1,6 @@
 //! The root the app runner lays out for an app's view.
 
-use lumina::{Dimension, EventResult, Overflow, Signal, Style, View};
+use lumina::{Dimension, Direction, EventResult, Overflow, Signal, Style, View};
 
 use crate::ScrollState;
 use crate::theme::{ThemeContext, seed_theme_defaults};
@@ -26,7 +26,7 @@ pub fn app_root(view: View, scroll: Option<&Signal<ScrollState>>) -> View {
     // `view` itself is a `component(...)` (such as a root `NavigationStack`),
     // the first `patch_subtree` replaces `view` with its closure's output and
     // would wipe anything attached to `view` directly.
-    match scroll {
+    let root = match scroll {
         Some(scroll) => seed_theme_defaults(
             wrap_in_scroll_container(fill_auto_scroll_root(view), scroll),
             &*theme,
@@ -43,6 +43,17 @@ pub fn app_root(view: View, scroll: Option<&Signal<ScrollState>>) -> View {
             )
             .child(fill_auto_root_axes(view)),
         None => fill_auto_root_axes(seed_theme_defaults(view, &*theme)),
+    };
+    if crate::current_direction().is_rtl() {
+        root.with_style(|s| {
+            if s.direction.is_none() {
+                s.direction(Direction::Rtl)
+            } else {
+                s
+            }
+        })
+    } else {
+        root
     }
 }
 

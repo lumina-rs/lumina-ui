@@ -119,12 +119,38 @@ impl Breadcrumb {
 
         let mut children = Vec::new();
 
+        let is_rtl = crate::current_direction().is_rtl();
+        let separator_text: std::borrow::Cow<'_, str> = if is_rtl {
+            let mirrored: String = tc
+                .separator
+                .chars()
+                .map(|c| match c {
+                    '>' => '<',
+                    '<' => '>',
+                    '\u{203A}' => '\u{2039}', // › -> ‹
+                    '\u{2039}' => '\u{203A}', // ‹ -> ›
+                    '\u{00BB}' => '\u{00AB}', // » -> «
+                    '\u{00AB}' => '\u{00BB}', // « -> »
+                    '\u{2192}' => '\u{2190}', // → -> ←
+                    '\u{2190}' => '\u{2192}', // ← -> →
+                    '\u{25B8}' => '\u{25C2}', // ▸ -> ◂
+                    '\u{25C2}' => '\u{25B8}', // ◂ -> ▸
+                    '\u{25B6}' => '\u{25C0}', // ▶ -> ◀
+                    '\u{25C0}' => '\u{25B6}', // ◀ -> ▶
+                    other => other,
+                })
+                .collect();
+            std::borrow::Cow::Owned(mirrored)
+        } else {
+            std::borrow::Cow::Borrowed(tc.separator.as_str())
+        };
+
         for (i, (label, original_index)) in segments.iter().enumerate() {
             // Separator before non-first segments
             if i > 0 {
                 children.push(
                     View::new()
-                        .text(&tc.separator)
+                        .text(separator_text.as_ref())
                         .typography(tc.font)
                         .text_color(tc.separator_color)
                         .style(Style::new().pointer_events(false))
@@ -148,8 +174,8 @@ impl Breadcrumb {
             };
 
             let mut segment_style = Style::new()
-                .padding_left(Space::Px(4.0))
-                .padding_right(Space::Px(4.0))
+                .padding_inline_start(Space::Px(4.0))
+                .padding_inline_end(Space::Px(4.0))
                 .corner_radius(Radius::Px(3.0));
 
             if !is_last && !is_ellipsis {

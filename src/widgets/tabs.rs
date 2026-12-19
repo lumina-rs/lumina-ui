@@ -256,8 +256,7 @@ impl Tabs {
             // Tab container style with control-size and density scaling
             let mut tab_style = Style::new()
                 .height(tab_height)
-                .padding_left(Space::Px(tab_pad_h))
-                .padding_right(Space::Px(tab_pad_h))
+                .padding_inline(Space::Px(tab_pad_h))
                 .align(AlignItems::Center)
                 .center();
 
@@ -407,14 +406,17 @@ impl Tabs {
                 if let Some(sig) = &self.active_signal {
                     let sig = sig.clone();
                     let cb = on_change.clone();
+                    let is_rtl = crate::current_direction().is_rtl();
+                    let prev_key = if is_rtl { Key::Right } else { Key::Left };
+                    let next_key = if is_rtl { Key::Left } else { Key::Right };
                     tab_view = tab_view.on_key_down(move |event: &KeyEvent| {
                         let KeyEvent::Down { key, .. } = event else {
                             return EventResult::Propagate;
                         };
                         let current = sig.get_untracked();
-                        let target = match key {
-                            Key::Left => (current + tab_count - 1) % tab_count,
-                            Key::Right => (current + 1) % tab_count,
+                        let target = match *key {
+                            k if k == prev_key => (current + tab_count - 1) % tab_count,
+                            k if k == next_key => (current + 1) % tab_count,
                             Key::Home => 0,
                             Key::End => tab_count - 1,
                             _ => return EventResult::Propagate,

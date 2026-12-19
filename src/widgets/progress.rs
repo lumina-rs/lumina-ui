@@ -165,6 +165,7 @@ impl ProgressBar {
         // Track (container) — clip overflow so a fill bar mid-shrink never
         // protrudes past the rounded track when its parent narrows.
         let mut track_style = Style::new()
+            .row()
             .width_percent(100.0)
             .height(bar_height)
             .corner_radius(Radius::Px(bar_radius))

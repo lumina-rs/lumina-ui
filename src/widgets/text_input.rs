@@ -1222,7 +1222,7 @@ impl TextInput {
                 .with_style(|s| {
                     s.flex_shrink(0.0)
                         .pointer_events(false)
-                        .margin_right(icon_gap)
+                        .margin_inline_end(icon_gap)
                 });
             row_children.push(leading);
         }
@@ -1234,7 +1234,7 @@ impl TextInput {
                 .size(font.size)
                 .color(icon_color)
                 .build()
-                .with_style(|s| s.flex_shrink(0.0).margin_left(icon_gap));
+                .with_style(|s| s.flex_shrink(0.0).margin_inline_start(icon_gap));
 
             if let Some(handler) = self.on_trailing_icon {
                 // Interactive trailing icon: wrap in a clickable container
@@ -1294,6 +1294,7 @@ impl TextInput {
                 let on_change = on_change.clone();
                 let on_submit = on_submit.clone();
                 let echo_timer = echo_timer.clone();
+                let text_key_for_keys = (!password).then(|| text_key.clone());
                 move |event: &KeyEvent| {
                     match event {
                         KeyEvent::Char { ch, modifiers } => {
@@ -1344,7 +1345,12 @@ impl TextInput {
                                     return EventResult::Consume;
                                 };
                                 state.dismiss_touch_selection();
-                                if apply_edit_action(&state, action, on_submit.as_deref()) {
+                                if apply_edit_action_with_key(
+                                    &state,
+                                    action,
+                                    on_submit.as_deref(),
+                                    text_key_for_keys.as_deref(),
+                                ) {
                                     if let Some(ref cb) = on_change {
                                         cb(&state.get_untracked());
                                     }
@@ -1560,12 +1566,29 @@ impl TextInput {
 /// Applies a [`TextEditAction`] to the text field state.
 ///
 /// Returns `true` if the action was handled (text or cursor may have changed).
+fn apply_edit_action_with_key(
+    state: &TextFieldState,
+    action: TextEditAction,
+    on_submit: Option<&dyn Fn(&str)>,
+    text_key: Option<&str>,
+) -> bool {
+    apply_common_edit_action(
+        state,
+        action,
+        EditMode::SingleLine {
+            on_submit,
+            text_key,
+        },
+    )
+}
+
+#[cfg(test)]
 fn apply_edit_action(
     state: &TextFieldState,
     action: TextEditAction,
     on_submit: Option<&dyn Fn(&str)>,
 ) -> bool {
-    apply_common_edit_action(state, action, EditMode::SingleLine { on_submit })
+    apply_edit_action_with_key(state, action, on_submit, None)
 }
 
 /// Maps caller-provided byte-range spans (indexed against committed text) onto

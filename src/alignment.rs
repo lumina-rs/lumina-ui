@@ -1,6 +1,6 @@
 //! Anchored overlay / context-menu alignment positions.
 
-use lumina::Edge;
+use lumina::{Edge, ResolvedDirection};
 
 /// Alignment position for anchored overlays.
 ///
@@ -84,6 +84,32 @@ impl Alignment {
     /// Returns true if this alignment places the overlay to the left or right of the anchor.
     pub fn is_horizontal(self) -> bool {
         !self.is_vertical()
+    }
+
+    /// Resolves logical `Start`/`End` positions to physical LTR-canonical
+    /// positions for the given resolved layout direction.
+    ///
+    /// In LTR, returns `self` unchanged. In RTL, swaps the inline-start and
+    /// inline-end edges (`TopStart` ↔ `TopEnd`, `BottomStart` ↔ `BottomEnd`,
+    /// `StartTop` ↔ `EndTop`, `Start` ↔ `End`, `StartBottom` ↔ `EndBottom`).
+    pub const fn resolve_for(self, dir: ResolvedDirection) -> Self {
+        match dir {
+            ResolvedDirection::Ltr => self,
+            ResolvedDirection::Rtl => match self {
+                Self::TopStart => Self::TopEnd,
+                Self::Top => Self::Top,
+                Self::TopEnd => Self::TopStart,
+                Self::BottomStart => Self::BottomEnd,
+                Self::Bottom => Self::Bottom,
+                Self::BottomEnd => Self::BottomStart,
+                Self::StartTop => Self::EndTop,
+                Self::Start => Self::End,
+                Self::StartBottom => Self::EndBottom,
+                Self::EndTop => Self::StartTop,
+                Self::End => Self::Start,
+                Self::EndBottom => Self::StartBottom,
+            },
+        }
     }
 
     /// Returns the callout [`Edge`] for the tooltip arrow.

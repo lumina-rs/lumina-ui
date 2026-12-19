@@ -227,8 +227,7 @@ impl Badge {
 
         let style = Style::new()
             .height(h)
-            .padding_left(Space::Px(tc.padding_h * tc.density_scale))
-            .padding_right(Space::Px(tc.padding_h * tc.density_scale))
+            .padding_inline(Space::Px(tc.padding_h * tc.density_scale))
             .background(bg)
             .corner_radius(Radius::Px(tc.corner_radius))
             .center();
@@ -369,8 +368,7 @@ impl Chip {
             .row()
             .align(AlignItems::Center)
             .gap(Space::Px(4.0))
-            .padding_left(Space::Px(pad_h))
-            .padding_right(Space::Px(pad_h))
+            .padding_inline(Space::Px(pad_h))
             .background(bg)
             .border(tc.chip_border_width, border_color)
             .corner_radius(Radius::Px(corner_radius))

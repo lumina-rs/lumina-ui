@@ -34,8 +34,9 @@ use lumina::layout::{
     ResolvedOverlay, ScreenTransition, ScreenTransitionResolution, TextMeasurer,
 };
 use lumina::{
-    AlignItems, CalloutConfig, Color, Edge, Effect, EventResult, PanAxis, PanGesture, PanPhase,
-    Radius, Rect, Space, Style, Transition, View, ViewId, ViewTransition, ViewTree,
+    AlignItems, CalloutConfig, Color, Direction, Edge, Effect, EventResult, PanAxis, PanGesture,
+    PanPhase, Radius, Rect, ResolvedDirection, Space, Style, Transition, View, ViewId,
+    ViewTransition, ViewTree,
 };
 
 #[cfg(feature = "toast")]
@@ -75,6 +76,7 @@ struct CachedPresentation {
     dirty: Rc<Cell<bool>>,
     viewport_bits: (u32, u32),
     design_tokens: lumina::DesignTokens,
+    direction: ResolvedDirection,
     reduces_motion: bool,
     font_generation: u64,
     content: Rc<dyn Fn() -> View>,
@@ -269,7 +271,16 @@ impl StandardResolver {
     /// with the theme's text colour and font family, as the app's is.
     fn overlay_tree(&self, content: View) -> Option<ViewTree> {
         let theme = ThemeContext::current_theme();
-        let content = seed_theme_defaults(content, &*theme);
+        let mut content = seed_theme_defaults(content, &*theme);
+        if crate::current_direction().is_rtl() {
+            content = content.with_style(|s| {
+                if s.direction.is_none() {
+                    s.direction(Direction::Rtl)
+                } else {
+                    s
+                }
+            });
+        }
         let mut tree = ViewTree::new(content).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
         Some(tree)
@@ -293,17 +304,17 @@ impl StandardResolver {
             }
             s
         });
-        let page = View::new()
-            .style(
-                Style::new()
-                    .column()
-                    .width_percent(100.0)
-                    .height_percent(100.0)
-                    .background(colors.background)
-                    .text_color(colors.text)
-                    .font_family(theme.font_family()),
-            )
-            .child(filled);
+        let mut page_style = Style::new()
+            .column()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(colors.background)
+            .text_color(colors.text)
+            .font_family(theme.font_family());
+        if crate::current_direction().is_rtl() {
+            page_style = page_style.direction(Direction::Rtl);
+        }
+        let page = View::new().style(page_style).child(filled);
         let mut tree = ViewTree::new(page).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
         tree.set_scale_factor(scale_factor);
@@ -383,6 +394,7 @@ impl StandardResolver {
 
         let viewport_bits = (viewport.0.to_bits(), viewport.1.to_bits());
         let design_tokens = self.design_tokens.get();
+        let direction = crate::current_direction();
         let reduces_motion = crate::preferences::reduces_motion();
         let font_generation = measurer.font_generation();
 
@@ -397,6 +409,7 @@ impl StandardResolver {
                 !c.dirty.get()
                     && c.viewport_bits == viewport_bits
                     && c.design_tokens == design_tokens
+                    && c.direction == direction
                     && c.reduces_motion == reduces_motion
                     && c.font_generation == font_generation
                     && Rc::ptr_eq(&c.content, &reg.content)
@@ -454,6 +467,7 @@ impl StandardResolver {
                 dirty,
                 viewport_bits,
                 design_tokens,
+                direction,
                 reduces_motion,
                 font_generation,
                 content: Rc::clone(&reg.content),
@@ -881,11 +895,12 @@ impl StandardResolver {
                 (body_size.0 + arrow_size, body_size.1)
             };
 
-            // Position with flip detection
+            // Position with flip detection (resolve logical Start/End against active direction)
+            let physical_placement = reg.placement.resolve_for(crate::current_direction());
             let (x, y, resolved) = compute_anchored_position(
                 &anchor_bounds,
                 full_size,
-                reg.placement,
+                physical_placement,
                 reg.offset,
                 reg.flip,
                 viewport,
@@ -936,7 +951,7 @@ impl StandardResolver {
             let (x, y, _) = compute_anchored_position(
                 &anchor_bounds,
                 size,
-                reg.placement,
+                reg.placement.resolve_for(crate::current_direction()),
                 reg.offset,
                 reg.flip,
                 viewport,
@@ -997,7 +1012,7 @@ impl StandardResolver {
         let (x, y, _) = compute_anchored_position(
             &anchor,
             menu_size,
-            reg.placement,
+            reg.placement.resolve_for(crate::current_direction()),
             reg.offset,
             reg.flip,
             viewport,
@@ -1122,7 +1137,7 @@ impl StandardResolver {
         let (x, y, _) = compute_anchored_position(
             &anchor_bounds,
             dropdown_size,
-            reg.placement,
+            reg.placement.resolve_for(crate::current_direction()),
             reg.offset,
             reg.flip,
             viewport,
@@ -1179,7 +1194,7 @@ impl StandardResolver {
         let (x, y, _) = compute_anchored_position(
             &anchor_bounds,
             (bounds.width, bounds.height),
-            reg.placement,
+            reg.placement.resolve_for(crate::current_direction()),
             reg.offset,
             reg.flip,
             viewport,
@@ -1349,8 +1364,9 @@ impl OverlayResolver for StandardResolver {
                     continue;
                 };
                 let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
+                let anchor_dir = tree.resolved_direction(view_id);
 
-                let layer = match registration {
+                let layer = crate::with_resolved_direction(anchor_dir, || match registration {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
                     }
@@ -1379,7 +1395,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::ToastStack(reg) => {
                         self.resolve_toast_stack(key, reg, &mut measurer, viewport)
                     }
-                };
+                });
 
                 if let Some(layer) = layer {
                     layers.push(layer);
@@ -1430,7 +1446,9 @@ impl OverlayResolver for StandardResolver {
                     }
                 };
 
-                let layer = match registration {
+                let anchor_dir = parent_layer.tree.resolved_direction(view_id);
+
+                let layer = crate::with_resolved_direction(anchor_dir, || match registration {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
                     }
@@ -1459,7 +1477,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::ToastStack(reg) => {
                         self.resolve_toast_stack(key, reg, &mut measurer, viewport)
                     }
-                };
+                });
 
                 if let Some(layer) = layer {
                     // The layer keeps the link to the one it was opened
@@ -1529,8 +1547,9 @@ impl OverlayResolver for StandardResolver {
                     continue;
                 };
                 let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
+                let anchor_dir = tree.resolved_direction(view_id);
 
-                let entry = match registration {
+                let entry = crate::with_resolved_direction(anchor_dir, || match registration {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
                     }
@@ -1561,7 +1580,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::ToastStack(reg) => self
                         .resolve_toast_stack(key, reg, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
-                };
+                });
 
                 if let Some(entry) = entry {
                     entries.push(entry);
@@ -1616,7 +1635,9 @@ impl OverlayResolver for StandardResolver {
                     }
                 };
 
-                let entry = match registration {
+                let anchor_dir = parent_layer.tree.resolved_direction(view_id);
+
+                let entry = crate::with_resolved_direction(anchor_dir, || match registration {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
                     }
@@ -1647,7 +1668,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::ToastStack(reg) => self
                         .resolve_toast_stack(key, reg, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
-                };
+                });
 
                 if let Some(entry) = entry {
                     let linked = match entry {
@@ -1738,11 +1759,12 @@ impl OverlayResolver for StandardResolver {
                     .clip_to_bounds
                     .then(|| tree.rounded_clip_for_view(view_id))
                     .flatten();
-                Some((reg.clone(), bounds, rounded_clip))
+                let dir = tree.resolved_direction(view_id);
+                Some((reg.clone(), bounds, rounded_clip, dir))
             })
         };
 
-        let Some((reg, container_bounds, rounded_clip)) = found else {
+        let Some((reg, container_bounds, rounded_clip, nav_dir)) = found else {
             self.last_screen_transition.set(None);
             return ScreenTransitionResolution::Clear;
         };
@@ -1791,12 +1813,13 @@ impl OverlayResolver for StandardResolver {
                     // full-window). Release is idempotent in the engine, so
                     // re-emitting it while the spring runs is harmless.
                     let slide_width = region.map_or(viewport.0, |r| r.width).max(1.0);
+                    let sign = nav_dir.trailing_sign();
                     match drive.released.get() {
                         Some(velocity) => {
-                            ScreenTransitionResolution::Release(velocity / slide_width)
+                            ScreenTransitionResolution::Release((velocity * sign) / slide_width)
                         }
                         None => ScreenTransitionResolution::Drive(
-                            (drive.translation.get() / slide_width).clamp(0.0, 1.0),
+                            ((drive.translation.get() * sign) / slide_width).clamp(0.0, 1.0),
                         ),
                     }
                 }
@@ -1817,10 +1840,14 @@ impl OverlayResolver for StandardResolver {
             let mut measurer = text_measurer;
 
             let scale_factor = tree.scale_factor();
-            let Some(mut outgoing) = self.screen_tree((reg.outgoing)(), scale_factor) else {
-                return ScreenTransitionResolution::Clear;
-            };
-            let Some(mut incoming) = self.screen_tree((reg.incoming)(), scale_factor) else {
+            let (Some(mut outgoing), Some(mut incoming)) =
+                crate::with_resolved_direction(nav_dir, || {
+                    (
+                        self.screen_tree((reg.outgoing)(), scale_factor),
+                        self.screen_tree((reg.incoming)(), scale_factor),
+                    )
+                })
+            else {
                 return ScreenTransitionResolution::Clear;
             };
             if outgoing
@@ -1834,8 +1861,6 @@ impl OverlayResolver for StandardResolver {
             }
 
             self.last_screen_transition.set(Some(reg.id));
-            // `trailing_sign` defaults to +1.0 (LTR); RTL awaits the engine's
-            // queryable layout direction (RTL_SUPPORT.md, Layer 4).
             let mut transition = if reg.interactive.is_some() {
                 // Paused at progress 0 under the finger; Drive/Release own it
                 // from here.
@@ -1854,7 +1879,8 @@ impl OverlayResolver for StandardResolver {
                     reg.direction,
                     reg.transition,
                 )
-            };
+            }
+            .trailing_sign(nav_dir.trailing_sign());
             if let Some(r) = region {
                 transition = transition.region(r);
             }

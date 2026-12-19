@@ -276,8 +276,14 @@ fn apply_offsets(tree: &mut ViewTree, mut write: impl FnMut(&mut ViewTree, &str,
     for container in snapshot() {
         let state = container.signal().get_untracked();
         if let Some(content_key) = &container.content_key {
-            write(tree, content_key, -state.offset_x(), -state.offset());
+            write(
+                tree,
+                content_key,
+                state.child_translation_x(),
+                -state.offset(),
+            );
         }
+        let is_rtl = state.direction().is_rtl();
         for thumb in &container.thumbs {
             let (offset, max_scroll) = match thumb.axis {
                 ScrollAxis::Horizontal => (
@@ -294,7 +300,7 @@ fn apply_offsets(tree: &mut ViewTree, mut write: impl FnMut(&mut ViewTree, &str,
             }
             let along = (offset / max_scroll).clamp(0.0, 1.0) * thumb.travel;
             let (x, y) = match thumb.axis {
-                ScrollAxis::Horizontal => (along, 0.0),
+                ScrollAxis::Horizontal => (if is_rtl { -along } else { along }, 0.0),
                 ScrollAxis::Vertical | ScrollAxis::Both => (0.0, along),
             };
             write(tree, &thumb.holder_key, x, y);
@@ -366,7 +372,7 @@ fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
         let Some(extent) = container.extent else {
             continue;
         };
-        let Some((_, viewport)) = tree.view_by_key(&container.viewport_key) else {
+        let Some((viewport_id, viewport)) = tree.view_by_key(&container.viewport_key) else {
             continue;
         };
         let (content_w, content_h) = match extent {
@@ -377,6 +383,7 @@ fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
         };
         let before = container.signal().get_untracked();
         let mut after = before.clone();
+        after.set_direction(tree.resolved_direction(viewport_id));
         match container.controller.axis() {
             ScrollAxis::Vertical => after.set_vertical_bounds(content_h, viewport.height),
             ScrollAxis::Horizontal => after.set_horizontal_bounds(content_w, viewport.width),
@@ -431,8 +438,14 @@ fn snap_container_in_tree_or_overlays(tree: &mut ViewTree, container: &ScrollCon
 fn snap_container_offsets(tree: &mut ViewTree, container: &ScrollContainer) {
     let state = container.signal().get_untracked();
     if let Some(content_key) = &container.content_key {
-        snap_key_offset(tree, content_key, -state.offset_x(), -state.offset());
+        snap_key_offset(
+            tree,
+            content_key,
+            state.child_translation_x(),
+            -state.offset(),
+        );
     }
+    let is_rtl = state.direction().is_rtl();
     for thumb in &container.thumbs {
         let (offset, max_scroll) = match thumb.axis {
             ScrollAxis::Horizontal => (
@@ -449,7 +462,7 @@ fn snap_container_offsets(tree: &mut ViewTree, container: &ScrollContainer) {
         }
         let along = (offset / max_scroll).clamp(0.0, 1.0) * thumb.travel;
         let (x, y) = match thumb.axis {
-            ScrollAxis::Horizontal => (along, 0.0),
+            ScrollAxis::Horizontal => (if is_rtl { -along } else { along }, 0.0),
             ScrollAxis::Vertical | ScrollAxis::Both => (0.0, along),
         };
         snap_key_offset(tree, &thumb.holder_key, x, y);

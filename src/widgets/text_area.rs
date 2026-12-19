@@ -179,18 +179,21 @@ fn resize_grip(
 ) -> View {
     let size = GRIP_SIZE * density;
     let thickness = 1.0 * density;
+    let is_rtl = crate::current_direction().is_rtl();
 
-    // A hairline centred at `(c, c)`, rotated to run bottom-left → top-right.
+    // A hairline centred at `(c, c)` (mirrored horizontally in RTL so the
+    // diagonal runs down toward the bottom-inline-end corner).
     let line = |center: f32, length: f32| {
+        let x_center = if is_rtl { size - center } else { center };
         View::new()
             .style(
                 Style::new()
                     .position(Position::Absolute)
-                    .left(center - length / 2.0)
+                    .left(x_center - length / 2.0)
                     .top(center - thickness / 2.0)
                     .size(length, thickness)
                     .background(color)
-                    .rotate_degrees(-45.0)
+                    .rotate_degrees(if is_rtl { 45.0 } else { -45.0 })
                     .pointer_events(false),
             )
             .a11y_hidden(true)
@@ -201,7 +204,7 @@ fn resize_grip(
         .style(
             Style::new()
                 .position(Position::Absolute)
-                .right(0.0)
+                .inset_inline_end(0.0)
                 .bottom(0.0)
                 .size(size, size)
                 .cursor(CursorStyle::NsResize),
@@ -678,7 +681,7 @@ impl TextArea {
                     .style(
                         Style::new()
                             .position(Position::Absolute)
-                            .right(3.0)
+                            .inset_inline_end(3.0)
                             .top(thumb_top)
                             .width(4.0)
                             .height(thumb_h)

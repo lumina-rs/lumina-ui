@@ -290,7 +290,7 @@ impl Toggle {
         let mut knob_style = Style::new()
             .position(Position::Absolute)
             .size(kw, kh)
-            .left(knob_left)
+            .inset_inline_start(knob_left)
             .top(knob_top)
             .corner_radius(Radius::Px(knob_cr))
             .pointer_events(false);
@@ -322,7 +322,8 @@ impl Toggle {
             super::claim_scoped_key(&toggle_knob_key(&self.label), Some(&sig_hint))
         };
 
-        let mut knob_selected = StyleOverride::new().translation(delta_x, 0.0);
+        let rtl_sign = crate::current_direction().trailing_sign();
+        let mut knob_selected = StyleOverride::new().translation(delta_x * rtl_sign, 0.0);
         if let Some(on_knob) = tc.on_knob_color {
             let on_knob_bg = if self.disabled {
                 on_knob.with_alpha(on_knob.a * 0.7)

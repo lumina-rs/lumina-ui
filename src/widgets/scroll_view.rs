@@ -539,6 +539,7 @@ impl ScrollViewBuilder {
             let before = scroll_signal.get_untracked();
             let mut state = before.clone();
             state.set_overscroll_mode(overscroll_mode);
+            state.set_direction(crate::current_direction());
             if !external_bounds {
                 state.set_bounds(
                     self.content_width.unwrap_or(state.content_width()),
@@ -717,6 +718,11 @@ impl ScrollViewBuilder {
                 // Calculate new offset values
                 let mut new_offset = old_offset;
                 let mut new_offset_x = old_offset_x;
+                let inline_sign = if scroll.direction().is_rtl() {
+                    -1.0
+                } else {
+                    1.0
+                };
 
                 match (axis, key) {
                     // Vertical keys (for Vertical and Both)
@@ -733,12 +739,13 @@ impl ScrollViewBuilder {
                     (ScrollAxis::Vertical, Key::Home) => new_offset = 0.0,
                     (ScrollAxis::Vertical, Key::End) => new_offset = max_scroll_v,
 
-                    // Horizontal keys (for Horizontal and Both)
+                    // Horizontal keys (for Horizontal and Both): Left/Right move
+                    // visually left/right, which flips logical offset sign in RTL.
                     (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Left) => {
-                        new_offset_x -= line_scroll
+                        new_offset_x -= line_scroll * inline_sign
                     }
                     (ScrollAxis::Horizontal | ScrollAxis::Both, Key::Right) => {
-                        new_offset_x += line_scroll
+                        new_offset_x += line_scroll * inline_sign
                     }
                     (ScrollAxis::Horizontal, Key::Home) => new_offset_x = 0.0,
                     (ScrollAxis::Horizontal, Key::End) => new_offset_x = max_scroll_h,
@@ -789,25 +796,26 @@ impl ScrollViewBuilder {
         // offset moves its children and glow ticks never invalidate `outer`'s
         // content-layer cache.
         let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
-        let (gutter_top, gutter_right, gutter_bottom, gutter_left) = if self.show_scrollbar {
-            match (self.scrollbar_gutter, axis) {
-                (ScrollbarGutter::Stable, ScrollAxis::Vertical) => (0.0, gutter_px, 0.0, 0.0),
-                (ScrollbarGutter::Stable, ScrollAxis::Horizontal) => (0.0, 0.0, gutter_px, 0.0),
-                (ScrollbarGutter::Stable, ScrollAxis::Both) => (0.0, gutter_px, gutter_px, 0.0),
-                (ScrollbarGutter::StableBothEdges, ScrollAxis::Vertical) => {
-                    (0.0, gutter_px, 0.0, gutter_px)
+        let (gutter_top, gutter_inline_end, gutter_bottom, gutter_inline_start) =
+            if self.show_scrollbar {
+                match (self.scrollbar_gutter, axis) {
+                    (ScrollbarGutter::Stable, ScrollAxis::Vertical) => (0.0, gutter_px, 0.0, 0.0),
+                    (ScrollbarGutter::Stable, ScrollAxis::Horizontal) => (0.0, 0.0, gutter_px, 0.0),
+                    (ScrollbarGutter::Stable, ScrollAxis::Both) => (0.0, gutter_px, gutter_px, 0.0),
+                    (ScrollbarGutter::StableBothEdges, ScrollAxis::Vertical) => {
+                        (0.0, gutter_px, 0.0, gutter_px)
+                    }
+                    (ScrollbarGutter::StableBothEdges, ScrollAxis::Horizontal) => {
+                        (gutter_px, 0.0, gutter_px, 0.0)
+                    }
+                    (ScrollbarGutter::StableBothEdges, ScrollAxis::Both) => {
+                        (gutter_px, gutter_px, gutter_px, gutter_px)
+                    }
+                    (ScrollbarGutter::Overlay, _) => (0.0, 0.0, 0.0, 0.0),
                 }
-                (ScrollbarGutter::StableBothEdges, ScrollAxis::Horizontal) => {
-                    (gutter_px, 0.0, gutter_px, 0.0)
-                }
-                (ScrollbarGutter::StableBothEdges, ScrollAxis::Both) => {
-                    (gutter_px, gutter_px, gutter_px, gutter_px)
-                }
-                (ScrollbarGutter::Overlay, _) => (0.0, 0.0, 0.0, 0.0),
-            }
-        } else {
-            (0.0, 0.0, 0.0, 0.0)
-        };
+            } else {
+                (0.0, 0.0, 0.0, 0.0)
+            };
 
         let glow_overlay = if overscroll_mode == ScrollOverscroll::Glow
             && let Some(scroll_signal) = self.scroll.clone()
@@ -916,8 +924,8 @@ impl ScrollViewBuilder {
                         Style::new()
                             .position(Position::Absolute)
                             .top(gutter_top)
-                            .left(gutter_left)
-                            .right(gutter_right)
+                            .inset_inline_start(gutter_inline_start)
+                            .inset_inline_end(gutter_inline_end)
                             .bottom(gutter_bottom)
                             .z_index(5.0)
                             .exclude_from_scroll_cache(true)
@@ -1038,10 +1046,11 @@ impl ScrollViewBuilder {
                         scrollbar_h.clone(),
                         key_prefix,
                     ) {
-                        if gutter_left > 0.0 || gutter_right > 0.0 {
-                            parts.view = parts
-                                .view
-                                .with_style(|s| s.left(gutter_left).right(gutter_right));
+                        if gutter_inline_start > 0.0 || gutter_inline_end > 0.0 {
+                            parts.view = parts.view.with_style(|s| {
+                                s.inset_inline_start(gutter_inline_start)
+                                    .inset_inline_end(gutter_inline_end)
+                            });
                         }
                         thumbs.push(parts.thumb);
                         fades.push(parts.fade);
@@ -1150,14 +1159,14 @@ impl ScrollViewBuilder {
         if gutter_top > 0.0 {
             container_style = container_style.padding_top(Space::Px(gutter_top));
         }
-        if gutter_right > 0.0 {
-            container_style = container_style.padding_right(Space::Px(gutter_right));
+        if gutter_inline_end > 0.0 {
+            container_style = container_style.padding_inline_end(Space::Px(gutter_inline_end));
         }
         if gutter_bottom > 0.0 {
             container_style = container_style.padding_bottom(Space::Px(gutter_bottom));
         }
-        if gutter_left > 0.0 {
-            container_style = container_style.padding_left(Space::Px(gutter_left));
+        if gutter_inline_start > 0.0 {
+            container_style = container_style.padding_inline_start(Space::Px(gutter_inline_start));
         }
 
         View::new()

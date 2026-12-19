@@ -196,6 +196,9 @@ pub(crate) struct NavState {
     submenu_signals: Rc<Vec<Option<Signal<bool>>>>,
     /// Per-entry submenu nav context for keyboard delegation into open submenus.
     submenu_nav: Rc<Vec<Option<SubmenuNav>>>,
+    /// Whether this menu was built in an RTL direction context (flips Left/Right
+    /// submenu open/close keys).
+    rtl: bool,
 }
 
 /// Pre-computed navigation context for a child submenu, allowing the parent
@@ -319,6 +322,7 @@ impl NavState {
             item_actions: Rc::new(item_actions),
             submenu_signals: Rc::new(submenu_signals),
             submenu_nav: Rc::new(submenu_nav),
+            rtl: crate::current_direction().is_rtl(),
         }
     }
 
@@ -329,6 +333,9 @@ impl NavState {
     /// (menu bar titles, select triggers) that need to drive navigation into
     /// a menu living in an overlay (which can't receive focus directly).
     pub(crate) fn handle_key(&self, key: Key) -> EventResult {
+        let open_sub_key = if self.rtl { Key::Left } else { Key::Right };
+        let close_sub_key = if self.rtl { Key::Right } else { Key::Left };
+
         // Check if a child submenu is currently open — delegate into it
         let highlighted_idx = self.highlighted.get();
         if let Some(idx) = highlighted_idx {
@@ -373,7 +380,7 @@ impl NavState {
                         self.highlighted.set(None);
                         return EventResult::Consume;
                     }
-                    Key::Left | Key::Escape => {
+                    k if k == close_sub_key || k == Key::Escape => {
                         tracing::debug!(?key, "menu: submenu closed");
                         sub.visible.set(false);
                         sub.highlighted.set(None);
@@ -440,7 +447,7 @@ impl NavState {
                     EventResult::Propagate
                 }
             }
-            Key::Right => {
+            k if k == open_sub_key => {
                 if let Some(target) = self.highlighted.get()
                     && let Some(Some(sub)) = self.submenu_nav.get(target)
                 {
@@ -454,11 +461,10 @@ impl NavState {
                 }
                 EventResult::Propagate
             }
-            Key::Left => {
-                // Propagate so the caller (e.g., menu bar) can handle Left
-                // for title switching. Submenu close is handled above in the
-                // active_sub delegation, so this only runs when no submenu
-                // is active.
+            k if k == close_sub_key => {
+                // Propagate so the caller (e.g., menu bar) can handle title
+                // switching. Submenu close is handled above in the active_sub
+                // delegation, so this only runs when no submenu is active.
                 EventResult::Propagate
             }
             _ => {
@@ -1348,8 +1354,7 @@ fn build_menu_item(
         .row()
         .gap(Space::Px(0.0))
         .align(AlignItems::Center)
-        .padding_left(Space::Px(tc.item_padding))
-        .padding_right(Space::Px(tc.item_padding))
+        .padding_inline(Space::Px(tc.item_padding))
         .background(item_bg)
         .text_color(item_text.unwrap_or(tc.text));
 
@@ -1360,8 +1365,7 @@ fn build_menu_item(
     // Corner radius handling
     if inset > 0.0 {
         item_style = item_style
-            .margin_left(inset)
-            .margin_right(inset)
+            .margin_inline(inset)
             .corner_radius(Radius::Px(tc.item_radius));
     } else {
         let r = tc.item_radius;
@@ -1452,7 +1456,7 @@ fn build_menu_item(
                 .truncate()
                 .typography(tc.font.with_size(tc.font.size - 1.0))
                 .text_color(shortcut_color)
-                .style(Style::new().margin_left(24.0).pointer_events(false)),
+                .style(Style::new().margin_inline_start(24.0).pointer_events(false)),
         );
     }
 
@@ -1470,8 +1474,9 @@ fn build_menu_item(
         let chevron_view = icon(chevron_source)
             .size(tc.font.size + 2.0)
             .color(chevron_color)
+            .mirror_in_rtl(true)
             .build()
-            .with_style(|s| s.margin_left(12.0).pointer_events(false));
+            .with_style(|s| s.margin_inline_start(12.0).pointer_events(false));
         children.push(chevron_view);
     }
 
@@ -1681,9 +1686,7 @@ fn build_separator(tc: &MenuThemeColors) -> View {
         .pointer_events(false);
 
     if tc.separator_inset > 0.0 {
-        container_style = container_style
-            .padding_left(Space::Px(tc.separator_inset))
-            .padding_right(Space::Px(tc.separator_inset));
+        container_style = container_style.padding_inline(Space::Px(tc.separator_inset));
     }
 
     View::new()
@@ -1697,8 +1700,7 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
     let mut style = Style::new()
         .height(tc.item_height)
         .align(AlignItems::Center)
-        .padding_left(Space::Px(tc.item_padding))
-        .padding_right(Space::Px(tc.item_padding))
+        .padding_inline(Space::Px(tc.item_padding))
         .pointer_events(false);
 
     if tc.section_padding_top > 0.0 {
@@ -1706,9 +1708,7 @@ fn build_section_header(label: &str, tc: &MenuThemeColors) -> View {
     }
 
     if tc.highlight_inset > 0.0 {
-        style = style
-            .margin_left(tc.highlight_inset)
-            .margin_right(tc.highlight_inset);
+        style = style.margin_inline(tc.highlight_inset);
     }
 
     let mut view = View::new()
@@ -2017,8 +2017,21 @@ impl MenuBar {
 
         // Direction-dependent keys: "primary" axis moves between titles,
         // "secondary" axis is unused at the bar level (handled by dropdown menus).
-        let key_prev = if is_vertical { Key::Up } else { Key::Left };
-        let key_next = if is_vertical { Key::Down } else { Key::Right };
+        let is_rtl = crate::current_direction().is_rtl();
+        let key_prev = if is_vertical {
+            Key::Up
+        } else if is_rtl {
+            Key::Right
+        } else {
+            Key::Left
+        };
+        let key_next = if is_vertical {
+            Key::Down
+        } else if is_rtl {
+            Key::Left
+        } else {
+            Key::Right
+        };
 
         // Dropdown placement: below for horizontal, to the right for vertical.
         let dropdown_placement = if is_vertical {
@@ -2104,8 +2117,7 @@ impl MenuBar {
                 // Text title (original behavior)
                 let title_style = Style::new()
                     .height(tc.height)
-                    .padding_left(Space::Px(tc.title_padding))
-                    .padding_right(Space::Px(tc.title_padding))
+                    .padding_inline(Space::Px(tc.title_padding))
                     .align(AlignItems::Center)
                     .center()
                     .cursor(CursorStyle::Pointer);
@@ -2304,7 +2316,7 @@ impl MenuBar {
 
         if tc.border_width > 0.0 {
             bar_style = if is_vertical {
-                bar_style.border_right(tc.border_width, tc.border_color)
+                bar_style.border_inline_end(tc.border_width, tc.border_color)
             } else {
                 bar_style.border_bottom(tc.border_width, tc.border_color)
             };

@@ -749,8 +749,7 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
             };
 
             let mut btn_style = Style::new()
-                .padding_left(Space::Px(tc.item_padding))
-                .padding_right(Space::Px(tc.item_padding))
+                .padding_inline(Space::Px(tc.item_padding))
                 .height(tc.height - ITEM_INSET * 2.0)
                 .center()
                 .corner_radius(Radius::Px(tc.item_radius));
@@ -860,8 +859,7 @@ fn bar_label(text: &str, tc: &ToolbarThemeData) -> View {
     View::new()
         .style(
             Style::new()
-                .padding_left(Space::Px(tc.item_padding))
-                .padding_right(Space::Px(tc.item_padding))
+                .padding_inline(Space::Px(tc.item_padding))
                 .height(tc.height - ITEM_INSET * 2.0)
                 .center(),
         )
@@ -940,8 +938,7 @@ impl Toolbar {
             .align(AlignItems::Center)
             .height(tc.height)
             .flex_shrink(0.0)
-            .padding_left(Space::Px(padding_horizontal))
-            .padding_right(Space::Px(padding_horizontal))
+            .padding_inline(Space::Px(padding_horizontal))
             .gap(Space::Px(tc.item_gap));
 
         let bar_style = if let Some(mut material) = tc.material.clone() {

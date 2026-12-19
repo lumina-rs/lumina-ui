@@ -205,7 +205,7 @@ pub(super) fn collapsible_section(
                 .column()
                 .gap(style.body_gap)
                 .padding_top(style.body_padding_top)
-                .padding_left(style.body_padding_left),
+                .padding_inline_start(style.body_padding_left),
         )
         .children(children);
 

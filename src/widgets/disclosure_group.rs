@@ -209,13 +209,19 @@ impl DisclosureGroup {
         // A fixed slot keeps titles aligned when sibling groups mix glyph
         // and SVG chevrons.
         let slot = tc.font.size;
+        let open_deg = if crate::current_direction().is_rtl() {
+            -90.0
+        } else {
+            90.0
+        };
         let chevron = icon(chevron_source)
             .size(tc.font.size)
             .color(chevron_color)
+            .mirror_in_rtl(true)
             .build()
             .key(chevron_key.clone())
             .with_style(move |s| s.width(slot).pointer_events(false))
-            .selected_style(StyleOverride::new().rotation_degrees(90.0));
+            .selected_style(StyleOverride::new().rotation_degrees(open_deg));
 
         crate::register_post_build(move |ctx| {
             ctx.set_selected(chevron_key.clone(), is_open);
@@ -310,7 +316,7 @@ impl DisclosureGroup {
         // beneath a collapsed header.
         let body = (self.body)().with_style(move |s| {
             s.padding_top(Space::Px(tc.body_gap * density))
-                .padding_left(Space::Px(tc.header_padding_h * density))
+                .padding_inline_start(Space::Px(tc.header_padding_h * density))
         });
         let drawer = collapsible(is_open, body).key(body_key).build();
 

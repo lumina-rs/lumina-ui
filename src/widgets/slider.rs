@@ -361,6 +361,7 @@ impl Slider {
         let track_y = (container_height - td.track_height) / 2.0;
 
         let track_wrapper = Style::new()
+            .row()
             .position(Position::Absolute)
             .top(track_y)
             .left(0.0)
@@ -464,7 +465,7 @@ impl Slider {
             .corner_radius(Radius::Px(effective_idle.size / 2.0))
             .cursor(cursor)
             .flex_shrink(0.0)
-            .margin_left(-effective_idle.size / 2.0);
+            .margin_inline_start(-effective_idle.size / 2.0);
 
         if let Some(gloss) = &td.thumb_gloss {
             let g = if disabled {
@@ -551,14 +552,20 @@ impl Slider {
         if !disabled {
             let on_change: Option<Rc<dyn Fn(f32)>> =
                 self.on_change.map(|f| Rc::from(f) as Rc<dyn Fn(f32)>);
+            let is_rtl = crate::current_direction().is_rtl();
 
             container = container
                 .on_pointer_down({
                     let value_signal = value_signal.clone();
                     let on_change = on_change.clone();
                     move |e: &PointerEvent| {
+                        let effective_x = if is_rtl {
+                            e.view_width - e.local_x
+                        } else {
+                            e.local_x
+                        };
                         let new_val = value_from_pointer(
-                            e.local_x,
+                            effective_x,
                             e.view_width,
                             thumb_radius,
                             min,
@@ -577,8 +584,13 @@ impl Slider {
                     let on_change = on_change.clone();
                     move |e: &PointerEvent| {
                         if e.buttons_down & 1 != 0 {
+                            let effective_x = if is_rtl {
+                                e.view_width - e.local_x
+                            } else {
+                                e.local_x
+                            };
                             let new_val = value_from_pointer(
-                                e.local_x,
+                                effective_x,
                                 e.view_width,
                                 thumb_radius,
                                 min,
@@ -602,16 +614,15 @@ impl Slider {
                     } else {
                         (max - min) * KEY_STEP_FRACTION
                     };
+                    let h_unit = if is_rtl { -unit } else { unit };
                     let page = ((max - min) * PAGE_STEP_FRACTION).max(unit);
                     move |e: &KeyEvent| {
                         let current = value_signal.get_untracked();
                         let new_val = match e.key() {
-                            Some(Key::Right | Key::Up) => {
-                                value_from_key(current, unit, min, max, step)
-                            }
-                            Some(Key::Left | Key::Down) => {
-                                value_from_key(current, -unit, min, max, step)
-                            }
+                            Some(Key::Right) => value_from_key(current, h_unit, min, max, step),
+                            Some(Key::Left) => value_from_key(current, -h_unit, min, max, step),
+                            Some(Key::Up) => value_from_key(current, unit, min, max, step),
+                            Some(Key::Down) => value_from_key(current, -unit, min, max, step),
                             Some(Key::PageUp) => value_from_key(current, page, min, max, step),
                             Some(Key::PageDown) => value_from_key(current, -page, min, max, step),
                             Some(Key::Home) => min,

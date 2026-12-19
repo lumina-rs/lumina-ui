@@ -780,8 +780,8 @@ impl Select {
             .align(AlignItems::Center)
             .justify(JustifyContent::SpaceBetween)
             .gap(Space::Px(tc.label_gap))
-            .padding_left(Space::Px(tc.padding_horizontal))
-            .padding_right(Space::Px(if has_cap { 0.0 } else { tc.padding_horizontal }))
+            .padding_inline_start(Space::Px(tc.padding_horizontal))
+            .padding_inline_end(Space::Px(if has_cap { 0.0 } else { tc.padding_horizontal }))
             .border(tc.border_width, border_color)
             .corner_radius(Radius::Px(tc.corner_radius));
         trigger_style = match &trigger_gloss {

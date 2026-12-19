@@ -955,13 +955,26 @@ fn attach_drawer_open_pan(host: View, reg: &PresentationRegistration, key: &str)
     let drag = reg.drag.clone();
     let release = reg.drag_release.clone();
 
+    // Preserve an explicit `direction` on `host` onto the wrapper so both
+    // `PanEdge::Leading`/`Trailing` on the wrapper and the sibling
+    // presentation carrier resolve against the host's direction (not LTR).
+    let mut host_dir = None;
+    let host = host.with_style(|s| {
+        host_dir = s.direction;
+        s
+    });
+    let mut wrapper_style = Style::new().width_percent(100.0).height_percent(100.0);
+    if let Some(dir) = host_dir {
+        wrapper_style = wrapper_style.direction(dir);
+    }
+
     // The wrapper fills its parent so the edge strip sits on the real screen
     // edge, and carries a stable key so the engine can migrate an in-flight
     // pan across a rebuild (overlay keys are counter-reset per build cycle, so
     // this pairs with the carrier's).
     View::new()
         .key(format!("{key}__edge-open"))
-        .style(Style::new().width_percent(100.0).height_percent(100.0))
+        .style(wrapper_style)
         .child(host)
         .on_pan(
             PanGesture::new(axis).from_edge(pan_edge),

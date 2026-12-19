@@ -550,8 +550,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
                             Style::new()
                                 .row()
                                 .width(w)
-                                .padding_left(Space::Px(tc.cell_padding_h))
-                                .padding_right(Space::Px(tc.cell_padding_h))
+                                .padding_inline(Space::Px(tc.cell_padding_h))
                                 .padding_top(Space::Px(tc.cell_padding_v))
                                 .padding_bottom(Space::Px(tc.cell_padding_v))
                                 .align(AlignItems::Center)
@@ -838,8 +837,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
                 .row()
                 .align(AlignItems::Center)
                 .gap(Space::Px(4.0))
-                .padding_left(Space::Px(tc.cell_padding_h))
-                .padding_right(Space::Px(tc.cell_padding_h));
+                .padding_inline(Space::Px(tc.cell_padding_h));
 
             if col.sortable {
                 cell_style = cell_style.cursor(CursorStyle::Pointer);
@@ -884,13 +882,14 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
                     let min_w = col.min_width;
                     let max_w = col.max_width;
 
+                    let rtl_sign = crate::current_direction().trailing_sign();
                     let handle = View::new()
                         .style(
                             Style::new()
                                 .position(Position::Absolute)
                                 .width(handle_w)
                                 .height(tc.header_height)
-                                .right(-(handle_w - tc.border_width) / 2.0)
+                                .inset_inline_end(-(handle_w - tc.border_width) / 2.0)
                                 .top(0.0)
                                 .cursor(CursorStyle::ColResize)
                                 .z_index(5.0),
@@ -902,7 +901,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
                             let sig = widths_sig.clone();
                             move |e: &PointerEvent| {
                                 if e.buttons_down & 1 != 0 {
-                                    let delta = e.local_x - handle_w / 2.0;
+                                    let delta = (e.local_x - handle_w / 2.0) * rtl_sign;
                                     sig.update(|widths| {
                                         if col_idx < widths.len() {
                                             widths[col_idx] =

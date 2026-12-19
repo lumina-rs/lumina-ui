@@ -127,6 +127,7 @@ pub struct Icon {
     size: f32,
     color: Option<Color>,
     theme_colors: Option<IconThemeColors>,
+    mirror_in_rtl: bool,
 }
 
 /// Creates an icon widget builder.
@@ -145,6 +146,7 @@ pub fn icon(source: IconSource) -> Icon {
         size: 24.0,
         color: None,
         theme_colors: None,
+        mirror_in_rtl: false,
     }
 }
 
@@ -175,28 +177,87 @@ impl Icon {
         self
     }
 
+    /// Mirrors this icon horizontally when built inside an RTL direction scope.
+    ///
+    /// Use for directional semantics (back/forward arrows, chevrons, list
+    /// indent, sidebar toggles). Non-directional icons (checkmarks, clocks,
+    /// media playback controls) should leave this `false` (default).
+    pub fn mirror_in_rtl(mut self, mirror: bool) -> Self {
+        self.mirror_in_rtl = mirror;
+        self
+    }
+
     /// Builds the icon into a [`View`].
     pub fn build(self) -> View {
         let theme_colors = self
             .theme_colors
             .unwrap_or_else(|| IconThemeColors::from_theme(&*ThemeContext::current_theme()));
         let color = self.color.unwrap_or(theme_colors.text);
+        let flip_rtl = self.mirror_in_rtl && crate::current_direction().is_rtl();
 
         match self.source {
-            IconSource::Glyph(ch) => View::new()
-                .text(ch.to_string())
-                .font_size(self.size)
-                .text_color(color)
-                .text_centered()
-                .with_style(|s| s.height(self.size)),
-            IconSource::Texture(texture_id) => View::new()
-                .image_template(texture_id)
-                .with_style(|s| s.width(self.size).height(self.size).background(color)),
+            IconSource::Glyph(ch) => {
+                let ch = if flip_rtl {
+                    mirror_directional_glyph(ch)
+                } else {
+                    ch
+                };
+                View::new()
+                    .text(ch.to_string())
+                    .font_size(self.size)
+                    .text_color(color)
+                    .text_centered()
+                    .with_style(|s| s.height(self.size))
+            }
+            IconSource::Texture(texture_id) => {
+                View::new().image_template(texture_id).with_style(|s| {
+                    let s = s.width(self.size).height(self.size).background(color);
+                    if flip_rtl {
+                        s.scale_3d(-1.0, 1.0, 1.0)
+                    } else {
+                        s
+                    }
+                })
+            }
             #[cfg(feature = "svg")]
             IconSource::Svg(svg_bytes) => View::new()
                 .svg_image(white_filled(svg_bytes), true)
-                .with_style(|s| s.width(self.size).height(self.size).background(color)),
+                .with_style(|s| {
+                    let s = s.width(self.size).height(self.size).background(color);
+                    if flip_rtl {
+                        s.scale_3d(-1.0, 1.0, 1.0)
+                    } else {
+                        s
+                    }
+                }),
         }
+    }
+}
+
+/// Mirrors common directional Unicode icon glyphs for RTL layouts.
+pub(crate) fn mirror_directional_glyph(ch: char) -> char {
+    match ch {
+        '←' => '→',
+        '→' => '←',
+        '‹' => '›',
+        '›' => '‹',
+        '«' => '»',
+        '»' => '«',
+        '▸' => '◂',
+        '◂' => '▸',
+        '▶' => '◀',
+        '◀' => '▶',
+        '►' => '◄',
+        '◄' => '►',
+        '↩' => '↪',
+        '↪' => '↩',
+        '<' => '>',
+        '>' => '<',
+        '[' => ']',
+        ']' => '[',
+        '(' => ')',
+        ')' => '(',
+        other => other,
     }
 }
 

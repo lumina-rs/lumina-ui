@@ -1115,6 +1115,7 @@ pub struct AppBuilder {
     /// not when `on_interval` is called.
     intervals: Vec<(Duration, Box<dyn FnMut()>)>,
     scrollable: bool,
+    direction: Option<lumina::Direction>,
     continuous_redraw: bool,
     /// Optional explicit target FPS for the profiler panel (defaults to the
     /// active monitor's refresh rate, or 60 fps if unavailable).
@@ -1220,6 +1221,7 @@ impl AppBuilder {
             frame_fns: Vec::new(),
             intervals: Vec::new(),
             scrollable: false,
+            direction: None,
             continuous_redraw: false,
             profiler_target_fps: None,
             devtools_port: None,
@@ -1835,6 +1837,16 @@ impl AppBuilder {
         self
     }
 
+    /// Sets the root layout and text direction for the application.
+    ///
+    /// Propagates the direction to both the ambient [`current_direction`](crate::current_direction)
+    /// scope during view building and the root `View`'s [`Style::direction`](lumina::Style::direction).
+    /// Defaults to left-to-right when unset.
+    pub fn direction(mut self, direction: lumina::Direction) -> Self {
+        self.direction = Some(direction);
+        self
+    }
+
     /// Runs the application.
     ///
     /// On desktop, if `--snap <path>` (or `LUMINA_CAPTURE_PNG=<path>`) is
@@ -1984,6 +1996,7 @@ impl AppBuilder {
             intervals,
             renderer_config: self.renderer_config,
             scroll_signal,
+            direction: self.direction,
             pending_resize: None,
             rendering: false,
             #[cfg(not(target_arch = "wasm32"))]
@@ -2184,6 +2197,7 @@ struct RunnerState {
 
     // Auto-scroll: `Some` exactly when the builder's `scroll` was on.
     scroll_signal: Option<Signal<crate::ScrollState>>,
+    direction: Option<lumina::Direction>,
 
     // Pending resize — stored in Resized, applied in RedrawRequested.
     // surface.configure() panics if a SurfaceTexture is alive, so we can't
@@ -2334,6 +2348,7 @@ impl RunnerState {
         #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
         let scroll_signal = self.scroll_signal.clone();
+        let direction = self.direction;
         let blink_tick = self.blink_tick.clone();
 
         self._build_effect = Some(Effect::new(move || {
@@ -2352,7 +2367,19 @@ impl RunnerState {
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
             };
-            let view = crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref());
+            let view = match direction {
+                Some(dir) => crate::with_direction(dir, || {
+                    crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref())
+                        .with_style(|s| {
+                            if s.direction.is_none() {
+                                s.direction(dir)
+                            } else {
+                                s
+                            }
+                        })
+                }),
+                None => crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref()),
+            };
             *pending_view.borrow_mut() = Some(view);
             needs_rebuild.set(true);
         }));
@@ -3977,23 +4004,32 @@ fn reveal_in_tree(tree: &ViewTree, key: &str, visible: lumina::Rect) {
         };
 
         let mut state = signal.get();
+        let is_rtl = state.direction().is_rtl();
         // Clamp-aware application: predict the actual shift so outer
         // containers pick up what an inner container couldn't reveal.
         let max_y = (state.content_height() - state.viewport_height()).max(0.0);
         let max_x = (state.content_width() - state.viewport_width()).max(0.0);
+        let logical_dx = if is_rtl { -dx } else { dx };
         let applied_y = (state.offset() + dy).clamp(0.0, max_y) - state.offset();
-        let applied_x = (state.offset_x() + dx).clamp(0.0, max_x) - state.offset_x();
-        if applied_x == 0.0 && applied_y == 0.0 {
+        let applied_logical_x =
+            (state.offset_x() + logical_dx).clamp(0.0, max_x) - state.offset_x();
+        if applied_logical_x == 0.0 && applied_y == 0.0 {
             continue;
         }
         if applied_y != 0.0 {
             state.scroll_to(state.offset() + applied_y, true);
         }
-        if applied_x != 0.0 {
-            state.scroll_to_x(state.offset_x() + applied_x, true);
+        if applied_logical_x != 0.0 {
+            state.scroll_to_x(state.offset_x() + applied_logical_x, true);
         }
         signal.set(state);
-        rect.x -= applied_x;
+        // In LTR, +offset_x shifts content left (-x); in RTL, +offset_x shifts content right (+x).
+        let physical_dx = if is_rtl {
+            -applied_logical_x
+        } else {
+            applied_logical_x
+        };
+        rect.x -= physical_dx;
         rect.y -= applied_y;
     }
 }

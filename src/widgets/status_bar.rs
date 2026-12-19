@@ -166,8 +166,7 @@ impl StatusBar {
             .align(AlignItems::Center)
             .height(tc.height)
             .flex_shrink(0.0)
-            .padding_left(Space::Px(tc.padding_horizontal))
-            .padding_right(Space::Px(tc.padding_horizontal))
+            .padding_inline(Space::Px(tc.padding_horizontal))
             .gap(Space::Px(tc.item_gap));
 
         let bar_style = if let Some(mut material) = tc.material.clone() {

@@ -19,7 +19,10 @@ use crate::widgets::validation::ValidationResult;
 pub(crate) enum EditMode<'a> {
     /// Single-line text input: Enter triggers `on_submit`, Up/Down jump to
     /// document start/end, and Tab propagates for focus navigation.
-    SingleLine { on_submit: Option<&'a dyn Fn(&str)> },
+    SingleLine {
+        on_submit: Option<&'a dyn Fn(&str)>,
+        text_key: Option<&'a str>,
+    },
     /// Multi-line text area: Enter inserts `\n`, Tab inserts four spaces, and
     /// Up/Down move between visual rows of `text_key`.
     MultiLine { text_key: &'a str },
@@ -37,14 +40,19 @@ pub(crate) fn apply_edit_action(
     mode: EditMode<'_>,
 ) -> bool {
     let collapse_lines = matches!(mode, EditMode::Numeric);
+    let text_key = match mode {
+        EditMode::SingleLine { text_key, .. } => text_key,
+        EditMode::MultiLine { text_key } => Some(text_key),
+        EditMode::Numeric => None,
+    };
 
     match action {
         // --- Cursor movement ---
         TextEditAction::Left => {
             state.with_field(|f| {
                 let pos = f.cursor();
-                if pos > 0 {
-                    let new = prev_grapheme(f.text(), pos);
+                let new = step_horizontal(f.text(), pos, text_key, false);
+                if new != pos || f.has_selection() {
                     f.set_cursor(new);
                 }
             });
@@ -53,9 +61,8 @@ pub(crate) fn apply_edit_action(
         TextEditAction::Right => {
             state.with_field(|f| {
                 let pos = f.cursor();
-                let len = f.text().len();
-                if pos < len {
-                    let new = next_grapheme(f.text(), pos);
+                let new = step_horizontal(f.text(), pos, text_key, true);
+                if new != pos || f.has_selection() {
                     f.set_cursor(new);
                 }
             });
@@ -63,14 +70,14 @@ pub(crate) fn apply_edit_action(
         }
         TextEditAction::WordLeft => {
             state.with_field(|f| {
-                let new = prev_word(f.text(), f.cursor());
+                let new = step_word_horizontal(f.text(), f.cursor(), text_key, false);
                 f.set_cursor(new);
             });
             true
         }
         TextEditAction::WordRight => {
             state.with_field(|f| {
-                let new = next_word(f.text(), f.cursor());
+                let new = step_word_horizontal(f.text(), f.cursor(), text_key, true);
                 f.set_cursor(new);
             });
             true
@@ -113,7 +120,7 @@ pub(crate) fn apply_edit_action(
         TextEditAction::SelectLeft => {
             state.with_field(|f| {
                 let sel = f.selection();
-                let new_active = prev_grapheme(f.text(), sel.active);
+                let new_active = step_horizontal(f.text(), sel.active, text_key, false);
                 f.set_selection(sel.anchor, new_active);
             });
             true
@@ -121,7 +128,7 @@ pub(crate) fn apply_edit_action(
         TextEditAction::SelectRight => {
             state.with_field(|f| {
                 let sel = f.selection();
-                let new_active = next_grapheme(f.text(), sel.active);
+                let new_active = step_horizontal(f.text(), sel.active, text_key, true);
                 f.set_selection(sel.anchor, new_active);
             });
             true
@@ -129,7 +136,7 @@ pub(crate) fn apply_edit_action(
         TextEditAction::SelectWordLeft => {
             state.with_field(|f| {
                 let sel = f.selection();
-                let new_active = prev_word(f.text(), sel.active);
+                let new_active = step_word_horizontal(f.text(), sel.active, text_key, false);
                 f.set_selection(sel.anchor, new_active);
             });
             true
@@ -137,7 +144,7 @@ pub(crate) fn apply_edit_action(
         TextEditAction::SelectWordRight => {
             state.with_field(|f| {
                 let sel = f.selection();
-                let new_active = next_word(f.text(), sel.active);
+                let new_active = step_word_horizontal(f.text(), sel.active, text_key, true);
                 f.set_selection(sel.anchor, new_active);
             });
             true
@@ -325,7 +332,7 @@ pub(crate) fn apply_edit_action(
 
         // --- Mode-specific actions ---
         TextEditAction::InsertNewline => match mode {
-            EditMode::SingleLine { on_submit } => {
+            EditMode::SingleLine { on_submit, .. } => {
                 if let Some(cb) = on_submit {
                     cb(&state.get_untracked());
                 }
@@ -421,6 +428,58 @@ pub(crate) fn apply_edit_action(
             EditMode::Numeric => false,
         },
         _ => false,
+    }
+}
+
+/// Steps one visual grapheme left or right using the shaped layout cache when
+/// available and fresh, falling back to direction-aware grapheme stepping.
+fn step_horizontal(text: &str, cursor: usize, text_key: Option<&str>, right: bool) -> usize {
+    if let Some(key) = text_key
+        && let Some(Some(next)) = crate::with_text_geometry(key, |layout| {
+            let laid_out_end = layout
+                .rows
+                .iter()
+                .flat_map(|row| row.iter().map(|&(_, b)| b))
+                .max()?;
+            if laid_out_end != text.len() {
+                return None;
+            }
+            let stepped = if right {
+                layout.visual_step_right(cursor)
+            } else {
+                layout.visual_step_left(cursor)
+            };
+            Some(stepped.unwrap_or(cursor))
+        })
+    {
+        return next;
+    }
+    let rtl = crate::current_direction().is_rtl();
+    let forward = if rtl { !right } else { right };
+    if forward {
+        if cursor < text.len() {
+            next_grapheme(text, cursor)
+        } else {
+            cursor
+        }
+    } else if cursor > 0 {
+        prev_grapheme(text, cursor)
+    } else {
+        cursor
+    }
+}
+
+/// Steps one word visually left or right based on the shaped paragraph's
+/// direction (or ambient layout direction when no layout cache exists).
+fn step_word_horizontal(text: &str, cursor: usize, text_key: Option<&str>, right: bool) -> usize {
+    let rtl = text_key
+        .and_then(|key| crate::with_text_geometry(key, |layout| layout.rtl))
+        .unwrap_or_else(|| crate::current_direction().is_rtl());
+    let forward = if rtl { !right } else { right };
+    if forward {
+        next_word(text, cursor)
+    } else {
+        prev_word(text, cursor)
     }
 }
 

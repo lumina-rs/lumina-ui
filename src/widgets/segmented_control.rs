@@ -364,6 +364,9 @@ impl SegmentedControl {
                 if count > 1 && (self.selected_signal.is_some() || self.on_change.is_some()) {
                     let sig = self.selected_signal.clone();
                     let cb = self.on_change.clone();
+                    let is_rtl = crate::current_direction().is_rtl();
+                    let prev_key = if is_rtl { Key::Right } else { Key::Left };
+                    let next_key = if is_rtl { Key::Left } else { Key::Right };
                     seg = seg.on_key_down(move |event: &KeyEvent| {
                         let KeyEvent::Down { key, .. } = event else {
                             return EventResult::Propagate;
@@ -372,9 +375,9 @@ impl SegmentedControl {
                             .as_ref()
                             .map(|s| s.get_untracked().min(count - 1))
                             .unwrap_or(i);
-                        let target = match key {
-                            Key::Left => (current + count - 1) % count,
-                            Key::Right => (current + 1) % count,
+                        let target = match *key {
+                            k if k == prev_key => (current + count - 1) % count,
+                            k if k == next_key => (current + 1) % count,
                             Key::Home => 0,
                             Key::End => count - 1,
                             _ => return EventResult::Propagate,

@@ -415,8 +415,7 @@ impl Toast {
             let hover_bg = accent.with_alpha(0.12);
 
             let action_style = Style::new()
-                .padding_left(Space::Px(8.0))
-                .padding_right(Space::Px(8.0))
+                .padding_inline(Space::Px(8.0))
                 .padding_top(Space::Px(4.0))
                 .padding_bottom(Space::Px(4.0))
                 .corner_radius(Radius::Px(4.0))
@@ -465,12 +464,18 @@ impl Toast {
                 dismiss_style = dismiss_style.position(Position::Absolute);
                 dismiss_style = match placement {
                     ControlPlacement::Inline => unreachable!(),
-                    ControlPlacement::TopStart => dismiss_style.top(inset).left(inset),
+                    ControlPlacement::TopStart => {
+                        dismiss_style.top(inset).inset_inline_start(inset)
+                    }
                     ControlPlacement::TopCenter => dismiss_style.top(inset).left_percent(0.5),
-                    ControlPlacement::TopEnd => dismiss_style.top(inset).right(inset),
-                    ControlPlacement::BottomStart => dismiss_style.bottom(inset).left(inset),
+                    ControlPlacement::TopEnd => dismiss_style.top(inset).inset_inline_end(inset),
+                    ControlPlacement::BottomStart => {
+                        dismiss_style.bottom(inset).inset_inline_start(inset)
+                    }
                     ControlPlacement::BottomCenter => dismiss_style.bottom(inset).left_percent(0.5),
-                    ControlPlacement::BottomEnd => dismiss_style.bottom(inset).right(inset),
+                    ControlPlacement::BottomEnd => {
+                        dismiss_style.bottom(inset).inset_inline_end(inset)
+                    }
                 };
             }
 
@@ -519,8 +524,7 @@ impl Toast {
             .gap(Space::Px(12.0))
             .min_height(tc.min_height)
             .width(tc.max_width)
-            .padding_left(Space::Px(tc.padding_horizontal))
-            .padding_right(Space::Px(tc.padding_horizontal))
+            .padding_inline(Space::Px(tc.padding_horizontal))
             .padding_top(Space::Px(tc.padding_vertical))
             .padding_bottom(Space::Px(tc.padding_vertical))
             .corner_radius(Radius::Px(tc.corner_radius));

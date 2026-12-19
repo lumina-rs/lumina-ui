@@ -1,6 +1,6 @@
 //! Core types for the overlay system.
 
-use lumina::{Color, Edge};
+use lumina::{Color, Edge, ResolvedDirection};
 
 pub use crate::Alignment;
 
@@ -79,14 +79,8 @@ pub enum PopoverSurface {
 /// The logical edge a [`Presentation::Drawer`] slides in from.
 ///
 /// `Leading`/`Trailing` are *logical* — they resolve to a physical [`Edge`]
-/// based on the layout direction. Today lumina has no queryable tree-wide
-/// layout direction (see lumina `docs/implementation_plans/RTL_SUPPORT.md`), so [`resolve`] maps
-/// them under the **LTR** assumption: `Leading → Left`, `Trailing → Right`.
-/// When the engine exposes resolved direction, only [`resolve`] changes —
-/// the public `Leading`/`Trailing` vocabulary, which app code writes against,
-/// stays correct for RTL automatically.
-///
-/// [`resolve`]: DrawerEdge::resolve
+/// based on the active layout direction (`Leading → Left`, `Trailing → Right`
+/// in LTR; `Leading → Right`, `Trailing → Left` in RTL).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DrawerEdge {
     /// Inline-start edge (left in LTR, right in RTL).
@@ -100,16 +94,20 @@ pub enum DrawerEdge {
 }
 
 impl DrawerEdge {
-    /// Resolves to a physical [`Edge`] under the current layout direction.
-    ///
-    /// LTR-only today (see the type docs); the inline axis flips for RTL once
-    /// lumina exposes resolved direction.
+    /// Resolves to a physical [`Edge`] under the current ambient layout direction.
     pub fn resolve(self) -> Edge {
-        match self {
-            DrawerEdge::Leading => Edge::Left,
-            DrawerEdge::Trailing => Edge::Right,
-            DrawerEdge::Top => Edge::Top,
-            DrawerEdge::Bottom => Edge::Bottom,
+        self.resolve_for(crate::current_direction())
+    }
+
+    /// Resolves to a physical [`Edge`] for an explicit [`ResolvedDirection`].
+    pub const fn resolve_for(self, dir: ResolvedDirection) -> Edge {
+        match (self, dir) {
+            (DrawerEdge::Leading, ResolvedDirection::Ltr)
+            | (DrawerEdge::Trailing, ResolvedDirection::Rtl) => Edge::Left,
+            (DrawerEdge::Trailing, ResolvedDirection::Ltr)
+            | (DrawerEdge::Leading, ResolvedDirection::Rtl) => Edge::Right,
+            (DrawerEdge::Top, _) => Edge::Top,
+            (DrawerEdge::Bottom, _) => Edge::Bottom,
         }
     }
 

@@ -462,10 +462,8 @@ where
                 let row_style = Style::new()
                     .column()
                     .justify(JustifyContent::Center)
-                    .margin_left(colors.highlight_inset)
-                    .margin_right(colors.highlight_inset)
-                    .padding_left(padding)
-                    .padding_right(padding)
+                    .margin_inline(colors.highlight_inset)
+                    .padding_inline(padding)
                     .corner_radius(Radius::Px(colors.item_radius))
                     .text_color(text)
                     .cursor(CursorStyle::Pointer);

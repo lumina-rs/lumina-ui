@@ -203,6 +203,7 @@ impl HeadlessSession {
             let actions = builder.actions.clone();
             let main_thread_sender = main_thread_sender.clone();
             let scroll_signal = scroll_signal.clone();
+            let direction = builder.direction;
             let clock = clock.clone();
             move || {
                 let _ = crate::preferences();
@@ -214,7 +215,19 @@ impl HeadlessSession {
                     actions: actions.clone(),
                     main_thread_sender: main_thread_sender.clone(),
                 };
-                let view = crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref());
+                let view = match direction {
+                    Some(dir) => crate::with_direction(dir, || {
+                        crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref())
+                            .with_style(|s| {
+                                if s.direction.is_none() {
+                                    s.direction(dir)
+                                } else {
+                                    s
+                                }
+                            })
+                    }),
+                    None => crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref()),
+                };
                 *pending_view.borrow_mut() = Some(view);
                 needs_rebuild.set(true);
             }

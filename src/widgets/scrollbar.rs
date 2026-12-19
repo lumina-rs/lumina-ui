@@ -360,7 +360,7 @@ pub fn scrollbar_view(
     // pointer_events_none() lets clicks pass through to parent
     let track_base = Style::new()
         .position(Position::Absolute)
-        .right(config.padding)
+        .inset_inline_end(config.padding)
         .top(config.padding)
         .width(config.width)
         .height(track_height)
@@ -392,7 +392,7 @@ pub fn scrollbar_view(
         .style(
             Style::new()
                 .position(Position::Absolute)
-                .right(config.padding)
+                .inset_inline_end(config.padding)
                 .top(config.padding)
                 .width(config.width)
                 .height(thumb_height)
@@ -421,7 +421,7 @@ pub fn scrollbar_view(
         .style(
             Style::new()
                 .position(Position::Absolute)
-                .right(0.0)
+                .inset_inline_end(0.0)
                 .top(0.0)
                 .width(config.width + config.padding * 2.0)
                 .height(viewport_height)
@@ -673,7 +673,7 @@ pub fn scrollbar_view_horizontal(
         .style(
             Style::new()
                 .position(Position::Absolute)
-                .left(config.padding)
+                .inset_inline_start(config.padding)
                 .bottom(config.padding)
                 .width(thumb_width)
                 .height(config.width)
@@ -733,10 +733,18 @@ pub fn scrollbar_view_horizontal(
             // Track starts at `padding`, so subtract to get X relative to track left
             let click_x = event.local_x - padding;
 
-            // Calculate current thumb position from scroll state
-            let current_offset = scroll_for_down.get().offset_x();
+            // Calculate current thumb position from scroll state.
+            // In RTL the thumb rests at the right end of the track (offset 0)
+            // and travels leftward as offset increases.
+            let scroll_state_now = scroll_for_down.get();
+            let is_rtl = scroll_state_now.direction().is_rtl();
+            let current_offset = scroll_state_now.offset_x();
             let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
-            let current_thumb_x = current_ratio * thumb_travel;
+            let current_thumb_x = if is_rtl {
+                (1.0 - current_ratio) * thumb_travel
+            } else {
+                current_ratio * thumb_travel
+            };
 
             // Check if click is on the thumb
             let thumb_left_edge = current_thumb_x;
@@ -756,14 +764,19 @@ pub fn scrollbar_view_horizontal(
                 let desired_thumb_left = click_x - thumb_width / 2.0;
                 let clamped_thumb_left = desired_thumb_left.clamp(0.0, thumb_travel);
 
-                let new_ratio = if thumb_travel > 0.0 {
+                let physical_ratio = if thumb_travel > 0.0 {
                     clamped_thumb_left / thumb_travel
                 } else {
                     0.0
                 };
+                let new_ratio = if is_rtl {
+                    1.0 - physical_ratio
+                } else {
+                    physical_ratio
+                };
                 let target_offset = (new_ratio * max_scroll).clamp(0.0, max_scroll);
 
-                let mut scroll_state = scroll_for_down.get();
+                let mut scroll_state = scroll_state_now;
                 scroll_state.set_offset_x(target_offset);
                 scroll_for_down.set(scroll_state);
 
@@ -776,19 +789,23 @@ pub fn scrollbar_view_horizontal(
         let scrollbar_for_move = scrollbar_sig.clone();
         container = container.on_pointer_move(move |event| {
             let scrollbar_state = scrollbar_for_move.get();
+            let scroll_state_now = scroll_for_move.get();
+            let is_rtl = scroll_state_now.direction().is_rtl();
 
             if scrollbar_state.dragging {
-                // Update scroll position based on drag delta
+                // Update scroll position based on drag delta (dragging left increases
+                // logical inline offset in RTL).
                 let drag_delta = event.local_x - scrollbar_state.drag_start_x;
+                let sign = if is_rtl { -1.0 } else { 1.0 };
                 let scroll_delta = if thumb_travel > 0.0 {
-                    drag_delta / thumb_travel * max_scroll
+                    sign * (drag_delta / thumb_travel * max_scroll)
                 } else {
                     0.0
                 };
 
                 let new_offset =
                     (scrollbar_state.drag_start_offset + scroll_delta).clamp(0.0, max_scroll);
-                let mut scroll_state = scroll_for_move.get();
+                let mut scroll_state = scroll_state_now;
                 scroll_state.set_offset_x(new_offset);
                 scroll_for_move.set(scroll_state);
 
@@ -797,9 +814,13 @@ pub fn scrollbar_view_horizontal(
 
             // Update hover state based on whether pointer is over thumb
             let click_x = event.local_x - padding;
-            let current_offset = scroll_for_move.get().offset_x();
+            let current_offset = scroll_state_now.offset_x();
             let current_ratio = (current_offset / max_scroll).clamp(0.0, 1.0);
-            let current_thumb_x = current_ratio * thumb_travel;
+            let current_thumb_x = if is_rtl {
+                (1.0 - current_ratio) * thumb_travel
+            } else {
+                current_ratio * thumb_travel
+            };
             let thumb_left_edge = current_thumb_x;
             let thumb_right_edge = current_thumb_x + thumb_width;
             let on_thumb = click_x >= thumb_left_edge && click_x <= thumb_right_edge;

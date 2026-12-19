@@ -77,7 +77,9 @@ pub use alignment::Alignment;
 
 // Re-export lumina's capture-cloning helper macro and Store types at crate root
 // so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
-pub use lumina::{OptionField, PathSegment, Store, StoreField, StorePath, clone};
+pub use lumina::{
+    Direction, OptionField, PathSegment, ResolvedDirection, Store, StoreField, StorePath, clone,
+};
 
 // Theming system
 pub mod theme;
@@ -277,6 +279,72 @@ pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 pub mod example_scenes;
 
 // ============================================================================
+// Ambient Layout Direction
+// ============================================================================
+
+thread_local! {
+    static AMBIENT_DIRECTION: RefCell<Vec<ResolvedDirection>> = const { RefCell::new(Vec::new()) };
+}
+
+/// RAII guard restoring the previous ambient direction on drop.
+pub(crate) struct DirectionGuard;
+
+impl Drop for DirectionGuard {
+    fn drop(&mut self) {
+        AMBIENT_DIRECTION.with(|stack| {
+            stack.borrow_mut().pop();
+        });
+    }
+}
+
+pub(crate) fn enter_direction_scope(direction: ResolvedDirection) -> DirectionGuard {
+    AMBIENT_DIRECTION.with(|stack| {
+        stack.borrow_mut().push(direction);
+    });
+    DirectionGuard
+}
+
+/// Returns the ambient resolved layout direction (`Ltr` by default).
+///
+/// Widgets consult this during `.build()` for directional iconography,
+/// keyboard stepping, and pointer mapping. Set via [`with_direction`].
+pub fn current_direction() -> ResolvedDirection {
+    AMBIENT_DIRECTION.with(|stack| {
+        stack
+            .borrow()
+            .last()
+            .copied()
+            .unwrap_or(ResolvedDirection::Ltr)
+    })
+}
+
+/// Runs `f` with an ambient layout direction scope (`Ltr`, `Rtl`, or `Auto`
+/// inheriting the enclosing direction) and applies `.direction(direction)` to
+/// the returned [`View`].
+///
+/// Matches [`with_theme`](crate::theme::with_theme) and
+/// [`with_control_size`](crate::theme::with_control_size): both `ViewTree`
+/// layout inheritance and `lumina-ui` directional widgets (`Icon::mirror_in_rtl`,
+/// `Slider`, `TreeView`, `Tabs`, `ScrollView`, `Menu`, etc.) observe the scope,
+/// including across lazy [`component`] rebuilds.
+pub fn with_direction(direction: Direction, f: impl FnOnce() -> lumina::View) -> lumina::View {
+    let inherited = current_direction();
+    let resolved = direction.resolve(inherited, None);
+    let view = {
+        let _guard = enter_direction_scope(resolved);
+        f()
+    };
+    view.direction(direction)
+}
+
+/// Runs `f` inside a [`ResolvedDirection`] ambient scope without wrapping or
+/// mutating a [`View`] (useful for overlay builders and non-View helpers).
+pub fn with_resolved_direction<R>(direction: ResolvedDirection, f: impl FnOnce() -> R) -> R {
+    let _guard = enter_direction_scope(direction);
+    f()
+}
+
+// ============================================================================
 // Ambient Timer
 // ============================================================================
 
@@ -356,7 +424,9 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
     let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) = TEXT_HIT_CACHE.with(|cell| {
         let current = cell.borrow();
         let rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
-            (Some(was), Some(now)) => was.rows != now.rows || was.line_height != now.line_height,
+            (Some(was), Some(now)) => {
+                was.rows != now.rows || was.line_height != now.line_height || was.rtl != now.rtl
+            }
             (None, None) => false,
             _ => true,
         };
@@ -365,6 +435,7 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
                 was.text_origin != now.text_origin
                     || was.rows != now.rows
                     || was.line_height != now.line_height
+                    || was.rtl != now.rtl
             }
             (None, None) => false,
             _ => true,
@@ -416,7 +487,9 @@ pub(crate) fn sync_text_hit_cache_from(source: &HashMap<String, TextHitCache>) {
     let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) = TEXT_HIT_CACHE.with(|cell| {
         let mut current = cell.borrow_mut();
         let rows_changed = |key: &str| match (current.get(key), source.get(key)) {
-            (Some(was), Some(now)) => was.rows != now.rows || was.line_height != now.line_height,
+            (Some(was), Some(now)) => {
+                was.rows != now.rows || was.line_height != now.line_height || was.rtl != now.rtl
+            }
             (None, None) => false,
             _ => true,
         };
@@ -426,6 +499,7 @@ pub(crate) fn sync_text_hit_cache_from(source: &HashMap<String, TextHitCache>) {
                     || was.rows != now.rows
                     || was.row_bounds != now.row_bounds
                     || was.line_height != now.line_height
+                    || was.rtl != now.rtl
             }
             (None, None) => false,
             _ => true,
@@ -1181,6 +1255,9 @@ pub mod prelude {
     // Ambient timer
     pub use crate::{current_timer, set_timer};
 
+    // Ambient layout direction
+    pub use crate::{current_direction, with_direction, with_resolved_direction};
+
     // Ambient display preferences
     pub use crate::{
         preference_overrides, preferences, set_preference_overrides, system_preferences,
@@ -1200,6 +1277,7 @@ pub mod prelude {
         Color,
         Computed,
         CursorStyle,
+        Direction,
         DragData,
         DragState,
         Effect,
@@ -1219,6 +1297,7 @@ pub mod prelude {
         PathSegment,
         PointerEvent,
         Quad,
+        ResolvedDirection,
         Resource,
         ResourceState,
         ScrollKeyframes,
@@ -1626,3 +1705,6 @@ mod measured_size_tests {
         assert_eq!(*a + *b, 42);
     }
 }
+
+#[cfg(test)]
+mod rtl_tests;

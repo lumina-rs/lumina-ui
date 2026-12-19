@@ -591,13 +591,14 @@ impl SplitView {
                 // that never moves still collapses on a spring.
                 .on_pointer_move({
                     let horizontal = is_horizontal;
+                    let rtl_sign = crate::current_direction().trailing_sign();
                     let divider = divider_key.clone();
                     move |e: &lumina::PointerEvent| {
                         // A release outside the window never reaches pointer_up.
                         set_dragged(&divider, e.buttons_down & 1 != 0);
                         if e.buttons_down & 1 != 0 {
                             let (offset_from_center, parent_size) = if horizontal {
-                                (e.local_x - e.view_width / 2.0, e.parent_width)
+                                ((e.local_x - e.view_width / 2.0) * rtl_sign, e.parent_width)
                             } else {
                                 (e.local_y - e.view_height / 2.0, e.parent_height)
                             };

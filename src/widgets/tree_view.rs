@@ -831,6 +831,9 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
 
         if on_select.is_some() || expanded_signal.is_some() {
             let vstate = virtual_state;
+            let is_rtl = crate::current_direction().is_rtl();
+            let expand_key = if is_rtl { Key::Left } else { Key::Right };
+            let collapse_key = if is_rtl { Key::Right } else { Key::Left };
             outer = outer.on_key_down(move |event| {
                 let KeyEvent::Down { key, .. } = event else {
                     return EventResult::Propagate;
@@ -880,7 +883,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
                         select_idx(target);
                         EventResult::Consume
                     }
-                    Key::Right => {
+                    k if *k == expand_key => {
                         let Some(idx) = current_idx else {
                             select_idx(0);
                             return EventResult::Consume;
@@ -901,7 +904,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
                         }
                         EventResult::Propagate
                     }
-                    Key::Left => {
+                    k if *k == collapse_key => {
                         let Some(idx) = current_idx else {
                             return EventResult::Propagate;
                         };
@@ -1158,17 +1161,20 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         // Disclosure chevron slot — owns its own full-row-height hit target so
         // clicking the arrow toggles expansion independently of row selection,
         // while the inner icon rotates 0° <-> 90° without rotating the hit box.
+        let is_rtl = crate::current_direction().is_rtl();
         let chevron = if has_children {
             let source = WidgetIcons::resolve(widget_icons, |i| i.disclosure_right, '\u{25B8}');
+            let open_deg = if is_rtl { -90.0 } else { 90.0 };
             let glyph = icon(source)
                 .size(tc.font.size)
                 .color(tc.chevron_color)
+                .mirror_in_rtl(true)
                 .build()
                 .key(format!("{key_prefix}chevron-{node_id}"))
                 .with_style(|s| {
                     s.flex_shrink(0.0)
                         .pointer_events(false)
-                        .rotate_degrees(if is_expanded { 90.0 } else { 0.0 })
+                        .rotate_degrees(if is_expanded { open_deg } else { 0.0 })
                 })
                 .animate_style_changes();
 
@@ -1279,10 +1285,10 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             .flex_shrink(0.0)
             .align(AlignItems::Center)
             .corner_radius(Radius::Px(tc.item_radius))
-            .margin_left(inset)
-            .margin_right(inset)
-            .padding_left(Space::Px(tc.item_padding + indent - inset))
-            .padding_right(Space::Px(tc.item_padding - inset))
+            .margin_inline_start(inset)
+            .margin_inline_end(inset)
+            .padding_inline_start(Space::Px(tc.item_padding + indent - inset))
+            .padding_inline_end(Space::Px(tc.item_padding - inset))
             .gap(Space::Px(4.0))
             .background(bg)
             .text_color(text)
