@@ -39,6 +39,7 @@ pub trait Theme {
     fn tabs(&self) -> &TabsTheme;
     fn toast(&self) -> &ToastTheme;
     fn icon_button(&self) -> &IconButtonMetrics;
+    fn markdown(&self) -> MarkdownTheme;                 // default: MarkdownTheme::default()
 
     // Platform Abstractions (with defaults)
     fn interaction_feedback(&self) -> InteractionFeedback;
@@ -460,6 +461,24 @@ Toast variant backgrounds (`info_background`, `success_background`, `warning_bac
 | `corner_radius` | 12.0 | Circular |
 | `glyph_size` | 11.0 | |
 | `hover_opacity` | 0.08 | 0.10 for dark themes |
+
+### MarkdownTheme
+
+Defaulted on `Theme::markdown()` and serialized under `[markdown]` in `ThemeConfig` (`serde` feature). `Option` fields inherit from `ThemeColors`, `SpacingScale`, `RadiusScale`, and `system_monospace_font_family()` (`"monospace"`).
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `heading_tiers` | `[Title, Subtitle, Heading, Subheading, Callout, Caption]` | H1–H6 mapped to `TypeRamp` / `TextTier` |
+| `heading_divider_max_level` | `1` | Draws a subtle bottom divider for headings `<=` level (0 disables) |
+| `body_text` / `code_text` / `table_header_text` | `Body` / `Callout` / `Body` | Text tiers for prose, code, and table headers |
+| `code_font_family` | `None` | Falls back to `system_monospace_font_family()` (`"monospace"`) |
+| `block_gap` / `list_item_gap` / `list_indent` | `None` / `None` / `20.0` | Block & list vertical rhythm (`None` → `spacing.md` / `spacing.xs`) |
+| `link_color` / `link_underline` | `None` / `true` | `None` → `colors.primary` |
+| `inline_code_color` / `inline_code_background` | `None` / `None` | `None` → `colors.text` on tinted `colors.surface` |
+| `code_block_*` | `None` / `12.0` / `None` / `true` | Surface, header bar, border, padding, radius, and `show_copy_button` |
+| `blockquote_*` | `3.0` / `None` / `12.0` | Inline-start accent border (flips automatically in RTL), fill, padding |
+| `table_*` | `None` / `8.0` / `6.0` / `true` | Header/stripe/border fills, cell padding, zebra striping |
+| `rule_color` / `rule_thickness` | `None` / `1.0` | Horizontal rule (`None` → `colors.divider`) |
 
 ### ControlPlacement
 

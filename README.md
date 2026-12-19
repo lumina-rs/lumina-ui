@@ -206,6 +206,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `text_area` | Multi-line editing with the same IME and clipboard support |
 | `label` | Text with theme typography; `.scalable()` takes the SDF path |
 | `rich_label` | Mixed-style runs via Lumina's `RichText` |
+| `markdown` *(opt-in `markdown` feature)* | Pure-Rust CommonMark + GFM (`pulldown-cmark`): headings, inline `RichText` + clickable links, lists/tasks, blockquotes & alert callouts, fenced code blocks with Copy button, rules, and tables |
 | `shortcut_label` / `shortcut_overlay` | Platform-aware keyboard shortcut glyphs |
 | `validation` | `ValidationRule` trait and built-in rules for form fields |
 
@@ -461,7 +462,7 @@ lumina-ui = { version = "0.1", default-features = false, features = ["embedded"]
 | `desktop` | `default` + `file-dialogs` (`rfd`/`tray-icon`) | Yes | Apps using native file dialogs or system tray |
 | `embedded` | DRM/KMS + text, no desktop deps | No | Pi, kiosks, HMIs |
 
-To trim a text-only app even further, set `default-features = false` and opt into only the capabilities you use (omitting `svg`, `raster-images`, or `default-fonts` when unused; add `raster-images-extra` for GIF/BMP/TIFF/ICO/TGA/QOI/PNM/DDS/Farbfeld). Every profile compiles the full widget set — the linker strips what an app doesn't use. Text-free extreme-constraint builds (icon-only displays, pre-rendered assets) compose `lumina-engine` directly with its `embedded-minimal` profile; a widget toolkit without text isn't a meaningful product.
+To trim a text-only app even further, set `default-features = false` and opt into only the capabilities you use (omitting `svg`, `raster-images`, or `default-fonts` when unused; add `raster-images-extra` for GIF/BMP/TIFF/ICO/TGA/QOI/PNM/DDS/Farbfeld, or `markdown` for the pure-Rust `pulldown-cmark` `markdown(...)` widget). Every default widget module relies on linker dead-code elimination — optional parser/codec dependencies stay behind opt-in features so default and embedded binaries remain lean. Text-free extreme-constraint builds (icon-only displays, pre-rendered assets) compose `lumina-engine` directly with its `embedded-minimal` profile; a widget toolkit without text isn't a meaningful product.
 
 ### Target Platforms
 
