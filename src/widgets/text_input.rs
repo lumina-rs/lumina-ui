@@ -672,6 +672,8 @@ pub struct TextInput {
     revealed: bool,
     spans: Vec<StyledSpan>,
     consume_vertical_arrows: bool,
+    suppress_validation_drawer: bool,
+    trailing_icon_focusable: bool,
     size: Option<ControlSize>,
 }
 
@@ -698,6 +700,8 @@ impl TextInput {
             revealed: false,
             spans: Vec::new(),
             consume_vertical_arrows: true,
+            suppress_validation_drawer: false,
+            trailing_icon_focusable: true,
             size: None,
         }
     }
@@ -873,6 +877,25 @@ impl TextInput {
     /// Useful when validation is performed externally (e.g., server-side).
     pub fn validation(mut self, result: ValidationResult) -> Self {
         self.validation_override = Some(result);
+        self
+    }
+
+    /// Keeps validation border/focus tint and `a11y_description` on the input
+    /// while returning the input view directly so a wrapper (such as
+    /// [`Combobox`](super::Combobox)) can anchor an overlay to the field and
+    /// place the validation drawer beneath the anchor.
+    #[cfg(feature = "overlays")]
+    pub(crate) fn suppress_validation_drawer(mut self, suppress: bool) -> Self {
+        self.suppress_validation_drawer = suppress;
+        self
+    }
+
+    /// Controls whether an interactive trailing icon participates in Tab
+    /// traversal and steals pointer focus from the parent text field
+    /// (default: `true`; set to `false` by `Combobox` per ARIA APG).
+    #[cfg(feature = "overlays")]
+    pub(crate) fn trailing_icon_focusable(mut self, focusable: bool) -> Self {
+        self.trailing_icon_focusable = focusable;
         self
     }
 
@@ -1246,6 +1269,7 @@ impl TextInput {
                     .key(format!("{key}-trailing-icon"))
                     .child(icon_view.with_style(|s| s.pointer_events(false)))
                     .with_style(|s| s.cursor(CursorStyle::Pointer).flex_shrink(0.0))
+                    .focusable(self.trailing_icon_focusable)
                     .role(Role::Button)
                     .label(self.trailing_icon_label.unwrap_or_default())
                     .on_pointer_down(|_e: &PointerEvent| EventResult::Consume)
@@ -1542,7 +1566,7 @@ impl TextInput {
         }
 
         // --- Validation message ---
-        if has_validation {
+        if has_validation && !self.suppress_validation_drawer {
             let drawer = crate::widgets::validation::validation_message_drawer(
                 &format!("{key}::validation"),
                 &validation,

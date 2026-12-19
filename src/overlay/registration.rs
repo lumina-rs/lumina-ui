@@ -279,6 +279,20 @@ pub struct PopoverRegistration {
     /// opt in for popovers hosting multiple focusable controls.
     pub trap_focus: bool,
 
+    /// Whether this popover blocks pointer events from reaching the main tree.
+    ///
+    /// Default: `true`. Set to `false` for input-driven popovers (such as a
+    /// combobox list) that must preserve focus on the underlying text field
+    /// while options are hovered, scrolled, or clicked.
+    pub blocks_pointer: bool,
+
+    /// Match the popover's width to its anchor trigger's laid-out width
+    /// (clamped to the viewport).
+    ///
+    /// Default: `false`. Useful for comboboxes and field-anchored panels whose
+    /// trigger width comes from flex layout.
+    pub match_anchor_width: bool,
+
     /// Surface treatment: theme-provided panel chrome, or bare content.
     pub surface: PopoverSurface,
 
@@ -302,6 +316,8 @@ impl Default for PopoverRegistration {
             dismiss_on_outside: true,
             dismiss_on_escape: true,
             trap_focus: false,
+            blocks_pointer: true,
+            match_anchor_width: false,
             surface: PopoverSurface::Themed,
             control_size: crate::theme::ControlSize::Regular,
             theme_scope: None,

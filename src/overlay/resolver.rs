@@ -108,6 +108,8 @@ struct CachedPopover {
     offset_bits: u32,
     flip: bool,
     trap_focus: bool,
+    blocks_pointer: bool,
+    match_anchor_width: bool,
     surface: PopoverSurface,
     control_size: crate::theme::ControlSize,
 }
@@ -1240,6 +1242,8 @@ impl StandardResolver {
                     && c.offset_bits == offset_bits
                     && c.flip == reg.flip
                     && c.trap_focus == reg.trap_focus
+                    && c.blocks_pointer == reg.blocks_pointer
+                    && c.match_anchor_width == reg.match_anchor_width
                     && c.surface == reg.surface
                     && c.control_size == reg.control_size
             });
@@ -1296,6 +1300,8 @@ impl StandardResolver {
                 offset_bits,
                 flip: reg.flip,
                 trap_focus: reg.trap_focus,
+                blocks_pointer: reg.blocks_pointer,
+                match_anchor_width: reg.match_anchor_width,
                 surface: reg.surface,
                 control_size: reg.control_size,
             },
@@ -1334,10 +1340,14 @@ impl StandardResolver {
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
-        let content = match reg.surface {
+        let mut content = match reg.surface {
             PopoverSurface::Themed => super::popover_panel(content),
             PopoverSurface::Bare => content,
         };
+        if reg.match_anchor_width && anchor_bounds.width > 0.0 {
+            let anchor_w = anchor_bounds.width.min((viewport.0 - 16.0).max(0.0));
+            content = content.with_style(move |s| s.width(anchor_w));
+        }
 
         let mut overlay_tree = self.overlay_tree(content)?;
         overlay_tree
@@ -1357,10 +1367,15 @@ impl StandardResolver {
 
         // Scale + fade from the anchor on the modal's spring: the same
         // personality as a modal's entry, scaled down to panel weight.
+        let focus = if !reg.blocks_pointer {
+            OverlayFocus::Unreachable
+        } else {
+            container_focus(reg.trap_focus)
+        };
         Some(
             OverlayLayer::new(key, overlay_tree)
-                .blocks_pointer(true)
-                .focus(container_focus(reg.trap_focus))
+                .blocks_pointer(reg.blocks_pointer)
+                .focus(focus)
                 .entry(ViewTransition::modal(0.96, 0.0))
                 .spring(panel_spring())
                 .initial_velocity(3.0),

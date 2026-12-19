@@ -195,6 +195,11 @@ pub use widgets::{Checkbox, checkbox};
 pub use widgets::{Collapsible, collapsible};
 pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
 #[cfg(feature = "overlays")]
+pub use widgets::{
+    Combobox, ComboboxFilter, ComboboxOption, ComboboxState, combobox, combobox_items,
+    combobox_option, combobox_static,
+};
+#[cfg(feature = "overlays")]
 pub use widgets::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 pub use widgets::{
     DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
@@ -1267,15 +1272,16 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        Backdrop, ContextMenu, ContextMenuRegistration, DatePicker, DatePickerState, Detent,
-        DrawerEdge, Dropdown, DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar,
-        MenuBarDirection, MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop,
-        OverlayLayer, OverlayRegistration, OverlayResolver, PresentExt, Presentation,
-        PresentationRegistration, Presented, Select, SelectOption, SelectState, SidebarLayout,
-        StandardResolver, Toolbar, ToolbarItem, Tooltip, TooltipContent, TooltipRegistration,
-        UserDismissReason, date_picker, menu, menu_bar, menu_bar_item, menu_button, menu_item,
-        menu_section, menu_separator, select, select_items, select_items_with_state, select_option,
-        select_with_state, sidebar_layout, toolbar,
+        Backdrop, Combobox, ComboboxFilter, ComboboxOption, ComboboxState, ContextMenu,
+        ContextMenuRegistration, DatePicker, DatePickerState, Detent, DrawerEdge, Dropdown,
+        DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar, MenuBarDirection,
+        MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop, OverlayLayer,
+        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
+        Presented, Select, SelectOption, SelectState, SidebarLayout, StandardResolver, Toolbar,
+        ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, combobox,
+        combobox_items, combobox_option, combobox_static, date_picker, menu, menu_bar,
+        menu_bar_item, menu_button, menu_item, menu_section, menu_separator, select, select_items,
+        select_items_with_state, select_option, select_with_state, sidebar_layout, toolbar,
     };
 
     // Toast host (system around the toast card)

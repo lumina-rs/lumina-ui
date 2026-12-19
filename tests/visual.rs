@@ -24,6 +24,8 @@ mod common;
 
 #[path = "visual/collections.rs"]
 mod collections;
+#[path = "visual/combobox.rs"]
+mod combobox;
 #[path = "visual/compositions.rs"]
 mod compositions;
 #[path = "visual/controls.rs"]

@@ -49,7 +49,7 @@ use crate::widgets::{
     CalendarState, CivilDate, DateRange, Hsv, NumberInputState, ScrollController, TextFieldState,
 };
 #[cfg(feature = "overlays")]
-use crate::widgets::{ColorSwatchState, DatePickerState, SelectState};
+use crate::widgets::{ColorSwatchState, ComboboxState, DatePickerState, SelectState};
 
 /// Keyed persistent store for interactive widget states and reactive signals.
 ///
@@ -74,6 +74,8 @@ struct StateStoreInner {
     #[cfg(feature = "overlays")]
     selects: HashMap<String, SelectState>,
     #[cfg(feature = "overlays")]
+    comboboxes: HashMap<String, ComboboxState>,
+    #[cfg(feature = "overlays")]
     swatches: HashMap<String, ColorSwatchState>,
     calendars: HashMap<String, CalendarState>,
     #[cfg(feature = "overlays")]
@@ -95,6 +97,7 @@ impl StateStoreInner {
         #[cfg(feature = "overlays")]
         {
             self.selects.clear();
+            self.comboboxes.clear();
             self.swatches.clear();
             self.date_pickers.clear();
         }
@@ -268,6 +271,59 @@ impl StateStore {
             .selects
             .entry(key.to_string())
             .or_insert_with(|| SelectState::new(initial))
+            .clone()
+    }
+
+    /// Returns the cached [`ComboboxState`] for `key`, creating it on first
+    /// access and synchronizing it to `selected` via
+    /// [`ComboboxState::sync_selected`].
+    #[cfg(feature = "overlays")]
+    pub fn combobox(&self, key: &str, selected: Option<usize>) -> ComboboxState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.comboboxes.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created = ComboboxState::new(selected);
+                inner.comboboxes.insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed {
+            state.sync_selected(selected);
+        }
+        state
+    }
+
+    /// Returns the cached [`ComboboxState`] for `key` seeded with a freeform
+    /// string `value`, synchronizing it via [`ComboboxState::sync_value`].
+    #[cfg(feature = "overlays")]
+    pub fn combobox_with_value(&self, key: &str, value: &str) -> ComboboxState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.comboboxes.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created = ComboboxState::with_value(value);
+                inner.comboboxes.insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed {
+            state.sync_value(value);
+        }
+        state
+    }
+
+    /// Returns a cached [`ComboboxState`] seeded once with `initial` on
+    /// creation, without synchronizing on subsequent rebuilds.
+    #[cfg(feature = "overlays")]
+    pub fn combobox_draft(&self, key: &str, initial: Option<usize>) -> ComboboxState {
+        let mut inner = self.inner.borrow_mut();
+        inner
+            .comboboxes
+            .entry(key.to_string())
+            .or_insert_with(|| ComboboxState::new(initial))
             .clone()
     }
 

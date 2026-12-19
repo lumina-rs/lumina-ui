@@ -482,12 +482,14 @@ fn calendar_connected_vs_separated_range_geometry() {
 
     // 1. Default Connected mode: adjacent range bands meet with 0.0px horizontal gap
     //    while unselected cell spacing and vertical week gaps stay at cell_gap.
-    let mut connected_theme = DefaultTheme::default();
-    connected_theme.calendar = CalendarTheme {
-        cell_size: 32.0,
-        cell_gap: 4.0,
-        range_style: CalendarRangeStyle::Connected,
-        ..CalendarTheme::default()
+    let connected_theme = DefaultTheme {
+        calendar: CalendarTheme {
+            cell_size: 32.0,
+            cell_gap: 4.0,
+            range_style: CalendarRangeStyle::Connected,
+            ..CalendarTheme::default()
+        },
+        ..DefaultTheme::default()
     };
     let view = calendar(&state)
         .key("cal-conn")
@@ -563,12 +565,14 @@ fn calendar_connected_vs_separated_range_geometry() {
     );
 
     // 2. Separated mode: no connected range bands, cells separated by cell_gap.
-    let mut separated_theme = DefaultTheme::default();
-    separated_theme.calendar = CalendarTheme {
-        cell_size: 32.0,
-        cell_gap: 4.0,
-        range_style: CalendarRangeStyle::Separated,
-        ..CalendarTheme::default()
+    let separated_theme = DefaultTheme {
+        calendar: CalendarTheme {
+            cell_size: 32.0,
+            cell_gap: 4.0,
+            range_style: CalendarRangeStyle::Separated,
+            ..CalendarTheme::default()
+        },
+        ..DefaultTheme::default()
     };
     let sep_view = calendar(&state)
         .key("cal-sep")

@@ -350,6 +350,10 @@ required-features = ["markdown"]
 name = "date_picker_integration"
 required-features = ["overlays"]
 
+[[test]]
+name = "combobox_integration"
+required-features = ["overlays"]
+
 [[bench]]
 name = "tree_view_bench"
 harness = false

@@ -721,6 +721,8 @@ impl DatePicker {
                 dismiss_on_outside: true,
                 dismiss_on_escape: true,
                 trap_focus: true,
+                blocks_pointer: true,
+                match_anchor_width: false,
                 surface: popover_surface,
                 control_size,
                 theme_scope: crate::theme::current_scoped_theme(),

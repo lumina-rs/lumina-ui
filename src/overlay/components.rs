@@ -664,6 +664,8 @@ pub struct Popover {
     dismiss_on_outside: bool,
     dismiss_on_escape: bool,
     trap_focus: bool,
+    blocks_pointer: bool,
+    match_anchor_width: bool,
     surface: PopoverSurface,
 }
 
@@ -684,6 +686,8 @@ impl Popover {
             dismiss_on_outside: true,
             dismiss_on_escape: true,
             trap_focus: false,
+            blocks_pointer: true,
+            match_anchor_width: false,
             surface: PopoverSurface::Themed,
         }
     }
@@ -751,6 +755,23 @@ impl Popover {
         self
     }
 
+    /// Sets whether the popover blocks pointer events outside its bounds
+    /// (default: true).
+    ///
+    /// Pass `false` for input-driven popovers (such as a combobox list) so
+    /// clicking inside the popover preserves focus on the underlying field.
+    pub fn blocks_pointer(mut self, blocks: bool) -> Self {
+        self.blocks_pointer = blocks;
+        self
+    }
+
+    /// Sets whether the popover's width matches its trigger's laid-out width
+    /// (clamped to the viewport; default: false).
+    pub fn match_anchor_width(mut self, match_width: bool) -> Self {
+        self.match_anchor_width = match_width;
+        self
+    }
+
     /// Sets the surface treatment (default: [`PopoverSurface::Themed`]).
     pub fn surface(mut self, surface: PopoverSurface) -> Self {
         self.surface = surface;
@@ -787,6 +808,8 @@ impl Popover {
             dismiss_on_outside: self.dismiss_on_outside,
             dismiss_on_escape: self.dismiss_on_escape,
             trap_focus: self.trap_focus,
+            blocks_pointer: self.blocks_pointer,
+            match_anchor_width: self.match_anchor_width,
             surface: self.surface,
             control_size: crate::theme::current_control_size(),
             theme_scope: crate::theme::current_scoped_theme(),

@@ -554,6 +554,8 @@ mod collapsible;
 mod color_picker;
 #[cfg(feature = "overlays")]
 mod color_swatch;
+#[cfg(feature = "overlays")]
+mod combobox;
 mod date_picker;
 mod dialog;
 mod disclosure_group;
@@ -621,6 +623,11 @@ pub use collapsible::{Collapsible, collapsible};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};
 #[cfg(feature = "overlays")]
 pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
+#[cfg(feature = "overlays")]
+pub use combobox::{
+    Combobox, ComboboxFilter, ComboboxOption, ComboboxState, combobox, combobox_items,
+    combobox_option, combobox_static,
+};
 pub use date_picker::{
     Calendar, CalendarLocale, CalendarState, CalendarView, CivilDate, DateRange, ParseDateError,
     Weekday, YearMonth, calendar,

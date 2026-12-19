@@ -9,9 +9,10 @@ use crate::Hsv;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
 use crate::widgets::{
-    ButtonVariant, CalendarLocale, IconSource, TextFieldState, ToolbarItem, button, calendar,
-    checkbox, color_picker, date_picker, icon_button, number_input, radio_group, select,
-    select_static, slider, status_bar, text_area, text_input, toggle, toolbar,
+    ButtonVariant, CalendarLocale, ComboboxOption, IconSource, TextFieldState, ToolbarItem, button,
+    calendar, checkbox, color_picker, combobox, combobox_items, combobox_option, date_picker,
+    icon_button, number_input, radio_group, select, select_static, slider, status_bar, text_area,
+    text_input, toggle, toolbar,
 };
 
 // =============================================================================
@@ -403,14 +404,109 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
 // Pickers
 // =============================================================================
 
-/// The dropdown select, date pickers, inline calendar, and color picker.
+/// The dropdown select, searchable combobox, date pickers, inline calendar, and color picker.
 pub(super) fn pickers(state: &WidgetsDemoState) -> View {
     specimens([
         selects(state),
+        comboboxes(state),
         date_pickers(state),
         calendar_specimen(state),
         color_specimen(state),
     ])
+}
+
+fn comboboxes(state: &WidgetsDemoState) -> View {
+    const LANGUAGES: &[&str] = &[
+        "Rust",
+        "TypeScript",
+        "Python",
+        "Go",
+        "Zig",
+        "Swift",
+        "Kotlin",
+        "C++",
+        "OCaml",
+        "Elixir",
+    ];
+    let regions: [ComboboxOption; 6] = [
+        combobox_option("United States")
+            .value("US")
+            .description("North America · UTC-5 to UTC-8")
+            .keywords(["USA", "America"]),
+        combobox_option("United Kingdom")
+            .value("GB")
+            .description("Europe · UTC+0")
+            .keywords(["UK", "Britain", "London"]),
+        combobox_option("Germany")
+            .value("DE")
+            .description("Europe · UTC+1")
+            .keywords(["Deutschland", "Berlin"]),
+        combobox_option("Japan")
+            .value("JP")
+            .description("East Asia · UTC+9")
+            .keywords(["Nippon", "Tokyo"]),
+        combobox_option("Australia")
+            .value("AU")
+            .description("Oceania · UTC+10")
+            .keywords(["Sydney", "Melbourne"]),
+        combobox_option("Brazil")
+            .value("BR")
+            .description("South America · UTC-3")
+            .keywords(["Brasil", "Sao Paulo"]),
+    ];
+
+    let row = hstack([
+        cell(
+            "Fuzzy search",
+            combobox(LANGUAGES, &state.combobox_lang)
+                .key("gallery-combobox-lang")
+                .placeholder("Search language...")
+                .clearable(true)
+                .build(),
+        ),
+        cell(
+            "Descriptions + custom",
+            combobox_items(&regions, &state.combobox_region)
+                .key("gallery-combobox-region")
+                .placeholder("Search country or alias...")
+                .allow_custom(true)
+                .clearable(true)
+                .build(),
+        ),
+        cell(
+            "Disabled",
+            combobox(LANGUAGES, &state.combobox_disabled)
+                .key("gallery-combobox-disabled")
+                .disabled(true)
+                .build(),
+        ),
+    ])
+    .gap(Space::Lg)
+    .build();
+
+    let lang_val = state.combobox_lang.value();
+    let region_val = state.combobox_region.value();
+    let readout = format!(
+        "Language: {}   ·   Region: {}",
+        if lang_val.is_empty() {
+            "—"
+        } else {
+            &lang_val
+        },
+        if region_val.is_empty() {
+            "—"
+        } else {
+            &region_val
+        },
+    );
+
+    specimen(
+        "Combobox",
+        "Type to filter options with fuzzy match highlighting, step with \
+         ArrowDown/ArrowUp, press Enter to commit, or type a custom value \
+         when allow_custom is enabled.",
+        vstack([row, note(readout)]).gap(Space::Md).build(),
+    )
 }
 
 fn date_pickers(state: &WidgetsDemoState) -> View {

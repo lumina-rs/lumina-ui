@@ -22,8 +22,8 @@ use lumina::{Color, Signal, Style, View};
 
 use super::themes::{THEME_COUNT, install_theme, next_theme_index, system_theme_index};
 use crate::widgets::{
-    CalendarState, CivilDate, DatePickerState, ListState, NumberInputState, ScrollState,
-    SelectionState, SortDirection, TextFieldState, TreeNode,
+    CalendarState, CivilDate, ComboboxState, DatePickerState, ListState, NumberInputState,
+    ScrollState, SelectionState, SortDirection, TextFieldState, TreeNode,
 };
 use crate::{
     DrawerEdge, Hsv, NavPath, NavTransition, NavigationStack, PresentExt, ToastHost, ToastLayerExt,
@@ -73,7 +73,7 @@ pub const SECTIONS: [Section; 10] = [
     Section {
         title: "Pickers",
         blurb: "Choosing from a set, a calendar, or a continuum.",
-        contents: "select · date_picker · calendar · color_picker",
+        contents: "select · combobox · date_picker · calendar · color_picker",
     },
     Section {
         title: "Navigation",
@@ -222,6 +222,12 @@ pub struct WidgetsDemoState {
     pub date_disabled: DatePickerState,
     /// Inline range calendar state.
     pub calendar_range: CalendarState,
+    /// Searchable language combobox state.
+    pub combobox_lang: ComboboxState,
+    /// Rich region combobox state (with custom entry).
+    pub combobox_region: ComboboxState,
+    /// Disabled combobox state.
+    pub combobox_disabled: ComboboxState,
 
     /// Active tab in the Navigation section's tab specimen.
     pub demo_tab: Signal<usize>,
@@ -352,6 +358,9 @@ impl WidgetsDemoState {
             date_trigger: DatePickerState::new(today.add_days(7)),
             date_disabled: DatePickerState::new(Some(today)),
             calendar_range: CalendarState::range(Some(today), Some(range_end)),
+            combobox_lang: ComboboxState::new(Some(0)),
+            combobox_region: ComboboxState::new(Some(3)),
+            combobox_disabled: ComboboxState::new(Some(1)),
 
             demo_tab: Signal::new(1),
             crumb_depth: Signal::new(3),
