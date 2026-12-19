@@ -5004,6 +5004,23 @@ impl Default for MarkdownTheme {
     }
 }
 
+/// Visual layout for consecutive selected days in a
+/// [`Calendar`](crate::widgets::Calendar) date range.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
+pub enum CalendarRangeStyle {
+    /// Consecutive days in a range join into one seamless horizontal ribbon per
+    /// week row with zero gap between cells, while preserving vertical week
+    /// spacing and visual horizontal spacing between unselected day tiles.
+    #[default]
+    Connected,
+    /// Every day cell in the range renders as an individual rounded tile
+    /// separated by [`CalendarTheme::cell_gap`].
+    Separated,
+}
+
 /// Calendar and date-picker widget theme configuration.
 ///
 /// Unspecified colors and dimensions (`None`) resolve against the active
@@ -5145,6 +5162,10 @@ pub struct CalendarTheme {
     pub weekday_color: Option<Color>,
     /// Opacity applied to disabled (out-of-bounds or predicate-rejected) day cells.
     pub disabled_opacity: f32,
+    /// Visual style for consecutive selected days in a date range
+    /// (default: [`CalendarRangeStyle::Connected`]).
+    #[cfg_attr(feature = "serde", serde(default))]
+    pub range_style: CalendarRangeStyle,
 }
 
 impl Default for CalendarTheme {
@@ -5170,6 +5191,7 @@ impl Default for CalendarTheme {
             outside_month_text: None,
             weekday_color: None,
             disabled_opacity: 0.38,
+            range_style: CalendarRangeStyle::Connected,
         }
     }
 }

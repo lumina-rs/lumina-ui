@@ -494,6 +494,7 @@ Defaulted on `Theme::calendar()` and serialized under `[calendar]` in `ThemeConf
 | `background` / `border_color` / `border_width` | `None` / `None` / `1.0` | Standalone surface (`None` → `colors.surface_elevated` / `colors.divider`) |
 | `selected_background` / `selected_text` | `None` / `None` | Selected day and range endpoints (`None` → `colors.primary` / `best_ink(selected_background)`) |
 | `range_background` / `range_text` | `None` / `None` | Interior range span (`None` → `colors.selection` / `colors.text`) |
+| `range_style` | `Connected` | `CalendarRangeStyle::Connected` joins consecutive range days into one gapless horizontal ribbon per week row (while keeping vertical week gaps and unselected cell spacing); `Separated` renders individual rounded tiles separated by `cell_gap` |
 | `today_border_color` | `None` | Unselected today ring (`None` → `colors.primary`) |
 | `hover_background` | `None` | Composited via `background_overlay` (`None` → `colors.hover_overlay`) |
 | `outside_month_text` / `weekday_color` | `None` / `None` | Muted outside-month days (`colors.text_tertiary`) and weekday header ink (`colors.text_secondary`) |

@@ -447,13 +447,14 @@ fn date_picker_button_mode_a11y_and_clear_shortcut() {
 #[cfg(feature = "serde")]
 #[test]
 fn calendar_theme_round_trips_through_theme_config() {
-    use lumina_ui::theme::{CalendarTheme, Theme, ThemeConfig};
+    use lumina_ui::theme::{CalendarRangeStyle, CalendarTheme, Theme, ThemeConfig};
 
     let mut cfg = ThemeConfig::default();
     cfg.calendar = CalendarTheme {
         cell_size: 36.0,
         cell_gap: 4.0,
         border_width: 2.0,
+        range_style: CalendarRangeStyle::Separated,
         ..CalendarTheme::default()
     };
     let json = serde_json::to_string(&cfg).expect("serialize ThemeConfig");
@@ -461,6 +462,141 @@ fn calendar_theme_round_trips_through_theme_config() {
     assert_eq!(back.calendar.cell_size, 36.0);
     assert_eq!(back.calendar.cell_gap, 4.0);
     assert_eq!(back.calendar.border_width, 2.0);
+    assert_eq!(back.calendar.range_style, CalendarRangeStyle::Separated);
     let custom = back.into_theme();
     assert_eq!(custom.calendar().cell_size, 36.0);
+    assert_eq!(custom.calendar().range_style, CalendarRangeStyle::Separated);
+}
+
+#[test]
+fn calendar_connected_vs_separated_range_geometry() {
+    use lumina_ui::theme::{CalendarRangeStyle, CalendarTheme, DefaultTheme};
+
+    // December 2026 (Sunday-first): index 2 = Dec 1 (Tue).
+    // Week 2 (row 1): Sun Dec 6 (idx 7) .. Sat Dec 12 (idx 13).
+    // Range Dec 8 (idx 9) .. Dec 11 (idx 12).
+    let state = CalendarState::range(
+        Some(CivilDate::new(2026, 12, 8).unwrap()),
+        Some(CivilDate::new(2026, 12, 11).unwrap()),
+    );
+
+    // 1. Default Connected mode: adjacent range bands meet with 0.0px horizontal gap
+    //    while unselected cell spacing and vertical week gaps stay at cell_gap.
+    let mut connected_theme = DefaultTheme::default();
+    connected_theme.calendar = CalendarTheme {
+        cell_size: 32.0,
+        cell_gap: 4.0,
+        range_style: CalendarRangeStyle::Connected,
+        ..CalendarTheme::default()
+    };
+    let view = calendar(&state)
+        .key("cal-conn")
+        .theme(&connected_theme)
+        .build();
+    let mut tree = ViewTree::new(view).expect("tree");
+    tree.compute_layout(400.0, 400.0).expect("layout");
+
+    let b9 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-range-band-9")
+                .expect("band 9"),
+        )
+        .expect("b9");
+    let b10 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-range-band-10")
+                .expect("band 10"),
+        )
+        .expect("b10");
+    let b11 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-range-band-11")
+                .expect("band 11"),
+        )
+        .expect("b11");
+    let b12 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-range-band-12")
+                .expect("band 12"),
+        )
+        .expect("b12");
+
+    assert!(
+        ((b9.x + b9.width) - b10.x).abs() < 0.5,
+        "start band must meet interior band with 0px gap: {b9:?} vs {b10:?}"
+    );
+    assert!(
+        ((b10.x + b10.width) - b11.x).abs() < 0.5,
+        "consecutive interior bands must meet with 0px gap: {b10:?} vs {b11:?}"
+    );
+    assert!(
+        ((b11.x + b11.width) - b12.x).abs() < 0.5,
+        "interior band must meet end band with 0px gap: {b11:?} vs {b12:?}"
+    );
+
+    // Unselected day buttons still preserve cell_gap (4.0px) horizontally and vertically.
+    let c7 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-cell-day-7")
+                .expect("cell 7"),
+        )
+        .expect("c7");
+    let c8 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-cell-day-8")
+                .expect("cell 8"),
+        )
+        .expect("c8");
+    let c14 = tree
+        .get_bounds(
+            tree.find_view_by_key("cal-conn-cell-day-14")
+                .expect("cell 14"),
+        )
+        .expect("c14");
+    assert!(
+        ((c8.x - (c7.x + c7.width)) - 4.0).abs() < 0.5,
+        "unselected day buttons must keep cell_gap horizontally: {c7:?} vs {c8:?}"
+    );
+    assert!(
+        ((c14.y - (c7.y + c7.height)) - 4.0).abs() < 0.5,
+        "week rows must keep cell_gap vertically: {c7:?} vs {c14:?}"
+    );
+
+    // 2. Separated mode: no connected range bands, cells separated by cell_gap.
+    let mut separated_theme = DefaultTheme::default();
+    separated_theme.calendar = CalendarTheme {
+        cell_size: 32.0,
+        cell_gap: 4.0,
+        range_style: CalendarRangeStyle::Separated,
+        ..CalendarTheme::default()
+    };
+    let sep_view = calendar(&state)
+        .key("cal-sep")
+        .theme(&separated_theme)
+        .build();
+    let mut sep_tree = ViewTree::new(sep_view).expect("sep tree");
+    sep_tree.compute_layout(400.0, 400.0).expect("sep layout");
+
+    assert!(
+        sep_tree.find_view_by_key("cal-sep-range-band-10").is_none(),
+        "Separated mode must not render connected range bands"
+    );
+    let s10 = sep_tree
+        .get_bounds(
+            sep_tree
+                .find_view_by_key("cal-sep-cell-day-10")
+                .expect("s10"),
+        )
+        .expect("s10");
+    let s11 = sep_tree
+        .get_bounds(
+            sep_tree
+                .find_view_by_key("cal-sep-cell-day-11")
+                .expect("s11"),
+        )
+        .expect("s11");
+    assert!(
+        ((s11.x - (s10.x + s10.width)) - 4.0).abs() < 0.5,
+        "Separated mode cells must be separated by cell_gap: {s10:?} vs {s11:?}"
+    );
 }

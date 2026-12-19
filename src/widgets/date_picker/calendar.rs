@@ -10,8 +10,8 @@ use lumina::{
 
 use crate::icons::WidgetIcons;
 use crate::theme::{
-    CalendarTheme, ControlShape, ControlSize, FocusIndicatorStyle, StyledText, TextMetrics, Theme,
-    ThemeContext, best_ink, current_control_size,
+    CalendarRangeStyle, CalendarTheme, ControlShape, ControlSize, FocusIndicatorStyle, StyledText,
+    TextMetrics, Theme, ThemeContext, best_ink, current_control_size,
 };
 use crate::widgets::focus::focus_on_itself;
 use crate::widgets::generate_widget_key;
@@ -339,6 +339,7 @@ pub(crate) struct CalendarStyle {
     divider_color: Color,
     accent: Color,
     disabled_opacity: f32,
+    range_style: CalendarRangeStyle,
     focus_style: FocusIndicatorStyle,
     focus_width: f32,
     focus_offset: f32,
@@ -405,6 +406,7 @@ impl CalendarStyle {
             divider_color: colors.divider,
             accent: colors.primary,
             disabled_opacity: cal.disabled_opacity.clamp(0.05, 1.0),
+            range_style: cal.range_style,
             focus_style: focus.style,
             focus_width: focus.width,
             focus_offset: focus.offset,
@@ -1083,6 +1085,11 @@ impl Calendar {
         let prev_day_key = if is_rtl { Key::Right } else { Key::Left };
         let next_day_key = if is_rtl { Key::Left } else { Key::Right };
 
+        let connected_range =
+            self.state.is_range_mode() && cs.range_style == CalendarRangeStyle::Connected;
+        let half_gap_start = (cs.cell_gap / 2.0).floor();
+        let half_gap_end = cs.cell_gap - half_gap_start;
+
         for week in 0..6usize {
             let mut week_cells = Vec::with_capacity(7);
             for col in 0..7usize {
@@ -1128,7 +1135,7 @@ impl Calendar {
                     } else {
                         cs.selected_bg
                     });
-                } else if in_range_interior {
+                } else if in_range_interior && !connected_range {
                     cell_style = cell_style.background(if cell_disabled {
                         cs.range_bg.with_alpha(cs.range_bg.a * cs.disabled_opacity)
                     } else {
@@ -1285,12 +1292,105 @@ impl Calendar {
                     });
                 }
 
-                week_cells.push(cell);
+                if connected_range {
+                    let pad_start = if col == 0 { 0.0 } else { half_gap_start };
+                    let pad_end = if col == 6 { 0.0 } else { half_gap_end };
+                    let slot_w = pad_start + cs.cell_size + pad_end;
+
+                    let band_view = active_range.and_then(|r| {
+                        let is_multi_day = r.start() != r.end();
+                        let band_bg = if cell_disabled {
+                            cs.range_bg.with_alpha(cs.range_bg.a * cs.disabled_opacity)
+                        } else {
+                            cs.range_bg
+                        };
+                        let (band_start, band_end, start_r, end_r) = if in_range_interior {
+                            let connect_start = col > 0 && date > r.start();
+                            let connect_end = col < 6 && date < r.end();
+                            let bs = if connect_start { 0.0 } else { pad_start };
+                            let be = if connect_end {
+                                slot_w
+                            } else {
+                                pad_start + cs.cell_size
+                            };
+                            let sr = if connect_start {
+                                Radius::None
+                            } else {
+                                Radius::Px(cs.cell_radius)
+                            };
+                            let er = if connect_end {
+                                Radius::None
+                            } else {
+                                Radius::Px(cs.cell_radius)
+                            };
+                            (bs, be, sr, er)
+                        } else if is_selected && is_multi_day {
+                            let is_start = date == r.start();
+                            let is_end = date == r.end();
+                            let mid = pad_start + cs.cell_size * 0.5;
+                            if is_start && col < 6 {
+                                (mid, slot_w, Radius::None, Radius::None)
+                            } else if is_end && col > 0 {
+                                (0.0, mid, Radius::None, Radius::None)
+                            } else {
+                                return None;
+                            }
+                        } else {
+                            return None;
+                        };
+
+                        let radii = if is_rtl {
+                            [end_r, start_r, start_r, end_r]
+                        } else {
+                            [start_r, end_r, end_r, start_r]
+                        };
+                        let mut bs = Style::new()
+                            .absolute()
+                            .top(0.0)
+                            .width(band_end - band_start)
+                            .height(cs.cell_size)
+                            .background(band_bg)
+                            .corner_radii(radii)
+                            .pointer_events(false);
+                        bs = if is_rtl {
+                            bs.right(band_start)
+                        } else {
+                            bs.left(band_start)
+                        };
+                        Some(
+                            View::new()
+                                .key(format!("{cal_key}-range-band-{idx}"))
+                                .style(bs)
+                                .a11y_hidden(true),
+                        )
+                    });
+
+                    let mut slot_children = Vec::with_capacity(2);
+                    if let Some(band) = band_view {
+                        slot_children.push(band);
+                    }
+                    slot_children.push(cell);
+
+                    week_cells.push(
+                        View::new()
+                            .style(
+                                Style::new()
+                                    .size(slot_w, cs.cell_size)
+                                    .flex_shrink(0.0)
+                                    .padding_inline_start(Space::Px(pad_start))
+                                    .padding_inline_end(Space::Px(pad_end)),
+                            )
+                            .children(slot_children),
+                    );
+                } else {
+                    week_cells.push(cell);
+                }
             }
 
+            let row_gap = if connected_range { 0.0 } else { cs.cell_gap };
             rows.push(
                 View::new()
-                    .style(Style::new().row().gap(Space::Px(cs.cell_gap)))
+                    .style(Style::new().row().gap(Space::Px(row_gap)))
                     .role(Role::Row)
                     .children(week_cells),
             );
