@@ -11,9 +11,11 @@ use lumina::{Color, Overflow, Position, Style, View, ViewId, ViewTree};
 use lumina_devtools::InspectorCommand;
 
 /// Default WebSocket port for the embedded devtools server.
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) const DEFAULT_DEVTOOLS_PORT: u16 = 9229;
 
 /// Environment variable overriding the devtools server port at launch time.
+#[cfg(not(target_arch = "wasm32"))]
 const DEVTOOLS_PORT_ENV: &str = "LUMINA_DEVTOOLS_PORT";
 
 /// Overlay key for remote devtools highlights. Excluded from `WidgetSnapshot`
@@ -27,11 +29,13 @@ const INSPECTOR_HIGHLIGHT_KEY: &str = "__inspector_highlight";
 /// Resolves the devtools server port: `LUMINA_DEVTOOLS_PORT` (when set to a
 /// valid `u16`) takes precedence over [`AppBuilder::devtools_port`], falling
 /// back to [`DEFAULT_DEVTOOLS_PORT`] (`9229`).
+#[cfg(not(target_arch = "wasm32"))]
 pub(super) fn resolve_devtools_port(explicit: Option<u16>) -> u16 {
     let env_val = std::env::var(DEVTOOLS_PORT_ENV).ok();
     resolve_devtools_port_from(explicit, env_val.as_deref())
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn resolve_devtools_port_from(explicit: Option<u16>, env_val: Option<&str>) -> u16 {
     if let Some(raw) = env_val {
         let trimmed = raw.trim();
@@ -397,7 +401,7 @@ fn push_box_model_views(children: &mut Vec<View>, geo: BoxGeometry, is_selection
 pub(super) fn handle_live_edit_command(
     cmd: &InspectorCommand,
     tree: &mut ViewTree,
-    dt: &lumina_devtools::DevToolsServer,
+    dt: &super::DevToolsHandle,
     selected_id: Option<u64>,
 ) {
     match cmd {

@@ -44,8 +44,15 @@ use winit::window::Window;
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
-#[cfg(feature = "devtools")]
+#[cfg(all(feature = "devtools", not(target_os = "android")))]
 mod devtools_highlight;
+#[cfg(all(
+    feature = "devtools",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
+type DevToolsHandle = lumina_devtools::DevToolsServer;
+#[cfg(all(feature = "devtools", target_arch = "wasm32"))]
+type DevToolsHandle = lumina_devtools::WasmDevToolsClient;
 #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
 mod headless;
 #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
@@ -1121,9 +1128,17 @@ pub struct AppBuilder {
     /// active monitor's refresh rate, or 60 fps if unavailable).
     profiler_target_fps: Option<f32>,
     /// Optional explicit WebSocket port for the embedded devtools server
-    /// (defaults to `9229`, overridden by `LUMINA_DEVTOOLS_PORT`).
+    /// (defaults to `9229`, overridden by `LUMINA_DEVTOOLS_PORT` on desktop
+    /// or `?devtools=...` on wasm32).
     #[cfg_attr(not(feature = "devtools"), allow(dead_code))]
     devtools_port: Option<u16>,
+    /// Optional explicit WebSocket URL for the browser (wasm32) reverse-connect
+    /// devtools client (overridden by `?devtools=...` in the page query string).
+    #[cfg_attr(
+        not(all(feature = "devtools", target_arch = "wasm32")),
+        allow(dead_code)
+    )]
+    devtools_url: Option<String>,
     /// What the renderer the runner creates is built with: the builder's
     /// renderer options fill it.
     renderer_config: lumina::RendererConfig,
@@ -1225,6 +1240,7 @@ impl AppBuilder {
             continuous_redraw: false,
             profiler_target_fps: None,
             devtools_port: None,
+            devtools_url: None,
             renderer_config: {
                 let mut cfg = lumina::RendererConfig::default();
                 cfg.blend_space = lumina::BlendSpace::Srgb;
@@ -1410,13 +1426,28 @@ impl AppBuilder {
 
     /// Sets the WebSocket port for the embedded devtools server (default: `9229`).
     ///
-    /// Overridden by the `LUMINA_DEVTOOLS_PORT` environment variable when set to
-    /// a valid `u16` (including `0` for an OS-assigned ephemeral port).
+    /// On desktop, overridden by the `LUMINA_DEVTOOLS_PORT` environment variable
+    /// when set to a valid `u16` (including `0` for an OS-assigned ephemeral
+    /// port). On wasm32, sets the default port dialed on `ws://127.0.0.1:<port>`
+    /// unless overridden by [`devtools_url`](Self::devtools_url) or the page's
+    /// `?devtools=...` query parameter.
     ///
     /// Has no effect when built without the `devtools` feature, so callers do
     /// not need `#[cfg(feature = "devtools")]` guards on their builder chain.
     pub fn devtools_port(mut self, port: u16) -> Self {
         self.devtools_port = Some(port);
+        self
+    }
+
+    /// Sets the WebSocket URL that a browser (wasm32) build dials to attach to
+    /// a listening desktop inspector such as Lumina Builder (e.g.
+    /// `"ws://127.0.0.1:9229"` or `"wss://inspect.example.com"`).
+    ///
+    /// Overridden by the page's `?devtools=...` query parameter (`?devtools=off`
+    /// disables connecting). Has no effect on desktop or when built without the
+    /// `devtools` feature.
+    pub fn devtools_url(mut self, url: impl Into<String>) -> Self {
+        self.devtools_url = Some(url.into());
         self
     }
 
@@ -2025,15 +2056,20 @@ impl AppBuilder {
             #[cfg(not(target_arch = "wasm32"))]
             main_thread_rx: main_rx,
             _build_effect: None,
-            #[cfg(feature = "devtools")]
+            #[cfg(all(feature = "devtools", not(target_os = "android")))]
             devtools: None,
-            #[cfg(feature = "devtools")]
+            #[cfg(all(feature = "devtools", not(target_os = "android")))]
             devtools_port: self.devtools_port,
-            #[cfg(feature = "devtools")]
+            #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
+            devtools_url: self.devtools_url,
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_arch = "wasm32", target_os = "android"))
+            ))]
             devtools_window: Arc::new(std::sync::Mutex::new(None)),
-            #[cfg(feature = "devtools")]
+            #[cfg(all(feature = "devtools", not(target_os = "android")))]
             pending_frame_capture: Arc::new(std::sync::Mutex::new(None)),
-            #[cfg(feature = "devtools")]
+            #[cfg(all(feature = "devtools", not(target_os = "android")))]
             devtools_highlight: devtools_highlight::DevToolsHighlightState::new(),
             #[cfg(all(feature = "devtools", feature = "inspector"))]
             last_broadcast_selection: None,
@@ -2246,17 +2282,22 @@ struct RunnerState {
     main_thread_rx: std::sync::mpsc::Receiver<Box<dyn FnOnce() + Send>>,
     _build_effect: Option<Effect>,
 
-    #[cfg(feature = "devtools")]
-    devtools: Option<lumina_devtools::DevToolsServer>,
-    #[cfg(feature = "devtools")]
+    #[cfg(all(feature = "devtools", not(target_os = "android")))]
+    devtools: Option<DevToolsHandle>,
+    #[cfg(all(feature = "devtools", not(target_os = "android")))]
     devtools_port: Option<u16>,
+    #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
+    devtools_url: Option<String>,
     /// Window mirror for the devtools server's cross-thread wake hook so
     /// `suspended()` releases the old OS window cleanly.
-    #[cfg(feature = "devtools")]
+    #[cfg(all(
+        feature = "devtools",
+        not(any(target_arch = "wasm32", target_os = "android"))
+    ))]
     devtools_window: Arc<std::sync::Mutex<Option<Arc<Window>>>>,
-    #[cfg(feature = "devtools")]
+    #[cfg(all(feature = "devtools", not(target_os = "android")))]
     pending_frame_capture: Arc<std::sync::Mutex<Option<lumina::FrameCapture>>>,
-    #[cfg(feature = "devtools")]
+    #[cfg(all(feature = "devtools", not(target_os = "android")))]
     devtools_highlight: devtools_highlight::DevToolsHighlightState,
     #[cfg(all(feature = "devtools", feature = "inspector"))]
     last_broadcast_selection: Option<u64>,
@@ -2288,7 +2329,10 @@ impl RunnerState {
     /// redraw requester, and (when enabled) devtools wake hook.
     fn set_active_window(&mut self, window: Option<Arc<Window>>) {
         *self.active_window.borrow_mut() = window.clone();
-        #[cfg(feature = "devtools")]
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ))]
         if let Ok(mut slot) = self.devtools_window.lock() {
             *slot = window.clone();
         }
@@ -2832,7 +2876,10 @@ impl RunnerState {
         // Set system theme if user didn't configure one in on_setup
         ThemeContext::ensure_current();
 
-        #[cfg(feature = "devtools")]
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_arch = "wasm32", target_os = "android"))
+        ))]
         {
             let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
             let mut dt = lumina_devtools::DevToolsServer::new(port);
@@ -2860,6 +2907,34 @@ impl RunnerState {
                     self.devtools = Some(dt);
                 }
                 Err(e) => eprintln!("Failed to start devtools server: {e}"),
+            }
+        }
+
+        #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
+        if let Some(url) = lumina_devtools::wasm_websocket::current_browser_devtools_url(
+            self.devtools_url.as_deref(),
+            self.devtools_port,
+        ) {
+            let dt = lumina_devtools::WasmDevToolsClient::new(url);
+            let wake_slot = Rc::clone(&self.active_window);
+            dt.set_wake_hook(move || {
+                if let Some(window) = wake_slot.borrow().as_ref() {
+                    window.request_redraw();
+                }
+            });
+            match dt.start() {
+                Ok(()) => {
+                    let capture_slot = Arc::clone(&self.pending_frame_capture);
+                    if let Some(renderer) = &mut self.renderer {
+                        renderer.compositor_mut().on_frame_capture(move |capture| {
+                            if let Ok(mut slot) = capture_slot.lock() {
+                                *slot = Some(capture.clone());
+                            }
+                        });
+                    }
+                    self.devtools = Some(dt);
+                }
+                Err(e) => tracing::warn!("Failed to start browser devtools client: {e}"),
             }
         }
 
@@ -3329,7 +3404,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // through `window_event` so they take exactly the path a
                 // real mouse does; key events enter at the renderer, since
                 // winit's key events cannot be constructed outside winit.
-                #[cfg(feature = "devtools")]
+                #[cfg(all(
+                    feature = "devtools",
+                    not(any(target_arch = "wasm32", target_os = "android"))
+                ))]
                 if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
                     let injected = match &self.devtools {
                         Some(dt) => dt.drain_input(self.renderer.as_mut()),
@@ -3365,40 +3443,41 @@ impl winit::application::ApplicationHandler for RunnerState {
                             _ => {}
                         }
                     }
+                }
 
-                    // Drain remote inspector commands preserved by `drain_input`,
-                    // apply live-editing overrides, and clear stale remote highlights
-                    // & live overrides once all tools disconnect.
-                    if let Some(dt) = &self.devtools {
-                        for cmd in dt.drain_inspector_commands() {
-                            let selection_change = self.devtools_highlight.apply_command(&cmd);
-                            if let Some(tree) = &mut self.view_tree {
-                                devtools_highlight::handle_live_edit_command(
-                                    &cmd,
-                                    tree,
-                                    dt,
-                                    self.devtools_highlight.selected(),
-                                );
-                            }
-                            #[cfg(feature = "inspector")]
-                            if let Some(new_sel) = selection_change {
-                                self.last_broadcast_selection = new_sel;
-                                match new_sel {
-                                    Some(id) => self.inspector_panel.select(id),
-                                    None => self.inspector_panel.clear_selection(),
-                                }
-                            }
-                            #[cfg(not(feature = "inspector"))]
-                            let _ = selection_change;
+                // Drain remote inspector commands, apply live-editing overrides,
+                // and clear stale remote highlights & live overrides once all
+                // tools disconnect.
+                #[cfg(all(feature = "devtools", not(target_os = "android")))]
+                if let Some(dt) = &self.devtools {
+                    for cmd in dt.drain_inspector_commands() {
+                        let selection_change = self.devtools_highlight.apply_command(&cmd);
+                        if let Some(tree) = &mut self.view_tree {
+                            devtools_highlight::handle_live_edit_command(
+                                &cmd,
+                                tree,
+                                dt,
+                                self.devtools_highlight.selected(),
+                            );
                         }
-                        if dt.connected_clients() == 0
-                            && let Some(tree) = &mut self.view_tree
-                        {
-                            if self.devtools_highlight.has_active_target() {
-                                self.devtools_highlight.clear_all(tree);
+                        #[cfg(feature = "inspector")]
+                        if let Some(new_sel) = selection_change {
+                            self.last_broadcast_selection = new_sel;
+                            match new_sel {
+                                Some(id) => self.inspector_panel.select(id),
+                                None => self.inspector_panel.clear_selection(),
                             }
-                            tree.clear_all_live_properties();
                         }
+                        #[cfg(not(feature = "inspector"))]
+                        let _ = selection_change;
+                    }
+                    if dt.connected_clients() == 0
+                        && let Some(tree) = &mut self.view_tree
+                    {
+                        if self.devtools_highlight.has_active_target() {
+                            self.devtools_highlight.clear_all(tree);
+                        }
+                        tree.clear_all_live_properties();
                     }
                 }
 

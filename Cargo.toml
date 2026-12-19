@@ -80,6 +80,10 @@ muda = { version = "0.17", default-features = false, optional = true }
 
 # Web app runner dependencies (wasm32 only)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+lumina-devtools = { version = "0.1", optional = true, default-features = false, features = [
+  "wasm-websocket",
+  "debug-overlay",
+] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1.7"
