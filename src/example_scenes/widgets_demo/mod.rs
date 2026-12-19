@@ -22,8 +22,8 @@ use lumina::{Color, Signal, Style, View};
 
 use super::themes::{THEME_COUNT, install_theme, next_theme_index, system_theme_index};
 use crate::widgets::{
-    ListState, NumberInputState, ScrollState, SelectionState, SortDirection, TextFieldState,
-    TreeNode,
+    CalendarState, CivilDate, DatePickerState, ListState, NumberInputState, ScrollState,
+    SelectionState, SortDirection, TextFieldState, TreeNode,
 };
 use crate::{
     DrawerEdge, Hsv, NavPath, NavTransition, NavigationStack, PresentExt, ToastHost, ToastLayerExt,
@@ -72,8 +72,8 @@ pub const SECTIONS: [Section; 10] = [
     },
     Section {
         title: "Pickers",
-        blurb: "Choosing from a set, and choosing from a continuum.",
-        contents: "select · color_picker",
+        blurb: "Choosing from a set, a calendar, or a continuum.",
+        contents: "select · date_picker · calendar · color_picker",
     },
     Section {
         title: "Navigation",
@@ -214,6 +214,14 @@ pub struct WidgetsDemoState {
     pub picker_hsv: Signal<Hsv>,
     /// Color the picker last resolved to.
     pub picker_color: Signal<Color>,
+    /// Editable date picker state.
+    pub date_editable: DatePickerState,
+    /// Button-only date picker state.
+    pub date_trigger: DatePickerState,
+    /// Disabled date picker state.
+    pub date_disabled: DatePickerState,
+    /// Inline range calendar state.
+    pub calendar_range: CalendarState,
 
     /// Active tab in the Navigation section's tab specimen.
     pub demo_tab: Signal<usize>,
@@ -301,6 +309,8 @@ impl WidgetsDemoState {
     /// Creates the gallery's state, seeded so every screen has something to show.
     pub fn new() -> Self {
         let expanded: HashSet<u64> = [0, 1, 8, 12].into_iter().collect();
+        let today = CivilDate::today_utc();
+        let range_end = today.add_days(6).unwrap_or(today);
 
         Self {
             nav: NavPath::new(Route::Gallery),
@@ -338,6 +348,10 @@ impl WidgetsDemoState {
             color_open: Signal::new(false),
             picker_hsv: Signal::new(Hsv::from_color(Color::srgb(0.0, 0.4, 1.0))),
             picker_color: Signal::new(Color::srgb(0.0, 0.4, 1.0)),
+            date_editable: DatePickerState::new(Some(today)),
+            date_trigger: DatePickerState::new(today.add_days(7)),
+            date_disabled: DatePickerState::new(Some(today)),
+            calendar_range: CalendarState::range(Some(today), Some(range_end)),
 
             demo_tab: Signal::new(1),
             crumb_depth: Signal::new(3),

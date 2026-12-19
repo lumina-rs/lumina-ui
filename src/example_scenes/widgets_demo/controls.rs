@@ -9,9 +9,9 @@ use crate::Hsv;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
 use crate::widgets::{
-    ButtonVariant, IconSource, TextFieldState, ToolbarItem, button, checkbox, color_picker,
-    icon_button, number_input, radio_group, select, select_static, slider, status_bar, text_area,
-    text_input, toggle, toolbar,
+    ButtonVariant, CalendarLocale, IconSource, TextFieldState, ToolbarItem, button, calendar,
+    checkbox, color_picker, date_picker, icon_button, number_input, radio_group, select,
+    select_static, slider, status_bar, text_area, text_input, toggle, toolbar,
 };
 
 // =============================================================================
@@ -403,9 +403,89 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
 // Pickers
 // =============================================================================
 
-/// The dropdown select and the two-dimensional color picker.
+/// The dropdown select, date pickers, inline calendar, and color picker.
 pub(super) fn pickers(state: &WidgetsDemoState) -> View {
-    specimens([selects(state), color_specimen(state)])
+    specimens([
+        selects(state),
+        date_pickers(state),
+        calendar_specimen(state),
+        color_specimen(state),
+    ])
+}
+
+fn date_pickers(state: &WidgetsDemoState) -> View {
+    let row = hstack([
+        cell(
+            "Direct entry",
+            date_picker(&state.date_editable)
+                .key("gallery-date-editable")
+                .clearable(true)
+                .build(),
+        ),
+        cell(
+            "Button trigger",
+            date_picker(&state.date_trigger)
+                .key("gallery-date-trigger")
+                .editable(false)
+                .clearable(true)
+                .format(|d| {
+                    let loc = CalendarLocale::default();
+                    format!(
+                        "{} {}, {}",
+                        loc.month_short_name(d.month()),
+                        d.day(),
+                        d.year()
+                    )
+                })
+                .build(),
+        ),
+        cell(
+            "Disabled",
+            date_picker(&state.date_disabled)
+                .key("gallery-date-disabled")
+                .disabled(true)
+                .build(),
+        ),
+    ])
+    .gap(Space::Lg)
+    .build();
+
+    let selected_text = match (state.date_editable.get(), state.date_trigger.get()) {
+        (Some(a), Some(b)) => format!("Direct: {a}   ·   Button: {b}"),
+        (Some(a), None) => format!("Direct: {a}   ·   Button: —"),
+        (None, Some(b)) => format!("Direct: —   ·   Button: {b}"),
+        (None, None) => "No dates selected".to_string(),
+    };
+
+    specimen(
+        "Date picker",
+        "Type a date directly (YYYY-MM-DD) or open the calendar popover with \
+         the icon or ArrowDown. Click the month header to jump months or years.",
+        vstack([row, note(selected_text)]).gap(Space::Md).build(),
+    )
+}
+
+fn calendar_specimen(state: &WidgetsDemoState) -> View {
+    let cal = calendar(&state.calendar_range)
+        .key("gallery-calendar-range")
+        .show_today(true)
+        .show_clear(true)
+        .build();
+
+    let readout = match state.calendar_range.selected_range() {
+        Some(r) => format!("{} → {} ({} days)", r.start(), r.end(), r.len_days()),
+        None => match state.calendar_range.range_start() {
+            Some(start) => format!("{start} → choose an end date"),
+            None => "No range selected".to_string(),
+        },
+    };
+
+    specimen(
+        "Calendar",
+        "Inline month grid supporting single dates or ranges, 2D roving \
+         keyboard focus, and decade drill-down — no overlay required.",
+        vstack([cal, note(readout)]).gap(Space::Md).build(),
+    )
 }
 
 fn selects(state: &WidgetsDemoState) -> View {
