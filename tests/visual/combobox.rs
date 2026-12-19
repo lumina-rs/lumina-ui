@@ -2,7 +2,10 @@
 
 use lumina::{Direction, Space, Style, View};
 use lumina_ui::theme::{ObsidianTheme, Theme, with_dark_theme};
-use lumina_ui::widgets::{ComboboxState, combobox, combobox_items, combobox_option};
+use lumina_ui::widgets::{
+    ComboboxState, MultiComboboxChipMode, MultiComboboxState, combobox, combobox_items,
+    combobox_option, multi_combobox,
+};
 use lumina_ui::with_direction;
 
 use crate::common::inspect::bounds;
@@ -148,5 +151,66 @@ fn combobox_rtl_renders_popup_aligned_to_anchor() {
     assert!(
         scene.tree.overlay("cb-rtl").is_some(),
         "RTL combobox overlay must resolve"
+    );
+}
+
+#[test]
+fn multi_combobox_chips_overflow_and_wrap_render_cleanly() {
+    const W: u32 = 340;
+    const H: u32 = 380;
+
+    let skills = MultiComboboxState::new([0, 1, 2]);
+    skills.set_open(true);
+    let options = [".NET MAUI", "Blazor", "Rust", "TypeScript"];
+
+    let root = View::new()
+        .style(
+            Style::new()
+                .width(W as f32)
+                .height(H as f32)
+                .padding(Space::Px(20.0))
+                .gap(Space::Px(12.0))
+                .column(),
+        )
+        .children(vec![
+            multi_combobox(&options, &skills)
+                .key("mcb-overflow")
+                .width(240.0)
+                .chip_mode(MultiComboboxChipMode::SingleLineOverflow)
+                .build(),
+            multi_combobox(&options, &MultiComboboxState::new([0, 1, 2, 3]))
+                .key("mcb-wrap")
+                .width(240.0)
+                .chip_mode(MultiComboboxChipMode::Wrap)
+                .build(),
+        ]);
+
+    let mut h = harness(W, H);
+    let scene = h
+        .render("multi_combobox_chips", root)
+        .expect("render multi combobox");
+
+    let bg = scene.pixel(2, 2);
+    let ink = count_non_bg(&scene, W, H, [bg[0], bg[1], bg[2]]);
+    assert!(
+        ink > 2_500,
+        "expected substantial multi-combobox chip + popup pixels, got {ink}"
+    );
+    assert!(
+        scene
+            .tree
+            .view_by_key("mcb-overflow-overflow-badge")
+            .is_some(),
+        "single-line multi-combobox must render +N overflow badge"
+    );
+    let overlay = scene
+        .tree
+        .overlay("mcb-overflow")
+        .expect("open multi-combobox popup");
+    let ob = overlay.tree.cached_bounds().expect("overlay bounds");
+    assert!(
+        (ob.width - 240.0).abs() <= 2.0,
+        "multi-combobox popup must match 240px anchor width, got {}",
+        ob.width
     );
 }

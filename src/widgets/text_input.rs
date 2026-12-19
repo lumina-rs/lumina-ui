@@ -645,6 +645,20 @@ impl TextInputThemeData {
 // TextInput builder
 // =============================================================================
 
+#[cfg(feature = "overlays")]
+/// Layout of inline token/chip views placed inside a [`TextInput`] before the
+/// editable text run (used by [`MultiCombobox`](super::MultiCombobox)).
+pub(crate) enum InlineTokensLayout {
+    /// Single horizontal row keeping the field's standard height.
+    SingleLine(Vec<View>),
+    /// Multi-row chip stack that grows vertically with `completed_rows` above
+    /// `trailing_row` (which sits inline before the text cursor).
+    Wrapped {
+        completed_rows: Vec<Vec<View>>,
+        trailing_row: Vec<View>,
+    },
+}
+
 /// Builder for a text input widget.
 ///
 /// Created via [`text_input()`]. Configure with builder methods, then call
@@ -674,6 +688,12 @@ pub struct TextInput {
     consume_vertical_arrows: bool,
     suppress_validation_drawer: bool,
     trailing_icon_focusable: bool,
+    #[cfg(feature = "overlays")]
+    inline_tokens: Option<InlineTokensLayout>,
+    #[cfg(feature = "overlays")]
+    clear_button: Option<(IconSource, String, Rc<dyn Fn() + 'static>)>,
+    #[cfg(feature = "overlays")]
+    on_backspace_empty: Option<Rc<dyn Fn() + 'static>>,
     size: Option<ControlSize>,
 }
 
@@ -702,6 +722,12 @@ impl TextInput {
             consume_vertical_arrows: true,
             suppress_validation_drawer: false,
             trailing_icon_focusable: true,
+            #[cfg(feature = "overlays")]
+            inline_tokens: None,
+            #[cfg(feature = "overlays")]
+            clear_button: None,
+            #[cfg(feature = "overlays")]
+            on_backspace_empty: None,
             size: None,
         }
     }
@@ -899,6 +925,37 @@ impl TextInput {
         self
     }
 
+    /// Places inline token/chip views ahead of the editable text run inside the
+    /// field container (used by [`MultiCombobox`](super::MultiCombobox)).
+    #[cfg(feature = "overlays")]
+    pub(crate) fn inline_tokens(mut self, layout: InlineTokensLayout) -> Self {
+        self.inline_tokens = Some(layout);
+        self
+    }
+
+    /// Adds a non-focusable inline clear button immediately before the
+    /// trailing icon (used by clearable [`Combobox`](super::Combobox) and
+    /// [`MultiCombobox`](super::MultiCombobox)).
+    #[cfg(feature = "overlays")]
+    pub(crate) fn clear_button<F: Fn() + 'static>(
+        mut self,
+        label: impl Into<String>,
+        source: IconSource,
+        f: F,
+    ) -> Self {
+        self.clear_button = Some((source, label.into(), Rc::new(f)));
+        self
+    }
+
+    /// Invoked when `Key::Backspace` is pressed with no modifiers while the
+    /// field's text is empty (used by [`MultiCombobox`](super::MultiCombobox)
+    /// to pop the last selected chip).
+    #[cfg(feature = "overlays")]
+    pub(crate) fn on_backspace_empty<F: Fn() + 'static>(mut self, f: F) -> Self {
+        self.on_backspace_empty = Some(Rc::new(f));
+        self
+    }
+
     /// Sets a leading (left-side) icon rendered before the text content.
     ///
     /// The icon is decorative and does not receive pointer events. It is
@@ -1060,15 +1117,25 @@ impl TextInput {
             .control_shape
             .control_radius(height, td.corner_radius * density);
 
-        let container_style = Style::new()
+        #[cfg(feature = "overlays")]
+        let (has_inline_tokens, is_wrapped_tokens) = match &self.inline_tokens {
+            Some(InlineTokensLayout::SingleLine(v)) => (!v.is_empty(), false),
+            Some(InlineTokensLayout::Wrapped {
+                completed_rows,
+                trailing_row,
+            }) => (!completed_rows.is_empty() || !trailing_row.is_empty(), true),
+            None => (false, false),
+        };
+        #[cfg(not(feature = "overlays"))]
+        let (has_inline_tokens, is_wrapped_tokens) = (false, false);
+
+        let pad_start = if has_inline_tokens {
+            (pad_h * 0.5).max(5.0 * density).round()
+        } else {
+            pad_h
+        };
+        let mut container_style = Style::new()
             .width_percent(100.0)
-            .height(height)
-            .padding_edges(
-                Space::Px(0.0),
-                Space::Px(pad_h),
-                Space::Px(0.0),
-                Space::Px(pad_h),
-            )
             .row()
             .gap(Space::Px(0.0))
             .align(AlignItems::Center)
@@ -1079,6 +1146,22 @@ impl TextInput {
                 CursorStyle::Text
             })
             .overflow(lumina::Overflow::Hidden);
+        container_style = if is_wrapped_tokens {
+            let pad_v = (4.0 * density).round().max(3.0);
+            container_style
+                .min_height(height)
+                .padding_top(Space::Px(pad_v))
+                .padding_bottom(Space::Px(pad_v))
+                .padding_inline_start(Space::Px(pad_start))
+                .padding_inline_end(Space::Px(pad_h))
+        } else {
+            container_style
+                .height(height)
+                .padding_top(Space::Px(0.0))
+                .padding_bottom(Space::Px(0.0))
+                .padding_inline_start(Space::Px(pad_start))
+                .padding_inline_end(Space::Px(pad_h))
+        };
 
         let container_style = apply_text_field_variant(
             container_style,
@@ -1235,7 +1318,7 @@ impl TextInput {
             }
         }
 
-        let mut row_children: Vec<View> = Vec::with_capacity(3);
+        let mut row_children: Vec<View> = Vec::with_capacity(4);
 
         if let Some(source) = self.leading_icon {
             let leading = icon(source)
@@ -1250,7 +1333,116 @@ impl TextInput {
             row_children.push(leading);
         }
 
+        #[cfg(feature = "overlays")]
+        if let Some(tokens_layout) = self.inline_tokens.take() {
+            let token_gap = (4.0 * density).round().max(3.0);
+            match tokens_layout {
+                InlineTokensLayout::SingleLine(mut tokens) => {
+                    let text_slot = text_content.with_style(move |s| {
+                        s.min_width((16.0 * density).round())
+                            .height(font.line_height.max(16.0))
+                    });
+                    tokens.push(text_slot);
+                    row_children.push(
+                        View::new()
+                            .style(
+                                Style::new()
+                                    .row()
+                                    .flex_grow(1.0)
+                                    .flex_basis(0.0)
+                                    .min_width(0.0)
+                                    .overflow(lumina::Overflow::Hidden)
+                                    .align(AlignItems::Center)
+                                    .gap(Space::Px(token_gap)),
+                            )
+                            .children(tokens),
+                    );
+                }
+                InlineTokensLayout::Wrapped {
+                    completed_rows,
+                    mut trailing_row,
+                } => {
+                    let mut rows_col: Vec<View> = Vec::with_capacity(completed_rows.len() + 1);
+                    for row_chips in completed_rows {
+                        rows_col.push(
+                            View::new()
+                                .style(
+                                    Style::new()
+                                        .row()
+                                        .width_percent(100.0)
+                                        .align(AlignItems::Center)
+                                        .gap(Space::Px(token_gap)),
+                                )
+                                .children(row_chips),
+                        );
+                    }
+                    let text_slot = text_content.with_style(move |s| {
+                        s.min_width((36.0 * density).round())
+                            .height(font.line_height.max(18.0))
+                    });
+                    trailing_row.push(text_slot);
+                    rows_col.push(
+                        View::new()
+                            .style(
+                                Style::new()
+                                    .row()
+                                    .width_percent(100.0)
+                                    .align(AlignItems::Center)
+                                    .gap(Space::Px(token_gap)),
+                            )
+                            .children(trailing_row),
+                    );
+                    row_children.push(
+                        View::new()
+                            .style(
+                                Style::new()
+                                    .column()
+                                    .flex_grow(1.0)
+                                    .flex_basis(0.0)
+                                    .min_width(0.0)
+                                    .gap(Space::Px(token_gap)),
+                            )
+                            .children(rows_col),
+                    );
+                }
+            }
+        } else {
+            row_children.push(text_content);
+        }
+        #[cfg(not(feature = "overlays"))]
         row_children.push(text_content);
+
+        #[cfg(feature = "overlays")]
+        if let Some((source, clear_label, clear_handler)) = self.clear_button.take() {
+            let btn_size = (font.size + 4.0).round().max(18.0);
+            let clear_icon = icon(source)
+                .size((font.size * 0.78).round().max(10.0))
+                .color(td.placeholder_color)
+                .build()
+                .with_style(|s| s.pointer_events(false));
+            let clear_btn = View::new()
+                .key(format!("{key}-clear-icon"))
+                .style(
+                    Style::new()
+                        .width(btn_size)
+                        .height(btn_size)
+                        .center()
+                        .flex_shrink(0.0)
+                        .margin_inline_start(icon_gap)
+                        .corner_radius(lumina::Radius::Full)
+                        .cursor(CursorStyle::Pointer),
+                )
+                .hover_style(StyleOverride::new().background(td.text_color.with_alpha(0.10)))
+                .child(clear_icon)
+                .focusable(false)
+                .role(Role::Button)
+                .label(clear_label)
+                .on_pointer_down(|_e: &PointerEvent| EventResult::Consume)
+                .on_click(move || {
+                    clear_handler();
+                });
+            row_children.push(clear_btn);
+        }
 
         if let Some(source) = self.trailing_icon {
             let icon_view = icon(source)
@@ -1316,6 +1508,8 @@ impl TextInput {
 
             let echo_timer = format!("{key}-password-echo");
             let consume_vertical_arrows = self.consume_vertical_arrows;
+            #[cfg(feature = "overlays")]
+            let on_backspace_empty = self.on_backspace_empty.take();
 
             // Keyboard input
             input_view = input_view.on_key_down({
@@ -1350,6 +1544,18 @@ impl TextInput {
                             EventResult::Consume
                         }
                         KeyEvent::Down { key, modifiers } => {
+                            #[cfg(feature = "overlays")]
+                            if *key == Key::Backspace
+                                && !modifiers.shift
+                                && !modifiers.ctrl
+                                && !modifiers.alt
+                                && !modifiers.meta
+                                && state.get_untracked().is_empty()
+                                && let Some(ref cb) = on_backspace_empty
+                            {
+                                cb();
+                                return EventResult::Consume;
+                            }
                             if !consume_vertical_arrows
                                 && matches!(key, Key::Up | Key::Down)
                                 && !modifiers.shift

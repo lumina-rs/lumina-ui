@@ -625,8 +625,9 @@ pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static}
 pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
 #[cfg(feature = "overlays")]
 pub use combobox::{
-    Combobox, ComboboxFilter, ComboboxOption, ComboboxState, combobox, combobox_items,
-    combobox_option, combobox_static,
+    Combobox, ComboboxFilter, ComboboxOption, ComboboxState, MultiCombobox, MultiComboboxChipMode,
+    MultiComboboxEntry, MultiComboboxState, combobox, combobox_items, combobox_option,
+    combobox_static, multi_combobox, multi_combobox_items, multi_combobox_static,
 };
 pub use date_picker::{
     Calendar, CalendarLocale, CalendarState, CalendarView, CivilDate, DateRange, ParseDateError,

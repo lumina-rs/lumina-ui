@@ -49,7 +49,9 @@ use crate::widgets::{
     CalendarState, CivilDate, DateRange, Hsv, NumberInputState, ScrollController, TextFieldState,
 };
 #[cfg(feature = "overlays")]
-use crate::widgets::{ColorSwatchState, ComboboxState, DatePickerState, SelectState};
+use crate::widgets::{
+    ColorSwatchState, ComboboxState, DatePickerState, MultiComboboxState, SelectState,
+};
 
 /// Keyed persistent store for interactive widget states and reactive signals.
 ///
@@ -76,6 +78,8 @@ struct StateStoreInner {
     #[cfg(feature = "overlays")]
     comboboxes: HashMap<String, ComboboxState>,
     #[cfg(feature = "overlays")]
+    multi_comboboxes: HashMap<String, MultiComboboxState>,
+    #[cfg(feature = "overlays")]
     swatches: HashMap<String, ColorSwatchState>,
     calendars: HashMap<String, CalendarState>,
     #[cfg(feature = "overlays")]
@@ -98,6 +102,7 @@ impl StateStoreInner {
         {
             self.selects.clear();
             self.comboboxes.clear();
+            self.multi_comboboxes.clear();
             self.swatches.clear();
             self.date_pickers.clear();
         }
@@ -324,6 +329,62 @@ impl StateStore {
             .comboboxes
             .entry(key.to_string())
             .or_insert_with(|| ComboboxState::new(initial))
+            .clone()
+    }
+
+    /// Returns the cached [`MultiComboboxState`] for `key`, creating it on
+    /// first access and synchronizing it to `selected` when different.
+    #[cfg(feature = "overlays")]
+    pub fn multi_combobox(&self, key: &str, selected: &[usize]) -> MultiComboboxState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.multi_comboboxes.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created = MultiComboboxState::new(selected.iter().copied());
+                inner
+                    .multi_comboboxes
+                    .insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed && state.selected_untracked() != selected {
+            state.set_selected(selected.iter().copied());
+        }
+        state
+    }
+
+    /// Returns the cached [`MultiComboboxState`] for `key` seeded with string
+    /// values, synchronizing when the canonical value slice changes.
+    #[cfg(feature = "overlays")]
+    pub fn multi_combobox_with_values(&self, key: &str, values: &[String]) -> MultiComboboxState {
+        let (state, existed) = {
+            let mut inner = self.inner.borrow_mut();
+            if let Some(existing) = inner.multi_comboboxes.get(key) {
+                (existing.clone(), true)
+            } else {
+                let created = MultiComboboxState::with_values(values.iter().cloned());
+                inner
+                    .multi_comboboxes
+                    .insert(key.to_string(), created.clone());
+                (created, false)
+            }
+        };
+        if existed && state.values_untracked() != values {
+            state.set_values(values.iter().cloned());
+        }
+        state
+    }
+
+    /// Returns a cached [`MultiComboboxState`] seeded once with `initial` on
+    /// creation, without synchronizing on subsequent rebuilds.
+    #[cfg(feature = "overlays")]
+    pub fn multi_combobox_draft(&self, key: &str, initial: &[usize]) -> MultiComboboxState {
+        let mut inner = self.inner.borrow_mut();
+        inner
+            .multi_comboboxes
+            .entry(key.to_string())
+            .or_insert_with(|| MultiComboboxState::new(initial.iter().copied()))
             .clone()
     }
 

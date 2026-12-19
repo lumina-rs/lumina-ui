@@ -11,7 +11,8 @@ use lumina::{
 use lumina_ui::overlay::StandardResolver;
 use lumina_ui::theme::ObsidianTheme;
 use lumina_ui::widgets::{
-    ComboboxFilter, ComboboxState, combobox, combobox_items, combobox_option,
+    ComboboxFilter, ComboboxState, MultiComboboxChipMode, MultiComboboxState, combobox,
+    combobox_items, combobox_option, multi_combobox,
 };
 use lumina_ui::{StateStore, ValidationResult, with_resolved_direction};
 
@@ -330,13 +331,10 @@ fn allow_custom_and_clearable_workflows_work_end_to_end() {
     assert_eq!(state.query_untracked(), "Gamma");
     assert!(!state.is_open());
 
-    // Reopen via chevron and click "Clear selection".
+    // Click the inline clear button beside the chevron to clear directly.
     tree.set_root(build()).expect("set_root");
     relayout(&mut tree);
-    click_view_by_key(&mut tree, &mut ctx, "tags-input-trailing-icon");
-    tree.set_root(build()).expect("set_root");
-    relayout(&mut tree);
-    click_overlay_by_key(&mut tree, &mut ctx, "tags", "tags-clear");
+    click_view_by_key(&mut tree, &mut ctx, "tags-input-clear-icon");
 
     assert_eq!(state.selected_untracked(), None);
     assert_eq!(state.value_untracked(), "");
@@ -424,4 +422,143 @@ fn popup_matches_anchor_width_for_both_ambient_and_explicit_themes() {
             overlay_bounds.width
         );
     }
+}
+
+#[test]
+fn multi_combobox_toggles_options_keeps_popup_open_and_removes_via_chip_and_backspace() {
+    let state = MultiComboboxState::new(std::iter::empty());
+    let log = Rc::new(RefCell::new(Vec::<(Vec<usize>, Vec<String>)>::new()));
+
+    let build = {
+        let state = state.clone();
+        let log = Rc::clone(&log);
+        move || {
+            let log_cb = Rc::clone(&log);
+            multi_combobox(&["Rust", "TypeScript", "Go", "Swift"], &state)
+                .key("skills")
+                .width(280.0)
+                .on_change(move |indices, vals| {
+                    log_cb.borrow_mut().push((indices.to_vec(), vals.to_vec()));
+                })
+                .build()
+        }
+    };
+
+    let mut ctx = InteractionContext::new();
+    let mut tree = layout_with_overlays(build());
+
+    // Focus input, filter to "Rust", press Enter → selects Rust, clears query,
+    // and keeps popup open for picking additional items.
+    click_view_by_key(&mut tree, &mut ctx, "skills-input");
+    for ch in "Rust".chars() {
+        send_char(&mut tree, &mut ctx, ch);
+    }
+    tree.set_root(build()).expect("set_root");
+    relayout(&mut tree);
+    send_key(&mut tree, &mut ctx, Key::Enter, Modifiers::default());
+
+    assert_eq!(state.selected_untracked(), vec![0]);
+    assert_eq!(state.values_untracked(), vec!["Rust".to_string()]);
+    assert_eq!(state.query_untracked(), "");
+    assert!(
+        state.is_open(),
+        "multi-select popup must stay open after toggling an option"
+    );
+
+    // Filter to "Go" and press Enter → adds Go alongside Rust.
+    tree.set_root(build()).expect("set_root");
+    relayout(&mut tree);
+    for ch in "Go".chars() {
+        send_char(&mut tree, &mut ctx, ch);
+    }
+    tree.set_root(build()).expect("set_root");
+    relayout(&mut tree);
+    send_key(&mut tree, &mut ctx, Key::Enter, Modifiers::default());
+    assert_eq!(state.selected_untracked(), vec![0, 2]);
+    assert_eq!(
+        state.values_untracked(),
+        vec!["Rust".to_string(), "Go".to_string()]
+    );
+
+    // Backspace on empty query pops the last chip ("Go").
+    tree.set_root(build()).expect("set_root");
+    relayout(&mut tree);
+    send_key(&mut tree, &mut ctx, Key::Backspace, Modifiers::default());
+    assert_eq!(state.selected_untracked(), vec![0]);
+    assert_eq!(state.values_untracked(), vec!["Rust".to_string()]);
+
+    // Click the remaining chip's remove button → clears selection.
+    tree.set_root(build()).expect("set_root");
+    relayout(&mut tree);
+    click_view_by_key(&mut tree, &mut ctx, "skills-chip-remove-0");
+    assert!(state.selected_untracked().is_empty());
+    assert!(state.values_untracked().is_empty());
+    assert_eq!(log.borrow().len(), 4);
+}
+
+#[test]
+fn multi_combobox_overflow_wrap_custom_clear_and_state_store() {
+    let store = StateStore::new();
+    store.scope("job-1");
+    let state = store.multi_combobox("req-skills", &[0, 1, 2, 3]);
+    assert_eq!(state.selected(), vec![0, 1, 2, 3]);
+
+    let options = [
+        ".NET MAUI",
+        "Blazor WebAssembly",
+        "TypeScript",
+        "Rust Systems",
+    ];
+
+    // Single-line overflow on a 220px field must collapse excess chips into +N.
+    let single_tree = layout_with_overlays(
+        multi_combobox(&options, &state)
+            .key("overflow-cb")
+            .width(220.0)
+            .chip_mode(MultiComboboxChipMode::SingleLineOverflow)
+            .build(),
+    );
+    let (_, single_rect) = single_tree
+        .view_by_key("overflow-cb-input")
+        .expect("single input");
+    assert!(
+        single_tree
+            .view_by_key("overflow-cb-overflow-badge")
+            .is_some(),
+        "narrow single-line multi-combobox must collapse extra chips into +N badge"
+    );
+
+    // Wrap mode must show all chips without +N badge and expand taller than one line.
+    let wrap_tree = layout_with_overlays(
+        multi_combobox(&options, &state)
+            .key("wrap-cb")
+            .width(220.0)
+            .chip_mode(MultiComboboxChipMode::Wrap)
+            .allow_custom(true)
+            .clearable(true)
+            .build(),
+    );
+    let (_, wrap_rect) = wrap_tree.view_by_key("wrap-cb-input").expect("wrap input");
+    assert!(
+        wrap_tree.view_by_key("wrap-cb-overflow-badge").is_none(),
+        "wrap mode must not collapse chips into +N"
+    );
+    assert!(
+        wrap_rect.height > single_rect.height + 10.0,
+        "wrap mode height ({}) should expand above single-line height ({})",
+        wrap_rect.height,
+        single_rect.height
+    );
+
+    // Clicking the inline clear-all button empties all selections.
+    let mut ctx = InteractionContext::new();
+    let mut clear_tree = wrap_tree;
+    click_view_by_key(&mut clear_tree, &mut ctx, "wrap-cb-input-clear-icon");
+    assert!(state.selected_untracked().is_empty());
+    assert!(state.values_untracked().is_empty());
+
+    // Scoping resets cached StateStore multi_combobox slots.
+    store.scope("job-2");
+    let fresh = store.multi_combobox_draft("req-skills", &[1]);
+    assert_eq!(fresh.selected(), vec![1]);
 }

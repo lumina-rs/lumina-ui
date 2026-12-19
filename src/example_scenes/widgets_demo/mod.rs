@@ -228,6 +228,10 @@ pub struct WidgetsDemoState {
     pub combobox_region: ComboboxState,
     /// Disabled combobox state.
     pub combobox_disabled: ComboboxState,
+    /// Multi-select skills combobox state (single-line +N overflow).
+    pub combobox_skills: crate::widgets::MultiComboboxState,
+    /// Multi-select tags combobox state (wrapping chips + custom entry).
+    pub combobox_tags: crate::widgets::MultiComboboxState,
 
     /// Active tab in the Navigation section's tab specimen.
     pub demo_tab: Signal<usize>,
@@ -361,6 +365,8 @@ impl WidgetsDemoState {
             combobox_lang: ComboboxState::new(Some(0)),
             combobox_region: ComboboxState::new(Some(3)),
             combobox_disabled: ComboboxState::new(Some(1)),
+            combobox_skills: crate::widgets::MultiComboboxState::new([0, 1, 2]),
+            combobox_tags: crate::widgets::MultiComboboxState::new([0, 3]),
 
             demo_tab: Signal::new(1),
             crumb_depth: Signal::new(3),

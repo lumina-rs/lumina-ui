@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, JustifyContent, Overflow, Radius, RichText, Role,
-    Space, SpanStyle, Style, TextOverflow, TextSpan, View,
+    Signal, Space, SpanStyle, Style, TextOverflow, TextSpan, View,
 };
 
 use crate::icons::WidgetIcons;
@@ -15,9 +15,10 @@ use crate::theme::{
 };
 use crate::widgets::icon::icon;
 use crate::widgets::rich_label::rich_label;
+use crate::widgets::scroll_controller::ScrollController;
 use crate::widgets::scroll_view::scroll_view;
 
-use super::{ComboboxOption, ComboboxState, FilteredEntry, HighlightTarget};
+use super::{ComboboxOption, FilteredEntry, HighlightTarget};
 
 /// Resolved theme snapshot for the combobox popup list and trigger chrome.
 #[derive(Clone)]
@@ -44,13 +45,20 @@ pub(crate) struct ComboboxThemeData {
     pub(crate) hover_bg: Color,
     pub(crate) hover_text: Color,
     pub(crate) hover_description: Color,
-    pub(crate) separator: Color,
+    pub(crate) selected_row_tint: Color,
+    pub(crate) chip_bg: Color,
+    pub(crate) chip_text: Color,
+    pub(crate) chip_border: Color,
+    pub(crate) chip_border_width: f32,
+    pub(crate) chip_radius: f32,
+    pub(crate) chip_height: f32,
+    pub(crate) chip_font: TextMetrics,
+    pub(crate) field_pad_h: f32,
     pub(crate) error: Color,
     pub(crate) warning: Color,
     pub(crate) item_font: TextMetrics,
     pub(crate) desc_font: TextMetrics,
     pub(crate) error_font: TextMetrics,
-    pub(crate) spacing_xs: f32,
     pub(crate) spacing_sm: f32,
 }
 
@@ -86,15 +94,50 @@ impl ComboboxThemeData {
             };
 
         let sizes = ControlSizeSet::from_theme(theme, input.text);
-        let item_font = sizes.get(control_size).font;
+        let resolved_ctrl = sizes.get(control_size);
+        let item_font = resolved_ctrl.font;
+        let field_height =
+            resolved_ctrl
+                .metrics
+                .resolve_row_height(input.height, item_font, density);
+        let field_pad_h =
+            resolved_ctrl
+                .metrics
+                .resolve_padding(input.padding_horizontal, 8.0, density);
+
+        let badge = theme.badge();
+        let input_bg = input.background.unwrap_or(colors.surface);
+        let dark_field = crate::theme::contrast_ratio(input_bg, Color::WHITE)
+            > crate::theme::contrast_ratio(input_bg, Color::BLACK);
+        let chip_bg = colors
+            .primary
+            .with_alpha(if dark_field { 0.24 } else { 0.14 });
+        let eff_chip = composite_over(chip_bg, input_bg);
+        let chip_text = if crate::theme::contrast_ratio(colors.text, eff_chip) >= 4.5 {
+            colors.text
+        } else {
+            best_ink(eff_chip)
+        };
+        let chip_border = colors
+            .primary
+            .with_alpha(if dark_field { 0.38 } else { 0.24 });
+        let chip_height = (field_height - (10.0 * density).round()).clamp(18.0, 26.0);
+        let chip_radius = badge
+            .chip_corner_radius
+            .map_or(chip_height / 2.0, |r| (r * density).min(chip_height / 2.0));
+        let chip_font_base = theme.text_style(badge.chip_text);
+        let chip_font_size = chip_font_base
+            .size
+            .min((item_font.size - 1.0).max(10.0))
+            .max(10.0);
+        let chip_font = chip_font_base.with_size(chip_font_size);
 
         Self {
             input_theme: crate::widgets::text_input::TextInputThemeData::from_theme(theme),
             density,
             icons: theme.widget_icons().unwrap_or_else(WidgetIcons::glyphs),
             sizes,
-            item_height: sizes
-                .get(control_size)
+            item_height: resolved_ctrl
                 .metrics
                 .resolve_dimension(menu.item_height.max(30.0), density)
                 .round(),
@@ -115,16 +158,42 @@ impl ComboboxThemeData {
             hover_bg,
             hover_text,
             hover_description,
-            separator: colors.divider,
+            selected_row_tint: colors
+                .primary
+                .with_alpha(if dark_field { 0.16 } else { 0.08 }),
+            chip_bg,
+            chip_text,
+            chip_border,
+            chip_border_width: badge
+                .chip_border_width
+                .max(if badge.chip_border_width > 0.0 {
+                    badge.chip_border_width
+                } else {
+                    0.0
+                }),
+            chip_radius,
+            chip_height,
+            chip_font,
+            field_pad_h,
             error: colors.error,
             warning: colors.warning,
             item_font,
             desc_font: theme.text_style(TextTier::Caption),
             error_font: theme.text_style(TextTier::Caption),
-            spacing_xs: (theme.spacing().xs * density).round(),
             spacing_sm: (theme.spacing().sm * density).round(),
         }
     }
+}
+
+/// Reactive runtime snapshot supplied to [`build_popup`] by either
+/// [`Combobox`](super::Combobox) or [`MultiCombobox`](super::MultiCombobox).
+pub(crate) struct PopupRuntime {
+    pub(crate) query: String,
+    pub(crate) highlighted: Option<HighlightTarget>,
+    pub(crate) highlighted_signal: Signal<Option<HighlightTarget>>,
+    pub(crate) popup_scroll: ScrollController,
+    pub(crate) is_selected: Rc<dyn Fn(usize) -> bool>,
+    pub(crate) is_multi: bool,
 }
 
 /// Configuration snapshot passed into the popup content builder.
@@ -135,14 +204,12 @@ pub(crate) struct PopupBuildSpec {
     pub(crate) filter: super::ComboboxFilter,
     pub(crate) highlight_matches: bool,
     pub(crate) allow_custom: bool,
-    pub(crate) clearable: bool,
     pub(crate) empty_message: String,
     pub(crate) max_height: f32,
     pub(crate) explicit_surface: bool,
     pub(crate) td: ComboboxThemeData,
     pub(crate) on_commit_option: Rc<dyn Fn(usize)>,
     pub(crate) on_commit_custom: Rc<dyn Fn(String)>,
-    pub(crate) on_clear: Rc<dyn Fn()>,
 }
 
 /// Estimates a single option row's logical height so scroll-into-view stays
@@ -188,19 +255,10 @@ pub(crate) fn build_highlighted_rich_text(
 
 /// Builds the combobox popup list view for the current reactive filter and
 /// highlight state.
-pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View {
+pub(crate) fn build_popup(rt: &PopupRuntime, spec: &PopupBuildSpec) -> View {
     let td = &spec.td;
-    let query = if state.filtering.get() {
-        state.input.get()
-    } else {
-        String::new()
-    };
-    let selected = state.selected.get();
-    let highlighted = state.highlighted.get();
-    let committed_value = state.value.get();
-
-    let entries = super::filter_options(&spec.options, &query, spec.filter);
-    let trimmed_query = query.trim();
+    let entries = super::filter_options(&spec.options, &rt.query, spec.filter);
+    let trimmed_query = rt.query.trim();
     let has_exact_match = !trimmed_query.is_empty()
         && spec
             .options
@@ -216,10 +274,10 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
         if let Some(opt) = spec.options.get(entry.index) {
             let row_h = option_row_height(opt, td);
             content_height += row_h;
-            let is_selected = selected == Some(entry.index);
-            let is_highlighted = highlighted == Some(HighlightTarget::Option(entry.index));
+            let is_selected = (rt.is_selected)(entry.index);
+            let is_highlighted = rt.highlighted == Some(HighlightTarget::Option(entry.index));
             rows.push(build_option_row(
-                state,
+                &rt.highlighted_signal,
                 spec,
                 entry,
                 opt,
@@ -228,6 +286,7 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
                 row_h,
                 is_selected,
                 is_highlighted,
+                rt.is_multi,
             ));
         }
     }
@@ -235,15 +294,16 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
     if show_create {
         let create_h = td.item_height;
         content_height += create_h;
-        let is_highlighted = highlighted == Some(HighlightTarget::CreateCustom);
+        let is_highlighted = rt.highlighted == Some(HighlightTarget::CreateCustom);
         rows.push(build_create_row(
-            state,
+            &rt.highlighted_signal,
             spec,
             trimmed_query,
             entries.len(),
             total_set_size,
             create_h,
             is_highlighted,
+            rt.is_multi,
         ));
     }
 
@@ -280,7 +340,7 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
 
         let max_h = spec.max_height.max(td.item_height);
         if content_height > max_h + 0.5 {
-            let mut sc = state.popup_scroll.clone();
+            let mut sc = rt.popup_scroll.clone();
             sc.set_viewport_height(max_h);
             sc.set_content_height(content_height);
             scroll_view(list_column)
@@ -292,50 +352,6 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
         }
     };
 
-    let mut sections = vec![list_body];
-
-    let show_clear = spec.clearable && (selected.is_some() || !committed_value.is_empty());
-    if show_clear {
-        sections.push(
-            View::new().style(
-                Style::new()
-                    .width_percent(100.0)
-                    .height(1.0)
-                    .flex_shrink(0.0)
-                    .margin_top(td.spacing_xs)
-                    .margin_bottom(td.spacing_xs)
-                    .background(td.separator),
-            ),
-        );
-        let on_clear = Rc::clone(&spec.on_clear);
-        let clear_row = View::new()
-            .key(format!("{}-clear", spec.base_key))
-            .role(Role::Button)
-            .label("Clear selection")
-            .style(
-                Style::new()
-                    .row()
-                    .align(AlignItems::Center)
-                    .justify(JustifyContent::Center)
-                    .width_percent(100.0)
-                    .height((td.item_height * 0.9).round().max(26.0))
-                    .padding_inline_start(Space::Px(td.item_padding))
-                    .padding_inline_end(Space::Px(td.item_padding))
-                    .corner_radius(Radius::Px(td.item_radius))
-                    .cursor(CursorStyle::Pointer),
-            )
-            .hover_style(lumina::StyleOverride::new().background(td.hover_bg))
-            .on_click(move || on_clear())
-            .child(
-                View::new()
-                    .text("Clear selection")
-                    .typography(td.desc_font)
-                    .text_color(td.text_secondary)
-                    .style(Style::new().pointer_events(false)),
-            );
-        sections.push(clear_row);
-    }
-
     let mut panel = View::new()
         .key(format!("{}-popup", spec.base_key))
         .style(
@@ -344,7 +360,7 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
                 .width_percent(100.0)
                 .gap(Space::Px(0.0)),
         )
-        .children(sections);
+        .child(list_body);
 
     if spec.explicit_surface {
         let mut s = Style::new()
@@ -374,7 +390,7 @@ pub(crate) fn build_popup(state: &ComboboxState, spec: &PopupBuildSpec) -> View 
 
 #[allow(clippy::too_many_arguments)]
 fn build_option_row(
-    state: &ComboboxState,
+    highlighted_signal: &Signal<Option<HighlightTarget>>,
     spec: &PopupBuildSpec,
     entry: &FilteredEntry,
     opt: &ComboboxOption,
@@ -383,6 +399,7 @@ fn build_option_row(
     row_h: f32,
     is_selected: bool,
     is_highlighted: bool,
+    is_multi: bool,
 ) -> View {
     let td = &spec.td;
     let text_color = if opt.disabled {
@@ -506,6 +523,8 @@ fn build_option_row(
 
     if is_highlighted && !opt.disabled {
         row_style = row_style.background(td.hover_bg);
+    } else if is_multi && is_selected && !opt.disabled {
+        row_style = row_style.background(td.selected_row_tint);
     }
     if !opt.disabled {
         row_style = row_style.cursor(CursorStyle::Pointer);
@@ -528,12 +547,12 @@ fn build_option_row(
     if !opt.disabled {
         let on_commit = Rc::clone(&spec.on_commit_option);
         let idx = entry.index;
-        let state_hover = state.clone();
+        let hl_hover = highlighted_signal.clone();
         row = row
             .on_mouse_enter(move |_| {
                 let target = Some(HighlightTarget::Option(idx));
-                if state_hover.highlighted.get_untracked() != target {
-                    state_hover.highlighted.set(target);
+                if hl_hover.get_untracked() != target {
+                    hl_hover.set(target);
                 }
                 EventResult::Propagate
             })
@@ -545,17 +564,23 @@ fn build_option_row(
     row
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_create_row(
-    state: &ComboboxState,
+    highlighted_signal: &Signal<Option<HighlightTarget>>,
     spec: &PopupBuildSpec,
     query: &str,
     pos: usize,
     total_set_size: usize,
     row_h: f32,
     is_highlighted: bool,
+    is_multi: bool,
 ) -> View {
     let td = &spec.td;
-    let label_text = format!("Use \"{query}\"");
+    let label_text = if is_multi {
+        format!("Add \"{query}\"")
+    } else {
+        format!("Use \"{query}\"")
+    };
     let text_color = if is_highlighted {
         td.hover_text
     } else {
@@ -579,7 +604,7 @@ fn build_create_row(
 
     let on_create = Rc::clone(&spec.on_commit_custom);
     let custom_val = query.to_string();
-    let state_hover = state.clone();
+    let hl_hover = highlighted_signal.clone();
 
     View::new()
         .key(format!("{}-create-custom", spec.base_key))
@@ -589,8 +614,8 @@ fn build_create_row(
         .style(row_style)
         .on_mouse_enter(move |_| {
             let target = Some(HighlightTarget::CreateCustom);
-            if state_hover.highlighted.get_untracked() != target {
-                state_hover.highlighted.set(target);
+            if hl_hover.get_untracked() != target {
+                hl_hover.set(target);
             }
             EventResult::Propagate
         })

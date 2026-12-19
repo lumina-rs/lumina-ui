@@ -9,10 +9,10 @@ use crate::Hsv;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
 use crate::widgets::{
-    ButtonVariant, CalendarLocale, ComboboxOption, IconSource, TextFieldState, ToolbarItem, button,
-    calendar, checkbox, color_picker, combobox, combobox_items, combobox_option, date_picker,
-    icon_button, number_input, radio_group, select, select_static, slider, status_bar, text_area,
-    text_input, toggle, toolbar,
+    ButtonVariant, CalendarLocale, ComboboxOption, IconSource, MultiComboboxChipMode,
+    TextFieldState, ToolbarItem, button, calendar, checkbox, color_picker, combobox,
+    combobox_items, combobox_option, date_picker, icon_button, multi_combobox, number_input,
+    radio_group, select, select_static, slider, status_bar, text_area, text_input, toggle, toolbar,
 };
 
 // =============================================================================
@@ -455,7 +455,17 @@ fn comboboxes(state: &WidgetsDemoState) -> View {
             .keywords(["Brasil", "Sao Paulo"]),
     ];
 
-    let row = hstack([
+    const SKILLS: &[&str] = &[
+        "Rust",
+        "WebGPU",
+        "TypeScript",
+        "Swift",
+        "WGSL",
+        "WASM",
+        "Accessibility",
+    ];
+
+    let row_single = hstack([
         cell(
             "Fuzzy search",
             combobox(LANGUAGES, &state.combobox_lang)
@@ -484,10 +494,38 @@ fn comboboxes(state: &WidgetsDemoState) -> View {
     .gap(Space::Lg)
     .build();
 
+    let row_multi = hstack([
+        cell(
+            "Multi-select (+N overflow)",
+            multi_combobox(SKILLS, &state.combobox_skills)
+                .key("gallery-multi-combobox-skills")
+                .placeholder("Add skills...")
+                .width(240.0)
+                .clearable(true)
+                .build(),
+        ),
+        cell(
+            "Multi-select (wrap + custom)",
+            multi_combobox(SKILLS, &state.combobox_tags)
+                .key("gallery-multi-combobox-tags")
+                .placeholder("Add tags...")
+                .chip_mode(MultiComboboxChipMode::Wrap)
+                .allow_custom(true)
+                .width(240.0)
+                .clearable(true)
+                .build(),
+        ),
+    ])
+    .gap(Space::Lg)
+    .build();
+
+    let row = vstack([row_single, row_multi]).gap(Space::Md).build();
+
     let lang_val = state.combobox_lang.value();
     let region_val = state.combobox_region.value();
+    let skills_vals = state.combobox_skills.values();
     let readout = format!(
-        "Language: {}   ·   Region: {}",
+        "Language: {}   ·   Region: {}   ·   Skills: {}",
         if lang_val.is_empty() {
             "—"
         } else {
@@ -497,6 +535,11 @@ fn comboboxes(state: &WidgetsDemoState) -> View {
             "—"
         } else {
             &region_val
+        },
+        if skills_vals.is_empty() {
+            "—".to_string()
+        } else {
+            skills_vals.join(", ")
         },
     );
 

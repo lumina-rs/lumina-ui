@@ -45,7 +45,13 @@
 //!     .build();
 //! ```
 
+mod multi;
 mod popup;
+
+pub use multi::{
+    MultiCombobox, MultiComboboxChipMode, MultiComboboxEntry, MultiComboboxState, multi_combobox,
+    multi_combobox_items, multi_combobox_static,
+};
 
 use std::cell::RefCell;
 use std::ops::Range;
@@ -62,14 +68,14 @@ use crate::widgets::text_input::{TextFieldState, text_input};
 use crate::widgets::validation::{ValidationResult, validation_message_drawer};
 use crate::widgets::{KeySpace, claim_scoped_key, generate_scoped_key};
 
-use popup::{ComboboxThemeData, PopupBuildSpec, build_popup, option_row_height};
+use popup::{ComboboxThemeData, PopupBuildSpec, PopupRuntime, build_popup, option_row_height};
 
 /// Default logical width of a [`Combobox`] before `ControlSize` / `Density`
 /// scaling.
-const DEFAULT_COMBOBOX_WIDTH: f32 = 220.0;
+pub(crate) const DEFAULT_COMBOBOX_WIDTH: f32 = 220.0;
 
 /// Default maximum logical height of the scrollable option popup.
-const DEFAULT_MAX_DROPDOWN_HEIGHT: f32 = 260.0;
+pub(crate) const DEFAULT_MAX_DROPDOWN_HEIGHT: f32 = 260.0;
 
 /// Filtering strategy used by [`Combobox`] to match options against the live
 /// input query.
@@ -828,6 +834,9 @@ impl Combobox {
             td.icons.chevron_down
         };
 
+        let has_committed =
+            self.state.selected.get().is_some() || !self.state.value.get().is_empty();
+
         let mut field = text_input(&self.state.input)
             .key(input_key)
             .theme_data(td.input_theme.clone())
@@ -839,6 +848,11 @@ impl Combobox {
             .trailing_icon_focusable(false)
             .validation(validation.clone())
             .suppress_validation_drawer(true);
+
+        if self.clearable && !is_disabled && has_committed {
+            let clear_cb = Rc::clone(&clear_selection);
+            field = field.clear_button("Clear selection", td.icons.close, move || clear_cb());
+        }
 
         if !is_disabled {
             // Live text edit: enter filtering mode, open popup, and auto-highlight
@@ -1011,18 +1025,32 @@ impl Combobox {
                 filter: self.filter,
                 highlight_matches: self.highlight_matches,
                 allow_custom: self.allow_custom,
-                clearable: self.clearable,
                 empty_message: self.empty_message.clone(),
                 max_height,
                 explicit_surface: explicit_theme,
                 td: td.clone(),
                 on_commit_option: Rc::clone(&commit_option),
                 on_commit_custom: Rc::clone(&commit_custom),
-                on_clear: Rc::clone(&clear_selection),
             };
             let state_popup = self.state.clone();
-            let popup_content: Rc<dyn Fn() -> View> =
-                Rc::new(move || build_popup(&state_popup, &popup_spec));
+            let popup_content: Rc<dyn Fn() -> View> = Rc::new(move || {
+                let query = if state_popup.filtering.get() {
+                    state_popup.input.get()
+                } else {
+                    String::new()
+                };
+                let selected = state_popup.selected.get();
+                let highlighted = state_popup.highlighted.get();
+                let rt = PopupRuntime {
+                    query,
+                    highlighted,
+                    highlighted_signal: state_popup.highlighted.clone(),
+                    popup_scroll: state_popup.popup_scroll.clone(),
+                    is_selected: Rc::new(move |idx| selected == Some(idx)),
+                    is_multi: false,
+                };
+                build_popup(&rt, &popup_spec)
+            });
 
             let popover_surface = if explicit_theme {
                 PopoverSurface::Bare
@@ -1414,21 +1442,13 @@ fn open_browse_popup_from_end(state: &ComboboxState, options: &[ComboboxOption])
     state.open.set(true);
 }
 
-fn step_highlight(
-    state: &ComboboxState,
+pub(crate) fn navigable_targets(
     options: &[ComboboxOption],
+    query: &str,
     filter: ComboboxFilter,
     allow_custom: bool,
-    delta: isize,
-    max_height: f32,
-    td: &ComboboxThemeData,
-) {
-    let query = if state.filtering.get_untracked() {
-        state.input.get_untracked()
-    } else {
-        String::new()
-    };
-    let entries = filter_options(options, &query, filter);
+) -> Vec<HighlightTarget> {
+    let entries = filter_options(options, query, filter);
     let trimmed = query.trim();
     let has_exact = !trimmed.is_empty()
         && options
@@ -1444,6 +1464,24 @@ fn step_highlight(
     if show_create {
         targets.push(HighlightTarget::CreateCustom);
     }
+    targets
+}
+
+fn step_highlight(
+    state: &ComboboxState,
+    options: &[ComboboxOption],
+    filter: ComboboxFilter,
+    allow_custom: bool,
+    delta: isize,
+    max_height: f32,
+    td: &ComboboxThemeData,
+) {
+    let query = if state.filtering.get_untracked() {
+        state.input.get_untracked()
+    } else {
+        String::new()
+    };
+    let targets = navigable_targets(options, &query, filter, allow_custom);
 
     if targets.is_empty() {
         state.highlighted.set(None);
