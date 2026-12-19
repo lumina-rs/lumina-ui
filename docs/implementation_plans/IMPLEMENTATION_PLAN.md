@@ -174,7 +174,7 @@ Lumina provides comprehensive text editing infrastructure:
 - [x] TextField integration: `undo()`, `redo()`, `can_undo()`, `can_redo()`
 
 **Text Accessibility:**
-- [x] `TextAnnouncer` - screen reader announcements for cursor/selection changes
+- [x] `Role::TextRun` + `View::live` - AccessKit text-run caret/selection publishing and live-region announcements
 - [x] `AccessibilityAttrs` - text_selection, editable, multiline, placeholder
 - [x] AccessKit integration for VoiceOver/NVDA/Narrator
 - [x] WASM/ARIA support: aria-multiline, aria-placeholder, contenteditable
@@ -731,7 +731,7 @@ Lumina has achieved **complete native text editing parity** with 11 phases imple
 | Clipboard Integration | ✅ Complete | `Clipboard`, `TextClipboard`, `EditableText`, HTML clipboard |
 | IME Integration | ✅ Complete | `TextField`, `ImeEvent`, preedit rendering, CJK tested |
 | Undo/Redo | ✅ Complete | `UndoManager`, `EditCommand`, auto-grouping, 500ms timeout |
-| Text Accessibility | ✅ Complete | `TextAnnouncer`, AccessKit integration, ARIA support |
+| Text Accessibility | ✅ Complete | `Role::TextRun` caret/selection, `View::live`, AccessKit & ARIA bridges |
 
 This means lumina-ui's **TextInput widget** can now be implemented as a thin wrapper around `lumina::text::TextField`, focusing on View composition and theme integration rather than text editing logic.
 

@@ -9,11 +9,12 @@
 //! Roles are asserted on a laid-out tree — overlay roles through the real
 //! resolver — because that is the shape the accessibility bridge walks.
 
-use lumina::a11y::{AccessibilityAttrs, Role};
+use lumina::a11y::{AccessibilityAttrs, Live, Role};
 use lumina::layout::TextMeasurer;
 use lumina::{Signal, Style, View, ViewTree};
 use lumina_ui::overlay::{
     DrawerEdge, Dropdown, Modal, OverlayLayer, Presentation, Presented, StandardResolver,
+    ToastLayerExt,
 };
 
 /// The attributes of the first view with `role`, in a laid-out tree.
@@ -427,4 +428,290 @@ fn a_table_publishes_its_structure_and_its_sort() {
         headers[1].sort_direction, None,
         "a sortable column that is not sorted carries no direction"
     );
+}
+
+// =============================================================================
+// Live announcements: ToastHost, alert, error_state, validation
+// =============================================================================
+
+/// Hosted toasts publish polite status for info/success/warning and assertive
+/// alert for errors, resolved through the real toast overlay stack.
+#[test]
+fn toast_host_publishes_polite_status_and_assertive_error_live_regions() {
+    let host = lumina_ui::ToastHost::new();
+    host.info("Synced");
+    host.success("Saved");
+    host.warning("Slow connection");
+    host.error("Upload failed");
+
+    let published = overlay(page(View::new().text("Body")).toasts(&host));
+    let by_label = |label: &str| {
+        published
+            .iter()
+            .find(|a| a.label.as_deref() == Some(label) && a.live != Live::Off)
+            .unwrap_or_else(|| panic!("missing live toast {label:?}"))
+    };
+
+    for msg in ["Synced", "Saved", "Slow connection"] {
+        let attrs = by_label(msg);
+        assert_eq!(attrs.role, Role::Status, "{msg}");
+        assert_eq!(attrs.live, Live::Polite, "{msg}");
+    }
+    let err = by_label("Upload failed");
+    assert_eq!(err.role, Role::Alert);
+    assert_eq!(err.live, Live::Assertive);
+}
+
+/// Inline alert banners publish polite status for info/success and assertive
+/// alert for warning/error with combined title + detail labels.
+#[test]
+fn alert_banners_publish_live_status_and_alert_regions() {
+    let info = published(
+        lumina_ui::widgets::alert("Synced")
+            .variant(lumina_ui::widgets::AlertVariant::Info)
+            .build(),
+        Role::Status,
+    );
+    assert_eq!(info.live, Live::Polite);
+    assert_eq!(info.label.as_deref(), Some("Synced"));
+
+    let err = published(
+        lumina_ui::widgets::alert("Export failed")
+            .variant(lumina_ui::widgets::AlertVariant::Error)
+            .detail("Disk full")
+            .build(),
+        Role::Alert,
+    );
+    assert_eq!(err.live, Live::Assertive);
+    assert_eq!(err.label.as_deref(), Some("Export failed: Disk full"));
+}
+
+/// Error states announce assertively with headline and description, while empty
+/// states stay silent groups.
+#[test]
+fn error_state_is_an_assertive_alert_and_empty_state_stays_silent() {
+    let err = published(
+        lumina_ui::widgets::error_state("Couldn't load")
+            .description("Network unreachable.")
+            .build(),
+        Role::Alert,
+    );
+    assert_eq!(err.live, Live::Assertive);
+    assert_eq!(
+        err.label.as_deref(),
+        Some("Couldn't load: Network unreachable.")
+    );
+
+    let empty = published(
+        lumina_ui::widgets::empty_state("No messages").build(),
+        Role::Group,
+    );
+    assert_eq!(empty.live, Live::Off);
+}
+
+/// Validation errors publish assertive alerts and attach the message as the
+/// owning field's description; warnings publish polite status; clearing hides
+/// the drawer so no stale live region remains published.
+#[test]
+fn validation_messages_publish_live_alerts_warnings_and_field_descriptions() {
+    use lumina_ui::widgets::validation::{MaxLength, Required, ValidationResult};
+    use lumina_ui::{NumberInputState, TextFieldState};
+
+    // TextInput error -> assertive Alert + field description.
+    let empty_field = TextFieldState::new("");
+    let view = lumina_ui::widgets::text_input(&empty_field)
+        .key("email")
+        .validate(Required)
+        .build();
+    let mut tree = ViewTree::new(view).expect("tree");
+    tree.compute_layout(400.0, 120.0).expect("layout");
+    let alert = find(&tree, Role::Alert).expect("error drawer publishes Alert");
+    assert_eq!(alert.live, Live::Assertive);
+    assert_eq!(alert.label.as_deref(), Some("This field is required"));
+    let field = find(&tree, Role::TextField).expect("field");
+    assert_eq!(field.description.as_deref(), Some("This field is required"));
+
+    // TextInput warning -> polite Status + field description.
+    let near_limit = TextFieldState::new("123456789");
+    let view = lumina_ui::widgets::text_input(&near_limit)
+        .key("bio")
+        .validate(MaxLength(10))
+        .build();
+    let mut tree = ViewTree::new(view).expect("tree");
+    tree.compute_layout(400.0, 120.0).expect("layout");
+    let status = find(&tree, Role::Status).expect("warning drawer publishes Status");
+    assert_eq!(status.live, Live::Polite);
+    assert_eq!(status.label.as_deref(), Some("9/10 characters"));
+    let field = find(&tree, Role::TextField).expect("field");
+    assert_eq!(field.description.as_deref(), Some("9/10 characters"));
+
+    // Valid input -> collapsible hides the validation drawer from the a11y tree.
+    let valid_field = TextFieldState::new("ok");
+    let view = lumina_ui::widgets::text_input(&valid_field)
+        .key("email")
+        .validate(Required)
+        .build();
+    let mut tree = ViewTree::new(view).expect("tree");
+    tree.compute_layout(400.0, 120.0).expect("layout");
+    let drawer = tree
+        .find_view_by_key("email::validation")
+        .and_then(|id| tree.view_at(id))
+        .expect("validation drawer");
+    assert!(drawer.a11y().hidden, "valid drawer is excluded from a11y");
+    let field = find(&tree, Role::TextField).expect("field");
+    assert_eq!(field.description, None);
+
+    // TextArea, Select, and NumberInput share the same validation drawer + description wiring.
+    let ta_state = TextFieldState::new("");
+    let ta = lumina_ui::widgets::text_area(&ta_state)
+        .key("notes")
+        .validate(Required)
+        .build();
+    let mut ta_tree = ViewTree::new(ta).expect("ta tree");
+    ta_tree.compute_layout(400.0, 160.0).expect("layout");
+    let ta_alert = find(&ta_tree, Role::Alert).expect("text_area Alert");
+    assert_eq!(ta_alert.live, Live::Assertive);
+    assert_eq!(
+        find(&ta_tree, Role::TextField)
+            .expect("ta field")
+            .description
+            .as_deref(),
+        Some("This field is required")
+    );
+
+    let chosen = Signal::new(None::<usize>);
+    let open = Signal::new(false);
+    let sel = lumina_ui::widgets::select(&["One", "Two"], &chosen, &open)
+        .validation(ValidationResult::Error("Choose an option".into()))
+        .build();
+    let mut sel_tree = ViewTree::new(sel).expect("select tree");
+    sel_tree.compute_layout(400.0, 120.0).expect("layout");
+    let sel_alert = find(&sel_tree, Role::Alert).expect("select Alert");
+    assert_eq!(sel_alert.live, Live::Assertive);
+    assert_eq!(sel_alert.label.as_deref(), Some("Choose an option"));
+    assert_eq!(
+        find(&sel_tree, Role::ComboBox)
+            .expect("select trigger")
+            .description
+            .as_deref(),
+        Some("Choose an option")
+    );
+
+    let num_state = NumberInputState::new(5.0);
+    let num = lumina_ui::widgets::number_input(&num_state)
+        .key("qty")
+        .validation(ValidationResult::Error("Out of stock".into()))
+        .build();
+    let mut num_tree = ViewTree::new(num).expect("number tree");
+    num_tree.compute_layout(400.0, 120.0).expect("layout");
+    let num_alert = find(&num_tree, Role::Alert).expect("number_input Alert");
+    assert_eq!(num_alert.live, Live::Assertive);
+    assert_eq!(num_alert.label.as_deref(), Some("Out of stock"));
+    assert_eq!(
+        find(&num_tree, Role::TextField)
+            .expect("number field")
+            .description
+            .as_deref(),
+        Some("Out of stock")
+    );
+}
+
+/// Real Tab-blur and typing through `ViewTree` drives `ValidationState` from
+/// hidden -> assertive Alert -> cleared (hidden) with stable message keys.
+#[test]
+fn validation_live_region_transitions_through_real_keyboard_focus_and_typing() {
+    use lumina::{InteractionContext, Key, KeyEvent, Modifiers};
+    use lumina_ui::TextFieldState;
+    use lumina_ui::widgets::validation::{FieldRule, ValidationState, ValidationTrigger};
+
+    let field_state = TextFieldState::new("");
+    let validation = ValidationState::new();
+    let rules = vec![
+        FieldRule::required("Name is required"),
+        FieldRule::min_length(3, "At least 3 characters"),
+    ];
+
+    let build = || {
+        let val = validation.result("name");
+        let rules_blur = rules.clone();
+        let rules_change = rules.clone();
+        let val_blur = validation.clone();
+        let val_change = validation.clone();
+        let field_blur = field_state.clone();
+        View::new()
+            .style(Style::new().column().width(400.0).height(200.0))
+            .children(vec![
+                lumina_ui::widgets::text_input(&field_state)
+                    .key("name")
+                    .validation(val)
+                    .on_blur(move || {
+                        val_blur.on_blur(
+                            "name",
+                            ValidationTrigger::OnBlur,
+                            &field_blur.get(),
+                            &rules_blur,
+                        );
+                    })
+                    .on_change(move |text| {
+                        val_change.on_change(
+                            "name",
+                            ValidationTrigger::OnBlur,
+                            text,
+                            &rules_change,
+                        );
+                    })
+                    .build(),
+                lumina_ui::widgets::button("Next").key("next").build(),
+            ])
+    };
+
+    let mut ctx = InteractionContext::new();
+    let mut tree = ViewTree::new(build()).expect("tree");
+    tree.compute_layout(400.0, 200.0).expect("layout");
+
+    // Before blur: drawer is hidden from a11y.
+    assert!(find(&tree, Role::Alert).is_none());
+
+    // Tab onto field, then Tab off to Next -> blur triggers Required error.
+    tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+    assert_eq!(ctx.focused(), Some("name"));
+    tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Tab, Modifiers::default()));
+    assert_eq!(ctx.focused(), Some("next"));
+
+    tree.set_root(build()).expect("rebuild after blur");
+    tree.compute_layout(400.0, 200.0).expect("layout");
+    let alert = find(&tree, Role::Alert).expect("blur reveals assertive Alert");
+    assert_eq!(alert.live, Live::Assertive);
+    assert_eq!(alert.label.as_deref(), Some("Name is required"));
+
+    // Shift+Tab back onto field and type "a" -> transitions to MinLength error.
+    tree.handle_key_event(
+        &mut ctx,
+        KeyEvent::down(
+            Key::Tab,
+            Modifiers {
+                shift: true,
+                ..Modifiers::default()
+            },
+        ),
+    );
+    assert_eq!(ctx.focused(), Some("name"));
+    tree.handle_key_event(&mut ctx, KeyEvent::char('a', Modifiers::none()));
+    tree.set_root(build()).expect("rebuild after typing a");
+    tree.compute_layout(400.0, 200.0).expect("layout");
+    let alert = find(&tree, Role::Alert).expect("short input updates Alert");
+    assert_eq!(alert.live, Live::Assertive);
+    assert_eq!(alert.label.as_deref(), Some("At least 3 characters"));
+
+    // Type "da" -> field becomes "ada", error clears and drawer hides from a11y.
+    tree.handle_key_event(&mut ctx, KeyEvent::char('d', Modifiers::none()));
+    tree.handle_key_event(&mut ctx, KeyEvent::char('a', Modifiers::none()));
+    tree.set_root(build()).expect("rebuild after typing da");
+    tree.compute_layout(400.0, 200.0).expect("layout");
+    let drawer = tree
+        .find_view_by_key("name::validation")
+        .and_then(|id| tree.view_at(id))
+        .expect("drawer");
+    assert!(drawer.a11y().hidden, "valid input hides validation drawer");
+    assert!(find(&tree, Role::Alert).is_none());
 }

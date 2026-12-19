@@ -946,6 +946,9 @@ impl TextArea {
             if !placeholder.is_empty() {
                 area_view = area_view.a11y_placeholder(&placeholder);
             }
+            if let Some(msg) = validation.message() {
+                area_view = area_view.a11y_description(msg);
+            }
         }
 
         if has_validation {

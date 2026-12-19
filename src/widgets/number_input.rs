@@ -1549,6 +1549,9 @@ impl NumberInput {
                 .a11y_value(&display_text)
                 .a11y_number(current as f64, self.min as f64..=self.max as f64)
                 .a11y_disabled(disabled);
+            if let Some(msg) = validation.message() {
+                input_view = input_view.a11y_description(msg);
+            }
         }
 
         if has_validation {

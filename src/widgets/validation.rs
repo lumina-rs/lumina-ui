@@ -25,7 +25,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
-use lumina::{Color, Signal, Space, Style, View};
+use lumina::{Color, Live, Role, Signal, Space, Style, View};
 
 use crate::theme::{StyledText, TextMetrics};
 use crate::widgets::collapsible::collapsible;
@@ -71,7 +71,8 @@ pub(crate) fn validation_message_drawer(
     };
 
     let msg_color = if is_error { error_color } else { warning_color };
-    let message_view = View::new()
+    let mut message_view = View::new()
+        .key(format!("{key}::message"))
         .text(&display_text)
         .typography(font)
         .text_color(msg_color)
@@ -80,6 +81,14 @@ pub(crate) fn validation_message_drawer(
                 .padding_top(Space::Px(4.0))
                 .pointer_events(false),
         );
+    if open {
+        let (role, live) = if is_error {
+            (Role::Alert, Live::Assertive)
+        } else {
+            (Role::Status, Live::Polite)
+        };
+        message_view = message_view.role(role).live(live).label(&display_text);
+    }
 
     collapsible(open, message_view).key(key).build()
 }

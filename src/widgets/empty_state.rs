@@ -25,7 +25,7 @@
 //! `vstack` there is no height to center within, so it collapses to its content
 //! and sits at the top. See `docs/reference/LAYOUT_PATTERNS.md`.
 
-use lumina::{AlignItems, Role, View};
+use lumina::{AlignItems, Live, Role, View};
 
 use crate::layout::{label, vstack};
 use crate::theme::{Space, ThemeContext};
@@ -176,7 +176,16 @@ pub(crate) fn centered_message(
         );
     }
 
-    vstack(children)
+    let a11y_label = if role == Role::Alert {
+        match description {
+            Some(desc) if !desc.is_empty() => format!("{title}: {desc}"),
+            _ => title.to_owned(),
+        }
+    } else {
+        title.to_owned()
+    };
+
+    let mut view = vstack(children)
         .gap(Space::Lg)
         .center()
         .build()
@@ -186,7 +195,11 @@ pub(crate) fn centered_message(
                 .padding(Space::Xl)
         })
         .role(role)
-        .label(title)
+        .label(a11y_label);
+    if role == Role::Alert {
+        view = view.live(Live::Assertive);
+    }
+    view
 }
 
 #[cfg(test)]

@@ -872,6 +872,9 @@ impl Select {
             // rather than an action being taken.
             .a11y_has_popup(lumina::a11y::HasPopup::Menu)
             .a11y_disabled(disabled);
+        if let Some(msg) = validation.message() {
+            trigger = trigger.a11y_description(msg);
+        }
 
         // Helper to append an animated validation message drawer below the
         // trigger while keeping any Dropdown registration anchored to the

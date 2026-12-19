@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Live announcements for validation, `error_state`, and `toast`:** wired `Role::Alert` + `Live::Assertive` (errors) and `Role::Status` + `Live::Polite` (warnings) onto `validation_message_drawer` plus `a11y_description` on invalid `text_input`, `text_area`, `select`, and `number_input` controls; added `Live::Assertive` and full headline+description labels to `error_state`; aligned polite `Toast` variants (`Info`/`Success`/`Warning`) to `Role::Status` alongside `Role::Alert` + `Live::Assertive` for `ToastVariant::Error`.
+
 ## [0.1.2] - 2026-12-18
 
 ### Breaking

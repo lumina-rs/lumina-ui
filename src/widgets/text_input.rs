@@ -1525,6 +1525,9 @@ impl TextInput {
             if !placeholder.is_empty() {
                 input_view = input_view.a11y_placeholder(&placeholder);
             }
+            if let Some(msg) = validation.message() {
+                input_view = input_view.a11y_description(msg);
+            }
         }
 
         // --- Validation message ---

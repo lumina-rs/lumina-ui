@@ -561,14 +561,15 @@ impl Toast {
                 })
                 .focusable(false);
         }
-        card.role(Role::Alert)
+        let (role, live) = match spec.variant {
+            ToastVariant::Error => (Role::Alert, Live::Assertive),
+            _ => (Role::Status, Live::Polite),
+        };
+        card.role(role)
             .label(&spec.message)
-            // Announce arrivals without stealing focus: polite for status
-            // updates, assertive for errors the user must hear immediately.
-            .live(match spec.variant {
-                ToastVariant::Error => Live::Assertive,
-                _ => Live::Polite,
-            })
+            // Announce arrivals without stealing focus: polite status updates
+            // for info/success/warning, assertive alert for errors.
+            .live(live)
     }
 }
 
