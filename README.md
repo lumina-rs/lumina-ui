@@ -193,6 +193,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `widgets::xy_pad` | Two values by direct 2D manipulation |
 | `number_input` | Text-first numeric entry with stepper assist and scroll-to-step |
 | `select` | Dropdown choice from a list of options |
+| `calendar` / `date_picker` | Inline month/range calendar and direct-entry popover date picker |
 | `color_picker` / `widgets::color_swatch` | HSV picker, inline or in a popover |
 | `widgets::rotatable` | Alt-drag and keyboard rotation gesture wrapper |
 | `interactive_surface` | Clickable/focusable custom container with theme hover/press states |

@@ -554,6 +554,7 @@ mod collapsible;
 mod color_picker;
 #[cfg(feature = "overlays")]
 mod color_swatch;
+mod date_picker;
 mod dialog;
 mod disclosure_group;
 pub mod drag;
@@ -620,6 +621,12 @@ pub use collapsible::{Collapsible, collapsible};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};
 #[cfg(feature = "overlays")]
 pub use color_swatch::{ColorSwatch, ColorSwatchState, color_swatch};
+pub use date_picker::{
+    Calendar, CalendarLocale, CalendarState, CalendarView, CivilDate, DateRange, ParseDateError,
+    Weekday, YearMonth, calendar,
+};
+#[cfg(feature = "overlays")]
+pub use date_picker::{DatePicker, DatePickerState, date_picker};
 pub use dialog::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shell, input_dialog};
 pub use disclosure_group::{
     DisclosureGroup, disclosure_group, disclosure_group_controlled, disclosure_group_static,

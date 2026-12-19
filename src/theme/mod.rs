@@ -5004,6 +5004,176 @@ impl Default for MarkdownTheme {
     }
 }
 
+/// Calendar and date-picker widget theme configuration.
+///
+/// Unspecified colors and dimensions (`None`) resolve against the active
+/// theme's semantic palette, spacing scale, and radii so calendars match every
+/// built-in and custom theme automatically.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+pub struct CalendarTheme {
+    /// Typography tier for the month/year navigation title.
+    pub header_text: TextTier,
+    /// Typography tier for the weekday column header abbreviations.
+    pub weekday_text: TextTier,
+    /// Typography tier for day, month, and year grid cells.
+    pub day_text: TextTier,
+    /// Base day cell width and height in logical pixels (scaled by density and control size).
+    pub cell_size: f32,
+    /// Gap between adjacent grid cells in logical pixels.
+    pub cell_gap: f32,
+    /// Day cell corner radius override (`None` = derived from `control_shape()` / `radii.sm`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub cell_radius: Option<f32>,
+    /// Standalone calendar container padding override (`None` = `spacing.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub container_padding: Option<f32>,
+    /// Standalone calendar container corner radius override (`None` = `radii.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub container_radius: Option<f32>,
+    /// Standalone calendar surface background override (`None` = `colors.surface_elevated`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub background: Option<Color>,
+    /// Standalone calendar border color override (`None` = `colors.divider`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub border_color: Option<Color>,
+    /// Standalone calendar border width in logical pixels.
+    pub border_width: f32,
+    /// Selected day / range endpoint fill color override (`None` = `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub selected_background: Option<Color>,
+    /// Selected day / range endpoint text color override (`None` = `best_ink(selected_background)`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub selected_text: Option<Color>,
+    /// Interior range highlight fill color override (`None` = `colors.selection`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub range_background: Option<Color>,
+    /// Interior range highlight text color override (`None` = `colors.text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub range_text: Option<Color>,
+    /// Today indicator ring border color override (`None` = `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub today_border_color: Option<Color>,
+    /// Day cell hover background override (`None` = `colors.hover_overlay`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub hover_background: Option<Color>,
+    /// Leading/trailing outside-month day text color override (`None` = `colors.text_tertiary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub outside_month_text: Option<Color>,
+    /// Weekday column header text color override (`None` = `colors.text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub weekday_color: Option<Color>,
+    /// Opacity applied to disabled (out-of-bounds or predicate-rejected) day cells.
+    pub disabled_opacity: f32,
+}
+
+impl Default for CalendarTheme {
+    fn default() -> Self {
+        Self {
+            header_text: TextTier::Subheading,
+            weekday_text: TextTier::Caption,
+            day_text: TextTier::Callout,
+            cell_size: 32.0,
+            cell_gap: 2.0,
+            cell_radius: None,
+            container_padding: None,
+            container_radius: None,
+            background: None,
+            border_color: None,
+            border_width: 1.0,
+            selected_background: None,
+            selected_text: None,
+            range_background: None,
+            range_text: None,
+            today_border_color: None,
+            hover_background: None,
+            outside_month_text: None,
+            weekday_color: None,
+            disabled_opacity: 0.38,
+        }
+    }
+}
+
 /// Badge and chip widget theme configuration.
 ///
 /// Badges are small inline labels for counts and status. Chips are interactive
@@ -5900,6 +6070,20 @@ impl MarkdownTheme {
     }
 }
 
+impl CalendarTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_positive!(self.cell_size);
+        assert_non_negative!(
+            self.cell_gap,
+            self.border_width,
+            self.cell_radius.unwrap_or(0.0),
+            self.container_padding.unwrap_or(0.0),
+            self.container_radius.unwrap_or(0.0),
+            self.disabled_opacity,
+        );
+    }
+}
+
 impl BadgeTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.chip_height);
@@ -6153,6 +6337,11 @@ pub trait Theme {
     /// Get Markdown document rendering configuration.
     fn markdown(&self) -> MarkdownTheme {
         MarkdownTheme::default()
+    }
+
+    /// Get calendar and date-picker styling configuration.
+    fn calendar(&self) -> CalendarTheme {
+        CalendarTheme::default()
     }
 
     /// Get icon button metrics (close, clear, disclosure glyphs).
@@ -6689,6 +6878,8 @@ pub struct DefaultTheme {
     pub dialog: DialogTheme,
     /// Markdown document rendering configuration.
     pub markdown: MarkdownTheme,
+    /// Calendar and date-picker configuration.
+    pub calendar: CalendarTheme,
     /// Context menu positioning and behavior configuration.
     pub context_menu: ContextMenuTheme,
     /// Icon button metrics (close, clear, disclosure).
@@ -6954,6 +7145,7 @@ impl DefaultTheme {
             drag: DragTheme::default(),
             dialog: DialogTheme::default(),
             markdown: MarkdownTheme::default(),
+            calendar: CalendarTheme::default(),
             context_menu: ContextMenuTheme::default(),
             icon_button: IconButtonMetrics::default(),
             interaction_feedback: InteractionFeedback::default(),
@@ -7060,6 +7252,10 @@ impl Theme for DefaultTheme {
 
     fn markdown(&self) -> MarkdownTheme {
         self.markdown.clone()
+    }
+
+    fn calendar(&self) -> CalendarTheme {
+        self.calendar.clone()
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {

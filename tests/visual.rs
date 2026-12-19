@@ -28,6 +28,8 @@ mod collections;
 mod compositions;
 #[path = "visual/controls.rs"]
 mod controls;
+#[path = "visual/date_picker.rs"]
+mod date_picker;
 #[path = "visual/dialogs.rs"]
 mod dialogs;
 #[path = "visual/drag_and_drop.rs"]

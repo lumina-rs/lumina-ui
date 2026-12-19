@@ -33,15 +33,15 @@ use super::color_math::{
 };
 use super::{
     AdwaitaTheme, AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme,
-    CheckboxTheme, ControlShape, DefaultTheme, Density, DialogTheme, DragTheme, ElevationStyle,
-    EmberTheme, FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme, IconButtonMetrics,
-    InteractionFeedback, LabelTheme, ListTheme, MarkdownTheme, MenuBarTheme, MenuTheme,
-    MotionProfile, ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
-    ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
-    ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme, StatusBarTheme,
-    TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors, ThemeTiming,
-    ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme, Win11Theme,
-    system_font_family,
+    CalendarTheme, CheckboxTheme, ControlShape, DefaultTheme, Density, DialogTheme, DragTheme,
+    ElevationStyle, EmberTheme, FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme,
+    IconButtonMetrics, InteractionFeedback, LabelTheme, ListTheme, MarkdownTheme, MenuBarTheme,
+    MenuTheme, MotionProfile, ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme,
+    RadiusScale, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel,
+    ShadowPreset, ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme,
+    StatusBarTheme, TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors,
+    ThemeTiming, ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme,
+    Win11Theme, system_font_family,
 };
 
 // =============================================================================
@@ -913,6 +913,8 @@ pub struct ThemeConfig {
     pub dialog: DialogTheme,
     /// Markdown document rendering styling.
     pub markdown: MarkdownTheme,
+    /// Calendar and date-picker styling.
+    pub calendar: CalendarTheme,
     /// Inline icon button sizing.
     pub icon_button: IconButtonMetrics,
 }
@@ -984,6 +986,7 @@ impl ThemeConfig {
             drag: theme.drag(),
             dialog: theme.dialog(),
             markdown: theme.markdown(),
+            calendar: theme.calendar(),
             icon_button: theme.icon_button().clone(),
         }
     }
@@ -2115,6 +2118,10 @@ impl Theme for CustomTheme {
 
     fn markdown(&self) -> MarkdownTheme {
         self.config.markdown.clone()
+    }
+
+    fn calendar(&self) -> CalendarTheme {
+        self.config.calendar.clone()
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {

@@ -84,21 +84,22 @@ pub use lumina::{
 // Theming system
 pub mod theme;
 pub use theme::{
-    AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, ContextMenuTheme,
-    ContrastGrade, ControlPlacement, ControlShape, Density, DialogTheme, DragTheme, ElevationStyle,
-    EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme,
-    HighContrastTheme, HighlightAnchor, InteractionFeedback, MagnifierStyle, MagnifierTheme,
-    MarkdownTheme, MotionProfile, ObsidianTheme, Oklch, PopoverTheme, Radius, ScrollOverscroll,
-    SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText,
-    SurfaceHighlight, SurfaceLabel, SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant,
-    TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext,
-    ThemePolarity, TintedSurface, TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink,
-    adwaita_palette, aqua_palette, best_ink, breeze_palette, composite_over, contrast_ratio,
-    derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
-    derive_surface_ramp, ember_palette, frosted_palette, glass_dark_palette, glass_palette,
-    high_contrast_palette, nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette,
-    retint_hue, solstice_palette, system_font_family, system_monospace_font_family, tinted_surface,
-    tonal_surface, vista_palette, win11_palette, with_dark_theme, with_light_theme, with_theme,
+    AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, CalendarTheme,
+    ContextMenuTheme, ContrastGrade, ControlPlacement, ControlShape, Density, DialogTheme,
+    DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss,
+    HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor, InteractionFeedback,
+    MagnifierStyle, MagnifierTheme, MarkdownTheme, MotionProfile, ObsidianTheme, Oklch,
+    PopoverTheme, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel, ShadowPreset,
+    SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel, SurfaceRamp,
+    TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier, TextTierStyle,
+    TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface, TypeRamp,
+    TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette, aqua_palette, best_ink,
+    breeze_palette, composite_over, contrast_ratio, derive_focus_ring, derive_hover,
+    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette, frosted_palette,
+    glass_dark_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
+    nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
+    system_font_family, system_monospace_font_family, tinted_surface, tonal_surface, vista_palette,
+    win11_palette, with_dark_theme, with_light_theme, with_theme,
 };
 #[cfg(feature = "serde")]
 pub use theme::{
@@ -185,6 +186,10 @@ pub use widgets::{
     Button, ButtonVariant, ControlSize, ControlSizeMetrics, button, current_control_size,
     with_control_size,
 };
+pub use widgets::{
+    Calendar, CalendarLocale, CalendarState, CalendarView, CivilDate, DateRange, ParseDateError,
+    Weekday, YearMonth, calendar,
+};
 pub use widgets::{Canvas, canvas};
 pub use widgets::{Checkbox, checkbox};
 pub use widgets::{Collapsible, collapsible};
@@ -197,6 +202,8 @@ pub use widgets::{
     ScrollController, ScrollState, ScrollbarConfig, ScrollbarGutter, ScrollbarState, Scroller,
     SelectionState, VELOCITY_THRESHOLD, VELOCITY_WINDOW, list_view, scrollbar_view,
 };
+#[cfg(feature = "overlays")]
+pub use widgets::{DatePicker, DatePickerState, date_picker};
 pub use widgets::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shell, input_dialog};
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use widgets::{EmptyState, empty_state};
@@ -1047,13 +1054,20 @@ pub mod prelude {
         Breadcrumb,
         Button,
         ButtonVariant,
+        Calendar,
+        CalendarLocale,
+        CalendarState,
+        CalendarTheme,
+        CalendarView,
         Canvas,
         Checkbox,
         Chip,
+        CivilDate,
         ColorPicker,
         ContextMenuTheme,
         ControlSize,
         ControlSizeMetrics,
+        DateRange,
         Dialog,
         DialogShell,
         Divider,
@@ -1150,7 +1164,9 @@ pub mod prelude {
         ValidationTrigger,
         Viewport,
         VirtualListState,
+        Weekday,
         WidgetIcons,
+        YearMonth,
         ZStack,
         // Responsive
         adaptive,
@@ -1160,6 +1176,7 @@ pub mod prelude {
         breadcrumb,
         // View-based widgets
         button,
+        calendar,
         canvas,
         checkbox,
         chip,
@@ -1249,15 +1266,15 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        Backdrop, ContextMenu, ContextMenuRegistration, Detent, DrawerEdge, Dropdown,
-        DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar, MenuBarDirection,
-        MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop, OverlayLayer,
-        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
-        Presented, Select, SelectOption, SelectState, SidebarLayout, StandardResolver, Toolbar,
-        ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, menu,
-        menu_bar, menu_bar_item, menu_button, menu_item, menu_section, menu_separator, select,
-        select_items, select_items_with_state, select_option, select_with_state, sidebar_layout,
-        toolbar,
+        Backdrop, ContextMenu, ContextMenuRegistration, DatePicker, DatePickerState, Detent,
+        DrawerEdge, Dropdown, DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar,
+        MenuBarDirection, MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop,
+        OverlayLayer, OverlayRegistration, OverlayResolver, PresentExt, Presentation,
+        PresentationRegistration, Presented, Select, SelectOption, SelectState, SidebarLayout,
+        StandardResolver, Toolbar, ToolbarItem, Tooltip, TooltipContent, TooltipRegistration,
+        UserDismissReason, date_picker, menu, menu_bar, menu_bar_item, menu_button, menu_item,
+        menu_section, menu_separator, select, select_items, select_items_with_state, select_option,
+        select_with_state, sidebar_layout, toolbar,
     };
 
     // Toast host (system around the toast card)

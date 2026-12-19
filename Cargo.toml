@@ -338,6 +338,10 @@ required-features = ["testing"]
 name = "markdown_demo"
 required-features = ["markdown"]
 
+[[example]]
+name = "date_picker_demo"
+required-features = ["app-runner", "overlays"]
+
 [[test]]
 name = "headless_png"
 required-features = ["app-runner", "headless"]
@@ -345,6 +349,10 @@ required-features = ["app-runner", "headless"]
 [[test]]
 name = "markdown_integration"
 required-features = ["markdown"]
+
+[[test]]
+name = "date_picker_integration"
+required-features = ["overlays"]
 
 [[bench]]
 name = "tree_view_bench"
