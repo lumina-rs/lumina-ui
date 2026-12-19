@@ -422,3 +422,17 @@ Keep `CHANGELOG.md` `## [Unreleased]` current: every user-visible feature, fix,
 or breaking change gets a bullet under `## [Unreleased]` (`### Breaking`,
 `### Added`, `### Changed`, or `### Fixed`) in the same commit. Skip purely
 internal chores, CI tweaks, and refactors.
+
+Keep documentation in sync as part of the same task (never wait to be asked):
+- **Rustdoc:** document every new *or behavior-changed* public widget, builder,
+  theme struct, or Cargo feature (verified with `cargo doc --no-deps`).
+- **In-repo docs:** update `README.md` (widget tables, feature profiles, theme
+  count) and the relevant `docs/reference/*` guide (`THEME_SPECIFICATION.md`,
+  `DESIGN_GUIDE.md`, `UX_PATTERNS.md`, `APP_RUNNER.md`, `LAYOUT_PATTERNS.md`)
+  whenever widgets, feature flags, theme tokens, or runner behavior change.
+- **Website (`../lumina-website`):** when adding or changing user-facing
+  widgets, opt-in features, built-in themes, or examples, update `ui.html`
+  (catalog, feature list, example/theme counts) and `docs/getting-started.html`
+  / `docs/index.html` in `../lumina-website` and run `./build.sh docs`. Skip
+  internal refactors and narrow bugfixes that do not change documented
+  capabilities.
