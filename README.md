@@ -440,6 +440,8 @@ claude mcp add lumina -- lumina-mcp   # or add `{"mcpServers":{"lumina":{"comman
 
 3. Instruct your agent (e.g. in `CLAUDE.md` / `AGENTS.md`) to call `launch` with `features: ["devtools"]`, inspect with `list_elements`, drive flows with `click`/`type_text`/`press_key`, and verify with `screenshot`, `check_continuity`, and `get_frame_stats`.
 
+For **browser (`wasm32`)** builds, `--features devtools` wires `lumina-devtools`'s reverse-connect `WasmDevToolsClient`, which dials out to Lumina Builder's **Listen for Browser** mode (`ws://127.0.0.1:9229` by default, configurable via `AppBuilder::devtools_url(...)`, `AppBuilder::devtools_port(...)`, or `?devtools=<port|url|off>` in the page URL) with automatic reconnect across page reloads.
+
 ## Embedded Support
 
 Lumina UI supports Linux-based embedded systems with careful feature gating:

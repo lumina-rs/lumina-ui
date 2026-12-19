@@ -1424,28 +1424,55 @@ impl AppBuilder {
         self
     }
 
-    /// Sets the WebSocket port for the embedded devtools server (default: `9229`).
+    /// Sets the WebSocket port for the embedded devtools transport (default: `9229`).
     ///
-    /// On desktop, overridden by the `LUMINA_DEVTOOLS_PORT` environment variable
-    /// when set to a valid `u16` (including `0` for an OS-assigned ephemeral
-    /// port). On wasm32, sets the default port dialed on `ws://127.0.0.1:<port>`
-    /// unless overridden by [`devtools_url`](Self::devtools_url) or the page's
-    /// `?devtools=...` query parameter.
+    /// - **Desktop:** starts `DevToolsServer` listening on `127.0.0.1:<port>`.
+    ///   Overridden by the `LUMINA_DEVTOOLS_PORT` environment variable when set
+    ///   to a valid `u16` (including `0` for an OS-assigned ephemeral port).
+    /// - **Web (`wasm32`):** sets the default port that `WasmDevToolsClient`
+    ///   dials on `ws://127.0.0.1:<port>` to attach to a listening desktop tool
+    ///   such as Lumina Builder's **Listen for Browser** mode. Overridden by
+    ///   [`devtools_url`](Self::devtools_url) or the page's `?devtools=...`
+    ///   query parameter.
     ///
     /// Has no effect when built without the `devtools` feature, so callers do
     /// not need `#[cfg(feature = "devtools")]` guards on their builder chain.
+    ///
+    /// # Example
+    ///
+    /// ```rust,no_run
+    /// lumina_ui::app("My App")
+    ///     .devtools_port(9230)
+    ///     .build(|_cx| lumina_ui::layout::label("Hello").build())
+    ///     .run()?;
+    /// # Ok::<(), lumina_ui::AppRunError>(())
+    /// ```
     pub fn devtools_port(mut self, port: u16) -> Self {
         self.devtools_port = Some(port);
         self
     }
 
-    /// Sets the WebSocket URL that a browser (wasm32) build dials to attach to
-    /// a listening desktop inspector such as Lumina Builder (e.g.
-    /// `"ws://127.0.0.1:9229"` or `"wss://inspect.example.com"`).
+    /// Sets the WebSocket URL that a browser (`wasm32`) build dials to attach
+    /// to a listening desktop inspector such as Lumina Builder's **Listen for
+    /// Browser** mode (for example `"ws://127.0.0.1:9229"` or
+    /// `"wss://inspect.example.com"`).
     ///
-    /// Overridden by the page's `?devtools=...` query parameter (`?devtools=off`
-    /// disables connecting). Has no effect on desktop or when built without the
-    /// `devtools` feature.
+    /// Precedence on `wasm32` is `?devtools=<port|url|off>` in the page query
+    /// string, then `devtools_url`, then `ws://127.0.0.1:<devtools_port|9229>`.
+    /// Passing `?devtools=off` (or `0` / `false`) in the browser URL disables
+    /// connecting without rebuilding.
+    ///
+    /// Has no effect on desktop or when built without the `devtools` feature.
+    ///
+    /// # Example
+    ///
+    /// ```rust,no_run
+    /// lumina_ui::app("My Web App")
+    ///     .devtools_url("ws://127.0.0.1:9230")
+    ///     .build(|_cx| lumina_ui::layout::label("Hello").build())
+    ///     .run()?;
+    /// # Ok::<(), lumina_ui::AppRunError>(())
+    /// ```
     pub fn devtools_url(mut self, url: impl Into<String>) -> Self {
         self.devtools_url = Some(url.into());
         self
