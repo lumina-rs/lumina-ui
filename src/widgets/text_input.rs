@@ -1237,15 +1237,20 @@ impl TextInput {
                 .with_style(|s| s.flex_shrink(0.0).margin_inline_start(icon_gap));
 
             if let Some(handler) = self.on_trailing_icon {
-                // Interactive trailing icon: wrap in a clickable container
+                // Interactive trailing icon: consume pointer-down so the parent
+                // text field does not move the caret or start a selection drag,
+                // and fire the discrete action on release (`on_click`) so
+                // popovers opened by the icon are not dismissed by the matching
+                // PointerUp on the next frame.
                 let trailing = View::new()
+                    .key(format!("{key}-trailing-icon"))
                     .child(icon_view.with_style(|s| s.pointer_events(false)))
                     .with_style(|s| s.cursor(CursorStyle::Pointer).flex_shrink(0.0))
                     .role(Role::Button)
                     .label(self.trailing_icon_label.unwrap_or_default())
-                    .on_pointer_down(move |_e: &PointerEvent| {
+                    .on_pointer_down(|_e: &PointerEvent| EventResult::Consume)
+                    .on_click(move || {
                         handler();
-                        EventResult::Consume
                     });
                 row_children.push(trailing);
             } else {

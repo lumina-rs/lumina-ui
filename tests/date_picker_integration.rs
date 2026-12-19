@@ -360,6 +360,46 @@ fn date_picker_editable_text_commit_validation_and_popover_selection() {
         "overlay calendar component must patch on viewing change"
     );
 
+    // Multi-frame human click on the trailing calendar icon: PointerDown, an
+    // intervening layout frame while held, then PointerUp must open the popover
+    // on release and leave it open (not open on Down and dismiss on Up).
+    state.close();
+    tree = layout_tree(build());
+    tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+    tree.compute_layout_with_text(600.0, 500.0, &mut measurer)
+        .expect("layout before trailing icon click");
+    let (_, icon_rect) = tree
+        .view_by_key("dp-input-trailing-icon")
+        .expect("trailing calendar icon key");
+    let ix = icon_rect.x + icon_rect.width * 0.5;
+    let iy = icon_rect.y + icon_rect.height * 0.5;
+    tree.handle_pointer_event(&mut ctx, PointerEvent::new(ix, iy), PointerEventKind::Down);
+    assert!(
+        !state.is_open(),
+        "popover must wait for click release, not open on pointer-down"
+    );
+    tree.compute_layout_with_text(600.0, 500.0, &mut measurer)
+        .expect("intervening frame while mouse button held");
+    tree.handle_pointer_event(&mut ctx, PointerEvent::new(ix, iy), PointerEventKind::Up);
+    assert!(
+        state.is_open(),
+        "releasing on trailing calendar icon must open popover and keep it open"
+    );
+
+    // Clicking the trailing icon again while open dismisses via outside click
+    // without re-opening.
+    tree.compute_layout_with_text(600.0, 500.0, &mut measurer)
+        .expect("layout with open popover");
+    assert_eq!(tree.overlays().count(), 1);
+    tree.handle_pointer_event(&mut ctx, PointerEvent::new(ix, iy), PointerEventKind::Down);
+    tree.compute_layout_with_text(600.0, 500.0, &mut measurer)
+        .expect("intervening frame on close click");
+    tree.handle_pointer_event(&mut ctx, PointerEvent::new(ix, iy), PointerEventKind::Up);
+    assert!(
+        !state.is_open(),
+        "clicking outside on the icon while open must dismiss without reopening"
+    );
+
     // Verify typing characters after error clears error.
     state.close();
     state.text_state().set("bad");
