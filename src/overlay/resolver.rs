@@ -86,6 +86,32 @@ struct CachedPresentation {
     trap_focus: bool,
 }
 
+/// Cached state for an open popover overlay.
+///
+/// Mirrors [`CachedPresentation`]: keeps the live popover's [`OverlayLayer`]
+/// intact (`ResolvedOverlay::Keep`) on unchanged frames while an `Effect`
+/// tracks every reactive signal read during content construction and marks the
+/// entry dirty on change. Anchor coordinates are included so scrolling or
+/// moving the trigger re-anchors immediately.
+struct CachedPopover {
+    _effect: Effect,
+    dirty: Rc<Cell<bool>>,
+    viewport_bits: (u32, u32),
+    anchor_bits: [u32; 4],
+    design_tokens: lumina::DesignTokens,
+    direction: ResolvedDirection,
+    reduces_motion: bool,
+    font_generation: u64,
+    content: Rc<dyn Fn() -> View>,
+    theme: Rc<dyn Theme>,
+    placement: Alignment,
+    offset_bits: u32,
+    flip: bool,
+    trap_focus: bool,
+    surface: PopoverSurface,
+    control_size: crate::theme::ControlSize,
+}
+
 /// Grace period for interactive tooltips — how long the tooltip stays
 /// after the cursor leaves the trigger before hiding (allows cursor to
 /// move onto the tooltip itself).
@@ -205,6 +231,8 @@ pub struct StandardResolver {
     registration_cache: RefCell<Option<RegistrationCache>>,
     /// Reactive cache of live presentation overlays, keyed by overlay key.
     presentation_cache: RefCell<HashMap<String, CachedPresentation>>,
+    /// Reactive cache of live popover overlays, keyed by overlay key.
+    popover_cache: RefCell<HashMap<String, CachedPopover>>,
 }
 
 /// Builds an overlay's content inside a key scope named after the overlay.
@@ -232,6 +260,7 @@ impl StandardResolver {
             design_tokens: Cell::new(lumina::DesignTokens::default()),
             registration_cache: RefCell::new(None),
             presentation_cache: RefCell::new(HashMap::new()),
+            popover_cache: RefCell::new(HashMap::new()),
         }
     }
 
@@ -1160,6 +1189,120 @@ impl StandardResolver {
     /// (see [`themed_popover_surface`]), and focus trapping follows the
     /// registration instead of being always-on — lightweight popovers
     /// keep document tab order.
+    /// Resolves a popover registration, returning [`ResolvedOverlay::Keep`] when
+    /// the live popover's anchor, inputs, theme, and reactive dependencies are
+    /// unchanged since the last build.
+    fn resolve_popover_entry(
+        &self,
+        tree: &ViewTree,
+        key: &str,
+        reg: &PopoverRegistration,
+        anchor_bounds: impl FnOnce() -> Rect,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<ResolvedOverlay> {
+        if !reg.visible.get() {
+            self.popover_cache.borrow_mut().remove(key);
+            return None;
+        }
+        let anchor = anchor_bounds();
+        let viewport_bits = (viewport.0.to_bits(), viewport.1.to_bits());
+        let anchor_bits = [
+            anchor.x.to_bits(),
+            anchor.y.to_bits(),
+            anchor.width.to_bits(),
+            anchor.height.to_bits(),
+        ];
+        let offset_bits = reg.offset.to_bits();
+        let design_tokens = self.design_tokens.get();
+        let direction = crate::current_direction();
+        let reduces_motion = crate::preferences::reduces_motion();
+        let font_generation = measurer.font_generation();
+
+        let _theme_scope = reg
+            .theme_scope
+            .as_ref()
+            .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
+        let current_theme = ThemeContext::current_theme();
+
+        if tree.overlay(key).is_some_and(|o| !o.is_closing) {
+            let cache_hit = self.popover_cache.borrow().get(key).is_some_and(|c| {
+                !c.dirty.get()
+                    && c.viewport_bits == viewport_bits
+                    && c.anchor_bits == anchor_bits
+                    && c.design_tokens == design_tokens
+                    && c.direction == direction
+                    && c.reduces_motion == reduces_motion
+                    && c.font_generation == font_generation
+                    && Rc::ptr_eq(&c.content, &reg.content)
+                    && Rc::ptr_eq(&c.theme, &current_theme)
+                    && c.placement == reg.placement
+                    && c.offset_bits == offset_bits
+                    && c.flip == reg.flip
+                    && c.trap_focus == reg.trap_focus
+                    && c.surface == reg.surface
+                    && c.control_size == reg.control_size
+            });
+            if cache_hit {
+                return Some(ResolvedOverlay::Keep(key.to_string()));
+            }
+        }
+
+        // Drop any prior subscription before building the fresh content tree.
+        self.popover_cache.borrow_mut().remove(key);
+
+        let built: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+        let dirty = Rc::new(Cell::new(false));
+        let initial = Cell::new(true);
+        let effect = {
+            let built = Rc::clone(&built);
+            let dirty = Rc::clone(&dirty);
+            let reg_content = Rc::clone(&reg.content);
+            let key_owned = key.to_string();
+            let theme_scope = reg.theme_scope.clone();
+            let control_size = reg.control_size;
+            Effect::new(move || {
+                if initial.replace(false) {
+                    let _ts = theme_scope
+                        .as_ref()
+                        .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
+                    let view = build_in_scope(&key_owned, || {
+                        crate::theme::with_control_size(control_size, || (reg_content)())
+                    });
+                    *built.borrow_mut() = Some(view);
+                } else if !dirty.replace(true) {
+                    crate::component::request_redraw();
+                }
+            })
+        };
+        let content = built.borrow_mut().take()?;
+
+        let layer =
+            self.resolve_popover_with_content(key, reg, content, anchor, measurer, viewport)?;
+        self.popover_cache.borrow_mut().insert(
+            key.to_string(),
+            CachedPopover {
+                _effect: effect,
+                dirty,
+                viewport_bits,
+                anchor_bits,
+                design_tokens,
+                direction,
+                reduces_motion,
+                font_generation,
+                content: Rc::clone(&reg.content),
+                theme: current_theme,
+                placement: reg.placement,
+                offset_bits,
+                flip: reg.flip,
+                trap_focus: reg.trap_focus,
+                surface: reg.surface,
+                control_size: reg.control_size,
+            },
+        );
+        Some(ResolvedOverlay::replace(layer))
+    }
+
     fn resolve_popover(
         &self,
         key: &str,
@@ -1172,14 +1315,25 @@ impl StandardResolver {
             return None;
         }
         let anchor_bounds = anchor_bounds();
-
         let _theme_scope = reg
             .theme_scope
             .as_ref()
-            .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
+            .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
         let content = build_in_scope(key, || {
             crate::theme::with_control_size(reg.control_size, || (reg.content)())
         });
+        self.resolve_popover_with_content(key, reg, content, anchor_bounds, measurer, viewport)
+    }
+
+    fn resolve_popover_with_content(
+        &self,
+        key: &str,
+        reg: &PopoverRegistration,
+        content: View,
+        anchor_bounds: Rect,
+        measurer: &mut &mut dyn TextMeasurer,
+        viewport: (f32, f32),
+    ) -> Option<OverlayLayer> {
         let content = match reg.surface {
             PopoverSurface::Themed => super::popover_panel(content),
             PopoverSurface::Bare => content,
@@ -1567,9 +1721,14 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Dropdown(reg) => self
                         .resolve_dropdown(key, reg, anchor_bounds, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
-                    OverlayRegistration::Popover(reg) => self
-                        .resolve_popover(key, reg, anchor_bounds, &mut measurer, viewport)
-                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Popover(reg) => self.resolve_popover_entry(
+                        tree,
+                        key,
+                        reg,
+                        anchor_bounds,
+                        &mut measurer,
+                        viewport,
+                    ),
                     OverlayRegistration::ContextMenu(reg) => self
                         .resolve_context_menu(key, reg, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
@@ -1655,9 +1814,14 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Dropdown(reg) => self
                         .resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
-                    OverlayRegistration::Popover(reg) => self
-                        .resolve_popover(key, reg, screen_bounds, &mut measurer, viewport)
-                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Popover(reg) => self.resolve_popover_entry(
+                        tree,
+                        key,
+                        reg,
+                        screen_bounds,
+                        &mut measurer,
+                        viewport,
+                    ),
                     OverlayRegistration::ContextMenu(reg) => self
                         .resolve_context_menu(key, reg, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
@@ -1684,9 +1848,9 @@ impl OverlayResolver for StandardResolver {
         let nested_count = nested_entries.len();
         entries.extend(nested_entries);
 
-        // Evict cached presentation entries that were not declared this frame
-        // (e.g., their host view unmounted without flipping `visible`).
-        if !self.presentation_cache.borrow().is_empty() {
+        // Evict cached presentation and popover entries that were not declared
+        // this frame (e.g., their host view unmounted without flipping `visible`).
+        if !self.presentation_cache.borrow().is_empty() || !self.popover_cache.borrow().is_empty() {
             let live_keys: HashSet<&str> = entries
                 .iter()
                 .filter_map(|e| match e {
@@ -1696,6 +1860,9 @@ impl OverlayResolver for StandardResolver {
                 })
                 .collect();
             self.presentation_cache
+                .borrow_mut()
+                .retain(|k, _| live_keys.contains(k.as_str()));
+            self.popover_cache
                 .borrow_mut()
                 .retain(|k, _| live_keys.contains(k.as_str()));
         }
@@ -3057,6 +3224,66 @@ mod tests {
     #[test]
     fn popover_hidden_yields_no_layer() {
         assert!(popover_layer(&popover_reg(false)).is_none());
+    }
+
+    #[test]
+    fn popover_content_is_cached_across_frames_and_invalidates_on_signal_and_close() {
+        let visible = lumina::Signal::new(true);
+        let counter = lumina::Signal::new(0u32);
+        let builds = Rc::new(Cell::new(0usize));
+
+        let builds_cb = Rc::clone(&builds);
+        let counter_cb = counter.clone();
+        let reg = PopoverRegistration {
+            visible: visible.clone(),
+            content: Rc::new(move || {
+                let _ = counter_cb.get();
+                builds_cb.set(builds_cb.get() + 1);
+                View::new().style(Style::new().width(160.0).height(100.0))
+            }),
+            ..PopoverRegistration::default()
+        };
+
+        let root = View::new()
+            .style(Style::new().width(800.0).height(600.0))
+            .child(
+                View::new()
+                    .key("pop-trigger")
+                    .style(Style::new().width(120.0).height(32.0))
+                    .user_data(OverlayRegistration::Popover(reg)),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+        let mut measurer = MockMeasurer;
+
+        // First layout builds the popover content once.
+        tree.compute_layout_with_text(800.0, 600.0, &mut measurer)
+            .expect("layout 1");
+        assert_eq!(builds.get(), 1);
+
+        // Unchanged second layout hits CachedPopover (ResolvedOverlay::Keep) — zero rebuilds.
+        tree.compute_layout_with_text(800.0, 600.0, &mut measurer)
+            .expect("layout 2");
+        assert_eq!(
+            builds.get(),
+            1,
+            "unchanged popover must be kept across frames"
+        );
+
+        // Mutating a tracked signal inside content invalidates the cache on the next layout.
+        counter.set(1);
+        tree.compute_layout_with_text(800.0, 600.0, &mut measurer)
+            .expect("layout 3");
+        assert_eq!(builds.get(), 2, "signal change inside popover must rebuild");
+
+        // Closing and reopening drops the cache and rebuilds fresh.
+        visible.set(false);
+        tree.compute_layout_with_text(800.0, 600.0, &mut measurer)
+            .expect("layout 4");
+        visible.set(true);
+        tree.compute_layout_with_text(800.0, 600.0, &mut measurer)
+            .expect("layout 5");
+        assert_eq!(builds.get(), 3, "reopening popover must rebuild fresh");
     }
 
     #[test]
