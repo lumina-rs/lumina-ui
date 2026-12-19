@@ -75,10 +75,6 @@ mod diagnostics;
 mod alignment;
 pub use alignment::Alignment;
 
-// Animation utilities
-pub mod animation;
-pub use animation::{Animated, AnimationGroup, GroupMode, Interpolate, Tween};
-
 // Re-export lumina's capture-cloning helper macro and Store types at crate root
 // so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
 pub use lumina::{OptionField, PathSegment, Store, StoreField, StorePath, clone};
@@ -959,12 +955,9 @@ pub mod prelude {
     //! ```
 
     pub use crate::{
-        // Animation
         Alert,
         AlertVariant,
         Alignment,
-        Animated,
-        AnimationGroup,
         Badge,
         BadgeVariant,
         Breadcrumb,
@@ -990,7 +983,6 @@ pub mod prelude {
         FormLayout,
         FrostedTheme,
         GlassTheme,
-        GroupMode,
         HStack,
         HighContrastTheme,
         Hsl,
@@ -1001,7 +993,6 @@ pub mod prelude {
         IconSource,
         Image,
         InteractiveSurface,
-        Interpolate,
         LabelView,
         ListDetail,
         ListItem,
@@ -1067,7 +1058,6 @@ pub mod prelude {
         Toggle,
         TreeNode,
         TreeView,
-        Tween,
         VStack,
         ValidationResult,
         ValidationRule,

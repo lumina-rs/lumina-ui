@@ -120,10 +120,10 @@ Each launcher behavior, the primitive it maps to, and its trigger. Everything ex
 | **Launch pulse** | `.animate(ContinuousAnimation::Pulse { frequency: ~2.0, min: ~0.4, max: 1.0 })` on the **icon layer** | `launching == true` |
 | Pip dots (window count) | N small circle views, conditional render, fade via `StyleOverride` + transition | `window_count` |
 | Focus arrow | triangle view, slide-in via `StyleOverride::translation` + transition | `focused` |
-| Count badge | existing `badge()`, absolute top-trailing, pop via `Animated<f32>` scale | `badge.is_some()` |
+| Count badge | existing `badge()`, absolute top-trailing, pop via `ChildAnimation` scale | `badge.is_some()` |
 | Progress | existing `progress_bar()`, thin, absolute bottom | `progress.is_some()` |
-| Pin-in spring | `Animated::<f32>::new(0.0)` → `1.0`, `Transition::BOUNCY`, on scale | item added |
-| Reveal slide (auto-hide) | `Animated<f32>` driving bar `translation.x` | pointer at left edge / `revealed` |
+| Pin-in spring | `ChildAnimation` scale with `Transition::BOUNCY` | item added |
+| Reveal slide (auto-hide) | `animate_style_changes()` or `transform_driver` + `lumina::math::Spring1D` driving bar `translation.x` | pointer at left edge / `revealed` |
 | **Urgent wiggle** | `.animate(ContinuousAnimation::Shake { frequency: ~3.0, amplitude: ~6.0, angle: 0.0, phase: 0.0 })` — now a primitive (added to lumina) | `urgent == true` |
 | Reorder | `draggable()` / `drop_zone()` / `DragPreview` (in `widgets/drag.rs`); neighbors reflow via layout + spring | drag |
 | **Fold overflow** | `Style::perspective` on the tile column (see §6); per-tile `rotate_x` driven by distance from the strip center | overflow + `roll` position |
@@ -173,7 +173,7 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
 - **Visual test:** deterministic frames — see §7 on freezing animation phase.
 
 ### Phase 3 — Reveal / auto-hide *(toggleable; a fixed dock is also valid)*
-- Edge-trigger reveal: pointer at left screen edge slides the bar in (`Animated<f32>`),
+- Edge-trigger reveal: pointer at left screen edge slides the bar in (`animate_style_changes()` or `transform_driver` + `Spring1D`),
   slides out on leave. Add the "pressure" feel (resist, then snap).
 - **Visual test:** `launcher_hidden`, `launcher_revealing` (frozen mid-slide).
 
@@ -228,7 +228,7 @@ a11y roles/labels/keyboard present, no hex literals, no panics on caller input.
   the tree and the frame; `scripts/review_renders.sh` shows what each phase moved.
 - **Visual:** MCP `launch` → `list_elements` (structure, cheap) → ≤2–3 `screenshot`s at
   milestones; describe and move on. No screenshot loops.
-- **Animation math:** unit-test the wiggle spring and reveal `Animated<f32>` directly so
+- **Animation math:** unit-test the wiggle spring and reveal `Spring1D` directly so
   behavior is covered between the frames the visual tests check.
 
 ---

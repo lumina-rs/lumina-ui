@@ -83,26 +83,12 @@ lumina-ui implementation:
 **Goal**: Implicit animations and orchestration.
 **Status**: Complete
 
-Lumina already provides:
-- [x] `Transition` presets (INSTANT, SNAPPY, SMOOTH, BOUNCY, GENTLE)
-- [x] Interactive styles with transitions (`.hover_style()`, `.pressed_style()`, etc.)
-- [x] Spring physics via `lumina::Spring`
+Lumina provides:
+- [x] `Transition` presets (`INSTANT`, `SNAPPY`, `SMOOTH`, `BOUNCY`, `GENTLE`, `Transition::spring(duration, bounce)`)
+- [x] Declarative view animation channels (`.hover_style()`, `.pressed_style()`, `.animate_style_changes()`, `.animate_layout()`, `.animate_children()`, `ScrollTimeline`, `transform_driver`)
+- [x] Exact closed-form spring physics and keyframe primitives in `lumina::math` (`Spring1D`, `Spring`, `TimedAnimation`, `KeyframeAnimation`, `lumina::Interpolate`)
 
-lumina-ui implementation:
-- [x] **Interpolate trait**: For types that can be linearly interpolated (f32, Color, arrays)
-- [x] **Animated<T>**: High-level wrapper for automatic property interpolation with spring physics
-  - Supports any `Interpolate` type (f32, Color, [f32; N])
-  - Uses Lumina's `Transition` presets for timing
-  - Optional delay for staggered animations
-  - Smooth interruption when target changes mid-animation
-- [x] **AnimationGroup**: Coordinate multiple animations
-  - `GroupMode::Parallel` - all animations run simultaneously
-  - `GroupMode::Sequential` - one after another
-  - `GroupMode::Staggered { delay_secs }` - cascading/wave effect
-  - Forward/backward/reset control
-  - Progress query per animation index
-- [x] **Springs**: `Animated` and `AnimationGroup` hold lumina's `Spring1D`, configured by a `Transition`
-- [x] **Tests**: 20 unit tests covering interpolation, animated values, and groups
+The legacy imperative `src/animation.rs` helpers (`Animated<T>`, `AnimationGroup`, `GroupMode`, `Interpolate`, `Tween`) were removed — nothing consumed them and `AppRunner` never ticked them.
 
 ### Phase 3.05: Interaction-State Theme System ✅
 **Goal**: Theme-driven per-state widget visuals for rich stateful interactions.

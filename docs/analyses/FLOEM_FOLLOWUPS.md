@@ -204,13 +204,12 @@ silently ignored before, now applies.
 Floem got this right structurally: motion should be settable centrally by the
 design language, not repeated at every callsite.
 
-## 7. Delete the unused explicit-animation exports
+## 7. Delete the unused explicit-animation exports — **done**
 
-`Animated<T>`, `AnimationGroup`, `Spring2D`, `Tween` in lumina-ui
-`src/animation.rs` are exported (`lib.rs:80`) with **zero consumers** — no widget or
-example uses them, and nothing ticks their `update(dt)` from the app loop. The
-engine's declarative channels won. Delete them, or keep only what a named upcoming
-consumer needs. Dead exports are API surface someone will build on by accident.
+Removed `src/animation.rs` and its crate-root / `prelude` re-exports (`Animated`,
+`AnimationGroup`, `GroupMode`, `Interpolate`, `Tween`) on 2026-12-18 (for `0.2.0`).
+They had zero consumers and were never ticked by `AppRunner`; the engine's
+declarative channels and `lumina::math` primitives cover both layers.
 
 ---
 

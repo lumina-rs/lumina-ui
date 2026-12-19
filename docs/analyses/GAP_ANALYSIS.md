@@ -18,7 +18,7 @@ The goal is to raise the floor from "beautiful widgets, DIY layout" to "beautifu
 - **Platform abstractions**: InteractionFeedback, ElevationStyle, ControlShape, Density, MotionProfile, etc.
 - **Widget library**: 34 widgets with full theme integration, accessibility, keyboard support
 - **Layout primitives**: VStack, HStack, ZStack, Spacer, Divider, Label with typography presets
-- **Animation**: Spring physics, Animated\<T\>, AnimationGroup with parallel/sequential/staggered modes
+- **Animation**: Declarative `View` transitions (`Transition`, `animate_style_changes`, `animate_layout`, `animate_children`, `SharedTransition`, `ScrollTimeline`) backed by `lumina::math` exact springs
 
 ### What's Missing (Application Tier)
 
