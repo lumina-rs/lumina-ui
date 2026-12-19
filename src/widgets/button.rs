@@ -44,7 +44,7 @@ use lumina::Role;
 
 use crate::theme::{
     ButtonSurface, ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, HighlightAnchor,
-    InteractionFeedback, StyledText, SurfaceHighlight, Theme, ThemeContext, brighten,
+    InteractionFeedback, StyledText, SurfaceHighlight, Theme, ThemeContext, best_ink, brighten,
     current_control_size, scale_srgb, tinted_surface, vertical_gradient,
 };
 use crate::widgets::icon::{IconSource, icon};
@@ -71,16 +71,6 @@ pub enum ButtonVariant {
 // =============================================================================
 // Theme Colors Snapshot
 // =============================================================================
-
-/// Returns white or dark text depending on the background luminance.
-fn contrast_text(bg: Color) -> Color {
-    let lum = bg.luminance();
-    if lum > 0.5 {
-        Color::hex(0x111827) // Dark text for light backgrounds
-    } else {
-        Color::WHITE // Light text for dark backgrounds
-    }
-}
 
 /// Snapshot of theme data extracted for button rendering.
 ///
@@ -196,10 +186,8 @@ impl ButtonThemeColors {
             accent_hover,
             accent_pressed,
             text_primary: colors.text,
-            text_on_accent: button.primary_text.unwrap_or_else(|| contrast_text(accent)),
-            text_on_error: button
-                .danger_text
-                .unwrap_or_else(|| contrast_text(danger_bg)),
+            text_on_accent: button.primary_text.unwrap_or_else(|| best_ink(accent)),
+            text_on_error: button.danger_text.unwrap_or_else(|| best_ink(danger_bg)),
             primary_border: button.primary_border,
             secondary_border: button.secondary_border,
             danger_border: button.danger_border,
@@ -1870,6 +1858,72 @@ mod tests {
         assert!(
             bg.a > 0.05 && bg.a < 0.35,
             "active ghost should have accent tint, got {bg:?}"
+        );
+    }
+
+    #[test]
+    fn button_fallback_ink_uses_best_ink_for_mid_luminance_fills() {
+        use lumina::ViewTree;
+
+        // #FF8080 has relative luminance ~0.37 (< 0.5) where a luminance > 0.5
+        // check picks 2.4:1 white, while best_ink picks dark ink (~8.7:1).
+        let coral = Color::hex(0xFF8080);
+        let mut theme = crate::theme::DefaultTheme::new();
+        theme.button.primary_background = Some(coral);
+        theme.button.primary_text = None;
+        theme.button.danger_background = Some(coral);
+        theme.button.danger_text = None;
+
+        for (label, variant) in [
+            ("Coral Primary", ButtonVariant::Primary),
+            ("Coral Danger", ButtonVariant::Danger),
+        ] {
+            let view = button(label).variant(variant).theme(&theme).build();
+            let mut tree = ViewTree::new(view).expect("tree");
+            tree.compute_layout(200.0, 60.0).expect("layout");
+            let rendered = Color::from_linear_array(
+                tree.generate_positioned_text(None)
+                    .into_iter()
+                    .find(|t| t.text == label)
+                    .expect("button text")
+                    .color,
+            );
+            let expected = best_ink(coral);
+            assert!(
+                (rendered.r - expected.r).abs() < 0.002
+                    && (rendered.g - expected.g).abs() < 0.002
+                    && (rendered.b - expected.b).abs() < 0.002,
+                "{label}: expected best_ink({coral:?}) = {expected:?}, got {rendered:?}"
+            );
+            let ratio = crate::theme::contrast_ratio(rendered, coral);
+            assert!(
+                ratio >= 4.5,
+                "{label}: contrast ratio {ratio:.2} on #FF8080 must clear 4.5:1"
+            );
+        }
+
+        // Saturated blue (#0A84FF) still picks white ink via best_ink.
+        let blue = Color::hex(0x0A84FF);
+        theme.button.primary_background = Some(blue);
+        theme.button.primary_text = None;
+        let view = button("Blue Primary")
+            .variant(ButtonVariant::Primary)
+            .theme(&theme)
+            .build();
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(200.0, 60.0).expect("layout");
+        let rendered = Color::from_linear_array(
+            tree.generate_positioned_text(None)
+                .into_iter()
+                .find(|t| t.text == "Blue Primary")
+                .expect("blue primary text")
+                .color,
+        );
+        assert!(
+            (rendered.r - Color::WHITE.r).abs() < 0.002
+                && (rendered.g - Color::WHITE.g).abs() < 0.002
+                && (rendered.b - Color::WHITE.b).abs() < 0.002,
+            "Blue Primary: expected white ink, got {rendered:?}"
         );
     }
 }

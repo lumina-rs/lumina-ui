@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **`button` fallback contrast ink and `status_bar` caller color overrides:** replaced `button`'s legacy `luminance > 0.5` fallback with `theme::best_ink` for unset `primary_text` and `danger_text` fills (fixing low-contrast white text over mid-luminance accents/danger colors like `#FF8080`), and moved `status_bar`'s default text color onto each section container's `Style::text_color` so caller `.color(...)` overrides and nested label trees resolve without being clobbered.
 - **Live announcements for validation, `error_state`, and `toast`:** wired `Role::Alert` + `Live::Assertive` (errors) and `Role::Status` + `Live::Polite` (warnings) onto `validation_message_drawer` plus `a11y_description` on invalid `text_input`, `text_area`, `select`, and `number_input` controls; added `Live::Assertive` and full headline+description labels to `error_state`; aligned polite `Toast` variants (`Info`/`Success`/`Warning`) to `Role::Status` alongside `Role::Alert` + `Live::Assertive` for `ToastVariant::Error`.
 
 ## [0.1.2] - 2026-12-18

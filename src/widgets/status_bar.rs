@@ -115,12 +115,11 @@ impl StatusBar {
             .unwrap_or_else(|| StatusBarThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
-        // Apply default text styling to child views
+        // Typography does not inherit through Style, so apply the bar's text
+        // metrics to direct children; text color inherits from each section's
+        // Style::text_color so caller .color(...) overrides are preserved.
         let style_children = |views: Vec<View>| -> Vec<View> {
-            views
-                .into_iter()
-                .map(|v| v.typography(tc.font).text_color(tc.text_color))
-                .collect()
+            views.into_iter().map(|v| v.typography(tc.font)).collect()
         };
 
         // The side sections grow from nothing rather than from their
@@ -133,7 +132,8 @@ impl StatusBar {
                     .align(AlignItems::Center)
                     .gap(Space::Px(tc.item_gap))
                     .flex_grow(1.0)
-                    .flex_basis(0.0),
+                    .flex_basis(0.0)
+                    .text_color(tc.text_color),
             )
             .children(style_children(self.left));
 
@@ -143,7 +143,8 @@ impl StatusBar {
                     .row()
                     .align(AlignItems::Center)
                     .justify(JustifyContent::Center)
-                    .gap(Space::Px(tc.item_gap)),
+                    .gap(Space::Px(tc.item_gap))
+                    .text_color(tc.text_color),
             )
             .children(style_children(self.center));
 
@@ -155,7 +156,8 @@ impl StatusBar {
                     .justify(JustifyContent::End)
                     .gap(Space::Px(tc.item_gap))
                     .flex_grow(1.0)
-                    .flex_basis(0.0),
+                    .flex_basis(0.0)
+                    .text_color(tc.text_color),
             )
             .children(style_children(self.right));
 
@@ -238,5 +240,73 @@ mod tests {
     #[test]
     fn status_bar_left_only() {
         let _view = status_bar().left(vec![View::new().text("Status")]).build();
+    }
+
+    #[test]
+    fn status_bar_inherits_default_and_preserves_caller_color_overrides() {
+        use lumina::ViewTree;
+
+        use crate::layout::{hstack, label};
+        use crate::theme::{FrostedTheme, TextColorRole};
+
+        let theme = FrostedTheme::new();
+        let default_text = theme
+            .status_bar()
+            .text_color
+            .unwrap_or(theme.colors().text_secondary);
+        let override_red = Color::hex(0xD93025);
+        let override_green = Color::hex(0x188038);
+        let tertiary = theme.colors().resolve_text_role(TextColorRole::Tertiary);
+
+        let bar = status_bar()
+            .theme(&theme)
+            .left(vec![
+                View::new().text("Plain"),
+                label("Error").color(override_red).build(),
+            ])
+            .center(vec![
+                label("Center Default").build(),
+                label("Center Role")
+                    .color_role(TextColorRole::Tertiary)
+                    .build(),
+            ])
+            .right(vec![
+                View::new().text("Raw Override").text_color(override_green),
+                hstack([
+                    label("Nested Default").build(),
+                    label("Nested Override").color(override_red).build(),
+                ])
+                .build(),
+            ])
+            .build();
+
+        let mut tree = ViewTree::new(bar).expect("tree");
+        tree.compute_layout(600.0, 32.0).expect("layout");
+        let texts = tree.generate_positioned_text(None);
+
+        let assert_color = |needle: &str, expected: Color| {
+            let actual = Color::from_linear_array(
+                texts
+                    .iter()
+                    .find(|t| t.text == needle)
+                    .unwrap_or_else(|| panic!("missing text run {needle:?}"))
+                    .color,
+            );
+            assert!(
+                (actual.r - expected.r).abs() < 0.002
+                    && (actual.g - expected.g).abs() < 0.002
+                    && (actual.b - expected.b).abs() < 0.002
+                    && (actual.a - expected.a).abs() < 0.002,
+                "{needle}: expected {expected:?}, got {actual:?}"
+            );
+        };
+
+        assert_color("Plain", default_text);
+        assert_color("Error", override_red);
+        assert_color("Center Default", default_text);
+        assert_color("Center Role", tertiary);
+        assert_color("Raw Override", override_green);
+        assert_color("Nested Default", default_text);
+        assert_color("Nested Override", override_red);
     }
 }

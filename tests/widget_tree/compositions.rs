@@ -710,3 +710,45 @@ fn status_bar_with_select() {
     let expected_text = status.text_color.unwrap_or(theme.colors().text_secondary);
     assert_eq!(text_color(tree, "Obsidian"), expected_text);
 }
+
+/// Caller `.color(...)` overrides on status bar items win over the section's
+/// inherited text color while plain and nested items inherit the bar's default.
+#[test]
+fn status_bar_preserves_caller_color_override() {
+    use lumina::Color;
+    use lumina_ui::layout::{hstack, label};
+    use lumina_ui::widgets::status_bar;
+
+    let accent_red = Color::hex(0xD93025);
+    let accent_blue = Color::hex(0x1A73E8);
+
+    let bar_view = status_bar()
+        .left(vec![
+            label("Ready").build(),
+            label("2 Errors").color(accent_red).build(),
+        ])
+        .center(vec![label("Custom Center").color(accent_blue).build()])
+        .right(vec![
+            hstack([
+                label("UTF-8").build(),
+                label("Warn").color(accent_red).build(),
+            ])
+            .build(),
+        ])
+        .build();
+
+    let mut harness = tree_harness(STATUS_BAR_WIDTH, STATUS_BAR_HEIGHT);
+    let tree = harness.view_to_tree(bar_view).expect("layout");
+    let tree = &tree;
+    let theme = theme();
+    let expected_default = theme
+        .status_bar()
+        .text_color
+        .unwrap_or(theme.colors().text_secondary);
+
+    assert_eq!(text_color(tree, "Ready"), expected_default);
+    assert_eq!(text_color(tree, "2 Errors"), accent_red);
+    assert_eq!(text_color(tree, "Custom Center"), accent_blue);
+    assert_eq!(text_color(tree, "UTF-8"), expected_default);
+    assert_eq!(text_color(tree, "Warn"), accent_red);
+}
