@@ -68,12 +68,18 @@ jobs:
       # resolved graph can.
       - name: Embedded profile excludes desktop deps
         run: |
-          for dep in arboard rfd tray-icon muda accesskit resvg notify wgpu-profiler; do
+          for dep in arboard rfd tray-icon muda accesskit resvg notify wgpu-profiler pulldown-cmark; do
             if cargo tree --no-default-features --features embedded -i "$dep" >/dev/null 2>&1; then
               echo "::error::embedded profile leaks $dep into the dependency graph"
               exit 1
             fi
           done
+      - name: Default features exclude opt-in markdown parser
+        run: |
+          if cargo tree -i pulldown-cmark >/dev/null 2>&1; then
+            echo "::error::default features leak pulldown-cmark into the dependency graph"
+            exit 1
+          fi
 
   wasm:
     runs-on: ubuntu-latest

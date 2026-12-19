@@ -46,6 +46,11 @@ unicode-segmentation = "1.12.0"
 # Lightweight, zero-unsafe regex engine for Pattern form validation rules.
 regex-lite = "0.1"
 
+# Pure-Rust CommonMark + GFM parser (opt-in via the `markdown` feature so
+# default release binaries stay lean). `default-features = false` drops the
+# CLI `getopts` dependency and unused HTML renderer.
+pulldown-cmark = { version = "0.13", default-features = false, optional = true }
+
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 
@@ -151,6 +156,10 @@ overlays = []
 # overlay system
 toast = ["overlays"]
 
+# Pure-Rust CommonMark + GFM Markdown renderer (`markdown(...)` widget).
+# Opt-in so default release binaries do not link `pulldown-cmark`.
+markdown = ["dep:pulldown-cmark"]
+
 # =============================================================================
 # Platform & Capability Features
 # =============================================================================
@@ -240,7 +249,7 @@ profiler = ["lumina/profiler"]
 
 # The visual tests: lumina's testing module for headless rendering,
 # reftests and review captures, and the tools and scenes they draw
-testing = ["lumina/testing", "inspector", "profiler", "example-scenes", "headless"]
+testing = ["lumina/testing", "inspector", "profiler", "example-scenes", "headless", "markdown"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example.
@@ -325,9 +334,17 @@ required-features = ["example-scenes"]
 name = "review_page"
 required-features = ["testing"]
 
+[[example]]
+name = "markdown_demo"
+required-features = ["markdown"]
+
 [[test]]
 name = "headless_png"
 required-features = ["app-runner", "headless"]
+
+[[test]]
+name = "markdown_integration"
+required-features = ["markdown"]
 
 [[bench]]
 name = "tree_view_bench"

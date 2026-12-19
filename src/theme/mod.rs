@@ -133,6 +133,18 @@ pub fn system_font_family() -> &'static str {
     "Inter"
 }
 
+/// Returns the default monospace font family for code blocks and inline code
+/// spans.
+///
+/// Uses the CSS generic `"monospace"` family, which `lumina-engine`'s
+/// `TextRenderer` resolves dynamically to the platform's installed monospace
+/// typeface (such as Menlo, Cascadia Mono, Consolas, DejaVu Sans Mono, or
+/// Liberation Mono) and falls back cleanly to sans-serif when only bundled
+/// fonts are loaded.
+pub fn system_monospace_font_family() -> &'static str {
+    "monospace"
+}
+
 /// The OpenType features text in [`system_font_family`] is shaped with
 /// unless a run sets the tag itself: a slashed zero and a tailed
 /// lowercase l, so `0`/`O` and `l`/`I`/`1` never read as the same glyph.
@@ -4721,6 +4733,277 @@ impl Default for DialogTheme {
     }
 }
 
+/// Markdown document rendering configuration.
+///
+/// Controls typography tier mapping, block rhythm, inline code spans, fenced
+/// code blocks, blockquotes, list indentation, horizontal rules, and GFM
+/// tables. Color and spacing fields default to `None` and fall back to the
+/// active theme's [`ThemeColors`], [`SpacingScale`], and [`RadiusScale`] so
+/// every built-in theme renders harmoniously without per-theme overrides.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
+pub struct MarkdownTheme {
+    /// Text tiers for headings H1 through H6 (`heading_tiers[0]` = H1,
+    /// `heading_tiers[5]` = H6).
+    pub heading_tiers: [TextTier; 6],
+    /// Maximum heading level (1–6, or 0 for none) that renders a subtle bottom
+    /// hairline rule. Defaults to `2` (H1 and H2).
+    pub heading_divider_max_level: u8,
+    /// Text tier for body paragraphs, list items, and table body cells.
+    pub body_text: TextTier,
+    /// Text tier for inline code spans and fenced code blocks.
+    pub code_text: TextTier,
+    /// Text tier for GFM table header cells.
+    pub table_header_text: TextTier,
+    /// Optional monospace font family override for inline code and fenced code
+    /// blocks (`None` = [`system_monospace_font_family`]).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub code_font_family: Option<String>,
+    /// Vertical gap between top-level blocks (`None` = `spacing.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub block_gap: Option<f32>,
+    /// Extra top margin above headings when not the first block (`None` = `spacing.sm`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub heading_top_gap: Option<f32>,
+    /// Vertical gap between sibling list items (`None` = `spacing.xs`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub list_item_gap: Option<f32>,
+    /// Indentation per nesting level for lists (`None` = `spacing.xl`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub list_indent: Option<f32>,
+    /// Inline-start accent border width for blockquotes.
+    pub blockquote_border_width: f32,
+    /// Blockquote inline-start bar color override (`None` = `colors.border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub blockquote_border_color: Option<Color>,
+    /// Blockquote background fill override (`None` = subtle surface tint).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub blockquote_background: Option<Color>,
+    /// Blockquote text color override (`None` = `colors.text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub blockquote_text_color: Option<Color>,
+    /// Hyperlink text color override (`None` = `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub link_color: Option<Color>,
+    /// Whether hyperlinks render with an underline by default.
+    pub link_underline: bool,
+    /// Inline code background fill override (`None` = subtle surface tint).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub inline_code_background: Option<Color>,
+    /// Inline code text color override (`None` = `colors.text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub inline_code_color: Option<Color>,
+    /// Fenced code block background fill override (`None` = `colors.surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub code_block_background: Option<Color>,
+    /// Fenced code block header bar background override (`None` = elevated/tinted surface).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub code_block_header_background: Option<Color>,
+    /// Fenced code block border color override (`None` = `colors.border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub code_block_border_color: Option<Color>,
+    /// Fenced code block border width.
+    pub code_block_border_width: f32,
+    /// Fenced code block corner radius override (`None` = `radii.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub code_block_radius: Option<f32>,
+    /// Fenced code block internal padding override (`None` = `spacing.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub code_block_padding: Option<f32>,
+    /// Horizontal rule thickness in logical pixels.
+    pub rule_thickness: f32,
+    /// Horizontal rule color override (`None` = `colors.divider`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub rule_color: Option<Color>,
+    /// GFM table border color override (`None` = `colors.border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub table_border_color: Option<Color>,
+    /// GFM table header row background override (`None` = `colors.surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub table_header_background: Option<Color>,
+    /// Alternating GFM table body row stripe override (`None` = `colors.row_stripe`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub table_stripe_background: Option<Color>,
+    /// GFM table corner radius override (`None` = `radii.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub table_radius: Option<f32>,
+    /// GFM table horizontal cell padding override (`None` = `spacing.md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub table_cell_padding_h: Option<f32>,
+    /// GFM table vertical cell padding override (`None` = `spacing.sm`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub table_cell_padding_v: Option<f32>,
+}
+
+impl Default for MarkdownTheme {
+    fn default() -> Self {
+        Self {
+            heading_tiers: [
+                TextTier::Title,
+                TextTier::Subtitle,
+                TextTier::Heading,
+                TextTier::Subheading,
+                TextTier::Callout,
+                TextTier::Caption,
+            ],
+            heading_divider_max_level: 2,
+            body_text: TextTier::Body,
+            code_text: TextTier::Callout,
+            table_header_text: TextTier::Callout,
+            code_font_family: None,
+            block_gap: None,
+            heading_top_gap: None,
+            list_item_gap: None,
+            list_indent: None,
+            blockquote_border_width: 3.0,
+            blockquote_border_color: None,
+            blockquote_background: None,
+            blockquote_text_color: None,
+            link_color: None,
+            link_underline: true,
+            inline_code_background: None,
+            inline_code_color: None,
+            code_block_background: None,
+            code_block_header_background: None,
+            code_block_border_color: None,
+            code_block_border_width: 1.0,
+            code_block_radius: None,
+            code_block_padding: None,
+            rule_thickness: 1.0,
+            rule_color: None,
+            table_border_color: None,
+            table_header_background: None,
+            table_stripe_background: None,
+            table_radius: None,
+            table_cell_padding_h: None,
+            table_cell_padding_v: None,
+        }
+    }
+}
+
 /// Badge and chip widget theme configuration.
 ///
 /// Badges are small inline labels for counts and status. Chips are interactive
@@ -5597,6 +5880,26 @@ impl DialogTheme {
     }
 }
 
+#[cfg(feature = "markdown")]
+impl MarkdownTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_non_negative!(
+            self.blockquote_border_width,
+            self.code_block_border_width,
+            self.rule_thickness,
+            self.block_gap.unwrap_or(0.0),
+            self.heading_top_gap.unwrap_or(0.0),
+            self.list_item_gap.unwrap_or(0.0),
+            self.list_indent.unwrap_or(0.0),
+            self.code_block_radius.unwrap_or(0.0),
+            self.code_block_padding.unwrap_or(0.0),
+            self.table_radius.unwrap_or(0.0),
+            self.table_cell_padding_h.unwrap_or(0.0),
+            self.table_cell_padding_v.unwrap_or(0.0),
+        );
+    }
+}
+
 impl BadgeTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.height, self.chip_height);
@@ -5845,6 +6148,11 @@ pub trait Theme {
     /// Get dialog-specific theme configuration.
     fn dialog(&self) -> DialogTheme {
         DialogTheme::default()
+    }
+
+    /// Get Markdown document rendering configuration.
+    fn markdown(&self) -> MarkdownTheme {
+        MarkdownTheme::default()
     }
 
     /// Get icon button metrics (close, clear, disclosure glyphs).
@@ -6379,6 +6687,8 @@ pub struct DefaultTheme {
     pub drag: DragTheme,
     /// Dialog widget configuration.
     pub dialog: DialogTheme,
+    /// Markdown document rendering configuration.
+    pub markdown: MarkdownTheme,
     /// Context menu positioning and behavior configuration.
     pub context_menu: ContextMenuTheme,
     /// Icon button metrics (close, clear, disclosure).
@@ -6643,6 +6953,7 @@ impl DefaultTheme {
             shortcut: ShortcutTheme::default(),
             drag: DragTheme::default(),
             dialog: DialogTheme::default(),
+            markdown: MarkdownTheme::default(),
             context_menu: ContextMenuTheme::default(),
             icon_button: IconButtonMetrics::default(),
             interaction_feedback: InteractionFeedback::default(),
@@ -6745,6 +7056,10 @@ impl Theme for DefaultTheme {
 
     fn dialog(&self) -> DialogTheme {
         self.dialog.clone()
+    }
+
+    fn markdown(&self) -> MarkdownTheme {
+        self.markdown.clone()
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {

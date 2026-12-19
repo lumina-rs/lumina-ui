@@ -88,17 +88,17 @@ pub use theme::{
     ContrastGrade, ControlPlacement, ControlShape, Density, DialogTheme, DragTheme, ElevationStyle,
     EmberTheme, FocusIndicatorStyle, FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme,
     HighContrastTheme, HighlightAnchor, InteractionFeedback, MagnifierStyle, MagnifierTheme,
-    MotionProfile, ObsidianTheme, Oklch, PopoverTheme, Radius, ScrollOverscroll, SeparatorStyle,
-    ShadowLevel, ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight,
-    SurfaceLabel, SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
-    TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface,
-    TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette, aqua_palette,
-    best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring, derive_hover,
-    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette, frosted_palette,
-    glass_dark_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
-    nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
-    system_font_family, tinted_surface, tonal_surface, vista_palette, win11_palette,
-    with_dark_theme, with_light_theme, with_theme,
+    MarkdownTheme, MotionProfile, ObsidianTheme, Oklch, PopoverTheme, Radius, ScrollOverscroll,
+    SeparatorStyle, ShadowLevel, ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText,
+    SurfaceHighlight, SurfaceLabel, SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant,
+    TextMetrics, TextTier, TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext,
+    ThemePolarity, TintedSurface, TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink,
+    adwaita_palette, aqua_palette, best_ink, breeze_palette, composite_over, contrast_ratio,
+    derive_focus_ring, derive_hover, derive_pressed, derive_semantic_harmonics,
+    derive_surface_ramp, ember_palette, frosted_palette, glass_dark_palette, glass_palette,
+    high_contrast_palette, nudge_for_contrast, nudge_lightness_for_contrast, obsidian_palette,
+    retint_hue, solstice_palette, system_font_family, system_monospace_font_family, tinted_surface,
+    tonal_surface, vista_palette, win11_palette, with_dark_theme, with_light_theme, with_theme,
 };
 #[cfg(feature = "serde")]
 pub use theme::{
@@ -206,6 +206,8 @@ pub use widgets::{Image, image};
 pub use widgets::{InteractiveSurface, interactive_surface};
 #[cfg(feature = "toast")]
 pub use widgets::{MAX_VISIBLE_TOASTS, ToastHost, ToastId, ToastPosition};
+#[cfg(feature = "markdown")]
+pub use widgets::{Markdown, markdown};
 #[cfg(feature = "overlays")]
 pub use widgets::{
     Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,
@@ -622,6 +624,14 @@ pub fn with_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> O
             .clone()
     });
     revision.get();
+    TEXT_HIT_CACHE.with(|cell| cell.borrow().get(key).map(f))
+}
+
+/// Non-reactive snapshot read of the text geometry cached for `key` on the
+/// last presented frame. Safe to call inside pointer/click handlers without
+/// subscribing to or allocating a reactive revision signal.
+#[cfg(feature = "markdown")]
+pub(crate) fn read_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> Option<R> {
     TEXT_HIT_CACHE.with(|cell| cell.borrow().get(key).map(f))
 }
 
@@ -1072,6 +1082,7 @@ pub mod prelude {
         ListItem,
         ListState,
         ListView,
+        MarkdownTheme,
         MaxLength,
         MinLength,
         NavEntry,
@@ -1201,6 +1212,7 @@ pub mod prelude {
         spinner,
         split_view,
         status_bar,
+        system_monospace_font_family,
         table,
         tabs,
         text_area,
@@ -1229,6 +1241,10 @@ pub mod prelude {
     // Theme serialization
     #[cfg(feature = "serde")]
     pub use crate::{CustomTheme, ShadowScale, ThemeConfig, ThemeError};
+
+    // Opt-in Markdown renderer
+    #[cfg(feature = "markdown")]
+    pub use crate::{Markdown, markdown};
 
     // Overlay system
     #[cfg(feature = "overlays")]

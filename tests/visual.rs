@@ -38,6 +38,8 @@ mod glass_workshop;
 mod icons_and_images;
 #[path = "visual/inspector.rs"]
 mod inspector;
+#[path = "visual/markdown.rs"]
+mod markdown;
 #[path = "visual/menus.rs"]
 mod menus;
 #[path = "visual/profiler.rs"]

@@ -35,8 +35,8 @@ use super::{
     AdwaitaTheme, AquaTheme, BadgeTheme, BreadcrumbTheme, BreezeTheme, ButtonOrder, ButtonTheme,
     CheckboxTheme, ControlShape, DefaultTheme, Density, DialogTheme, DragTheme, ElevationStyle,
     EmberTheme, FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme, IconButtonMetrics,
-    InteractionFeedback, LabelTheme, ListTheme, MenuBarTheme, MenuTheme, MotionProfile,
-    ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
+    InteractionFeedback, LabelTheme, ListTheme, MarkdownTheme, MenuBarTheme, MenuTheme,
+    MotionProfile, ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme, RadiusScale,
     ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel, ShadowPreset,
     ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme, StatusBarTheme,
     TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors, ThemeTiming,
@@ -911,6 +911,8 @@ pub struct ThemeConfig {
     pub drag: DragTheme,
     /// Modal dialog styling.
     pub dialog: DialogTheme,
+    /// Markdown document rendering styling.
+    pub markdown: MarkdownTheme,
     /// Inline icon button sizing.
     pub icon_button: IconButtonMetrics,
 }
@@ -981,6 +983,7 @@ impl ThemeConfig {
             shortcut: theme.shortcut(),
             drag: theme.drag(),
             dialog: theme.dialog(),
+            markdown: theme.markdown(),
             icon_button: theme.icon_button().clone(),
         }
     }
@@ -2108,6 +2111,10 @@ impl Theme for CustomTheme {
 
     fn dialog(&self) -> DialogTheme {
         self.config.dialog.clone()
+    }
+
+    fn markdown(&self) -> MarkdownTheme {
+        self.config.markdown.clone()
     }
 
     fn interaction_feedback(&self) -> InteractionFeedback {

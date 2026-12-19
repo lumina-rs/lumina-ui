@@ -564,6 +564,8 @@ mod icon;
 mod image;
 mod interactive_surface;
 mod list;
+#[cfg(feature = "markdown")]
+mod markdown;
 mod masked_text;
 #[cfg(feature = "overlays")]
 pub(crate) mod menu;
@@ -634,6 +636,8 @@ pub use image::{IMAGE_EXTENSIONS, image_bytes};
 pub use image::{Image, image};
 pub use interactive_surface::{InteractiveSurface, interactive_surface};
 pub use list::{ListItem, ListState, ListView, SelectionState, list_view};
+#[cfg(feature = "markdown")]
+pub use markdown::{Markdown, markdown};
 #[cfg(feature = "overlays")]
 pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
 #[cfg(feature = "overlays")]
