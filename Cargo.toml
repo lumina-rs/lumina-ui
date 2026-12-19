@@ -338,10 +338,6 @@ required-features = ["testing"]
 name = "markdown_demo"
 required-features = ["markdown"]
 
-[[example]]
-name = "date_picker_demo"
-required-features = ["app-runner", "overlays"]
-
 [[test]]
 name = "headless_png"
 required-features = ["app-runner", "headless"]

@@ -40,6 +40,7 @@ pub trait Theme {
     fn toast(&self) -> &ToastTheme;
     fn icon_button(&self) -> &IconButtonMetrics;
     fn markdown(&self) -> MarkdownTheme;                 // default: MarkdownTheme::default()
+    fn calendar(&self) -> CalendarTheme;                 // default: CalendarTheme::default()
 
     // Platform Abstractions (with defaults)
     fn interaction_feedback(&self) -> InteractionFeedback;
@@ -479,6 +480,24 @@ Defaulted on `Theme::markdown()` and serialized under `[markdown]` in `ThemeConf
 | `blockquote_*` | `3.0` / `None` / `12.0` | Inline-start accent border (flips automatically in RTL), fill, padding |
 | `table_*` | `None` / `8.0` / `6.0` / `true` | Header/stripe/border fills, cell padding, zebra striping |
 | `rule_color` / `rule_thickness` | `None` / `1.0` | Horizontal rule (`None` → `colors.divider`) |
+
+### CalendarTheme
+
+Defaulted on `Theme::calendar()` and serialized under `[calendar]` in `ThemeConfig` (`serde` feature). `Option` fields inherit from `ThemeColors`, `SpacingScale`, `RadiusScale`, `ControlShape`, and `best_ink(...)`.
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `header_text` / `weekday_text` / `day_text` | `Subheading` / `Caption` / `Callout` | Typography tiers for month header, weekday labels, and grid cells |
+| `cell_size` / `cell_gap` | `32.0` / `2.0` | Base square day cell dimensions (scaled by `ControlSize` and `Density`) |
+| `cell_radius` | `None` | Falls back to `ControlShape` (`Pill` → `cell_size / 2`, `Sharp` → `0`, else `radii.sm`) |
+| `container_padding` / `container_radius` | `None` / `None` | Standalone framed container (`None` → `spacing.md` / `radii.md`) |
+| `background` / `border_color` / `border_width` | `None` / `None` / `1.0` | Standalone surface (`None` → `colors.surface_elevated` / `colors.divider`) |
+| `selected_background` / `selected_text` | `None` / `None` | Selected day and range endpoints (`None` → `colors.primary` / `best_ink(selected_background)`) |
+| `range_background` / `range_text` | `None` / `None` | Interior range span (`None` → `colors.selection` / `colors.text`) |
+| `today_border_color` | `None` | Unselected today ring (`None` → `colors.primary`) |
+| `hover_background` | `None` | Composited via `background_overlay` (`None` → `colors.hover_overlay`) |
+| `outside_month_text` / `weekday_color` | `None` / `None` | Muted outside-month days (`colors.text_tertiary`) and weekday header ink (`colors.text_secondary`) |
+| `disabled_opacity` | `0.38` | Alpha multiplier applied to disabled cells, nav icons, and footer actions |
 
 ### ControlPlacement
 
