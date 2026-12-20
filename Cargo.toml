@@ -75,7 +75,7 @@ pollster = { version = "1.0.1", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "tracing-log"] }
 
 # DevTools WebSocket server for remote inspection (feature-gated)
-lumina-devtools = { version = "0.2", optional = true, default-features = false, features = [
+lumina-devtools = { version = "0.2.1", optional = true, default-features = false, features = [
   "websocket",
   "debug-overlay",
 ] }
@@ -88,7 +88,7 @@ muda = { version = "0.17", default-features = false, optional = true }
 
 # Web app runner dependencies (wasm32 only)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-lumina-devtools = { version = "0.2", optional = true, default-features = false, features = [
+lumina-devtools = { version = "0.2.1", optional = true, default-features = false, features = [
   "wasm-websocket",
   "debug-overlay",
 ] }
@@ -244,7 +244,7 @@ inspector = ["lumina/devtools"]
 
 # Performance profiler panel — frame timeline, CPU/GPU breakdown, resource gauges
 # Wraps lumina's Profiler (Stage 1) with a rich visualization panel (Stage 2)
-profiler = ["lumina/profiler"]
+profiler = ["lumina/profiler", "lumina-devtools?/gpu-profiler"]
 
 # =============================================================================
 # Testing Features

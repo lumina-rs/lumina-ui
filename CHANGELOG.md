@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Forwarded `lumina-devtools?/gpu-profiler` from the `profiler` feature so `--features devtools` alone no longer pulls `wgpu-profiler` or runs per-frame GPU timestamp queries, while `--features devtools,profiler` continues to stream full GPU + CPU timings over DevTools/MCP.
+
 ## [0.2.0] - 2026-12-19
 
 ### Breaking
