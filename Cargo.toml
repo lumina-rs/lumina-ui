@@ -34,7 +34,7 @@ path = "src/lib.rs"
 # capability they pull: an `embedded` build must not silently link tray icons,
 # file dialogs, and clipboard just because they are in lumina's desktop
 # default. `text` is unconditional — widgets without text don't exist.
-lumina = { package = "lumina-engine", version = "0.1.3", default-features = false, features = ["text"] }
+lumina = { package = "lumina-engine", version = "0.2", default-features = false, features = ["text"] }
 
 # Cross-platform time (works on native and WASM)
 web-time = "1.1"
@@ -72,7 +72,7 @@ wgpu = { version = "30.0.1", optional = true }
 tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "tracing-log"] }
 
 # DevTools WebSocket server for remote inspection (feature-gated)
-lumina-devtools = { version = "0.1", optional = true, default-features = false, features = [
+lumina-devtools = { version = "0.2", optional = true, default-features = false, features = [
   "websocket",
   "debug-overlay",
 ] }
@@ -85,7 +85,7 @@ muda = { version = "0.17", default-features = false, optional = true }
 
 # Web app runner dependencies (wasm32 only)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-lumina-devtools = { version = "0.1", optional = true, default-features = false, features = [
+lumina-devtools = { version = "0.2", optional = true, default-features = false, features = [
   "wasm-websocket",
   "debug-overlay",
 ] }
