@@ -105,7 +105,7 @@ fn srgba8_eq(a: Color, b: Color) -> bool {
 
 /// Creates a color swatch bound to persistent state.
 ///
-/// See the [module docs](self) for the state-ownership contract.
+/// See [`ColorSwatchState`] for the state-ownership contract.
 pub fn color_swatch(state: &ColorSwatchState) -> ColorSwatch {
     ColorSwatch::new(state)
 }

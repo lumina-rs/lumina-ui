@@ -384,7 +384,7 @@ impl OpenSlot {
 /// [`Compact`](SizeClass::Compact)** — the standard app shell, responsive
 /// without per-app wiring.
 ///
-/// - **Regular / Expanded:** a [`split_view`](crate::split_view) whose sidebar
+/// - **Regular / Expanded:** a [`split_view`] whose sidebar
 ///   holds a fixed pixel [`width`](SidebarLayout::sidebar_width) — draggable via
 ///   the divider and persistable through a caller `Signal` — with the main
 ///   content filling the rest. `open == false` hides the sidebar entirely.
@@ -398,7 +398,7 @@ impl OpenSlot {
 ///
 /// # State
 ///
-/// `open` and `width` follow the [`split_view`](crate::split_view) convention:
+/// `open` and `width` follow the [`split_view`] convention:
 /// bind a caller-owned `Signal` to drive and persist them
 /// ([`open`](SidebarLayout::open), [`sidebar_width`](SidebarLayout::sidebar_width)),
 /// or set a plain initial value the widget owns
@@ -646,7 +646,7 @@ fn sidebar_icon_source() -> IconSource {
 /// when it is [`Compact`](SizeClass::Compact)** — the mail-app / file-browser
 /// pattern, responsive with no per-app wiring.
 ///
-/// - **Regular / Expanded:** a drag-resizable [`split_view`](crate::split_view)
+/// - **Regular / Expanded:** a drag-resizable [`split_view`]
 ///   with the list in a fixed-width pane and the selected item's detail filling
 ///   the rest (a [`placeholder`](ListDetail::placeholder) shows when nothing is
 ///   selected).
@@ -717,7 +717,7 @@ impl ListDetail {
 
     /// Sets the view shown in the detail pane when nothing is selected (wide
     /// layouts only — Compact simply shows the list). Defaults to an
-    /// [`empty_state`](crate::empty_state) prompting a selection.
+    /// [`empty_state`] prompting a selection.
     pub fn placeholder(mut self, placeholder: impl Into<View>) -> Self {
         self.placeholder = Some(placeholder.into());
         self

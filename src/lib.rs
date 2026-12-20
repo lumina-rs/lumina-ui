@@ -65,7 +65,7 @@
 //!     ));
 //! ```
 //!
-//! See the `effects_showcase` example and [`Material`] docs for the full
+//! See the `effects_showcase` example and [`Material`](lumina::Material) docs for the full
 //! effects catalog.
 
 // Construction-time developer diagnostics (warn_once! macro)
@@ -335,13 +335,13 @@ pub fn current_direction() -> ResolvedDirection {
 
 /// Runs `f` with an ambient layout direction scope (`Ltr`, `Rtl`, or `Auto`
 /// inheriting the enclosing direction) and applies `.direction(direction)` to
-/// the returned [`View`].
+/// the returned [`View`](lumina::View).
 ///
-/// Matches [`with_theme`](crate::theme::with_theme) and
-/// [`with_control_size`](crate::theme::with_control_size): both `ViewTree`
+/// Matches [`with_theme`] and
+/// [`with_control_size`]: both `ViewTree`
 /// layout inheritance and `lumina-ui` directional widgets (`Icon::mirror_in_rtl`,
 /// `Slider`, `TreeView`, `Tabs`, `ScrollView`, `Menu`, etc.) observe the scope,
-/// including across lazy [`component`] rebuilds.
+/// including across lazy [`component()`] rebuilds.
 pub fn with_direction(direction: Direction, f: impl FnOnce() -> lumina::View) -> lumina::View {
     let inherited = current_direction();
     let resolved = direction.resolve(inherited, None);
@@ -353,7 +353,7 @@ pub fn with_direction(direction: Direction, f: impl FnOnce() -> lumina::View) ->
 }
 
 /// Runs `f` inside a [`ResolvedDirection`] ambient scope without wrapping or
-/// mutating a [`View`] (useful for overlay builders and non-View helpers).
+/// mutating a [`View`](lumina::View) (useful for overlay builders and non-View helpers).
 pub fn with_resolved_direction<R>(direction: ResolvedDirection, f: impl FnOnce() -> R) -> R {
     let _guard = enter_direction_scope(direction);
     f()

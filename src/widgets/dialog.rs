@@ -236,7 +236,7 @@ impl Dialog {
     /// Builds the dialog content as a `View`.
     ///
     /// Returns a panel with title, body (message or input), and action buttons.
-    /// Wrap in a [`Modal`] for overlay behavior.
+    /// Wrap in a `Modal` for overlay behavior.
     pub fn build(self) -> View {
         let colors = self.theme.as_ref().map_or_else(
             || DialogThemeColors::from_theme(&*ThemeContext::current_theme()),

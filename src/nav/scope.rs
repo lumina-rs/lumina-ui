@@ -37,7 +37,7 @@ pub(crate) struct EntryState {
 /// The shared per-entry state store, keyed by entry id.
 pub(crate) type EntryStore = Rc<RefCell<HashMap<u64, EntryState>>>;
 
-/// A handle to one navigation entry's [`state scope`](self).
+/// A handle to one navigation entry's state scope.
 ///
 /// Passed to the `NavigationStack` destination closure so a screen can read
 /// state that outlives its rebuilds but is bounded to its time on the stack.

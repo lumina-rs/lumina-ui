@@ -1908,8 +1908,8 @@ impl AppBuilder {
     /// Runs the application.
     ///
     /// On desktop, if `--snap <path>` (or `LUMINA_CAPTURE_PNG=<path>`) is
-    /// passed, renders directly to PNG via [`render_to_png`](Self::render_to_png)
-    /// without opening a window and returns immediately. Otherwise blocks
+    /// passed, renders directly to PNG via `render_to_png` (requires the
+    /// `headless` feature) without opening a window and returns immediately. Otherwise blocks
     /// until the window is closed, then returns `Ok(())` — or an
     /// [`AppRunError`] if the event loop, window, or renderer failed to start.
     /// On web, it sets up the event loop and returns `Ok(())` immediately;
@@ -3144,11 +3144,14 @@ impl winit::application::ApplicationHandler for RunnerState {
                 .with_inner_size(LogicalSize::new(vp_w, vp_h))
                 .with_append(true);
 
-            let window = Arc::new(
-                event_loop
-                    .create_window(attrs)
-                    .expect("Failed to create window"),
-            );
+            let window = match event_loop.create_window(attrs) {
+                Ok(window) => Arc::new(window),
+                Err(e) => {
+                    let msg = format!("Failed to create window: {e}");
+                    web_sys::console::error_1(&msg.into());
+                    return;
+                }
+            };
             self.set_active_window(Some(window.clone()));
 
             // Style the canvas for full-viewport rendering

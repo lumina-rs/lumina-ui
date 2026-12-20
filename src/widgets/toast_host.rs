@@ -233,7 +233,7 @@ impl ToastHostState {
 /// `main_content.toasts(&host)` (see
 /// [`ToastLayerExt`](crate::overlay::ToastLayerExt)).
 ///
-/// All methods are main-thread-only (see the [module docs](self)).
+/// All methods are main-thread-only.
 #[derive(Clone)]
 pub struct ToastHost {
     inner: Rc<RefCell<ToastHostState>>,

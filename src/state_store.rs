@@ -12,7 +12,7 @@
 //! (for panes whose state lives outside a single component, or when scoping by
 //! selected subject via [`StateStore::scope`]) or call
 //! [`component_state`](crate::component_state) inside a
-//! [`component`](crate::component) build closure to obtain a store tied to that
+//! [`component`](crate::component()) build closure to obtain a store tied to that
 //! component's lifetime.
 //!
 //! # Example

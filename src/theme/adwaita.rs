@@ -234,8 +234,7 @@ fn dark() -> Scheme {
 
 /// GNOME / libadwaita (Adwaita) theme.
 ///
-/// See the [module documentation](self) for the cool-neutral palette and
-/// borderless tonal control anatomy.
+/// Cool-neutral palette with borderless tonal control anatomy.
 #[derive(Debug, Clone)]
 pub struct AdwaitaTheme {
     fields: super::ThemeFields,

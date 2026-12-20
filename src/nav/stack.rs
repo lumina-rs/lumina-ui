@@ -65,7 +65,7 @@ impl NavTransition {
 /// Per-role away-state curves for [`NavTransition::Custom`].
 ///
 /// Mirrors the lumina `ScreenTransitionStyle::Custom` payload (each role's
-/// away-state is a [`ViewTransition`]), so [`NavTransition::to_style`] maps
+/// away-state is a [`ViewTransition`]), so `NavTransition::to_style` maps
 /// it straight onto the engine's `Custom` style.
 #[derive(Clone)]
 pub struct NavTransitionSpec {
@@ -290,7 +290,7 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
     ///
     /// The live top screen is *always* rendered as ordinary main-tree content,
     /// so navigation works with or without a resolver installed. On a navigating
-    /// build a [`NavTransitionRegistration`] is also attached:
+    /// build a `NavTransitionRegistration` is also attached:
     /// [`StandardResolver`] discovers it and composites the outgoing/incoming
     /// snapshots *over* the live screen for the duration of the animation, then
     /// drops them. Because the content underneath is already the destination,

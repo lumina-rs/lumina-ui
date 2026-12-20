@@ -409,7 +409,7 @@ impl ThemeContext {
     /// Once set, all widgets created on this thread automatically use this
     /// theme — no `.theme()` calls needed. Calling this at runtime (from a
     /// click handler, shortcut, or state transition) automatically rebuilds
-    /// the running [`App`](crate::App) and re-runs any [`Effect`](lumina::Effect)
+    /// the running application and re-runs any [`Effect`](lumina::Effect)
     /// that read [`current_theme()`](Self::current_theme).
     ///
     /// Call this during startup or inside event/state handlers — not inside a
@@ -591,7 +591,7 @@ pub(crate) fn apply_scoped_theme_defaults(mut style: lumina::Style) -> lumina::S
 /// Builds a subtree with `theme` as the ambient [`Theme`].
 ///
 /// Every widget built inside `f` — including nested
-/// [`component`](crate::component) subtrees (across both initial and partial
+/// [`component`](crate::component()) subtrees (across both initial and partial
 /// rebuilds) and overlays opened from inside the subtree — inherits `theme`
 /// unless it sets an explicit `.theme(...)` override.
 ///

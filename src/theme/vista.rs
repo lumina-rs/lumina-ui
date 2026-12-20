@@ -596,8 +596,7 @@ fn aero_glass_material(fill: Color) -> Material {
 
 /// Windows Vista Aero theme.
 ///
-/// See the [module documentation](self) for the palette and the anatomy of an
-/// Aero control.
+/// Glassy control anatomy and palette modelled after Windows Vista Aero.
 #[derive(Debug, Clone)]
 pub struct VistaTheme {
     fields: super::ThemeFields,

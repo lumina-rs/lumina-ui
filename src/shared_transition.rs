@@ -108,7 +108,7 @@ impl SharedTransition {
 
     /// The engine spring this configuration maps to.
     ///
-    /// Exposed for consumers that drive a [`ViewTree`](lumina::ViewTree)
+    /// Exposed for consumers that drive a [`ViewTree`]
     /// directly (the compositor-bridge path) and call
     /// [`begin_shared_transition`](lumina::ViewTree::begin_shared_transition)
     /// themselves; apps on the runner use [`begin`](Self::begin) or

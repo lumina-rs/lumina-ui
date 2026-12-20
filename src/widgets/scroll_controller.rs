@@ -229,7 +229,7 @@ impl ScrollController {
     ///
     /// When multiple scroll views coexist in the same tree, each needs
     /// unique keys. The prefix is shared with the scroll view builder via
-    /// [`ScrollViewBuilder::controller`].
+    /// [`ScrollViewBuilder::controller`](crate::widgets::ScrollViewBuilder::controller).
     pub fn key_prefix(mut self, prefix: impl Into<String>) -> Self {
         self.key_prefix = Some(prefix.into());
         self

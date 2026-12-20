@@ -14,7 +14,7 @@ use crate::widgets::{KeySpace, generate_scoped_key, reset_scoped_keys};
 
 /// Generates a deterministic key for overlay registrations.
 ///
-/// Keys are counted per build cycle (reset via [`reset_overlay_keys`]) so
+/// Keys are counted per build cycle (reset via `reset_overlay_keys`) so
 /// the same `build()` call sequence produces the same keys and overlays
 /// survive `set_root()`. Inside a component build or an overlay's content
 /// build the key carries that scope's prefix (`modal-0::dropdown-0`), so

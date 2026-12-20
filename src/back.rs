@@ -25,7 +25,7 @@
 //!    [`shortcut`](crate::AppBuilder::shortcut), which runs *before* the
 //!    dispatcher and therefore keeps working unchanged.
 //!
-//! The registration lives in the view tree (as [`View::user_data`]), so a
+//! The registration lives in the view tree (as [`View::user_data`](lumina::View::user_data)), so a
 //! handler participates exactly while its widget is in the tree — no
 //! subscribe/unsubscribe lifecycle to leak.
 //!

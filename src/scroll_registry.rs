@@ -57,7 +57,7 @@ pub struct ThumbDrive {
 /// animation never rebuilds the view tree.
 ///
 /// The opacity lands on the bar's container view as a
-/// [`NodeTransform`](lumina::NodeTransform) and cascades to the track and
+/// [`NodeTransform`] and cascades to the track and
 /// thumb beneath it. Only the *fade* travels this channel: whether the bar
 /// exists at all stays a build-time decision, because an invisible bar must
 /// not keep hit-testing or claim the cursor.

@@ -212,8 +212,7 @@ fn dark() -> Scheme {
 
 /// KDE Plasma (Breeze) theme.
 ///
-/// See the [module documentation](self) for the palette and the flat control
-/// anatomy.
+/// Flat control anatomy and palette modelled after KDE Plasma's Breeze.
 #[derive(Debug, Clone)]
 pub struct BreezeTheme {
     fields: super::ThemeFields,

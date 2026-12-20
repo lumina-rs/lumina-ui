@@ -108,8 +108,8 @@ impl DragThemeColors {
 /// let view = draggable(my_card, DragData::new(card_id)).build();
 /// ```
 ///
-/// To show a preview during drag, use [`AppBuilder::on_frame`] with
-/// [`ViewTree::drag_position()`] to update a signal, then pass it to
+/// To show a preview during drag, use `AppBuilder::on_frame` with
+/// [`ViewTree::drag_position()`](lumina::ViewTree::drag_position) to update a signal, then pass it to
 /// [`drag_preview()`].
 pub struct Draggable {
     content: View,
@@ -353,8 +353,8 @@ impl From<DropZone> for View {
 /// Builder for a floating drag preview widget.
 ///
 /// Creates an absolutely-positioned view that tracks cursor position during
-/// a drag operation. Use [`AppBuilder::on_frame`] with
-/// [`ViewTree::drag_position()`] to update the signal each frame.
+/// a drag operation. Use `AppBuilder::on_frame` with
+/// [`ViewTree::drag_position()`](lumina::ViewTree::drag_position) to update the signal each frame.
 ///
 /// The preview should be placed at the root of your view tree so it
 /// renders above all other content.
@@ -387,8 +387,8 @@ pub struct DragPreview {
 /// Creates a [`DragPreview`] builder bound to a position signal.
 ///
 /// The signal should contain `Some([x, y])` during an active drag and
-/// `None` otherwise. Use [`AppBuilder::on_frame`] with
-/// [`ViewTree::drag_position()`] to update it.
+/// `None` otherwise. Use `AppBuilder::on_frame` with
+/// [`ViewTree::drag_position()`](lumina::ViewTree::drag_position) to update it.
 pub fn drag_preview(position: &Signal<Option<[f32; 2]>>) -> DragPreview {
     DragPreview {
         position: position.clone(),

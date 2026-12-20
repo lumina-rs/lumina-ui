@@ -20,7 +20,7 @@
 //!
 //! # Lifecycle
 //!
-//! - **Parent rebuild** replaces a component's [`ComponentState`] in the
+//! - **Parent rebuild** replaces a component's `ComponentState` in the
 //!   registry, which drops the old `Effect` and all its signal
 //!   subscriptions. A fresh `Effect` runs `build_fn` once synchronously
 //!   and stashes the initial `View` for the parent build to consume.
@@ -29,7 +29,7 @@
 //!   the event loop. The frame loop drains dirty components on the next
 //!   tick.
 //! - **Stale component** (key absent from new tree after `set_root`) is
-//!   evicted by [`sync_with_tree`], dropping its `Effect`.
+//!   evicted by `sync_with_tree`, dropping its `Effect`.
 //!
 //! # Widget key scoping
 //!
@@ -399,7 +399,7 @@ fn patch_tree_or_overlay(
 /// `on_failure` is invoked once for every component whose `patch_subtree`
 /// returned an error (typically `KeyNotFound` if the registry is out of
 /// sync with the tree). Pass a no-op closure to ignore failures or an
-/// `eprintln!`-style closure to log them — see the [`AppRunner`] frame
+/// `eprintln!`-style closure to log them — see the `AppRunner` frame
 /// loop for the standard logging form. The function never panics on a
 /// failed patch; it is intended to be called many times per second.
 ///

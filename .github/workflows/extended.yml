@@ -88,6 +88,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
+          components: clippy
           targets: wasm32-unknown-unknown
 
       - uses: Swatinem/rust-cache@v2
@@ -95,6 +96,8 @@ jobs:
           workspaces: |
             .
             examples/form_demo_web
+
+      - run: cargo clippy --target wasm32-unknown-unknown --no-default-features --features overlays,toast,app-runner -- -D warnings
 
       # The demo bundles a CJK font at build time (include_bytes!) so IME
       # input renders; it's git-ignored — see the demo's README.

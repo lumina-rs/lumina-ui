@@ -214,7 +214,7 @@ pub(crate) fn enter_control_size(size: ControlSize) -> ControlSizeGuard {
 /// Builds a subtree with `size` as the ambient [`ControlSize`].
 ///
 /// Every interactive control built inside `build` — including nested
-/// [`component`](crate::component) subtrees (across both initial and partial
+/// [`component`](crate::component()) subtrees (across both initial and partial
 /// rebuilds) and anchored [`Popover`](crate::overlay::Popover) panels —
 /// inherits `size` unless it sets an explicit `.size(...)` override.
 /// Presentations (`Modal`, `Sheet`, `Drawer`, `Fullscreen`) reset to

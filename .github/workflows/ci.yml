@@ -45,5 +45,7 @@ jobs:
       - run: cargo lint
       - run: cargo check
         env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo doc --no-deps --lib
+        env: { RUSTDOCFLAGS: "-D warnings" }
       - run: cargo test --lib
       - run: cargo test --features testing --test widget_tree --test example_smoke_tests

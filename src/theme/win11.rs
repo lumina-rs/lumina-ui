@@ -439,8 +439,7 @@ fn fluent_acrylic_material(s: &Scheme) -> Material {
 
 /// Windows 11 (Fluent 2 / WinUI 3) theme.
 ///
-/// See the [module documentation](self) for the Light/Dark palette, Control
-/// Elevation Borders, and Fluent 2 materials.
+/// Light/Dark palette, Control Elevation Borders, and Fluent 2 materials.
 #[derive(Debug, Clone)]
 pub struct Win11Theme {
     fields: super::ThemeFields,
