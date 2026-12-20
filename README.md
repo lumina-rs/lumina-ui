@@ -345,10 +345,10 @@ Lumina handles the hard parts—GPU rendering, text shaping, accessibility tree,
 
 ```toml
 [dependencies]
-lumina-ui = "0.1"
+lumina-ui = "0.2"
 # Optional: add lumina-engine with default-features = false if you import lower-level
 # engine types directly, so lumina-ui keeps control of engine features:
-# lumina-engine = { version = "0.1", default-features = false }
+# lumina-engine = { version = "0.2", default-features = false }
 
 # Cargo ignores [profile.release] in dependency crates, so add this to your
 # app's Cargo.toml for lean binaries. Lumina renders on the GPU, so
@@ -452,7 +452,7 @@ Lumina UI supports Linux-based embedded systems with careful feature gating:
 ```toml
 # For kiosks, HMIs, and embedded displays
 [dependencies]
-lumina-ui = { version = "0.1", default-features = false, features = ["embedded"] }
+lumina-ui = { version = "0.2", default-features = false, features = ["embedded"] }
 
 ```
 

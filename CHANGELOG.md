@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-19
+
 ### Breaking
 - **Removed unused `animation` module and re-exports:** deleted `src/animation.rs` and its crate-root / `prelude` re-exports (`Animated`, `AnimationGroup`, `GroupMode`, `Interpolate`, `Tween`). They had no consumers and were never ticked by `AppRunner`; use `lumina`'s declarative view transitions (`Transition`, `animate_style_changes`, `animate_layout`, `animate_children`, `SharedTransition`, `ScrollTimeline`, `transform_driver`) or `lumina::math` primitives (`Spring1D`, `Spring`, `TimedAnimation`, `KeyframeAnimation`, `lumina::Interpolate`) directly.
 
@@ -33,6 +35,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Wired resolved tree direction into `StandardResolver` overlays (`Drawer`, `Modal`, `Sheet`, `Popover`, `Dropdown`, `Tooltip`, `ContextMenu`, `ToastHost`), `DrawerEdge::resolve_for`, `Alignment::resolve_for`, and `NavigationStack` screen transitions (including RTL interactive back-swipe direction).
   - Wired RTL scrolling and scrollbars across `scroll_registry`, `scroll_view`, `scrollbar`, and `reveal_in_tree` (positive horizontal content translation, inline-end vertical scrollbar & gutter, inline-start horizontal thumb & inverted drag/track-click math, and flipped Left/Right keyboard stepping).
   - Wired visual Left/Right cursor and selection stepping via `TextHitCache` into `text_input` and `text_area`, and updated directional widgets (`slider`, `progress_bar`, `toggle`, `split_view`, `tree_view`, `disclosure_group`, `breadcrumb`, `menu`/`menu_bar`, `tabs`, `segmented_control`, `table`, `toast`, `select`, `text_area`) and inline logical edges across the widget library.
+
+### Changed
+- Updated `lumina-engine` and `lumina-devtools` dependencies to `0.2` (lockstep core stack `0.2` release).
 
 ### Fixed
 - **`text_input` trailing icon fires on `on_click` instead of `on_pointer_down`:** `TextInput::on_trailing_icon` now consumes `PointerDown` (preventing text-field caret/drag theft) and invokes its callback on `on_click` (release) with a stable key, fixing press-drag-cancel and preventing popovers opened from a trailing icon (such as `date_picker`) from immediately dismissing on the matching `PointerUp`.
