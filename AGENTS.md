@@ -244,8 +244,9 @@ A widget is **not complete** until:
 cargo test                              # Unit tests
 cargo test --features testing      # Every test, the visual ones included
 cargo test --features testing --test visual  # Visual tests: assertions and reftests, any GPU
+cargo nextest run --features testing --test visual --no-fail-fast  # Preferred on Linux (one process per test avoids Vulkan loader crashes)
 cargo test --features testing --test example_smoke_tests  # Example smoke tests
-scripts/review_renders.sh               # Every scene the branch moved, side by side
+scripts/review_renders.sh               # Every scene the branch moved, side by side (auto-uses nextest if installed)
 cargo ex visual_preview                 # Generate preview images
 ```
 

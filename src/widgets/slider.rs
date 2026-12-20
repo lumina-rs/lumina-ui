@@ -125,14 +125,27 @@ const KEY_STEP_FRACTION: f32 = 0.01;
 /// step.
 const PAGE_STEP_FRACTION: f32 = 0.1;
 
+/// Snaps `val` to the `step` grid anchored at `min` and clamps to `[min, max]`.
+///
+/// Computed in `f64` so very small steps (below `~1e-31` of the range) do not
+/// overflow `(val - min) / step` to `f32::INFINITY` and slam the slider to `max`.
+fn snap_to_step(val: f64, min: f32, max: f32, step: f32) -> f32 {
+    let mut snapped = val;
+    if step > 0.0 && step.is_finite() {
+        let s = f64::from(step);
+        let m = f64::from(min);
+        let candidate = ((val - m) / s).round() * s + m;
+        if candidate.is_finite() {
+            snapped = candidate;
+        }
+    }
+    (snapped as f32).clamp(min, max)
+}
+
 /// Where a key press takes the value from `current`, snapped to the step grid
 /// and clamped to the range. `delta` is in value units.
 fn value_from_key(current: f32, delta: f32, min: f32, max: f32, step: f32) -> f32 {
-    let mut val = current + delta;
-    if step > 0.0 {
-        val = ((val - min) / step).round() * step + min;
-    }
-    val.clamp(min, max)
+    snap_to_step(f64::from(current) + f64::from(delta), min, max, step)
 }
 
 /// Convert a local_x position within the slider container to a value.
@@ -153,14 +166,10 @@ fn value_from_pointer(
         return min;
     }
 
-    let norm = ((local_x - track_start) / track_width).clamp(0.0, 1.0);
-    let mut val = min + norm * (max - min);
+    let norm = f64::from(((local_x - track_start) / track_width).clamp(0.0, 1.0));
+    let val = f64::from(min) + norm * (f64::from(max) - f64::from(min));
 
-    if step > 0.0 {
-        val = ((val - min) / step).round() * step + min;
-    }
-
-    val.clamp(min, max)
+    snap_to_step(val, min, max, step)
 }
 
 /// Build a `StyleOverride` that transitions from `idle` to `target` thumb visuals.
@@ -992,6 +1001,23 @@ mod tests {
         let [sx, sy, _] = ovr.scale_3d.unwrap();
         assert!((sx - 1.3).abs() < 0.01);
         assert!((sy - 1.3).abs() < 0.01);
+    }
+
+    #[test]
+    fn tiny_step_does_not_overflow_to_max() {
+        for step in [1e-35_f32, f32::MIN_POSITIVE] {
+            let mid = value_from_pointer(100.0, 200.0, 10.0, 0.0, 100.0, step);
+            assert!(
+                (mid - 50.0).abs() < 0.01,
+                "pointer midpoint with step={step:e} landed at {mid}"
+            );
+
+            let stepped = value_from_key(50.0, 1.0, 0.0, 100.0, step);
+            assert!(
+                (stepped - 51.0).abs() < 0.01,
+                "key step with step={step:e} landed at {stepped}"
+            );
+        }
     }
 
     #[test]

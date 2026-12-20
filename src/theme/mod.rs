@@ -3474,6 +3474,35 @@ pub struct ListTheme {
     pub stripe_color: Option<Color>,
 }
 
+impl ListTheme {
+    /// Resolves the selected row's `(background, text)` pair across all
+    /// collection widgets (`ListView`, `TreeView`, `Table`).
+    ///
+    /// When `selected_background` is `None`, falls back to `colors.primary`.
+    /// When `selected_text` is `None`, picks high-contrast ink via
+    /// [`color_math::best_ink`] over the effective fill (compositing translucent
+    /// selection tints over `colors.surface`).
+    pub(crate) fn resolved_selection(&self, colors: &ThemeColors) -> (Color, Color) {
+        let bg = self.selected_background.unwrap_or(colors.primary);
+        let text = self.selected_text.unwrap_or_else(|| {
+            let effective = if bg.a < 1.0 {
+                let a = bg.a.clamp(0.0, 1.0);
+                let inv = 1.0 - a;
+                Color::linear(
+                    bg.r * a + colors.surface.r * inv,
+                    bg.g * a + colors.surface.g * inv,
+                    bg.b * a + colors.surface.b * inv,
+                    1.0,
+                )
+            } else {
+                bg
+            };
+            color_math::best_ink(effective)
+        });
+        (bg, text)
+    }
+}
+
 impl Default for ListTheme {
     fn default() -> Self {
         Self {
@@ -8923,6 +8952,49 @@ mod tests {
                 contrast_ratio(fg, bright)
             );
         }
+    }
+
+    #[test]
+    fn list_theme_resolved_selection_fallback_uses_primary_and_best_ink() {
+        let mut colors = DefaultTheme::new().colors().clone();
+        colors.surface = Color::WHITE;
+        colors.primary = Color::hex(0x0A84FF); // blue -> white ink
+
+        let list = ListTheme::default();
+        let (bg, fg) = list.resolved_selection(&colors);
+        assert_eq!(bg, colors.primary);
+        assert_eq!(fg, Color::WHITE);
+
+        // Bright primary flips fallback ink to dark for contrast.
+        colors.primary = Color::hex(0xFACC15);
+        let (bg, fg) = list.resolved_selection(&colors);
+        assert_eq!(bg, colors.primary);
+        assert!(contrast_ratio(fg, bg) >= 4.5);
+
+        // Translucent selection tint over light surface picks dark ink; over dark surface picks white.
+        let tinted = ListTheme {
+            selected_background: Some(Color::hex(0x0A84FF).with_alpha(0.15)),
+            selected_text: None,
+            ..ListTheme::default()
+        };
+        colors.surface = Color::WHITE;
+        let (_, fg_light) = tinted.resolved_selection(&colors);
+        assert_ne!(fg_light, Color::WHITE);
+
+        colors.surface = Color::hex(0x18181B);
+        let (_, fg_dark) = tinted.resolved_selection(&colors);
+        assert_eq!(fg_dark, Color::WHITE);
+
+        // Explicit overrides are preserved verbatim.
+        let explicit = ListTheme {
+            selected_background: Some(Color::hex(0x123456)),
+            selected_text: Some(Color::hex(0xFEDCBA)),
+            ..ListTheme::default()
+        };
+        assert_eq!(
+            explicit.resolved_selection(&colors),
+            (Color::hex(0x123456), Color::hex(0xFEDCBA))
+        );
     }
 
     #[test]

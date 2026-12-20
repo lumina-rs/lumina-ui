@@ -143,14 +143,15 @@ impl TreeThemeColors {
         let colors = theme.colors();
         let list = theme.list();
         let focus = theme.focus_ring();
+        let (selected_bg, selected_text) = list.resolved_selection(colors);
 
         Self {
             text: colors.text,
             hover_bg: list.hover_background.unwrap_or(colors.hover_overlay),
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
-            selected_bg: list.selected_background.unwrap_or(colors.primary),
-            selected_text: list.selected_text.unwrap_or(Color::WHITE),
+            selected_bg,
+            selected_text,
             chevron_color: colors.text_secondary,
 
             item_height: list.item_height,

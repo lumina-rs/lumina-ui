@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - Forwarded `lumina-devtools?/gpu-profiler` from the `profiler` feature so `--features devtools` alone no longer pulls `wgpu-profiler` or runs per-frame GPU timestamp queries, while `--features devtools,profiler` continues to stream full GPU + CPU timings over DevTools/MCP.
 
+### Fixed
+- **`slider` tiny-step snap overflow:** computed step snapping in `f64` with a finiteness guard in `value_from_pointer` and `value_from_key`, preventing steps below `~1e-31` of the slider range from overflowing to `inf` and clamping drags or key presses to `max`.
+- **Unified collection selection fallback styling:** `ListView`, `TreeView`, and `Table` now share `ListTheme::resolved_selection` when `selected_background` or `selected_text` is unset, falling back consistently to `colors.primary` and `best_ink` over the effective selection fill.
+
 ## [0.2.0] - 2026-12-19
 
 ### Breaking

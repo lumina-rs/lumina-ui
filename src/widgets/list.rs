@@ -268,18 +268,14 @@ impl ListThemeColors {
         let colors = theme.colors();
         let list = theme.list();
         let focus = theme.focus_ring();
-        let is_dark = colors.background.luminance() < 0.5;
+        let (selected_background, selected_text) = list.resolved_selection(colors);
 
         Self {
             text: colors.text,
-            // The default selection is a tint of the accent, over which the
-            // theme's text still reads.
-            selected_text: list.selected_text.unwrap_or(colors.text),
+            selected_text,
             hover_background: list.hover_background.unwrap_or(colors.hover_overlay),
             selected_gloss: list.selected_gloss.clone(),
-            selected_background: list
-                .selected_background
-                .unwrap_or(colors.primary.with_alpha(if is_dark { 0.2 } else { 0.15 })),
+            selected_background,
             item_radius: list.item_radius,
             item_padding: list.item_padding,
             highlight_inset: list.highlight_inset,

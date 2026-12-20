@@ -172,6 +172,7 @@ impl TableThemeColors {
         let t = theme.table();
         let list = theme.list();
         let focus = theme.focus_ring();
+        let (selected_bg, selected_text) = list.resolved_selection(colors);
 
         Self {
             header_bg: t.header_background.unwrap_or(colors.surface),
@@ -192,8 +193,8 @@ impl TableThemeColors {
             sort_indicator_color: t.sort_indicator_color.unwrap_or(colors.text_secondary),
 
             hover_bg: list.hover_background.unwrap_or(colors.hover_overlay),
-            selected_bg: list.selected_background.unwrap_or(colors.primary),
-            selected_text: list.selected_text.unwrap_or(Color::WHITE),
+            selected_bg,
+            selected_text,
 
             text_color: colors.text,
             cell_font: theme.text_style(t.cell_text),
