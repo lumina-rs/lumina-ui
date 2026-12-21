@@ -16,7 +16,7 @@ lumina-ui = { path = "../..", features = ["example-scenes"] }
 # lumina-ui already depends on lumina; this direct dependency exists only to
 # switch on the WebGPU backend (feature unification). WebGL's glow backend
 # overflows slotmap's 32-bit capacity on wasm32 — use WebGPU.
-lumina = { package = "lumina-engine", version = "0.1", features = ["webgpu"] }
+lumina = { package = "lumina-engine", version = "0.2", features = ["webgpu"] }
 
 [profile.release]
 opt-level = "s"
