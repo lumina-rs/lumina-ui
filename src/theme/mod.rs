@@ -436,6 +436,16 @@ impl ThemeContext {
         version.set(version.get_untracked().wrapping_add(1));
     }
 
+    /// Replaces the ambient thread-local theme context and returns the previous
+    /// value, enabling RAII restoration in [`crate::testing::TestHarness`].
+    #[cfg(feature = "test-harness")]
+    pub(crate) fn swap_current(ctx: Option<ThemeContext>) -> Option<ThemeContext> {
+        let prev = AMBIENT_THEME.with(|cell| std::mem::replace(&mut *cell.borrow_mut(), ctx));
+        let version = ambient_theme_version();
+        version.set(version.get_untracked().wrapping_add(1));
+        prev
+    }
+
     /// Sets the [`system`](Self::system) context if no ambient theme has
     /// been set yet.
     ///
@@ -1067,7 +1077,7 @@ pub(crate) fn mix_srgb(base: Color, toward: Color, t: f32) -> Color {
 /// one. Every tree lumina-ui builds (the app root, each overlay, a devtools
 /// panel) is seeded here so plain text and widgets inherit the theme without
 /// stamping `font_family` on every leaf.
-#[cfg(any(feature = "app-runner", feature = "overlays"))]
+#[cfg(any(feature = "app-runner", feature = "overlays", feature = "test-harness"))]
 pub(crate) fn seed_theme_defaults(root: View, theme: &dyn Theme) -> View {
     let color = theme.colors().text;
     let font_family = theme.font_family();

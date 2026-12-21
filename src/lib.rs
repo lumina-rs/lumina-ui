@@ -137,7 +137,7 @@ pub use app::{
     ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder, AppContext, AppRunError,
     SetupContext, UnloadDecision, app,
 };
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 mod app_root;
 #[cfg(all(feature = "app-runner", target_os = "android"))]
 pub use app::AndroidApp;
@@ -149,7 +149,7 @@ pub use app::{FileDropEvent, MainThreadSender, SignalSender, request_close};
     not(target_arch = "wasm32")
 ))]
 pub use app::{ScriptAction, SnapConfig, SnapError};
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub use app_root::app_root;
 
 // Layout helpers
@@ -292,6 +292,10 @@ pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
 #[doc(hidden)]
 #[cfg(feature = "example-scenes")]
 pub mod example_scenes;
+
+// Public CPU-first (and optional GPU) test harness for downstream apps
+#[cfg(feature = "test-harness")]
+pub mod testing;
 
 // ============================================================================
 // Ambient Layout Direction
@@ -838,7 +842,7 @@ pub(crate) fn apply_measured_sizes_with_dirty(tree: &lumina::ViewTree) -> bool {
 /// Like [`apply_measured_sizes_with_dirty`], and immediately snaps the tree's
 /// scroll offsets for any virtualized list whose scroll position was
 /// anchor-compensated so visible rows stay stationary even on the current frame.
-#[cfg(any(feature = "app-runner", test))]
+#[cfg(any(feature = "app-runner", feature = "test-harness", test))]
 pub(crate) fn apply_measured_sizes_and_sync(tree: &mut lumina::ViewTree) -> bool {
     let (dirty, shifted_keys) = apply_measured_sizes_inner(tree);
     for viewport_key in shifted_keys {

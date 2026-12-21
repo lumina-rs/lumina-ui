@@ -98,7 +98,7 @@ pub fn component_state() -> StateStore {
 ///
 /// The app runner registers this during startup so component effects
 /// can wake the event loop via `window.request_redraw()`.
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn set_redraw_requester(f: Rc<dyn Fn()>) {
     REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = Some(f));
 }
@@ -135,7 +135,11 @@ struct ComponentState {
     /// True once the component was observed inside an overlay tree rather than
     /// the main tree, so [`sync_overlay_components`] can evict it when its
     /// overlay unmounts without disturbing main-tree pending components.
-    #[cfg(any(feature = "app-runner", all(test, feature = "overlays")))]
+    #[cfg(any(
+        feature = "app-runner",
+        feature = "test-harness",
+        all(test, feature = "overlays")
+    ))]
     in_overlay: Cell<bool>,
 }
 
@@ -265,7 +269,11 @@ where
                 pending_view: pending_view.clone(),
                 dirty: dirty.clone(),
                 installed: Cell::new(false),
-                #[cfg(any(feature = "app-runner", all(test, feature = "overlays")))]
+                #[cfg(any(
+                    feature = "app-runner",
+                    feature = "test-harness",
+                    all(test, feature = "overlays")
+                ))]
                 in_overlay: Cell::new(false),
             },
         );
@@ -290,7 +298,7 @@ where
 ///
 /// Used by [`crate::app_root`] to avoid attaching root-level inherited styles
 /// directly to a component node whose next `patch_subtree` would replace them.
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn is_registered(view: &View) -> bool {
     let Some(key) = view.get_key() else {
         return false;
@@ -481,7 +489,11 @@ pub fn sync_components(tree: &ViewTree) {
 /// `virtual_list` and `scroll_view` inside a cached modal), and evicts
 /// previously-overlay components once their overlay unmounts, without touching
 /// main-tree components awaiting `set_root`.
-#[cfg(any(feature = "app-runner", all(test, feature = "overlays")))]
+#[cfg(any(
+    feature = "app-runner",
+    feature = "test-harness",
+    all(test, feature = "overlays")
+))]
 pub(crate) fn sync_overlay_components(tree: &ViewTree) {
     REGISTRY.with(|reg| {
         let mut reg_guard = reg.borrow_mut();

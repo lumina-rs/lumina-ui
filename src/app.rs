@@ -302,7 +302,7 @@ pub struct MainThreadSender {
 
 #[cfg(not(target_arch = "wasm32"))]
 impl MainThreadSender {
-    #[cfg(feature = "headless")]
+    #[cfg(any(feature = "headless", feature = "test-harness"))]
     pub(crate) fn headless(tx: std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>) -> Self {
         Self { tx, proxy: None }
     }
@@ -861,7 +861,10 @@ pub(crate) struct ShortcutEntry {
 #[derive(Clone)]
 pub(crate) enum AppClock {
     Real(Instant),
-    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        any(feature = "headless", feature = "test-harness"),
+        not(target_arch = "wasm32")
+    ))]
     Virtual(Rc<Cell<Duration>>),
 }
 
@@ -869,7 +872,10 @@ impl AppClock {
     fn elapsed(&self) -> Duration {
         match self {
             Self::Real(start) => start.elapsed(),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness"),
+                not(target_arch = "wasm32")
+            ))]
             Self::Virtual(elapsed) => elapsed.get(),
         }
     }
@@ -940,6 +946,22 @@ impl AppContext {
     pub fn main_thread_sender(&self) -> MainThreadSender {
         self.main_thread_sender.clone()
     }
+
+    #[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
+    pub(crate) fn for_test(
+        clock: AppClock,
+        shortcut_registry: Rc<ShortcutRegistry<String>>,
+        actions: ActionRegistry,
+        main_thread_sender: MainThreadSender,
+    ) -> Self {
+        Self {
+            window: None,
+            clock,
+            shortcut_registry,
+            actions,
+            main_thread_sender,
+        }
+    }
 }
 
 enum SetupBackend<'a> {
@@ -947,7 +969,10 @@ enum SetupBackend<'a> {
         renderer: &'a mut Renderer<'static>,
         window: &'a Arc<Window>,
     },
-    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        any(feature = "headless", feature = "test-harness-gpu"),
+        not(target_arch = "wasm32")
+    ))]
     Headless(&'a mut lumina::HeadlessContext),
 }
 
@@ -964,7 +989,10 @@ impl<'a> SetupContext<'a> {
         }
     }
 
-    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        any(feature = "headless", feature = "test-harness-gpu"),
+        not(target_arch = "wasm32")
+    ))]
     pub(crate) fn headless(context: &'a mut lumina::HeadlessContext) -> Self {
         Self {
             backend: SetupBackend::Headless(context),
@@ -979,7 +1007,10 @@ impl<'a> SetupContext<'a> {
                 let scale = window.scale_factor() as f32;
                 (size.width as f32 / scale, size.height as f32 / scale)
             }
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.logical_size(),
         }
     }
@@ -988,7 +1019,10 @@ impl<'a> SetupContext<'a> {
     pub fn scale_factor(&self) -> f32 {
         match &self.backend {
             SetupBackend::Windowed { window, .. } => window.scale_factor() as f32,
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.scale_factor(),
         }
     }
@@ -997,7 +1031,10 @@ impl<'a> SetupContext<'a> {
     pub fn is_headless(&self) -> bool {
         match &self.backend {
             SetupBackend::Windowed { .. } => false,
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(_) => true,
         }
     }
@@ -1006,7 +1043,10 @@ impl<'a> SetupContext<'a> {
     pub fn compositor(&self) -> &lumina::Compositor {
         match &self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.compositor(),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.compositor(),
         }
     }
@@ -1017,7 +1057,10 @@ impl<'a> SetupContext<'a> {
     pub fn device(&self) -> &wgpu::Device {
         match &self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.device(),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.device(),
         }
     }
@@ -1027,7 +1070,10 @@ impl<'a> SetupContext<'a> {
     pub fn queue(&self) -> &wgpu::Queue {
         match &self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.queue(),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.queue(),
         }
     }
@@ -1036,7 +1082,10 @@ impl<'a> SetupContext<'a> {
     pub fn compositor_mut(&mut self) -> &mut lumina::Compositor {
         match &mut self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.compositor_mut(),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.compositor_mut(),
         }
     }
@@ -1052,7 +1101,10 @@ impl<'a> SetupContext<'a> {
             SetupBackend::Windowed { renderer, .. } => {
                 renderer.set_family_default_features(family, features)
             }
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.set_family_default_features(family, features),
         }
     }
@@ -1061,7 +1113,10 @@ impl<'a> SetupContext<'a> {
     pub fn set_preference_overrides(&mut self, overrides: lumina::PreferenceOverrides) {
         match &mut self.backend {
             SetupBackend::Windowed { renderer, .. } => renderer.set_preference_overrides(overrides),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(ctx) => ctx.set_preference_overrides(overrides),
         }
     }
@@ -1070,7 +1125,10 @@ impl<'a> SetupContext<'a> {
     pub fn renderer(&mut self) -> Option<&mut Renderer<'static>> {
         match &mut self.backend {
             SetupBackend::Windowed { renderer, .. } => Some(renderer),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(_) => None,
         }
     }
@@ -1079,10 +1137,36 @@ impl<'a> SetupContext<'a> {
     pub fn window(&self) -> Option<&Arc<Window>> {
         match &self.backend {
             SetupBackend::Windowed { window, .. } => Some(window),
-            #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
             SetupBackend::Headless(_) => None,
         }
     }
+}
+
+#[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
+pub(crate) struct AppTestParts {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) scrollable: bool,
+    pub(crate) direction: Option<lumina::Direction>,
+    pub(crate) build_fn: Box<dyn FnMut(&AppContext) -> View>,
+    #[cfg(feature = "test-harness-gpu")]
+    pub(crate) setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
+    #[cfg(feature = "test-harness-gpu")]
+    pub(crate) background: Option<BackgroundSource>,
+    pub(crate) shortcuts: Vec<ShortcutEntry>,
+    pub(crate) actions: ActionRegistry,
+    pub(crate) shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
+    pub(crate) key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
+    pub(crate) tick_fns: Vec<Box<dyn FnMut(f32)>>,
+    pub(crate) after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    pub(crate) after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    pub(crate) after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    pub(crate) frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+    pub(crate) intervals: Vec<(Duration, Box<dyn FnMut()>)>,
 }
 
 /// Builder for a Lumina UI application.
@@ -1254,6 +1338,42 @@ impl AppBuilder {
         self.width = width;
         self.height = height;
         self
+    }
+
+    #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+    pub(crate) fn configured_width(&self) -> u32 {
+        self.width
+    }
+
+    #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+    pub(crate) fn configured_height(&self) -> u32 {
+        self.height
+    }
+
+    #[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
+    pub(crate) fn into_test_parts(self) -> Option<AppTestParts> {
+        let build_fn = self.build_fn?;
+        Some(AppTestParts {
+            width: self.width,
+            height: self.height,
+            scrollable: self.scrollable,
+            direction: self.direction,
+            build_fn,
+            #[cfg(feature = "test-harness-gpu")]
+            setup_fn: self.setup_fn,
+            #[cfg(feature = "test-harness-gpu")]
+            background: self.background,
+            shortcuts: self.shortcuts,
+            actions: self.actions,
+            shortcut_interceptors: self.shortcut_interceptors,
+            key_event_fns: self.key_event_fns,
+            tick_fns: self.tick_fns,
+            after_tick_fns: self.after_tick_fns,
+            after_build_fns: self.after_build_fns,
+            after_layout_fns: self.after_layout_fns,
+            frame_fns: self.frame_fns,
+            intervals: self.intervals,
+        })
     }
 
     /// Sets the minimum window size in logical pixels.

@@ -250,9 +250,19 @@ profiler = ["lumina/profiler", "lumina-devtools?/gpu-profiler"]
 # Testing Features
 # =============================================================================
 
+# Lean CPU-only public test harness (`lumina_ui::testing::TestHarness`):
+# AccessKit queries, real pointer/keyboard/IME dispatch, deterministic virtual
+# clock, and reactive/async convergence without opening a GPU or display server.
+test-harness = ["default-fonts"]
+
+# Extends `lumina_ui::testing::TestHarness` with offscreen GPU rendering,
+# `FidelityReport` drop checking, `compare_renders`, and render-review capture
+# without pulling the 12k-line `example-scenes` module.
+test-harness-gpu = ["test-harness", "lumina/testing", "dep:pollster", "dep:wgpu"]
+
 # The visual tests: lumina's testing module for headless rendering,
 # reftests and review captures, and the tools and scenes they draw
-testing = ["lumina/testing", "inspector", "profiler", "example-scenes", "headless", "markdown"]
+testing = ["test-harness-gpu", "inspector", "profiler", "example-scenes", "headless", "markdown"]
 
 # Extractable example scenes for headless smoke tests
 # Each scene recreates the initial-frame View of the corresponding example.
@@ -356,6 +366,14 @@ required-features = ["overlays"]
 [[test]]
 name = "combobox_integration"
 required-features = ["overlays"]
+
+[[test]]
+name = "test_harness_public"
+required-features = ["test-harness"]
+
+[[test]]
+name = "test_harness_gpu"
+required-features = ["test-harness-gpu"]
 
 [[bench]]
 name = "tree_view_bench"

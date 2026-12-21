@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Public test harness (`lumina_ui::testing`):**
+  - Added the lean CPU-only `test-harness` feature (depends only on `default-fonts`, with zero `app-runner`/desktop/SVG/Markdown dependencies) exposing `TestHarness`, `TestConfig`, `TestError`, `QueryTarget`, `NodeSnapshot`, AccessKit-first queries (`by_label`, `by_role`, `by_role_and_label`, `by_key`, `by_text`, `by_id`), occlusion-checked pointer/keyboard/IME/scroll/resize dispatch (`NotHittable` on covered or modal-blocked targets), deterministic 240 Hz virtual clock stepping + `run_until_idle` async/reactive convergence, `TestHarness::from_app`, and RAII thread-local restoration on `Drop`.
+  - Added the opt-in `test-harness-gpu` feature extending `TestHarness` with offscreen GPU rendering (`new_gpu`, `from_view_gpu`, `from_app_gpu`, `render`, `RenderedFrame`), `FidelityReport` drop checking (`allow_dropped`), same-run reftests (`compare_renders`), and render-review capture (`capture_for_review`) without pulling `example-scenes`.
+
 ### Changed
 - Forwarded `lumina-devtools?/gpu-profiler` from the `profiler` feature so `--features devtools` alone no longer pulls `wgpu-profiler` or runs per-frame GPU timestamp queries, while `--features devtools,profiler` continues to stream full GPU + CPU timings over DevTools/MCP.
 

@@ -41,7 +41,7 @@ use std::cell::RefCell;
 use std::time::Duration;
 
 use lumina::Transition;
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 use lumina::layout::ViewTree;
 
 /// The completion callback of a [`SharedTransition`], parked on the app
@@ -130,7 +130,7 @@ impl SharedTransition {
         PENDING.with(|slot| *slot.borrow_mut() = Some(self));
     }
 
-    #[cfg(feature = "app-runner")]
+    #[cfg(any(feature = "app-runner", feature = "test-harness"))]
     fn into_parts(self) -> (Transition, Option<OnComplete>) {
         (self.transition(), self.on_complete)
     }
@@ -171,7 +171,7 @@ thread_local! {
 }
 
 /// Takes the ambient armed transition, if any.
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn take_pending() -> Option<SharedTransition> {
     PENDING.with(|slot| slot.borrow_mut().take())
 }
@@ -182,7 +182,7 @@ pub(crate) fn take_pending() -> Option<SharedTransition> {
 /// (and dropping unfired) the callback of an interrupted predecessor: the
 /// engine snap-commits the old morph, and firing its callback for a swap it
 /// never finished would double-run app logic.
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn arm_pending(tree: &mut ViewTree, on_complete: &mut Option<OnComplete>) {
     if let Some(pending) = take_pending() {
         let (transition, callback) = pending.into_parts();
@@ -195,7 +195,7 @@ pub(crate) fn arm_pending(tree: &mut ViewTree, on_complete: &mut Option<OnComple
 /// build): there is no old side to morph from, but completion observation
 /// stays uniform — the callback still fires, as it would for an armed swap
 /// where nothing matched.
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn drain_pending_without_tree() {
     if let Some(pending) = take_pending()
         && let (_, Some(callback)) = pending.into_parts()
@@ -210,7 +210,7 @@ pub(crate) fn drain_pending_without_tree() {
 /// settled morph). Screen-synced morphs are left alone; they live and die
 /// with the screen transition (`clear_screen_transition` clears them).
 /// Returns whether a transition was finished.
-#[cfg(feature = "app-runner")]
+#[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn finish_completed(tree: &mut ViewTree, on_complete: &mut Option<OnComplete>) -> bool {
     let done = tree
         .shared_transition()
