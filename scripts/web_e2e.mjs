@@ -400,9 +400,11 @@ function launchChrome(chromePath, profileDir) {
       0,
       "--no-sandbox",
       "--disable-gpu-sandbox",
+      "--use-angle=swiftshader",
       "--enable-unsafe-swiftshader",
-      "--enable-unsafe-webgpu",
+      "--use-vulkan=swiftshader",
       "--enable-features=Vulkan",
+      "--enable-unsafe-webgpu",
     );
   }
   return spawn(chromePath, args, { stdio: ["ignore", "pipe", "pipe"] });
