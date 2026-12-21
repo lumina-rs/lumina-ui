@@ -391,6 +391,10 @@ name = "typography_and_selection_captions_gpu"
 required-features = ["test-harness-gpu"]
 
 [[test]]
+name = "motion_continuity"
+required-features = ["test-harness", "toast"]
+
+[[test]]
 name = "alloc_budgets"
 required-features = ["test-harness"]
 

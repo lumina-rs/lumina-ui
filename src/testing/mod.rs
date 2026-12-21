@@ -35,6 +35,7 @@
 //! captures.
 
 mod clock;
+mod continuity;
 #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
 mod gpu;
 mod input;
@@ -55,8 +56,13 @@ use lumina::{
 use crate::theme::{FrostedTheme, ObsidianTheme, Theme, ThemeContext};
 use crate::widgets::{ScrollAxis, ScrollController, ScrollState};
 
+pub use continuity::ContinuityStep;
 #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
 pub use gpu::{Fuzz, RenderDiff, RenderMismatch, RenderedFrame};
+pub use lumina::continuity::{
+    Change, ContinuityAllowance, ContinuityPolicy, ContinuityRecorder, ContinuityReport,
+    ContinuityViolation, Discontinuity, JUMP_RATIO, MAX_FRAMES, MotionStall, UnsettledRegion,
+};
 #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
 pub use lumina::{Dropped, FidelityReport, HeadlessAdapter};
 pub use query::{
@@ -234,6 +240,8 @@ pub enum TestError {
     /// Two compared frames differed beyond the allowed [`Fuzz`].
     #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
     RenderMismatch(String),
+    /// A recorded interaction violated the asserted [`ContinuityPolicy`].
+    Continuity(Box<ContinuityViolation>),
 }
 
 impl fmt::Display for TestError {
@@ -276,11 +284,18 @@ impl fmt::Display for TestError {
             Self::Capture(msg) => write!(f, "render capture error: {msg}"),
             #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
             Self::RenderMismatch(msg) => write!(f, "render mismatch: {msg}"),
+            Self::Continuity(violation) => write!(f, "motion continuity violation:\n{violation}"),
         }
     }
 }
 
 impl std::error::Error for TestError {}
+
+impl From<Box<ContinuityViolation>> for TestError {
+    fn from(violation: Box<ContinuityViolation>) -> Self {
+        Self::Continuity(violation)
+    }
+}
 
 pub(crate) struct CpuBackend {
     text_measurer: TextRenderer,
@@ -440,6 +455,7 @@ pub struct TestHarness {
     pub(crate) cursor_y: f32,
     pub(crate) buttons_down: u8,
     pub(crate) shared_on_complete: Option<crate::shared_transition::OnComplete>,
+    pub(crate) continuity: Option<ContinuityRecorder>,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) pending_futures: Rc<RefCell<Vec<BoxFuture>>>,
     #[cfg(feature = "app-runner")]
@@ -817,6 +833,7 @@ impl TestHarness {
             cursor_y: 0.0,
             buttons_down: 0,
             shared_on_complete: None,
+            continuity: None,
             #[cfg(not(target_arch = "wasm32"))]
             pending_futures,
             #[cfg(feature = "app-runner")]

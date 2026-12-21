@@ -81,6 +81,41 @@ Targeted pointer actions (`click`, `double_click`, `right_click`, `hover`, `scro
 - **Deterministic stepping:** `step(Duration)` advances virtual time at the configured FPS (default 60 fps) with 240 Hz fixed-step physics, drains `component()` partial updates and `lumina::Resource` futures through a local task queue, and converges layout. `run_until_idle(max_duration)` steps until all rebuilds, async tasks, and springs settle—returning `Err(TestError::DidNotSettle)` instead of hanging.
 - **Thread-local isolation:** `TestHarness` saves and restores `ThemeContext`, `viewport()`, `SystemPreferences`, and the async task spawner on `Drop`, keeping parallel `cargo test` threads isolated.
 
+## Motion Continuity Gates (CPU-Only)
+
+`TestHarness` integrates `lumina::continuity` directly so motion continuity—no snapping beside smooth motion, no mid-flight stalls, no cut exits, and no unsettled springs—runs deterministically in `cargo test` without a GPU:
+
+```rust
+use std::time::Duration;
+use lumina_ui::testing::{ContinuityPolicy, ContinuityStep, TestError, TestHarness, by_label};
+
+#[test]
+fn drawer_open_and_retarget_are_continuous() -> Result<(), TestError> {
+    let mut harness = TestHarness::new(800, 600, move || /* ... */)?;
+
+    // Single interaction: open and settle smoothly.
+    let report = harness.record_continuity(Duration::from_millis(900), 60, |h| {
+        h.click(&by_label("Open Drawer"))
+    })?;
+    report.check(&ContinuityPolicy::smooth())?;
+
+    // Mid-flight retarget: open, then reverse closed at t = 120 ms.
+    let retarget = harness.record_continuity_sequence(
+        60,
+        [
+            ContinuityStep::new(Duration::from_millis(120), |h| h.click(&by_label("Open Drawer"))),
+            ContinuityStep::new(Duration::from_millis(900), |h| h.click(&by_label("Close Drawer"))),
+        ],
+    )?;
+    retarget.check(&ContinuityPolicy::smooth())?;
+    Ok(())
+}
+```
+
+- `ContinuityPolicy::smooth()` fails on any `beside_motion` jump, unallowed `instant` jump, mid-flight `MotionStall`, `cut_exit`, `never_settled` region, or truncated recording.
+- `ContinuityPolicy::instant()` (for `MotionPreference::Reduce` tests) permits wholly instant changes while still rejecting mixed snap-beside-motion, stalls, cut exits, and stuck `never_settled` animations.
+- Deliberate exceptions (such as a looping spinner or intentional snap) require a documented reason via `.allow_unsettled(pattern, reason)` or `.allow_instant(pattern, reason)`.
+
 ## Offscreen GPU Rendering & Reftests (`test-harness-gpu`)
 
 Enable `test-harness-gpu` to render offscreen frames through `HeadlessContext` without pulling `example-scenes`:

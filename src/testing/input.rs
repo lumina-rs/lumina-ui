@@ -33,6 +33,7 @@ impl TestHarness {
     /// Presses pointer `button` (`0` = primary, `1` = secondary, `2` = middle)
     /// at `(x, y)` in logical window coordinates.
     pub fn pointer_down(&mut self, x: f32, y: f32, button: u8) -> Result<(), TestError> {
+        self.mark_continuity_input();
         self.buttons_down |= 1 << button.min(7);
         self.dispatch_pointer(x, y, button, PointerEventKind::Down)?;
         self.converge()?;
@@ -41,6 +42,7 @@ impl TestHarness {
 
     /// Releases pointer `button` at `(x, y)` in logical window coordinates.
     pub fn pointer_up(&mut self, x: f32, y: f32, button: u8) -> Result<(), TestError> {
+        self.mark_continuity_input();
         self.buttons_down &= !(1 << button.min(7));
         self.dispatch_pointer(x, y, button, PointerEventKind::Up)?;
         self.converge()?;
@@ -94,6 +96,7 @@ impl TestHarness {
         steps: usize,
     ) -> Result<(), TestError> {
         let steps = steps.max(1);
+        self.mark_continuity_input();
         self.move_to(from.0, from.1)?;
         self.buttons_down |= 1;
         self.dispatch_pointer(from.0, from.1, 0, PointerEventKind::Down)?;
@@ -116,6 +119,7 @@ impl TestHarness {
     /// Dispatches a scroll wheel event at `(x, y)` with logical deltas
     /// `(dx, dy)` and steps one frame.
     pub fn scroll_at(&mut self, x: f32, y: f32, dx: f32, dy: f32) -> Result<(), TestError> {
+        self.mark_continuity_input();
         self.cursor_x = x;
         self.cursor_y = y;
         let mut event = ScrollEvent::default();
@@ -147,6 +151,7 @@ impl TestHarness {
     /// Presses and releases `key` with `modifiers` through the real tree and
     /// app-level shortcut/key dispatchers.
     pub fn press_key(&mut self, key: Key, modifiers: Modifiers) -> Result<(), TestError> {
+        self.mark_continuity_input();
         let down_consumed = {
             let tree = self.view_tree.as_mut().ok_or(TestError::NotBuilt)?;
             tree.handle_key_event(
@@ -182,6 +187,7 @@ impl TestHarness {
     /// Types each Unicode scalar value in `text` into the currently focused
     /// view and steps one frame.
     pub fn type_text(&mut self, text: &str) -> Result<(), TestError> {
+        self.mark_continuity_input();
         {
             let tree = self.view_tree.as_mut().ok_or(TestError::NotBuilt)?;
             let state = self.backend.interaction_state_mut();
@@ -200,6 +206,7 @@ impl TestHarness {
         text: &str,
         cursor: Option<(usize, usize)>,
     ) -> Result<(), TestError> {
+        self.mark_continuity_input();
         {
             let tree = self.view_tree.as_mut().ok_or(TestError::NotBuilt)?;
             tree.handle_ime_event(
@@ -214,6 +221,7 @@ impl TestHarness {
     /// Delivers an IME commit event to the currently focused view and steps
     /// one frame.
     pub fn ime_commit(&mut self, text: &str) -> Result<(), TestError> {
+        self.mark_continuity_input();
         {
             let tree = self.view_tree.as_mut().ok_or(TestError::NotBuilt)?;
             tree.handle_ime_event(self.backend.interaction_state(), ImeEvent::commit(text));
@@ -225,6 +233,7 @@ impl TestHarness {
     /// Resizes the virtual viewport to `width × height` logical pixels and
     /// steps one frame.
     pub fn resize(&mut self, width: u32, height: u32) -> Result<(), TestError> {
+        self.mark_continuity_input();
         let logical_w = width.max(1);
         let logical_h = height.max(1);
         self.width = logical_w;
@@ -239,6 +248,7 @@ impl TestHarness {
     }
 
     fn click_button_at(&mut self, x: f32, y: f32, button: u8) -> Result<(), TestError> {
+        self.mark_continuity_input();
         self.dispatch_pointer(x, y, button, PointerEventKind::Move)?;
         self.converge()?;
         self.buttons_down |= 1 << button.min(7);

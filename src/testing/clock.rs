@@ -204,6 +204,7 @@ impl TestHarness {
         };
 
         let post_active = self.layout_and_post(animations_active.1)?;
+        self.push_continuity_frame(step_dt);
         Ok(animations_active.0 || post_active)
     }
 
