@@ -10,9 +10,7 @@
 //! the photograph closes, and only the closing frame rebuilds the container
 //! from nothing.
 
-#![cfg(all(feature = "testing", feature = "example-scenes"))]
-
-mod common;
+use crate::common;
 
 use std::collections::HashSet;
 

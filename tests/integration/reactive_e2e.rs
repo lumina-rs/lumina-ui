@@ -2,8 +2,6 @@
 //! through `lumina-ui`'s `component()`, `ViewTree`, `process_partial_updates`,
 //! `sync_components`, and `#[derive(Store)]` re-exported from `lumina_ui`.
 
-#![cfg(all(feature = "macros", not(target_arch = "wasm32")))]
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 

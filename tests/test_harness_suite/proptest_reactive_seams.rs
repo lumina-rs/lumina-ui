@@ -5,8 +5,6 @@
 //! and `Escape`, verifying zero panics, finite layout bounds, clean overlay
 //! teardown (zero leaked overlays when closed), and `run_until_idle` settling.
 
-#![cfg(not(target_arch = "wasm32"))]
-
 use std::time::Duration;
 
 use lumina::{Key, Modifiers, Signal, Space};

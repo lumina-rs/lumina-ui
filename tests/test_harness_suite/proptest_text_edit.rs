@@ -7,8 +7,6 @@
 //! viewport width resizes (wrap recalculation), and password `.reveal(bool)`
 //! across `TextInput`, `TextArea`, `NumberInput`, and password/masked fields.
 
-#![cfg(not(target_arch = "wasm32"))]
-
 use std::time::Duration;
 
 use lumina::text::{InsertText, TextField, UndoManager};

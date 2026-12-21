@@ -6,8 +6,6 @@
 //! — a fitted photograph has nothing, and a capture there is a drag that does
 //! nothing with no way to tell.
 
-#![cfg(feature = "example-scenes")]
-
 use lumina::ViewTree;
 use lumina::api::CursorStyle;
 use lumina::api::events::{PointerEvent, PointerEventKind};

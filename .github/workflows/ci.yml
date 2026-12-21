@@ -48,6 +48,6 @@ jobs:
       - run: cargo doc --no-deps --lib
         env: { RUSTDOCFLAGS: "-D warnings" }
       - run: cargo test --lib
-      - run: cargo test --features testing --test widget_tree --test example_smoke_tests --test test_harness_public --test motion_continuity --test complexity_budgets --test proptest_text_edit --test proptest_reactive_seams
+      - run: cargo test --features testing --test widget_tree --test example_smoke_tests --test test_harness_suite
       - run: cargo test --features markdown,serde --test fuzz_corpus_replay
       - run: cargo test --features test-harness --test alloc_budgets -- --test-threads=1

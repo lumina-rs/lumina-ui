@@ -14,9 +14,7 @@
 //!     --test bench_transition -- --nocapture
 //! ```
 
-#![cfg(all(feature = "testing", feature = "example-scenes"))]
-
-mod common;
+use crate::common;
 
 use std::time::Instant;
 

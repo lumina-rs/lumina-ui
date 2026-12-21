@@ -7,9 +7,7 @@
 //! item is inside a box that hides it from assistive technology and from the
 //! pointer alike.
 
-#![cfg(all(feature = "testing", feature = "example-scenes"))]
-
-mod common;
+use crate::common;
 
 use common::{TreeTestHarness, WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;

@@ -5,9 +5,7 @@
 //! measurer, so this settles the scene the way the runner does — build, feed
 //! the measured sizes back, rebuild — and then asks what a user can reach.
 
-#![cfg(all(feature = "testing", feature = "example-scenes"))]
-
-mod common;
+use crate::common;
 
 use common::{WidgetTestHarness, inspect};
 use lumina::layout::ViewTree;

@@ -1,8 +1,6 @@
 //! External-consumer GPU integration tests for `lumina_ui::testing::TestHarness`
 //! under the `test-harness-gpu` feature (no `example-scenes` dependency).
 
-#![cfg(not(target_arch = "wasm32"))]
-
 use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;

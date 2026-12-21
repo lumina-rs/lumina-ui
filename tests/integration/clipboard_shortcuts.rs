@@ -7,8 +7,6 @@
 //! here end-to-end (key event → edit action → widget → system clipboard)
 //! under the features `cargo run --example form_demo` uses.
 
-#![cfg(not(target_arch = "wasm32"))]
-
 use std::sync::Mutex;
 
 use lumina::{Key, KeyEvent, Modifiers, View, ViewTree};

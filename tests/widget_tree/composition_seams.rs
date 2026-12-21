@@ -12,8 +12,6 @@
 //! cargo test --features testing --test composition_seams
 //! ```
 
-#![cfg(feature = "testing")]
-
 use std::sync::{Mutex, MutexGuard};
 
 use lumina::backend::headless::{HeadlessConfig, HeadlessContext};

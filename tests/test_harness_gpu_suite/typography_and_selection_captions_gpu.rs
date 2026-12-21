@@ -6,8 +6,6 @@
 //! pixels change, and verifies bright high-contrast glyph pixels appear inside
 //! both caption bounds on the selected row.
 
-#![cfg(not(target_arch = "wasm32"))]
-
 use std::time::Duration;
 
 use lumina::{Color, RichText};

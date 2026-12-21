@@ -5,8 +5,6 @@
 //! pipeline with `winit::event::TouchPhase`, `InteractionContext::tick_timers`,
 //! and `ViewTree::poll_touch_long_press` — no GPU required.
 
-#![cfg(feature = "overlays")]
-
 use std::collections::HashMap;
 
 use lumina::layout::{LONG_PRESS_DURATION, ViewTree};

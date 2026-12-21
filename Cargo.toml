@@ -359,6 +359,10 @@ name = "markdown_demo"
 required-features = ["markdown"]
 
 [[test]]
+name = "widget_tree"
+required-features = ["testing"]
+
+[[test]]
 name = "headless_png"
 required-features = ["app-runner", "headless"]
 
@@ -367,48 +371,20 @@ name = "markdown_integration"
 required-features = ["markdown"]
 
 [[test]]
-name = "date_picker_integration"
+name = "overlays_suite"
 required-features = ["overlays"]
 
 [[test]]
-name = "combobox_integration"
-required-features = ["overlays"]
+name = "test_harness_suite"
+required-features = ["test-harness", "toast", "overlays"]
 
 [[test]]
-name = "test_harness_public"
-required-features = ["test-harness"]
-
-[[test]]
-name = "test_harness_gpu"
+name = "test_harness_gpu_suite"
 required-features = ["test-harness-gpu"]
-
-[[test]]
-name = "typography_and_selection_captions"
-required-features = ["test-harness"]
-
-[[test]]
-name = "typography_and_selection_captions_gpu"
-required-features = ["test-harness-gpu"]
-
-[[test]]
-name = "motion_continuity"
-required-features = ["test-harness", "toast"]
 
 [[test]]
 name = "alloc_budgets"
 required-features = ["test-harness"]
-
-[[test]]
-name = "complexity_budgets"
-required-features = ["test-harness"]
-
-[[test]]
-name = "proptest_text_edit"
-required-features = ["test-harness"]
-
-[[test]]
-name = "proptest_reactive_seams"
-required-features = ["test-harness", "overlays"]
 
 [[test]]
 name = "fuzz_corpus_replay"
