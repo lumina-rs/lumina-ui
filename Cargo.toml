@@ -375,6 +375,14 @@ required-features = ["test-harness"]
 name = "test_harness_gpu"
 required-features = ["test-harness-gpu"]
 
+[[test]]
+name = "typography_and_selection_captions"
+required-features = ["test-harness"]
+
+[[test]]
+name = "typography_and_selection_captions_gpu"
+required-features = ["test-harness-gpu"]
+
 [[bench]]
 name = "tree_view_bench"
 harness = false

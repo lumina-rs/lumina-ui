@@ -122,6 +122,7 @@ struct TreeThemeColors {
     press_overlay: Color,
     selected_bg: Color,
     selected_text: Color,
+    selected_secondary_text: Color,
     chevron_color: Color,
 
     item_height: f32,
@@ -143,7 +144,7 @@ impl TreeThemeColors {
         let colors = theme.colors();
         let list = theme.list();
         let focus = theme.focus_ring();
-        let (selected_bg, selected_text) = list.resolved_selection(colors);
+        let (selected_bg, selected_inks) = list.resolved_selection_with_secondary(colors);
 
         Self {
             text: colors.text,
@@ -151,7 +152,8 @@ impl TreeThemeColors {
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
             selected_bg,
-            selected_text,
+            selected_text: selected_inks.primary,
+            selected_secondary_text: selected_inks.secondary,
             chevron_color: colors.text_secondary,
 
             item_height: list.item_height,
@@ -1262,7 +1264,15 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         // Unless horizontal overflow is enabled, `min_width(0.0)` and
         // `overflow(Hidden)` let a truncating child shrink to the remaining
         // width instead of pushing trailing actions off-row.
-        let content_inner = render_fn(data, depth, is_selected);
+        let content_inner = {
+            let _ink_guard = is_selected.then(|| {
+                crate::theme::enter_selection_ink_scope(crate::theme::SelectionInks {
+                    primary: tc.selected_text,
+                    secondary: tc.selected_secondary_text,
+                })
+            });
+            render_fn(data, depth, is_selected)
+        };
         let mut content_style = Style::new().pointer_events(false).flex_grow(1.0);
         if horizontal_overflow {
             content_style = content_style.flex_shrink(0.0);
@@ -1306,7 +1316,15 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
 
         // Trailing actions — interactive views that don't trigger row selection
         if let Some(actions_fn) = trailing_actions_fn {
-            let actions = actions_fn(data, depth, is_selected);
+            let actions = {
+                let _ink_guard = is_selected.then(|| {
+                    crate::theme::enter_selection_ink_scope(crate::theme::SelectionInks {
+                        primary: tc.selected_text,
+                        secondary: tc.selected_secondary_text,
+                    })
+                });
+                actions_fn(data, depth, is_selected)
+            };
             if !actions.is_empty() {
                 let actions_container = View::new()
                     .style(

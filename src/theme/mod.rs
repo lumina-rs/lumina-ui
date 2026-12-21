@@ -522,6 +522,42 @@ thread_local! {
     static AMBIENT_THEME_VERSION: OnceCell<Signal<u64>> = const { OnceCell::new() };
     static DEFAULT_THEME: OnceCell<ThemeContext> = const { OnceCell::new() };
     static THEME_SCOPE_STACK: RefCell<Vec<Rc<dyn Theme>>> = const { RefCell::new(Vec::new()) };
+    static SELECTION_INK_STACK: RefCell<Vec<SelectionInks>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Primary and WCAG-AA-legible secondary text inks for content rendered inside
+/// a selected collection row (`ListView`, `TreeView`, `Table`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SelectionInks {
+    pub(crate) primary: Color,
+    pub(crate) secondary: Color,
+}
+
+/// RAII guard that pops a pushed [`SelectionInks`] scope on drop (including on panic).
+pub(crate) struct SelectionInkScopeGuard {
+    _priv: (),
+}
+
+impl Drop for SelectionInkScopeGuard {
+    fn drop(&mut self) {
+        SELECTION_INK_STACK.with(|stack| {
+            stack.borrow_mut().pop();
+        });
+    }
+}
+
+/// Pushes `inks` onto the thread-local selection-ink stack until the returned
+/// guard drops, so `Label::caption()`, `Label::secondary()`, and `RichLabel`
+/// inside a selected row adapt their ink to stay legible over `selected_bg`.
+pub(crate) fn enter_selection_ink_scope(inks: SelectionInks) -> SelectionInkScopeGuard {
+    SELECTION_INK_STACK.with(|stack| stack.borrow_mut().push(inks));
+    SelectionInkScopeGuard { _priv: () }
+}
+
+/// Returns the active selected-row ink pair when building inside a selected
+/// `ListView`, `TreeView`, or `Table` row.
+pub(crate) fn current_selection_inks() -> Option<SelectionInks> {
+    SELECTION_INK_STACK.with(|stack| stack.borrow().last().copied())
 }
 
 fn ambient_theme_version() -> Signal<u64> {
@@ -3494,22 +3530,59 @@ impl ListTheme {
     /// selection tints over `colors.surface`).
     pub(crate) fn resolved_selection(&self, colors: &ThemeColors) -> (Color, Color) {
         let bg = self.selected_background.unwrap_or(colors.primary);
-        let text = self.selected_text.unwrap_or_else(|| {
-            let effective = if bg.a < 1.0 {
-                let a = bg.a.clamp(0.0, 1.0);
-                let inv = 1.0 - a;
-                Color::linear(
-                    bg.r * a + colors.surface.r * inv,
-                    bg.g * a + colors.surface.g * inv,
-                    bg.b * a + colors.surface.b * inv,
-                    1.0,
-                )
-            } else {
-                bg
-            };
-            color_math::best_ink(effective)
-        });
+        let effective = if bg.a < 1.0 {
+            color_math::composite_over(bg, colors.surface)
+        } else {
+            bg
+        };
+        let text = self
+            .selected_text
+            .unwrap_or_else(|| color_math::best_ink(effective));
         (bg, text)
+    }
+
+    /// Resolves `(background, primary_ink, secondary_ink)` for a selected row,
+    /// deriving `secondary_ink` from `primary_ink` at muted opacity (`0.80`)
+    /// raised toward `1.0` as needed to keep WCAG AA (4.5:1) contrast over the
+    /// effective selection background.
+    pub(crate) fn resolved_selection_with_secondary(
+        &self,
+        colors: &ThemeColors,
+    ) -> (Color, SelectionInks) {
+        const TARGET_CONTRAST: f32 = 4.5;
+        const BASE_ALPHA: f32 = 0.80;
+
+        let (bg, primary) = self.resolved_selection(colors);
+        let effective_bg = if bg.a < 1.0 {
+            color_math::composite_over(bg, colors.surface)
+        } else {
+            bg
+        };
+
+        let contrast_at = |alpha: f32| -> f32 {
+            let fg = color_math::composite_over(primary.with_alpha(alpha), effective_bg);
+            color_math::contrast_ratio(fg, effective_bg)
+        };
+
+        let secondary = if contrast_at(BASE_ALPHA) >= TARGET_CONTRAST {
+            primary.with_alpha(BASE_ALPHA)
+        } else if contrast_at(1.0) <= TARGET_CONTRAST {
+            primary
+        } else {
+            let mut lo = BASE_ALPHA;
+            let mut hi = 1.0_f32;
+            for _ in 0..12 {
+                let mid = 0.5 * (lo + hi);
+                if contrast_at(mid) >= TARGET_CONTRAST {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            primary.with_alpha(hi)
+        };
+
+        (bg, SelectionInks { primary, secondary })
     }
 }
 

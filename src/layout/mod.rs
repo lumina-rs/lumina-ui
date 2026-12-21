@@ -858,27 +858,35 @@ impl Label {
         let resolved_color = if let Some(color) = self.color {
             Some(color)
         } else if let Some(role) = self.color_role {
-            Some(match &self.theme {
-                Some(td) => td.resolve_role(role),
-                None => {
-                    let theme = ThemeContext::current_theme();
-                    match role {
-                        LayoutTextColorRole::Primary => {
-                            theme.label().color.unwrap_or(theme.colors().text)
+            match (role, crate::theme::current_selection_inks()) {
+                (LayoutTextColorRole::Primary, Some(inks)) => Some(inks.primary),
+                (LayoutTextColorRole::Secondary, Some(inks)) => Some(inks.secondary),
+                _ => Some(match &self.theme {
+                    Some(td) => td.resolve_role(role),
+                    None => {
+                        let theme = ThemeContext::current_theme();
+                        match role {
+                            LayoutTextColorRole::Primary => {
+                                theme.label().color.unwrap_or(theme.colors().text)
+                            }
+                            LayoutTextColorRole::Secondary => theme
+                                .label()
+                                .secondary_color
+                                .unwrap_or(theme.colors().text_secondary),
+                            other => theme.colors().resolve_text_role(other),
                         }
-                        LayoutTextColorRole::Secondary => theme
-                            .label()
-                            .secondary_color
-                            .unwrap_or(theme.colors().text_secondary),
-                        other => theme.colors().resolve_text_role(other),
                     }
-                }
-            })
+                }),
+            }
         } else {
             self.theme
                 .as_ref()
                 .map(|td| td.resolve_role(LayoutTextColorRole::Primary))
-                .or_else(crate::theme::scoped_text_color_override)
+                .or_else(|| {
+                    crate::theme::current_selection_inks()
+                        .map(|inks| inks.primary)
+                        .or_else(crate::theme::scoped_text_color_override)
+                })
         };
 
         if let Some(color) = resolved_color {

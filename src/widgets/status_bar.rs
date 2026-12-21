@@ -17,7 +17,7 @@ use lumina::{AlignItems, Color, JustifyContent, Material, Space, Style, View};
 
 use lumina::Role;
 
-use crate::theme::{StyledText, TextMetrics, Theme, ThemeContext};
+use crate::theme::{TextMetrics, Theme, ThemeContext};
 
 /// How far an interactive item sits inside the bar's inner height, top and
 /// bottom, so its hover pill stays clear of the top border and the window's
@@ -115,13 +115,10 @@ impl StatusBar {
             .unwrap_or_else(|| StatusBarThemeData::from_theme(&*ThemeContext::current_theme()));
         let tc = &colors;
 
-        // Typography does not inherit through Style, so apply the bar's text
-        // metrics to direct children; text color inherits from each section's
-        // Style::text_color so caller .color(...) overrides are preserved.
-        let style_children = |views: Vec<View>| -> Vec<View> {
-            views.into_iter().map(|v| v.typography(tc.font)).collect()
-        };
-
+        // Text color and typography both inherit through Style so nested
+        // Body labels pick up the bar's metrics automatically while explicit
+        // caller overrides (.color, .font_size) and non-Body tiers are preserved.
+        //
         // The side sections grow from nothing rather than from their
         // content (CSS `flex: 1 1 0`), so they come out equal and the centre
         // section sits in the bar's middle whatever each side holds.
@@ -135,7 +132,7 @@ impl StatusBar {
                     .flex_basis(0.0)
                     .text_color(tc.text_color),
             )
-            .children(style_children(self.left));
+            .children(self.left);
 
         let center_section = View::new()
             .style(
@@ -146,7 +143,7 @@ impl StatusBar {
                     .gap(Space::Px(tc.item_gap))
                     .text_color(tc.text_color),
             )
-            .children(style_children(self.center));
+            .children(self.center);
 
         let right_section = View::new()
             .style(
@@ -159,7 +156,7 @@ impl StatusBar {
                     .flex_basis(0.0)
                     .text_color(tc.text_color),
             )
-            .children(style_children(self.right));
+            .children(self.right);
 
         let base_bar = Style::new()
             .row()
@@ -167,7 +164,8 @@ impl StatusBar {
             .height(tc.height)
             .flex_shrink(0.0)
             .padding_inline(Space::Px(tc.padding_horizontal))
-            .gap(Space::Px(tc.item_gap));
+            .gap(Space::Px(tc.item_gap))
+            .typography(tc.font);
 
         let bar_style = if let Some(mut material) = tc.material.clone() {
             if tc.border_width > 0.0 {
@@ -307,5 +305,27 @@ mod tests {
         assert_color("Raw Override", override_green);
         assert_color("Nested Default", default_text);
         assert_color("Nested Override", override_red);
+
+        // Typography also inherits through nested containers while respecting
+        // explicit caller overrides.
+        let bar_font = theme.text_style(theme.status_bar().text);
+        for needle in ["Plain", "Center Default", "Nested Default"] {
+            let run = texts
+                .iter()
+                .find(|t| t.text == needle)
+                .unwrap_or_else(|| panic!("missing text run {needle:?}"));
+            assert!(
+                (run.font_size - bar_font.size).abs() < 1e-3,
+                "{needle}: expected inherited font_size {}, got {}",
+                bar_font.size,
+                run.font_size
+            );
+            assert!(
+                (run.line_height - bar_font.line_height).abs() < 1e-3,
+                "{needle}: expected inherited line_height {}, got {}",
+                bar_font.line_height,
+                run.line_height
+            );
+        }
     }
 }

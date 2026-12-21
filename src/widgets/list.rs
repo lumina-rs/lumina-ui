@@ -248,6 +248,7 @@ impl ListState {
 struct ListThemeColors {
     text: Color,
     selected_text: Color,
+    selected_secondary_text: Color,
     hover_background: Color,
     selected_background: Color,
     selected_gloss: Option<Gloss>,
@@ -268,11 +269,12 @@ impl ListThemeColors {
         let colors = theme.colors();
         let list = theme.list();
         let focus = theme.focus_ring();
-        let (selected_background, selected_text) = list.resolved_selection(colors);
+        let (selected_background, selected_inks) = list.resolved_selection_with_secondary(colors);
 
         Self {
             text: colors.text,
-            selected_text,
+            selected_text: selected_inks.primary,
+            selected_secondary_text: selected_inks.secondary,
             hover_background: list.hover_background.unwrap_or(colors.hover_overlay),
             selected_gloss: list.selected_gloss.clone(),
             selected_background,
@@ -435,7 +437,15 @@ where
             let on_activate = on_activate.clone();
             move |index: usize, item: &ListItem<T>| -> View {
                 let is_selected = selection.get().is_selected(item.id);
-                let content = render(&item.data, is_selected);
+                let content = {
+                    let _ink_guard = is_selected.then(|| {
+                        crate::theme::enter_selection_ink_scope(crate::theme::SelectionInks {
+                            primary: colors.selected_text,
+                            secondary: colors.selected_secondary_text,
+                        })
+                    });
+                    render(&item.data, is_selected)
+                };
 
                 let bg = if is_selected {
                     colors.selected_background

@@ -31,6 +31,7 @@ use crate::theme::{TextMetrics, TextTier, Theme, ThemeContext};
 struct RichLabelThemeData {
     font: TextMetrics,
     text_color: Color,
+    secondary_color: Color,
 }
 
 impl RichLabelThemeData {
@@ -40,8 +41,15 @@ impl RichLabelThemeData {
         Self {
             font: theme.text_style(TextTier::Body),
             text_color: label.color.unwrap_or(colors.text),
+            secondary_color: label.secondary_color.unwrap_or(colors.text_secondary),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RichLabelColorRole {
+    Primary,
+    Secondary,
 }
 
 // =============================================================================
@@ -56,6 +64,7 @@ pub struct RichLabel {
     content: RichText,
     font_size: Option<f32>,
     color: Option<Color>,
+    color_role: Option<RichLabelColorRole>,
     line_height: Option<f32>,
     overflow: TextOverflow,
     selectable: bool,
@@ -68,6 +77,7 @@ impl RichLabel {
             content,
             font_size: None,
             color: None,
+            color_role: None,
             line_height: None,
             overflow: TextOverflow::Wrap { max_lines: None },
             selectable: false,
@@ -97,29 +107,29 @@ impl RichLabel {
     }
 
     /// Page title: the [`TextTier::Title`] tier in the theme's text color.
-    pub fn title(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Title).color(color)
+    pub fn title(mut self) -> Self {
+        self.color_role = Some(RichLabelColorRole::Primary);
+        self.tier(TextTier::Title)
     }
 
     /// Section heading: the [`TextTier::Heading`] tier in the theme's text
     /// color.
-    pub fn heading(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Heading).color(color)
+    pub fn heading(mut self) -> Self {
+        self.color_role = Some(RichLabelColorRole::Primary);
+        self.tier(TextTier::Heading)
     }
 
     /// Reading text: the [`TextTier::Body`] tier in the theme's text color.
-    pub fn body(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text;
-        self.tier(TextTier::Body).color(color)
+    pub fn body(mut self) -> Self {
+        self.color_role = Some(RichLabelColorRole::Primary);
+        self.tier(TextTier::Body)
     }
 
     /// Secondary description: the [`TextTier::Caption`] tier in the theme's
     /// secondary text color.
-    pub fn caption(self) -> Self {
-        let color = ThemeContext::current_theme().colors().text_secondary;
-        self.tier(TextTier::Caption).color(color)
+    pub fn caption(mut self) -> Self {
+        self.color_role = Some(RichLabelColorRole::Secondary);
+        self.tier(TextTier::Caption)
     }
 
     /// Sets the base text color. Spans without a color override use this.
@@ -178,23 +188,42 @@ impl RichLabel {
             return View::new();
         }
 
+        let explicit_theme = self.theme_data.is_some();
         let theme_data = self
             .theme_data
             .unwrap_or_else(|| RichLabelThemeData::from_theme(&*ThemeContext::current_theme()));
         let td = &theme_data;
-        let base_size = self.font_size.unwrap_or(td.font.size);
-        let base_color = self.color.unwrap_or(td.text_color);
-        let line_height = self
-            .line_height
-            .unwrap_or_else(|| td.font.with_size(base_size).line_height);
+        let base_color = if let Some(color) = self.color {
+            color
+        } else if let Some(inks) = crate::theme::current_selection_inks() {
+            match self.color_role {
+                Some(RichLabelColorRole::Secondary) => inks.secondary,
+                Some(RichLabelColorRole::Primary) | None => inks.primary,
+            }
+        } else {
+            match self.color_role {
+                Some(RichLabelColorRole::Secondary) => td.secondary_color,
+                Some(RichLabelColorRole::Primary) | None => td.text_color,
+            }
+        };
 
-        View::new()
+        let mut view = View::new()
             .rich_text(self.content)
-            .font_size(base_size)
             .text_color(base_color)
-            .line_height(line_height)
             .text_overflow(self.overflow)
-            .style(Style::new().pointer_events(self.selectable))
+            .style(Style::new().pointer_events(self.selectable));
+
+        if explicit_theme || self.font_size.is_some() || self.line_height.is_some() {
+            let base_size = self.font_size.unwrap_or(td.font.size);
+            let line_height = self
+                .line_height
+                .unwrap_or_else(|| td.font.with_size(base_size).line_height);
+            view = view.font_size(base_size).line_height(line_height);
+        } else {
+            view = view.text_tier(TextTier::Body);
+        }
+
+        view
     }
 }
 

@@ -153,6 +153,7 @@ struct TableThemeColors {
     hover_bg: Color,
     selected_bg: Color,
     selected_text: Color,
+    selected_secondary_text: Color,
 
     // General
     text_color: Color,
@@ -172,7 +173,7 @@ impl TableThemeColors {
         let t = theme.table();
         let list = theme.list();
         let focus = theme.focus_ring();
-        let (selected_bg, selected_text) = list.resolved_selection(colors);
+        let (selected_bg, selected_inks) = list.resolved_selection_with_secondary(colors);
 
         Self {
             header_bg: t.header_background.unwrap_or(colors.surface),
@@ -194,7 +195,8 @@ impl TableThemeColors {
 
             hover_bg: list.hover_background.unwrap_or(colors.hover_overlay),
             selected_bg,
-            selected_text,
+            selected_text: selected_inks.primary,
+            selected_secondary_text: selected_inks.secondary,
 
             text_color: colors.text,
             cell_font: theme.text_style(t.cell_text),
@@ -538,6 +540,12 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
                 };
 
                 let mut cells: Vec<View> = Vec::with_capacity(num_cols * 2);
+                let _selection_ink_guard = is_selected.then(|| {
+                    crate::theme::enter_selection_ink_scope(crate::theme::SelectionInks {
+                        primary: tc.selected_text,
+                        secondary: tc.selected_secondary_text,
+                    })
+                });
                 for (col_idx, &w) in col_widths.iter().enumerate() {
                     let cell_content = render_cell(&item.data, col_idx, is_selected);
                     let cell_text_color = if is_selected {
@@ -557,9 +565,9 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
                                 .align(AlignItems::Center)
                                 .overflow(Overflow::Hidden)
                                 .text_color(cell_text_color)
+                                .typography(tc.cell_font)
                                 .pointer_events(false),
                         )
-                        .typography(tc.cell_font)
                         .role(Role::Cell)
                         .child(cell_content);
 
