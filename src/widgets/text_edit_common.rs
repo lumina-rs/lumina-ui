@@ -5,6 +5,7 @@ use lumina::text::{
     TextEditAction, line_end, line_start, next_grapheme, next_word, prev_grapheme, prev_word,
 };
 use lumina::{Color, EventResult, ImeEvent, Key, Modifiers, Radius, Style};
+use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::{Gloss, TextFieldVariant};
 use crate::widgets::text_input::TextFieldState;
@@ -517,31 +518,49 @@ fn cursor_vertical(text: &str, cursor: usize, text_key: &str, direction: Vertica
     })
 }
 
-/// Move cursor up one logical line, preserving column.
+/// Move cursor up one logical line, preserving grapheme column.
 pub(crate) fn cursor_up_logical(text: &str, cursor: usize) -> usize {
     let start = line_start(text, cursor);
     if start == 0 {
         return cursor;
     }
-    let prev_line_end = start - 1;
-    let prev_line_start = line_start(text, prev_line_end);
-    let col = cursor - start;
-    let prev_line_len = prev_line_end - prev_line_start;
-    prev_line_start + col.min(prev_line_len)
+    let prev_line_start = line_start(text, start - 1);
+    let prev_line_end = line_end(text, prev_line_start);
+    let col = text
+        .get(start..cursor.min(text.len()))
+        .map_or(0, |s| s.graphemes(true).count());
+    advance_graphemes(text, prev_line_start, prev_line_end, col)
 }
 
-/// Move cursor down one logical line, preserving column.
+/// Move cursor down one logical line, preserving grapheme column.
 pub(crate) fn cursor_down_logical(text: &str, cursor: usize) -> usize {
     let start = line_start(text, cursor);
     let end = line_end(text, cursor);
     if end >= text.len() {
         return cursor;
     }
-    let next_line_start = end + 1;
+    let next_line_start = if text.as_bytes().get(end..end + 2) == Some(b"\r\n") {
+        end + 2
+    } else {
+        (end + 1).min(text.len())
+    };
     let next_line_end = line_end(text, next_line_start);
-    let col = cursor - start;
-    let next_line_len = next_line_end - next_line_start;
-    next_line_start + col.min(next_line_len)
+    let col = text
+        .get(start..cursor.min(text.len()))
+        .map_or(0, |s| s.graphemes(true).count());
+    advance_graphemes(text, next_line_start, next_line_end, col)
+}
+
+/// Advances `col` extended grapheme clusters from `line_start`, stopping at `line_end`.
+fn advance_graphemes(text: &str, line_start: usize, line_end: usize, col: usize) -> usize {
+    let Some(slice) = text.get(line_start..line_end) else {
+        return line_start;
+    };
+    let mut offset = line_start;
+    for grapheme in slice.graphemes(true).take(col) {
+        offset += grapheme.len();
+    }
+    offset
 }
 
 /// Whether a key's `Down` types a character into an editor: a character key

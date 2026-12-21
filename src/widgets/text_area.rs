@@ -1147,6 +1147,29 @@ mod tests {
     }
 
     #[test]
+    fn cursor_up_down_respects_multibyte_graphemes_and_crlf() {
+        // ZWJ family emoji is 25 UTF-8 bytes but 1 grapheme cluster.
+        let text = "Initial\nS👨‍👩‍👧‍👦\ncond line";
+        let end_of_last = text.len();
+        let up = cursor_up_logical(text, end_of_last);
+        assert!(text.is_char_boundary(up));
+        assert_eq!(&text[8..up], "S👨‍👩‍👧‍👦");
+
+        // Column 1 ("c" on line 3) moves up to after "S" (before the emoji).
+        let line3_col1 = text.rfind('\n').unwrap() + 2;
+        let up1 = cursor_up_logical(text, line3_col1);
+        assert!(text.is_char_boundary(up1));
+        assert_eq!(&text[8..up1], "S");
+
+        // CRLF lines never split `\r\n` on Up/Down.
+        let crlf = "line1\r\nline2\r\nline3";
+        let down = cursor_down_logical(crlf, 5);
+        assert_eq!(down, 12);
+        let up_crlf = cursor_up_logical(crlf, 12);
+        assert_eq!(up_crlf, 5);
+    }
+
+    #[test]
     fn insert_newline_action() {
         let state = TextFieldState::new("hello");
         state.with_field(|f| f.set_cursor(5));

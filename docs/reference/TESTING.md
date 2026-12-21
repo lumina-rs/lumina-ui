@@ -116,3 +116,10 @@ Rather than gating CI on noisy wall-clock timings, `lumina-ui` ships two determi
 
 - `cargo test --features test-harness --test alloc_budgets -- --test-threads=1` — uses `dhat` (zero `unsafe` in crate code) to enforce 0-allocation idle frames and `O(1)` scroll-tick allocations across 200 vs. 10,000 `virtual_list` rows.
 - `cargo test --features test-harness --test complexity_budgets` — enforces `O(visible_rows)` view materialization and quad count invariance across 200 vs. 50,000 rows for `virtual_list`, `table`, and virtualized `tree_view`, plus zero-rebuild idle quiescence.
+
+## Stateful Property Tests (`proptest`)
+
+`lumina-ui` runs two stateful property-testing suites in `ci.yml` (tuned to finish in < 1 s in debug mode on CI and overrideable via `PROPTEST_CASES=10000` for deep local soaks):
+
+- `cargo test --features test-harness --test proptest_text_edit` — randomized Unicode/CJK/RTL/combining/ZWJ text edits, IME preedit/commit/cancel, `TextArea` wrap resizes, `TextInput` undo/redo symmetry, password AccessKit non-leak + Copy/Cut swallowing, `NumberInput` finiteness/clamping, and `UndoManager` history cap invariants.
+- `cargo test --features test-harness --test proptest_reactive_seams` — randomized `component()` partial rebuilds, `Modal`/`Popover` open/close churn, `Tab`/`Shift+Tab`/`Escape`, and pointer dispatch verifying finite bounds and zero leaked overlays at teardown.

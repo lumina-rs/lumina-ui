@@ -119,6 +119,8 @@ png = "0.18"
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # Safe zero-`unsafe` global counting allocator for deterministic CI allocation budgets.
 dhat = "0.3"
+# Stateful property testing for text/IME/Unicode and reactive+overlay seams.
+proptest = "1.11"
 
 [features]
 # The default desktop experience — mirrors what lumina's own default feature
@@ -394,6 +396,14 @@ required-features = ["test-harness"]
 [[test]]
 name = "complexity_budgets"
 required-features = ["test-harness"]
+
+[[test]]
+name = "proptest_text_edit"
+required-features = ["test-harness"]
+
+[[test]]
+name = "proptest_reactive_seams"
+required-features = ["test-harness", "overlays"]
 
 [[bench]]
 name = "tree_view_bench"
