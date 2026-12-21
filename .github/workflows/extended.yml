@@ -64,6 +64,8 @@ jobs:
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --no-default-features --features test-harness
         env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --features test-harness-gpu --test test_harness_gpu_suite
+        env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --features testing
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --no-default-features --features embedded
@@ -146,9 +148,16 @@ jobs:
           curl -fsSL https://github.com/trunk-rs/trunk/releases/download/v0.21.14/trunk-x86_64-unknown-linux-gnu.tar.gz \
             | tar -xz -C "$HOME/.cargo/bin" trunk
 
-      - name: Trunk-build the form demo (runs wasm-bindgen)
-        run: trunk build
+      - name: Trunk-build the form demo with browser DevTools (runs wasm-bindgen)
+        run: trunk build --features devtools
         working-directory: examples/form_demo_web
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run headless Chrome WebGPU, WebIme, A11y & WasmDevToolsClient E2E
+        run: node scripts/web_e2e.mjs examples/form_demo_web/dist
 
   android:
     runs-on: ubuntu-latest

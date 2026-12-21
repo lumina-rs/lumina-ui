@@ -163,3 +163,8 @@ Rather than gating CI on noisy wall-clock timings, `lumina-ui` ships two determi
 
 - `cargo test --features markdown,serde --test fuzz_corpus_replay` — replays the checked-in `fuzz/corpus/fuzz_markdown_and_theme/` seeds through `markdown(...)` and `ThemeConfig::{from_toml, from_json}` on stable CI.
 - `.github/workflows/fuzz.yml` runs nightly `cargo-fuzz` (`libFuzzer` + AddressSanitizer) on `fuzz_markdown_and_theme`; `fuzz/` is isolated in its own workspace and excluded from published crates.io tarballs.
+
+## GPU Visual & Headless Browser E2E CI
+
+- **Software-GPU visual & `test-harness-gpu` CI (`.github/workflows/visual.yml`):** runs `visual`, `test_harness_gpu_suite`, and `headless_png` on Mesa lavapipe (`LUMINA_ADAPTER=llvmpipe`) under `cargo-nextest` on every push and PR, uploading `target/render-mismatch/` artifacts on failure.
+- **Headless Chrome WASM E2E (`scripts/web_e2e.mjs`, `.github/workflows/extended.yml`):** builds `examples/form_demo_web` with `trunk build --features devtools` and drives it in real headless Chrome (WebGPU/SwiftShader + CDP) to verify `<canvas>` mount, `WasmDevToolsClient` reverse-connect + live `WidgetSnapshot`, `WebAccessibilityBridge` ARIA DOM nodes, `WebIme` focus + `ImeFieldIdentity` + ASCII/IME commit, `InjectInput` acknowledgements, and async WebGPU `CaptureScreenshot` PNG readback with zero JS/WASM errors.

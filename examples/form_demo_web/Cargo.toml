@@ -9,6 +9,10 @@ publish = false
 # Exclude from the parent workspace
 [workspace]
 
+[features]
+# Opt-in reverse-connect browser DevTools client (used by `scripts/web_e2e.mjs` and Live Connect).
+devtools = ["lumina-ui/devtools"]
+
 [dependencies]
 # The demo builds its scene out of lumina-ui's example_scenes module, which
 # is not a default feature.

@@ -10,6 +10,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -68,12 +69,18 @@ jobs:
       # every installed driver that found no GPU, here all of Mesa's but
       # lavapipe, and a thread naming an object at that moment walks the
       # freed entries and takes SIGSEGV. Ubuntu 26.04 ships loader 1.4.341.
-      - name: Run visual tests
-        run: cargo nextest run --features testing --test visual --no-fail-fast
+      - name: Run visual, GPU TestHarness, and headless PNG tests
+        run: >-
+          cargo nextest run --features testing
+          --test visual
+          --test test_harness_gpu_suite
+          --test headless_png
+          --no-fail-fast
         env:
           # The runner has no GPU: Mesa's software rasterizer.
           LIBGL_ALWAYS_SOFTWARE: 1
           GALLIUM_DRIVER: llvmpipe
+          LUMINA_ADAPTER: llvmpipe
 
       # A failing reftest writes its reference, its render and their diff
       # under target/render-mismatch/<name>/.
