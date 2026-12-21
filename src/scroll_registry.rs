@@ -148,8 +148,14 @@ impl ScrollContainer {
     }
 }
 
+#[derive(Clone)]
+struct RegisteredScroll {
+    container: ScrollContainer,
+    in_overlay: bool,
+}
+
 thread_local! {
-    static CONTAINERS: RefCell<HashMap<String, ScrollContainer>> = RefCell::new(HashMap::new());
+    static CONTAINERS: RefCell<HashMap<String, RegisteredScroll>> = RefCell::new(HashMap::new());
 }
 
 /// Registers a scroll container under its viewport key, replacing any
@@ -161,8 +167,51 @@ thread_local! {
 /// carries `Overflow::Scroll`.
 pub fn register_scroll_container(container: ScrollContainer) {
     CONTAINERS.with(|cell| {
-        cell.borrow_mut()
-            .insert(container.viewport_key.clone(), container);
+        let mut map = cell.borrow_mut();
+        let in_overlay = map
+            .get(&container.viewport_key)
+            .is_some_and(|existing| existing.in_overlay);
+        map.insert(
+            container.viewport_key.clone(),
+            RegisteredScroll {
+                container,
+                in_overlay,
+            },
+        );
+    });
+}
+
+/// Evicts registered scroll containers whose viewport keys are no longer
+/// present in the active tree or overlay trees.
+///
+/// Called by [`crate::component::sync_with_tree`] on full tree updates,
+/// partial component patches, and runner teardown so unmounted dynamic
+/// `scroll_view` containers do not accumulate in the thread-local registry or
+/// continue ticking physics after unmount.
+pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
+    CONTAINERS.with(|cell| {
+        cell.borrow_mut().retain(|k, _| present(k.as_str()));
+    });
+}
+
+/// Synchronises scroll containers mounted inside overlay trees after overlay
+/// layout, evicting overlay scroll containers once their overlay unmounts
+/// without touching main-tree containers.
+#[cfg(any(
+    feature = "app-runner",
+    feature = "test-harness",
+    all(test, feature = "overlays")
+))]
+pub(crate) fn sync_overlay_with_tree<P: Fn(&str) -> bool>(in_overlay_tree: P) {
+    CONTAINERS.with(|cell| {
+        cell.borrow_mut().retain(|k, entry| {
+            if in_overlay_tree(k.as_str()) {
+                entry.in_overlay = true;
+                true
+            } else {
+                !entry.in_overlay
+            }
+        });
     });
 }
 
@@ -175,16 +224,20 @@ pub(crate) fn update_scroll_chrome(
     fades: Vec<BarFade>,
 ) {
     CONTAINERS.with(|cell| {
-        if let Some(container) = cell.borrow_mut().get_mut(viewport_key) {
-            container.thumbs = thumbs;
-            container.fades = fades;
+        if let Some(entry) = cell.borrow_mut().get_mut(viewport_key) {
+            entry.container.thumbs = thumbs;
+            entry.container.fades = fades;
         }
     });
 }
 
 /// Looks up a registered scroll container's state signal by viewport key.
 pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
-    CONTAINERS.with(|cell| cell.borrow().get(viewport_key).map(|c| c.signal().clone()))
+    CONTAINERS.with(|cell| {
+        cell.borrow()
+            .get(viewport_key)
+            .map(|entry| entry.container.signal().clone())
+    })
 }
 
 /// Looks up the controller registered under `viewport_key`.
@@ -195,15 +248,15 @@ pub fn scroll_container_controller(viewport_key: &str) -> Option<ScrollControlle
     CONTAINERS.with(|cell| {
         cell.borrow()
             .get(viewport_key)
-            .map(|c| c.controller.clone())
+            .map(|entry| entry.container.controller.clone())
     })
 }
 
 /// Advances every registered container's physics and scrollbar fades by `dt`.
 ///
 /// The runner calls this inside its fixed-rate tick loop, before the app's
-/// own `on_tick` callbacks. A container no longer in the tree ticks an idle
-/// Scroller, which changes nothing.
+/// own `on_tick` callbacks. Unmounted containers are evicted on tree sync
+/// (`sync_components` / runner teardown).
 pub fn drive_physics(dt: f32) {
     for container in snapshot() {
         container.controller.tick(dt);
@@ -214,14 +267,23 @@ pub fn drive_physics(dt: f32) {
 /// touching signals: a `set` runs dependent effects synchronously, which may
 /// build and re-register.
 fn snapshot() -> Vec<ScrollContainer> {
-    CONTAINERS.with(|cell| cell.borrow().values().cloned().collect())
+    CONTAINERS.with(|cell| {
+        cell.borrow()
+            .values()
+            .map(|entry| entry.container.clone())
+            .collect()
+    })
 }
 
 /// Whether any registered container still has physics or a fade to run, so
 /// the runner keeps ticking at the physics rate instead of sleeping on the
 /// frame after an input event.
 pub fn any_animating() -> bool {
-    CONTAINERS.with(|cell| cell.borrow().values().any(|c| c.controller.is_animating()))
+    CONTAINERS.with(|cell| {
+        cell.borrow()
+            .values()
+            .any(|entry| entry.container.controller.is_animating())
+    })
 }
 
 /// Translates every registered container's content node and thumbs in
@@ -410,7 +472,11 @@ fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
 
 #[cfg(any(feature = "app-runner", feature = "test-harness", test))]
 pub(crate) fn snap_container_by_key(tree: &mut ViewTree, viewport_key: &str) {
-    let container = CONTAINERS.with(|cell| cell.borrow().get(viewport_key).cloned());
+    let container = CONTAINERS.with(|cell| {
+        cell.borrow()
+            .get(viewport_key)
+            .map(|entry| entry.container.clone())
+    });
     let Some(container) = container else {
         return;
     };
@@ -908,5 +974,43 @@ mod tests {
         let mut tree = sticky_tree("stk-guard", 50.0);
         drive_bounds_and_sync(&mut tree);
         assert_eq!(signal.get().offset(), 0.0);
+    }
+
+    #[test]
+    fn sync_components_retains_mounted_and_evicts_unmounted_scroll_containers() {
+        let kept_sig = Signal::new(ScrollState::new());
+        let kept_ctrl = vertical(&kept_sig);
+        let stale_sig = Signal::new(ScrollState::new());
+        let stale_ctrl = vertical(&stale_sig);
+        // Kick stale container into an active animation so we also verify
+        // eviction stops it from keeping `any_animating()` alive.
+        stale_sig.update(|s| s.set_velocity(240.0));
+
+        register_scroll_container(
+            ScrollContainer::new("gc-kept-viewport", &kept_ctrl).content_key("gc-kept-content"),
+        );
+        register_scroll_container(
+            ScrollContainer::new("gc-stale-viewport", &stale_ctrl).content_key("gc-stale-content"),
+        );
+
+        assert!(scroll_container_signal("gc-kept-viewport").is_some());
+        assert!(scroll_container_signal("gc-stale-viewport").is_some());
+
+        // Mount only `gc-kept-viewport` in the tree; `gc-stale-viewport` is unmounted.
+        let tree = sticky_tree("gc-kept", 300.0);
+        crate::component::sync_components(&tree);
+
+        assert!(
+            scroll_container_signal("gc-kept-viewport").is_some(),
+            "mounted scroll container must survive sync_components"
+        );
+        assert!(
+            scroll_container_signal("gc-stale-viewport").is_none(),
+            "unmounted scroll container must be evicted by sync_components"
+        );
+
+        // Unmounting everything (teardown) evicts the remaining entry.
+        crate::component::sync_with_tree(|_| false);
+        assert!(scroll_container_signal("gc-kept-viewport").is_none());
     }
 }

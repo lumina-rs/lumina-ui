@@ -356,6 +356,7 @@ pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
         });
         reg.stores.retain(|k, _| reg.components.contains_key(k));
     });
+    crate::scroll_registry::sync_with_tree(&present);
 }
 
 fn tree_or_overlay_has_key(tree: &ViewTree, key: &str) -> bool {
@@ -509,6 +510,7 @@ pub(crate) fn sync_overlay_components(tree: &ViewTree) {
         });
         reg.stores.retain(|k, _| reg.components.contains_key(k));
     });
+    crate::scroll_registry::sync_overlay_with_tree(|k| overlay_has_key(tree, k));
 }
 
 /// Returns the number of live components. Test-only.
