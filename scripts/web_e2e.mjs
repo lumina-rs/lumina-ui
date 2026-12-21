@@ -606,18 +606,30 @@ async function main() {
       button: "left",
       clickCount: 1,
     });
-    await sleep(250);
-
-    const imeFocusInfo = await cdp.evaluate(`(() => {
-      const active = document.activeElement;
-      const hiddenTwins = document.querySelectorAll('[role="textbox"][aria-hidden="true"]').length;
-      return {
-        tag: active ? active.tagName.toLowerCase() : null,
-        ariaLabel: active ? active.getAttribute("aria-label") : null,
-        placeholder: active ? active.getAttribute("placeholder") : null,
-        hiddenTwins,
-      };
-    })()`);
+    // Poll until both WebIme has focused `<input>`/`<textarea>` AND the next
+    // frame's WebAccessibilityBridge publish has hidden the shadow twin (SwiftShader
+    // CPU frames can take >250 ms on CI runners).
+    let imeFocusInfo = null;
+    const focusDeadline = Date.now() + 15_000;
+    while (Date.now() < focusDeadline) {
+      imeFocusInfo = await cdp.evaluate(`(() => {
+        const active = document.activeElement;
+        const hiddenTwins = document.querySelectorAll('[role="textbox"][aria-hidden="true"]').length;
+        return {
+          tag: active ? active.tagName.toLowerCase() : null,
+          ariaLabel: active ? active.getAttribute("aria-label") : null,
+          placeholder: active ? active.getAttribute("placeholder") : null,
+          hiddenTwins,
+        };
+      })()`);
+      if (
+        (imeFocusInfo.tag === "input" || imeFocusInfo.tag === "textarea") &&
+        imeFocusInfo.hiddenTwins >= 1
+      ) {
+        break;
+      }
+      await sleep(150);
+    }
     assert(
       imeFocusInfo.tag === "input" || imeFocusInfo.tag === "textarea",
       `Expected WebIme to focus an <input>/<textarea> after clicking text field, got: ${JSON.stringify(imeFocusInfo)}`,
