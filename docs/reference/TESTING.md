@@ -109,3 +109,10 @@ fn toggle_changes_rendered_pixels() -> Result<(), TestError> {
 - `compare_renders(name, &actual, &reference, fuzz)` compares two frames rendered in the same run on the same GPU (no stored reference PNGs).
 - `capture_for_review(name, &frame)` writes frames when `LUMINA_RENDER_DIR` is set (used by `scripts/review_renders.sh`).
 - `TestHarness::from_app_gpu(builder)` also invokes `AppBuilder::on_setup` with a headless `SetupContext`.
+
+## Deterministic Performance & Complexity Gates
+
+Rather than gating CI on noisy wall-clock timings, `lumina-ui` ships two deterministic CPU-only regression suites in `ci.yml`:
+
+- `cargo test --features test-harness --test alloc_budgets -- --test-threads=1` — uses `dhat` (zero `unsafe` in crate code) to enforce 0-allocation idle frames and `O(1)` scroll-tick allocations across 200 vs. 10,000 `virtual_list` rows.
+- `cargo test --features test-harness --test complexity_budgets` — enforces `O(visible_rows)` view materialization and quad count invariance across 200 vs. 50,000 rows for `virtual_list`, `table`, and virtualized `tree_view`, plus zero-rebuild idle quiescence.
