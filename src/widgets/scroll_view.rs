@@ -825,6 +825,7 @@ impl ScrollViewBuilder {
                 Some(prefix) => format!("{prefix}-scroll-glow").into(),
                 None => crate::widgets::claim_scoped_key("scroll-glow", None).into(),
             };
+            let glow_key_for_children = glow_key.clone();
             Some(crate::component(glow_key, move || {
                 let glow = Computed::new({
                     let scroll = scroll_signal.clone();
@@ -846,38 +847,44 @@ impl ScrollViewBuilder {
                         let glow_h = viewport_height * GLOW_HEIGHT_FRACTION;
                         if glow_top > 0.0 {
                             glow_children.push(
-                                View::new().key("glow-top").style(
-                                    Style::new()
-                                        .position(Position::Absolute)
-                                        .top(0.0)
-                                        .left(0.0)
-                                        .right(0.0)
-                                        .height(glow_h)
-                                        .gradient(
-                                            glow_color.with_alpha(glow_color.a * glow_top),
-                                            Color::TRANSPARENT,
-                                        )
-                                        .gradient_angle_degrees(90.0)
-                                        .pointer_events(false),
-                                ),
+                                View::new()
+                                    .key(format!("{glow_key_for_children}-top"))
+                                    .a11y_hidden(true)
+                                    .style(
+                                        Style::new()
+                                            .position(Position::Absolute)
+                                            .top(0.0)
+                                            .left(0.0)
+                                            .right(0.0)
+                                            .height(glow_h)
+                                            .gradient(
+                                                glow_color.with_alpha(glow_color.a * glow_top),
+                                                Color::TRANSPARENT,
+                                            )
+                                            .gradient_angle_degrees(90.0)
+                                            .pointer_events(false),
+                                    ),
                             );
                         }
                         if glow_bottom > 0.0 {
                             glow_children.push(
-                                View::new().key("glow-bottom").style(
-                                    Style::new()
-                                        .position(Position::Absolute)
-                                        .bottom(0.0)
-                                        .left(0.0)
-                                        .right(0.0)
-                                        .height(glow_h)
-                                        .gradient(
-                                            Color::TRANSPARENT,
-                                            glow_color.with_alpha(glow_color.a * glow_bottom),
-                                        )
-                                        .gradient_angle_degrees(90.0)
-                                        .pointer_events(false),
-                                ),
+                                View::new()
+                                    .key(format!("{glow_key_for_children}-bottom"))
+                                    .a11y_hidden(true)
+                                    .style(
+                                        Style::new()
+                                            .position(Position::Absolute)
+                                            .bottom(0.0)
+                                            .left(0.0)
+                                            .right(0.0)
+                                            .height(glow_h)
+                                            .gradient(
+                                                Color::TRANSPARENT,
+                                                glow_color.with_alpha(glow_color.a * glow_bottom),
+                                            )
+                                            .gradient_angle_degrees(90.0)
+                                            .pointer_events(false),
+                                    ),
                             );
                         }
                     }
@@ -885,41 +892,48 @@ impl ScrollViewBuilder {
                         let glow_w = viewport_width * GLOW_HEIGHT_FRACTION;
                         if glow_left > 0.0 {
                             glow_children.push(
-                                View::new().key("glow-left").style(
-                                    Style::new()
-                                        .position(Position::Absolute)
-                                        .top(0.0)
-                                        .left(0.0)
-                                        .bottom(0.0)
-                                        .width(glow_w)
-                                        .gradient(
-                                            glow_color.with_alpha(glow_color.a * glow_left),
-                                            Color::TRANSPARENT,
-                                        )
-                                        .pointer_events(false),
-                                ),
+                                View::new()
+                                    .key(format!("{glow_key_for_children}-left"))
+                                    .a11y_hidden(true)
+                                    .style(
+                                        Style::new()
+                                            .position(Position::Absolute)
+                                            .top(0.0)
+                                            .left(0.0)
+                                            .bottom(0.0)
+                                            .width(glow_w)
+                                            .gradient(
+                                                glow_color.with_alpha(glow_color.a * glow_left),
+                                                Color::TRANSPARENT,
+                                            )
+                                            .pointer_events(false),
+                                    ),
                             );
                         }
                         if glow_right > 0.0 {
                             glow_children.push(
-                                View::new().key("glow-right").style(
-                                    Style::new()
-                                        .position(Position::Absolute)
-                                        .top(0.0)
-                                        .right(0.0)
-                                        .bottom(0.0)
-                                        .width(glow_w)
-                                        .gradient(
-                                            Color::TRANSPARENT,
-                                            glow_color.with_alpha(glow_color.a * glow_right),
-                                        )
-                                        .pointer_events(false),
-                                ),
+                                View::new()
+                                    .key(format!("{glow_key_for_children}-right"))
+                                    .a11y_hidden(true)
+                                    .style(
+                                        Style::new()
+                                            .position(Position::Absolute)
+                                            .top(0.0)
+                                            .right(0.0)
+                                            .bottom(0.0)
+                                            .width(glow_w)
+                                            .gradient(
+                                                Color::TRANSPARENT,
+                                                glow_color.with_alpha(glow_color.a * glow_right),
+                                            )
+                                            .pointer_events(false),
+                                    ),
                             );
                         }
                     }
                 }
                 View::new()
+                    .a11y_hidden(true)
                     .style(
                         Style::new()
                             .position(Position::Absolute)
@@ -2436,6 +2450,60 @@ mod tests {
         assert_ne!(
             b_keys[0], b_keys[1],
             "sibling unprefixed scroll views in the same scope must get distinct viewport keys"
+        );
+    }
+
+    #[test]
+    fn overscroll_glow_views_are_scoped_per_scroll_view_and_a11y_hidden() {
+        crate::widgets::reset_widget_keys();
+
+        let make_glowing_state = || {
+            let mut s = ScrollState::new();
+            s.set_vertical_bounds(1000.0, 200.0);
+            s.set_overscroll_mode(lumina::OverscrollMode::Glow);
+            // Overscroll past top edge (negative delta at offset 0) to activate top glow.
+            s.apply_delta(-60.0, false, lumina::ScrollPhase::Unknown);
+            assert!(s.glow_vertical().0 > 0.0, "expected active top glow");
+            Signal::new(s)
+        };
+
+        let s1 = make_glowing_state();
+        let s2 = make_glowing_state();
+
+        let root = View::new()
+            .child(
+                scroll_view(View::new())
+                    .scroll(&s1)
+                    .overscroll(ScrollOverscroll::Glow)
+                    .key_prefix("left-pane")
+                    .build(),
+            )
+            .child(
+                scroll_view(View::new())
+                    .scroll(&s2)
+                    .overscroll(ScrollOverscroll::Glow)
+                    .key_prefix("right-pane")
+                    .build(),
+            );
+
+        let mut glow_keys = Vec::new();
+        let mut stack = vec![&root];
+        while let Some(v) = stack.pop() {
+            if let Some(k) = v.get_key()
+                && k.ends_with("-scroll-glow-top")
+            {
+                assert!(
+                    v.a11y().hidden,
+                    "decorative overscroll glow view {k} should be a11y_hidden"
+                );
+                glow_keys.push(k.to_string());
+            }
+            stack.extend(v.child_views().iter());
+        }
+        glow_keys.sort();
+        assert_eq!(
+            glow_keys,
+            vec!["left-pane-scroll-glow-top", "right-pane-scroll-glow-top"]
         );
     }
 }
