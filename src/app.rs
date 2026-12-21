@@ -44,11 +44,14 @@ use winit::window::Window;
 use crate::overlay::StandardResolver;
 use crate::theme::ThemeContext;
 
-#[cfg(all(feature = "devtools", not(target_os = "android")))]
+#[cfg(all(
+    feature = "devtools",
+    not(any(target_os = "android", target_os = "ios"))
+))]
 mod devtools_highlight;
 #[cfg(all(
     feature = "devtools",
-    not(any(target_arch = "wasm32", target_os = "android"))
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 type DevToolsHandle = lumina_devtools::DevToolsServer;
 #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
@@ -2038,7 +2041,8 @@ impl AppBuilder {
         #[cfg(all(
             not(feature = "devtools"),
             not(target_arch = "wasm32"),
-            not(target_os = "android")
+            not(target_os = "android"),
+            not(target_os = "ios")
         ))]
         {
             use std::str::FromStr;
@@ -2059,7 +2063,7 @@ impl AppBuilder {
 
         #[cfg(all(
             feature = "headless",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
         if let Some(snap) = headless::SnapConfig::from_args_and_env()? {
             return self.run_headless(snap);
@@ -2073,6 +2077,9 @@ impl AppBuilder {
             use winit::platform::macos::EventLoopBuilderExtMacOS;
             EventLoop::builder().with_default_menu(false).build()?
         };
+        #[cfg(target_os = "ios")]
+        lumina::platform::ios::install_scene_lifecycle_bridge();
+
         #[cfg(not(target_os = "macos"))]
         let event_loop = EventLoop::new()?;
 
@@ -2203,20 +2210,32 @@ impl AppBuilder {
             #[cfg(not(target_arch = "wasm32"))]
             main_thread_rx: main_rx,
             _build_effect: None,
-            #[cfg(all(feature = "devtools", not(target_os = "android")))]
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_os = "android", target_os = "ios"))
+            ))]
             devtools: None,
-            #[cfg(all(feature = "devtools", not(target_os = "android")))]
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_os = "android", target_os = "ios"))
+            ))]
             devtools_port: self.devtools_port,
             #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
             devtools_url: self.devtools_url,
             #[cfg(all(
                 feature = "devtools",
-                not(any(target_arch = "wasm32", target_os = "android"))
+                not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
             ))]
             devtools_window: Arc::new(std::sync::Mutex::new(None)),
-            #[cfg(all(feature = "devtools", not(target_os = "android")))]
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_os = "android", target_os = "ios"))
+            ))]
             pending_frame_capture: Arc::new(std::sync::Mutex::new(None)),
-            #[cfg(all(feature = "devtools", not(target_os = "android")))]
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_os = "android", target_os = "ios"))
+            ))]
             devtools_highlight: devtools_highlight::DevToolsHighlightState::new(),
             #[cfg(all(feature = "devtools", feature = "inspector"))]
             last_broadcast_selection: None,
@@ -2324,7 +2343,9 @@ pub fn app(title: impl Into<String>) -> AppBuilder {
 struct RunnerState {
     // Config
     title: String,
+    #[cfg_attr(target_os = "ios", allow(dead_code))]
     width: u32,
+    #[cfg_attr(target_os = "ios", allow(dead_code))]
     height: u32,
     min_width: Option<u32>,
     min_height: Option<u32>,
@@ -2429,9 +2450,15 @@ struct RunnerState {
     main_thread_rx: std::sync::mpsc::Receiver<Box<dyn FnOnce() + Send>>,
     _build_effect: Option<Effect>,
 
-    #[cfg(all(feature = "devtools", not(target_os = "android")))]
+    #[cfg(all(
+        feature = "devtools",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
     devtools: Option<DevToolsHandle>,
-    #[cfg(all(feature = "devtools", not(target_os = "android")))]
+    #[cfg(all(
+        feature = "devtools",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
     devtools_port: Option<u16>,
     #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
     devtools_url: Option<String>,
@@ -2439,12 +2466,18 @@ struct RunnerState {
     /// `suspended()` releases the old OS window cleanly.
     #[cfg(all(
         feature = "devtools",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     devtools_window: Arc<std::sync::Mutex<Option<Arc<Window>>>>,
-    #[cfg(all(feature = "devtools", not(target_os = "android")))]
+    #[cfg(all(
+        feature = "devtools",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
     pending_frame_capture: Arc<std::sync::Mutex<Option<lumina::FrameCapture>>>,
-    #[cfg(all(feature = "devtools", not(target_os = "android")))]
+    #[cfg(all(
+        feature = "devtools",
+        not(any(target_os = "android", target_os = "ios"))
+    ))]
     devtools_highlight: devtools_highlight::DevToolsHighlightState,
     #[cfg(all(feature = "devtools", feature = "inspector"))]
     last_broadcast_selection: Option<u64>,
@@ -2478,7 +2511,7 @@ impl RunnerState {
         *self.active_window.borrow_mut() = window.clone();
         #[cfg(all(
             feature = "devtools",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
         if let Ok(mut slot) = self.devtools_window.lock() {
             *slot = window.clone();
@@ -2490,9 +2523,12 @@ impl RunnerState {
     fn window_attributes(&self) -> winit::window::WindowAttributes {
         let attrs = Window::default_attributes()
             .with_title(&self.title)
-            .with_inner_size(LogicalSize::new(self.width, self.height))
             .with_maximized(self.maximized)
             .with_resizable(self.resizable.unwrap_or(true));
+        // On iOS, let UIKit / the active `UIWindowScene` own the window bounds
+        // rather than clamping the root `UIWindow` to desktop's 800×600 default.
+        #[cfg(not(target_os = "ios"))]
+        let attrs = attrs.with_inner_size(LogicalSize::new(self.width, self.height));
         if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
             attrs.with_min_inner_size(LogicalSize::new(w, h))
         } else {
@@ -3025,7 +3061,7 @@ impl RunnerState {
 
         #[cfg(all(
             feature = "devtools",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
         {
             let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
@@ -3203,6 +3239,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                         window.request_redraw();
                     }
                     Err(err) => {
+                        tracing::error!("renderer resume failed: {err}");
                         self.startup_error = Some(err.into());
                         event_loop.exit();
                     }
@@ -3218,6 +3255,7 @@ impl winit::application::ApplicationHandler for RunnerState {
             )) {
                 Ok(pair) => pair,
                 Err(err) => {
+                    tracing::error!("renderer initialization failed: {err}");
                     self.startup_error = Some(err.into());
                     event_loop.exit();
                     return;
@@ -3565,7 +3603,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // through `window_event` so they take exactly the path a
                 // real mouse does; key events enter at the renderer, since
                 // winit's key events cannot be constructed outside winit.
-                #[cfg(all(feature = "devtools", not(target_os = "android")))]
+                #[cfg(all(
+                    feature = "devtools",
+                    not(any(target_os = "android", target_os = "ios"))
+                ))]
                 if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
                     let injected = match &self.devtools {
                         Some(dt) => dt.drain_input(self.renderer.as_mut()),
@@ -3606,7 +3647,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // Drain remote inspector commands, apply live-editing overrides,
                 // and clear stale remote highlights & live overrides once all
                 // tools disconnect.
-                #[cfg(all(feature = "devtools", not(target_os = "android")))]
+                #[cfg(all(
+                    feature = "devtools",
+                    not(any(target_os = "android", target_os = "ios"))
+                ))]
                 if let Some(dt) = &self.devtools {
                     for cmd in dt.drain_inspector_commands() {
                         let selection_change = self.devtools_highlight.apply_command(&cmd);
@@ -3789,6 +3833,17 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                     // If the viewport write re-ran the build, install the
                     // fresh view now so this frame lays out the adapted tree.
+                    if self.needs_rebuild.get() {
+                        self.needs_rebuild.set(false);
+                        self.apply_pending_view();
+                    }
+                }
+
+                // Sync safe-area insets before layout so keyboard appearance/
+                // dismissal or rotation updates layouts that read
+                // `safe_area_insets()` on this exact frame with zero lag.
+                if let Some(renderer) = &self.renderer {
+                    crate::set_safe_area_insets(renderer.safe_area_insets());
                     if self.needs_rebuild.get() {
                         self.needs_rebuild.set(false);
                         self.apply_pending_view();

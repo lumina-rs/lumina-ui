@@ -270,7 +270,7 @@ pub(crate) fn apply_edit_action(
         // --- Clipboard ---
         #[cfg(all(
             feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
         TextEditAction::Copy => {
             state.with_field(|f| {
@@ -282,7 +282,7 @@ pub(crate) fn apply_edit_action(
         }
         #[cfg(all(
             feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
         TextEditAction::Cut => {
             state.with_field(|f| {
@@ -294,7 +294,7 @@ pub(crate) fn apply_edit_action(
         }
         #[cfg(all(
             feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
         TextEditAction::Paste => {
             state.with_field(|f| {
@@ -313,6 +313,7 @@ pub(crate) fn apply_edit_action(
         #[cfg(any(
             target_arch = "wasm32",
             target_os = "android",
+            target_os = "ios",
             not(feature = "clipboard")
         ))]
         TextEditAction::Copy | TextEditAction::Cut | TextEditAction::Paste => false,

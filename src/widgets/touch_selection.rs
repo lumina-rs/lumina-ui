@@ -165,7 +165,7 @@ thread_local! {
 // `-[NSPasteboard _updateTypeCacheIfNeeded]` and SIGSEGV.
 #[cfg(all(
     feature = "clipboard",
-    not(any(target_arch = "wasm32", target_os = "android"))
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 static SYSTEM_CLIPBOARD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -173,7 +173,7 @@ fn write_clipboard(text: &str) {
     FALLBACK_CLIPBOARD.with(|cell| *cell.borrow_mut() = text.to_string());
     #[cfg(all(
         feature = "clipboard",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     {
         let _guard = SYSTEM_CLIPBOARD_LOCK
@@ -188,7 +188,7 @@ fn write_clipboard(text: &str) {
 fn read_clipboard() -> Option<String> {
     #[cfg(all(
         feature = "clipboard",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     {
         let _guard = SYSTEM_CLIPBOARD_LOCK

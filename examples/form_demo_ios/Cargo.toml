@@ -1,0 +1,21 @@
+[package]
+name = "lumina-ui-form-demo-ios"
+version = "0.1.0"
+edition = "2024"
+description = "iOS Simulator and device harness for the lumina-ui form demo"
+license = "MIT OR Apache-2.0"
+publish = false
+
+# Standalone crate, not a workspace member: it targets iOS (`aarch64-apple-ios-sim`
+# and `aarch64-apple-ios`).
+[workspace]
+
+[[bin]]
+name = "lumina-form-demo-ios"
+path = "src/main.rs"
+
+[dependencies]
+lumina-ui = { path = "../..", features = ["example-scenes"] }
+lumina = { package = "lumina-engine", version = "0.2", features = ["color-fonts"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }

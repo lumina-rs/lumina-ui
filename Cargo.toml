@@ -69,10 +69,10 @@ wgpu = { version = "30.0.1", optional = true }
 pollster = { version = "1.0.1", optional = true }
 
 # Desktop-only stdout tracing subscriber (wasm logs to browser console; Android
-# logs to logcat via the app's logger). Uses `Targets` rather than `EnvFilter`
+# and iOS log via platform/app loggers). Uses `Targets` rather than `EnvFilter`
 # so every app avoids pulling `regex-automata` + `regex-syntax` + `nu-ansi-term`
 # (~400 KiB) just to parse `RUST_LOG`.
-[target.'cfg(not(any(target_arch = "wasm32", target_os = "android")))'.dependencies]
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "tracing-log"] }
 
 # DevTools WebSocket server for remote inspection (feature-gated)

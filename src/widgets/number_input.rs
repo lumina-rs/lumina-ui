@@ -1625,7 +1625,11 @@ fn should_start_editing_for(action: TextEditAction) -> bool {
     ) {
         return cfg!(all(
             feature = "clipboard",
-            not(any(target_arch = "wasm32", target_os = "android"))
+            not(any(
+                target_arch = "wasm32",
+                target_os = "android",
+                target_os = "ios"
+            ))
         ));
     }
     !matches!(

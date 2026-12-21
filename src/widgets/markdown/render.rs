@@ -569,14 +569,14 @@ fn render_copy_button(code: &str, ctx: &RenderContext) -> View {
 fn copy_code_to_clipboard(text: &str) {
     #[cfg(all(
         feature = "clipboard",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     if let Ok(mut clip) = lumina::Clipboard::new() {
         let _ = clip.set_text(text);
     }
     #[cfg(not(all(
         feature = "clipboard",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     )))]
     let _ = text;
 }

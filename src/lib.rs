@@ -653,28 +653,41 @@ pub(crate) fn read_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> 
 }
 
 // ---------------------------------------------------------------------------
-// Safe-area insets (thread-local ambient)
+// Safe-area insets (thread-local reactive ambient signal)
 // ---------------------------------------------------------------------------
 
 thread_local! {
-    static SAFE_AREA_INSETS: std::cell::Cell<lumina::api::SafeAreaInsets> =
-        const { std::cell::Cell::new(lumina::api::SafeAreaInsets::ZERO) };
+    static SAFE_AREA_INSETS: OnceCell<Signal<lumina::api::SafeAreaInsets>> =
+        const { OnceCell::new() };
+}
+
+fn safe_area_insets_signal() -> Signal<lumina::api::SafeAreaInsets> {
+    SAFE_AREA_INSETS.with(|cell| {
+        cell.get_or_init(|| Signal::new(lumina::api::SafeAreaInsets::ZERO))
+            .clone()
+    })
 }
 
 /// Sets the ambient safe-area insets (called by the app runner each frame).
+///
+/// No-ops when `insets` equals the current value so steady frames never trigger
+/// spurious rebuilds; when insets change (keyboard appear/dismiss, rotation,
+/// split-screen), any build closure that read [`safe_area_insets`] re-runs.
 pub fn set_safe_area_insets(insets: lumina::api::SafeAreaInsets) {
-    SAFE_AREA_INSETS.with(|cell| cell.set(insets));
+    let sig = safe_area_insets_signal();
+    if sig.get_untracked() != insets {
+        sig.set(insets);
+    }
 }
 
 /// Window regions obscured by platform UI, in logical pixels.
 ///
-/// The dominant producer is the on-screen keyboard on mobile web (and later
-/// native mobile targets); desktop reads all-zero. Build closures can use
-/// this to pad layouts or scroll focused content clear of the keyboard —
-/// the value updates when the keyboard appears, disappears, or the device
-/// rotates.
+/// The dominant producer is the on-screen keyboard and system bars on mobile
+/// web, Android, and iOS; desktop reads all-zero. Reading this inside a build
+/// closure creates a reactive dependency so layouts rebuild immediately when
+/// the keyboard appears or disappears, or the device rotates.
 pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
-    SAFE_AREA_INSETS.with(|cell| cell.get())
+    safe_area_insets_signal().get()
 }
 
 // ---------------------------------------------------------------------------
@@ -1750,6 +1763,54 @@ mod measured_size_tests {
         let f = clone!([a, b => c], move || *a + *c);
         assert_eq!(f(), 42);
         assert_eq!(*a + *b, 42);
+    }
+
+    #[test]
+    fn safe_area_insets_is_reactive_and_deduplicates_writes() {
+        use lumina::api::SafeAreaInsets;
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        set_safe_area_insets(SafeAreaInsets::ZERO);
+        let runs = Rc::new(Cell::new(0usize));
+        let observed = Rc::new(Cell::new(SafeAreaInsets::ZERO));
+        let _effect = lumina::Effect::new({
+            let runs = Rc::clone(&runs);
+            let observed = Rc::clone(&observed);
+            move || {
+                runs.set(runs.get() + 1);
+                observed.set(safe_area_insets());
+            }
+        });
+        assert_eq!(runs.get(), 1);
+
+        // Identical value must not re-run dependent build effects.
+        set_safe_area_insets(SafeAreaInsets::ZERO);
+        assert_eq!(runs.get(), 1);
+
+        // Keyboard opening notifies dependents immediately.
+        let kb = SafeAreaInsets {
+            top: 59.0,
+            right: 0.0,
+            bottom: 328.0,
+            left: 0.0,
+        };
+        set_safe_area_insets(kb);
+        assert_eq!(runs.get(), 2);
+        assert_eq!(observed.get(), kb);
+
+        // Keyboard dismissing notifies dependents so bottom padding shrinks back.
+        let dismissed = SafeAreaInsets {
+            top: 59.0,
+            right: 0.0,
+            bottom: 34.0,
+            left: 0.0,
+        };
+        set_safe_area_insets(dismissed);
+        assert_eq!(runs.get(), 3);
+        assert_eq!(observed.get(), dismissed);
+
+        set_safe_area_insets(SafeAreaInsets::ZERO);
     }
 }
 

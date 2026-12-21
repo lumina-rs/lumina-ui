@@ -260,7 +260,7 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         .child(pair("Zoom", zoom_select));
     #[cfg(all(
         feature = "file-dialogs",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     let row = row.child(image_button(state));
     row.child(shortcuts_popover(state))
@@ -327,7 +327,7 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
 /// open, and nothing in the workshop depends on continuous frames.
 #[cfg(all(
     feature = "file-dialogs",
-    not(any(target_arch = "wasm32", target_os = "android"))
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 fn image_button(state: &WorkshopState) -> View {
     use lumina::{FileDialog, FileDialogConfig, FileFilter};

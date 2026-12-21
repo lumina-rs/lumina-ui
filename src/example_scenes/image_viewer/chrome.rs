@@ -54,7 +54,7 @@ fn library_items(state: &ViewerState) -> Vec<ToolbarItem> {
 
     #[cfg(all(
         feature = "file-dialogs",
-        not(any(target_arch = "wasm32", target_os = "android"))
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
     {
         items.push(open_files_item(state));
@@ -404,7 +404,7 @@ fn bytes(len: usize) -> String {
 /// up, and nothing in the viewer depends on continuous frames.
 #[cfg(all(
     feature = "file-dialogs",
-    not(any(target_arch = "wasm32", target_os = "android"))
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 fn open_files_item(state: &ViewerState) -> ToolbarItem {
     use lumina::{FileDialog, FileDialogConfig, FileFilter};
@@ -422,7 +422,7 @@ fn open_files_item(state: &ViewerState) -> ToolbarItem {
 /// Adds every image file directly inside a folder.
 #[cfg(all(
     feature = "file-dialogs",
-    not(any(target_arch = "wasm32", target_os = "android"))
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 fn open_folder_item(state: &ViewerState) -> ToolbarItem {
     use lumina::{FileDialog, FileDialogConfig};
@@ -451,7 +451,7 @@ fn open_folder_item(state: &ViewerState) -> ToolbarItem {
 /// dialog per stray file.
 #[cfg(all(
     feature = "file-dialogs",
-    not(any(target_arch = "wasm32", target_os = "android"))
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
 fn add_all(state: &ViewerState, paths: &[std::path::PathBuf]) {
     use lumina::FileDialog;

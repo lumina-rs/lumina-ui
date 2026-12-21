@@ -7,7 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **iOS target support & Simulator form demo (`examples/form_demo_ios/`):** gated desktop-only runner/clipboard/file-dialog paths off `target_os = "ios"`, registered Lumina's `UIScene` lifecycle bridge in `AppBuilder::run()`, let UIKit own the root window bounds on iOS, logged renderer startup/resume errors cleanly, and added `examples/form_demo_ios/` with `run_sim.sh` and an automated 11-check XCUITest touch/scroll/IME verification harness (`run_sim_test.sh`, `uitests/`).
+
 ### Fixed
+- **Reactive `safe_area_insets()` signal & pre-layout sync (`src/lib.rs`, `src/app.rs`):** backed `safe_area_insets()` with a deduplicating reactive `Signal<SafeAreaInsets>` and synced `renderer.safe_area_insets()` before layout so mobile keyboard appearance/dismissal and rotation update `page()` bottom padding on the same frame without leaving stale keyboard space behind after dismiss.
 - **Idle-gap timer bleed in `AppRunner` (`src/app.rs`):** flush `last_timer_tick` to `now` (ticking any already-active timers first) before `dispatch_to_tree` runs on input events so a newly scheduled timer (touch long-press, hover delay, password echo) never inherits the idle sleep elapsed before the event arrived.
 - **Deferred touch focus alignment (`text_input`, `text_area`, `number_input`):** read `focused_signal().get_untracked()` on `PointerType::Touch` press so caret-tap edit-toolbar detection matches deferred touch focus.
 - **Automated Android Emulator behavioral suite (`scripts/android_emu_test.py`):** added an 11-check `adb` behavioral and adversarial touch/IME test script covering scroll-over-input, real Gboard key tap, Back dismissal, re-tap re-summon, outside blur, read-only fields, and background/resume lifecycle.
