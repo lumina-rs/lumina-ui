@@ -19,6 +19,7 @@ exclude = [
     "AGENTS.md",
     "clippy.toml",
     "docs/",
+    "fuzz/",
     "scripts/",
 ]
 
@@ -404,6 +405,10 @@ required-features = ["test-harness"]
 [[test]]
 name = "proptest_reactive_seams"
 required-features = ["test-harness", "overlays"]
+
+[[test]]
+name = "fuzz_corpus_replay"
+required-features = ["markdown", "serde"]
 
 [[bench]]
 name = "tree_view_bench"

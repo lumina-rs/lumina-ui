@@ -1,0 +1,21 @@
+[package]
+name = "lumina-ui-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+lumina-ui = { path = "..", default-features = false, features = ["markdown", "serde", "default-fonts"] }
+
+[[bin]]
+name = "fuzz_markdown_and_theme"
+path = "fuzz_targets/fuzz_markdown_and_theme.rs"
+test = false
+doc = false
+bench = false

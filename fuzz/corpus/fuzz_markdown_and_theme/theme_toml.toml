@@ -1,0 +1,6 @@
+name = "FuzzTheme"
+base = "light"
+
+[colors]
+primary = "#2563EB"
+background = "#FFFFFF"

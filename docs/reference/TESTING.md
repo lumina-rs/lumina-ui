@@ -123,3 +123,8 @@ Rather than gating CI on noisy wall-clock timings, `lumina-ui` ships two determi
 
 - `cargo test --features test-harness --test proptest_text_edit` — randomized Unicode/CJK/RTL/combining/ZWJ text edits, IME preedit/commit/cancel, `TextArea` wrap resizes, `TextInput` undo/redo symmetry, password AccessKit non-leak + Copy/Cut swallowing, `NumberInput` finiteness/clamping, and `UndoManager` history cap invariants.
 - `cargo test --features test-harness --test proptest_reactive_seams` — randomized `component()` partial rebuilds, `Modal`/`Popover` open/close churn, `Tab`/`Shift+Tab`/`Escape`, and pointer dispatch verifying finite bounds and zero leaked overlays at teardown.
+
+## Fuzzing & Regression Corpus Replay
+
+- `cargo test --features markdown,serde --test fuzz_corpus_replay` — replays the checked-in `fuzz/corpus/fuzz_markdown_and_theme/` seeds through `markdown(...)` and `ThemeConfig::{from_toml, from_json}` on stable CI.
+- `.github/workflows/fuzz.yml` runs nightly `cargo-fuzz` (`libFuzzer` + AddressSanitizer) on `fuzz_markdown_and_theme`; `fuzz/` is isolated in its own workspace and excluded from published crates.io tarballs.
