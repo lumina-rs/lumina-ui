@@ -271,14 +271,16 @@ function startDevToolsWsServer() {
         waitForConnect(timeoutMs = TIMEOUT_MS) {
           if (activeSocket) return Promise.resolve();
           return new Promise((res, rej) => {
-            const t = setTimeout(
-              () => rej(new Error(`WasmDevToolsClient did not connect within ${timeoutMs}ms`)),
-              timeoutMs,
-            );
-            connectWaiters.push(() => {
+            const onConnect = () => {
               clearTimeout(t);
               res();
-            });
+            };
+            const t = setTimeout(() => {
+              const i = connectWaiters.indexOf(onConnect);
+              if (i >= 0) connectWaiters.splice(i, 1);
+              rej(new Error(`WasmDevToolsClient did not connect within ${timeoutMs}ms`));
+            }, timeoutMs);
+            connectWaiters.push(onConnect);
           });
         },
         send(obj) {
@@ -296,11 +298,13 @@ function startDevToolsWsServer() {
             return Promise.resolve(messages.splice(idx, 1)[0]);
           }
           return new Promise((res, rej) => {
-            const timer = setTimeout(
-              () => rej(new Error(`Timed out waiting for DevTools message: ${label}`)),
-              timeoutMs,
-            );
-            waiters.push({ pred, resolve: res, timer });
+            const waiter = { pred, resolve: res, timer: null };
+            waiter.timer = setTimeout(() => {
+              const i = waiters.indexOf(waiter);
+              if (i >= 0) waiters.splice(i, 1);
+              rej(new Error(`Timed out waiting for DevTools message: ${label}`));
+            }, timeoutMs);
+            waiters.push(waiter);
           });
         },
         stats() {
