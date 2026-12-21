@@ -74,7 +74,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 ### Layout
 
 12. **Re-entrancy guard.** macOS can fire a nested `RedrawRequested` mid-render; if a surface texture is alive, stop here.
-13. **Apply a pending resize.** Publish the new logical size to `viewport()`. A build that reads it re-runs synchronously and is installed now, so *this* frame lays out the adapted tree. *Why the surface was configured back in `Resized` but the signal is published here:* `surface.configure()` panics while a surface texture is alive, and a render may be in flight when `Resized` arrives.
+13. **Apply a pending resize and sync safe-area insets.** Publish the new logical size to `viewport()`, then publish `renderer.safe_area_insets()` to the reactive `safe_area_insets()` signal (which deduplicates unchanged values so steady frames stay zero-cost). A build that reads either signal re-runs synchronously and is installed now, so *this* frame lays out the adapted tree (with zero one-frame lag on mobile keyboard appear/dismiss or rotation). *Why the surface was configured back in `Resized` but the signal is published here:* `surface.configure()` panics while a surface texture is alive, and a render may be in flight when `Resized` arrives.
 14. **Install the theme's design tokens on the renderer (their motion profile is the default transition), then `layout_view_tree(tree, w, h, frame_dt)`.** Inside it (`InteractionContext::layout_frame`): the main tree is laid out as written (the *natural* pass); each view with `animate_size()` takes its natural size as its spring's target; while any spring is in flight, the springs tick by `frame_dt` and the tree is laid out again with each animating view pinned to its spring's size (the *animated* pass), so its neighbours reflow with it; then overlays resolve and lay out, measuring text; then presence reconciles. *Why the size springs tick between the passes and not in the tick loop (step 7):* a spring's target is its view's natural size, which exists only after this frame's natural pass, and everything laid out from the size — overlays anchored to it, presence's bounds, scroll extents, `after_layout` — must see the size that is painted this frame. Ticked in step 7 against last frame's target, a change would sit still for a frame and then chase. *Why presence reads a third, held pass:* on a frame a size spring is in flight and the tree has children that FLIP, the tree is also laid out with each animating view held at last frame's size, and presence detects moves against that: a sibling's reflow is the spring's motion and must never become a FLIP, while a real move from the same rebuild still glides (see `size_transition.rs` in lumina). A size change caused only by the viewport lands at once: a window being resized is being manipulated directly. Right after layout the runner ORs the tree's `has_animating_sizes()` into `animations_active`, because the springs moved after the tick loop decided it. SVG images rasterise right after, at their laid-out size.
 15. **Tick presence animations by `frame_dt`.** *Why after layout:* enter springs, exit ghosts, and FLIP moves reconcile against final bounds.
 16. **Wake checks for things layout or the resolver just started.** A context menu opened this frame, a screen transition at progress 0, an armed shared morph, or a cross-rebuild base-style / overlay animation started inside layout would render frozen without forcing the next frame, so each sets `animations_active`.
@@ -177,19 +177,19 @@ Signals are main-thread only. `cx.main_thread_sender()` returns a cloneable `Sen
 
 ---
 
-## Desktop, Android, and web
+## Desktop, Android, iOS, and web
 
-| Concern | Desktop | Android | wasm32 |
-|---|---|---|---|
-| Entry point | `run()` (`EventLoop::new()`) | `run_android(app: AndroidApp)` (`with_android_app(app)`) | `run()` (`spawn_app`) |
-| Running the loop | `run_app` blocks; `run()` returns on exit | `run_app` blocks inside `android_main` | `spawn_app` takes ownership; the browser drives it |
-| Renderer creation | Synchronous in `resumed` | Synchronous in `resumed`; `suspended()` drops surface and subsequent `resumed()` calls `resume_window` | `spawn_local`; adopted at frame step 1 |
-| Initial size | Builder size, then the real inner size is published | Activity window size from Android | Browser viewport; canvas styled to fill it |
-| Idle | `Wait` / `WaitUntil` | `Wait` / `WaitUntil` | Never schedules `WaitUntil`; deadlines fire in the next rAF frame |
-| Startup errors | Returned from `run()` as `AppRunError` | Returned from `run_android()` as `AppRunError` | Logged to the browser console |
-| `on_close`, `request_close`, `on_file_drop`, `MainThreadSender` | Available | Available | Not compiled |
-| `on_before_unload` | No-op (`on_close` handles desktop close) | No-op | Registers browser `beforeunload` guard (`UnloadDecision::Prompt` sets `preventDefault` + `returnValue = ""`) |
-| Time | `web_time::Instant` everywhere — `std::time::Instant` compiles on wasm and panics at runtime | | |
+| Concern | Desktop | Android | iOS | wasm32 |
+|---|---|---|---|---|
+| Entry point | `run()` (`EventLoop::new()`) | `run_android(app: AndroidApp)` (`with_android_app(app)`) | `run()` (registers `LuminaIosSceneDelegate` before `EventLoop::new()`) | `run()` (`spawn_app`) |
+| Running the loop | `run_app` blocks; `run()` returns on exit | `run_app` blocks inside `android_main` | `run_app` enters `UIApplicationMain` | `spawn_app` takes ownership; the browser drives it |
+| Renderer creation | Synchronous in `resumed` | Synchronous in `resumed`; `suspended()` drops surface and subsequent `resumed()` calls `resume_window` | Synchronous in `resumed` (attaches `UIWindow` to active `UIWindowScene` at scene bounds) | `spawn_local`; adopted at frame step 1 |
+| Initial size | Builder size, then the real inner size is published | Activity window size from Android | Full-screen `UIWindowScene.coordinateSpace.bounds` (ignores desktop `.with_inner_size`) | Browser viewport; canvas styled to fill it |
+| Idle | `Wait` / `WaitUntil` | `Wait` / `WaitUntil` | `Wait` / `WaitUntil` | Never schedules `WaitUntil`; deadlines fire in the next rAF frame |
+| Startup errors | Returned from `run()` as `AppRunError` | Returned from `run_android()` as `AppRunError` | Logged via `tracing::error!` and returned as `AppRunError` | Logged to the browser console |
+| `on_close`, `request_close`, `on_file_drop`, `MainThreadSender` | Available | Available | Available (`on_file_drop` unused on iOS) | Not compiled |
+| `on_before_unload` | No-op (`on_close` handles desktop close) | No-op | No-op | Registers browser `beforeunload` guard (`UnloadDecision::Prompt` sets `preventDefault` + `returnValue = ""`) |
+| Time | `web_time::Instant` everywhere — `std::time::Instant` compiles on wasm and panics at runtime | | | |
 
 ---
 
