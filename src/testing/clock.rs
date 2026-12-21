@@ -86,8 +86,13 @@ impl TestHarness {
         let start = self.virtual_elapsed.get();
         let step_dt = Duration::from_secs_f64(1.0 / f64::from(self.fps));
 
-        // First settle any synchronous pending work at t = 0.
+        // First settle any synchronous pending work at t = 0, running at least
+        // one layout pass so overlay resolvers (Modal/Popover/Drawer visibility
+        // signals) and measured-size hooks observe signals written outside the
+        // root build closure.
         let mut active = self.converge()?;
+        active |= self.layout_and_post(0.0)?;
+        active |= self.converge()?;
         if !active && self.is_idle() {
             return Ok(Duration::ZERO);
         }

@@ -423,6 +423,45 @@ Each Rust GUI library makes different trade-offs. Here's how Lumina UI compares�
 - **Slint**: Best for embedded systems or when designers need visual tooling
 - **Floem**: Best for editor-style applications with huge virtualized lists — it powers Lapce and shares Lumina's fine-grained-reactivity architecture, though accessibility and a stable release cadence are still ahead of it
 
+## Testing Apps (`lumina_ui::testing`)
+
+Enable the lean CPU-only `test-harness` feature under `[dev-dependencies]` to test widgets, focus order, overlays, IME, shortcuts, and reactive/async flows through real layout and event dispatch in `cargo test` — no GPU or window server required:
+
+```toml
+[dev-dependencies]
+lumina-ui = { version = "0.2", features = ["test-harness"] }
+```
+
+```rust
+use std::time::Duration;
+use lumina::Signal;
+use lumina_ui::prelude::*;
+use lumina_ui::testing::{TestError, TestHarness, by_label, by_text};
+
+#[test]
+fn button_click_updates_label() -> Result<(), TestError> {
+    let count = Signal::new(0u32);
+    let c = count.clone();
+    let mut harness = TestHarness::new(400, 300, move || {
+        let c_click = c.clone();
+        vstack([
+            label(format!("Count: {}", c.get())).build(),
+            button("Increment")
+                .build()
+                .on_click(move || c_click.set(c_click.get() + 1)),
+        ])
+        .build()
+    })?;
+
+    harness.click(&by_label("Increment"))?;
+    harness.run_until_idle(Duration::from_secs(1))?;
+    assert!(harness.find(&by_text("Count: 1")).is_ok());
+    Ok(())
+}
+```
+
+Add `test-harness-gpu` when a test also needs offscreen GPU rendering (`render()`, `FidelityReport` drop checks, and same-run `compare_renders` reftests). See [docs/reference/TESTING.md](https://github.com/lumina-rs/lumina-ui/blob/main/docs/reference/TESTING.md) for the full guide.
+
 ## AI Agents & Live Inspection (MCP)
 
 `lumina-ui` integrates with [`lumina-devtools`](https://github.com/lumina-rs/lumina-devtools) so AI coding agents (Claude Code, Cursor, Codex) and Lumina Builder's Live Connect can launch, inspect, drive, screenshot, and profile your running app directly over a local WebSocket — no OS input automation or screen-scraping required.

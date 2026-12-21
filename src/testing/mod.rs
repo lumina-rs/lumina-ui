@@ -312,6 +312,26 @@ impl RenderBackend {
         }
     }
 
+    pub(crate) fn reset_interaction_state(&mut self) {
+        match self {
+            Self::Cpu(cpu) => {
+                cpu.interaction_state = InteractionContext::new();
+            }
+            #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+            Self::Gpu { ctx } => ctx.reset_interaction_state(),
+        }
+    }
+
+    pub(crate) fn text_measurer_mut(&mut self) -> Result<&mut TextRenderer, TestError> {
+        match self {
+            Self::Cpu(cpu) => Ok(&mut cpu.text_measurer),
+            #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+            Self::Gpu { ctx } => ctx.compositor_mut().text_renderer_mut().ok_or_else(|| {
+                TestError::Layout("headless context has no text renderer".to_owned())
+            }),
+        }
+    }
+
     pub(crate) fn set_preferences(&mut self, preferences: SystemPreferences) {
         match self {
             Self::Cpu(_) => {
@@ -611,6 +631,81 @@ impl TestHarness {
     /// Returns the current logical viewport dimensions `(width, height)`.
     pub fn viewport_size(&self) -> (u32, u32) {
         (self.width, self.height)
+    }
+
+    /// Replaces the root view of a static harness with `view`, re-laying out
+    /// and converging reactive/overlay state without recreating the text
+    /// renderer or GPU context.
+    pub fn set_view(&mut self, view: View) -> Result<(), TestError> {
+        let wrapped = wrap_root_view(view, None, None);
+        *self.pending_view.borrow_mut() = Some(wrapped);
+        self.needs_rebuild.set(false);
+        self.install_pending_view()?;
+        self.layout_and_post(0.0)?;
+        self.converge()?;
+        Ok(())
+    }
+
+    /// Clears hover, press, focus, active spring transitions, and pointer
+    /// tracking so a reused harness can exercise independent scenes cleanly.
+    pub fn reset_interaction_state(&mut self) {
+        self.backend.reset_interaction_state();
+        crate::set_timer(self.backend.interaction_state().timer_handle());
+        self.cursor_x = 0.0;
+        self.cursor_y = 0.0;
+        self.buttons_down = 0;
+        self.tick_accumulator = 0.0;
+    }
+
+    /// Lays `view` out into an independent [`ViewTree`] using this harness's
+    /// text measurer, theme tokens, and display preferences, returning the
+    /// settled tree. Useful for multi-scene visual or reftest harnesses.
+    pub fn layout_view(&mut self, view: View) -> Result<ViewTree, TestError> {
+        let mut tree = ViewTree::new(view).map_err(|e| TestError::ViewTree(e.to_string()))?;
+        #[cfg(feature = "overlays")]
+        tree.set_overlay_resolver(Some(Box::new(crate::overlay::StandardResolver::new())));
+        tree.set_scale_factor(self.scale);
+        tree.set_design_tokens(ThemeContext::current_theme().tokens());
+        tree.set_motion_preference(self.preferences.motion);
+        let width = self.width as f32;
+        let height = self.height as f32;
+        {
+            let measurer = self.backend.text_measurer_mut()?;
+            tree.compute_layout_with_text(width, height, measurer)
+                .map_err(|e| TestError::Layout(e.to_string()))?;
+        }
+        for _ in 0..16 {
+            if !tree.update_overlay_animations(1.0) {
+                break;
+            }
+        }
+        #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+        if let RenderBackend::Gpu { ctx } = &mut self.backend {
+            ctx.resolve_images(&mut tree, self.scale);
+        }
+        let state = self.backend.interaction_state_mut();
+        crate::run_post_build(state);
+        state.init_animations_from_tree(
+            &tree,
+            ThemeContext::current_theme().motion_profile().transition(),
+        );
+        state.settle_animations();
+        crate::scroll_registry::drive_fades(&mut tree);
+        Ok(tree)
+    }
+
+    /// Re-lays-out an already constructed [`ViewTree`] at this harness's
+    /// viewport dimensions using its text measurer, tokens, and motion
+    /// preference.
+    pub fn relayout_tree(&mut self, tree: &mut ViewTree) -> Result<(), TestError> {
+        tree.set_scale_factor(self.scale);
+        tree.set_design_tokens(ThemeContext::current_theme().tokens());
+        tree.set_motion_preference(self.preferences.motion);
+        let width = self.width as f32;
+        let height = self.height as f32;
+        let measurer = self.backend.text_measurer_mut()?;
+        tree.compute_layout_with_text(width, height, measurer)
+            .map_err(|e| TestError::Layout(e.to_string()))
     }
 
     fn start_internal(

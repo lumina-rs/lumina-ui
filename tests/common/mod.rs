@@ -1,9 +1,9 @@
-//! What lumina-ui's integration tests share: a harness that renders a scene
-//! as the app runner does, the scenes the visual tests draw, and what a test
-//! asks of a laid-out tree and its frame.
+//! What lumina-ui's integration tests share: thin multi-scene wrappers over
+//! [`lumina_ui::testing::TestHarness`], the scenes the visual tests draw, and
+//! tree/pixel assertion helpers.
 //!
 //! ```text
-//! scene View → app_root → ViewTree (laid out, overlays resolved)
+//! scene View → app_root → TestHarness::layout_view (overlays resolved)
 //!                             ↓
 //!                    HeadlessContext → frame pixels → testing::capture()
 //! ```
@@ -13,12 +13,6 @@
 //! (`lumina::testing::compare_renders`). Every frame `render` draws is
 //! collected for review, so `scripts/review_renders.sh` shows each scene a
 //! branch moved beside its render at the merge-base.
-//!
-//! ```ignore
-//! let mut harness = common::harness(400, 300);
-//! let scene = harness.render("button_variants", scenes::button_variants())?;
-//! assert_eq!(style(&scene.tree, id).background, accent);
-//! ```
 
 // This module is compiled into every integration-test binary that declares
 // `mod common;` (visual, example_smoke_tests, …). Each binary exercises
@@ -29,14 +23,13 @@
 pub mod inspect;
 pub mod scenes;
 
-use std::env;
-
-use lumina::backend::headless::{HeadlessAdapter, HeadlessConfig, HeadlessContext, HeadlessError};
+use lumina::backend::headless::{HeadlessContext, HeadlessError};
 use lumina::layout::ViewTree;
 use lumina::testing::CaptureError;
 use lumina::{PointerEvent, PointerEventKind, Signal, SystemPreferences, View};
 
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
+use lumina_ui::testing::{TestConfig, TestError, TestHarness};
+use lumina_ui::theme::ThemeContext;
 use lumina_ui::{ScrollState, Viewport, app_root, viewport};
 
 /// Pins the ambient viewport for the guard's lifetime and restores
@@ -96,12 +89,18 @@ impl From<CaptureError> for WidgetTestError {
     }
 }
 
-/// Renders a scene as an app built from it does: every root goes through
-/// [`app_root`], open popovers, menus and dialogs resolve into overlays,
-/// every frame clears to the ambient theme's page, and the UI follows the
-/// display preferences its context holds.
+impl From<TestError> for WidgetTestError {
+    fn from(e: TestError) -> Self {
+        Self::Layout(e.to_string())
+    }
+}
+
+/// Renders scenes as an app built from them does, backed by
+/// [`lumina_ui::testing::TestHarness`]: every root goes through [`app_root`],
+/// open popovers, menus and dialogs resolve into overlays, every frame clears
+/// to the ambient theme's page, and the UI follows display preferences.
 pub struct WidgetTestHarness {
-    context: HeadlessContext,
+    inner: TestHarness,
     width: u32,
     height: u32,
     /// The root scroll viewport's state; `None` (the default) renders as an
@@ -111,25 +110,10 @@ pub struct WidgetTestHarness {
 
 impl WidgetTestHarness {
     /// A harness drawing `width × height` frames.
-    ///
-    /// Loads the SVG widget icons (with the `svg` feature) and installs an
-    /// ambient [`ThemeContext`], so widget constructors find their theme and
-    /// icon textures, and records the GPU beside the renders the review
-    /// collects.
     pub async fn new(width: u32, height: u32) -> Result<Self, WidgetTestError> {
-        // Rgba8Unorm (not -Srgb) selects gamma-sRGB compositing via
-        // BlendSpace::of_format — the lumina-ui app runner's default blend
-        // space, so a frame here is what an app renders.
-        let config = HeadlessConfig::new(width, height)
-            .with_text()
-            .bundled_fonts_only()
-            .format(wgpu::TextureFormat::Rgba8Unorm)
-            .adapter(adapter());
-
         // Engine warnings (the debug-build layout lint among them) print with
         // a failing test's output, `RUST_LOG` widening or narrowing them; the
-        // test writer keeps passing tests quiet. The first harness in a test
-        // binary installs the subscriber, later ones find it taken.
+        // test writer keeps passing tests quiet.
         let filter = tracing_subscriber::EnvFilter::try_from_default_env()
             .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
         let _ = tracing_subscriber::fmt()
@@ -137,31 +121,13 @@ impl WidgetTestHarness {
             .with_test_writer()
             .try_init();
 
-        let mut context = HeadlessContext::new(config).await?;
-        install_font_defaults(&mut context);
-        lumina_ui::follow_preferences(context.preferences());
-
-        // Wire icons into the ambient theme so theme-channel widgets
-        // (select, number_input, tree_view) get them automatically.
-        let theme: Box<dyn lumina_ui::theme::Theme> = {
-            #[cfg(feature = "svg")]
-            {
-                Box::new(FrostedTheme::new().with_widget_icons(lumina_ui::WidgetIcons::builtin()))
-            }
-            #[cfg(not(feature = "svg"))]
-            {
-                Box::new(FrostedTheme::new())
-            }
-        };
-        ThemeContext::set_current(ThemeContext::from_boxed(
-            theme,
-            Box::new(ObsidianTheme::new()),
-        ));
-
-        lumina::testing::record_renderer(context.adapter_info())?;
+        let cfg = TestConfig::new(width, height)
+            .gpu(true)
+            .install_task_spawner(false);
+        let inner = TestHarness::with_config(cfg, View::new)?;
 
         Ok(Self {
-            context,
+            inner,
             width,
             height,
             scroll: None,
@@ -169,12 +135,10 @@ impl WidgetTestHarness {
     }
 
     /// Renders from here on as an app whose user has `preferences`: the
-    /// context draws under them and the UI follows it, as the runner has the
-    /// UI follow its renderer. Build the scene afterwards. A context starts
-    /// with no preference on any axis, whatever machine it runs on.
+    /// context draws under them and the UI follows it. Build the scene
+    /// afterwards.
     pub fn set_preferences(&mut self, preferences: SystemPreferences) {
-        self.context.set_preferences(preferences);
-        lumina_ui::follow_preferences(self.context.preferences());
+        let _ = self.inner.set_preferences(preferences);
     }
 
     /// Renders as an app built with `.scroll(enabled)` does. Off by default,
@@ -218,11 +182,11 @@ impl WidgetTestHarness {
     /// Draws a laid-out tree without collecting it: the reference side of a
     /// reftest, which the review need not show twice.
     pub fn draw(&mut self, tree: &ViewTree) -> Result<Vec<u8>, WidgetTestError> {
-        let pixels = self
-            .context
+        let ctx = self.context_mut();
+        let pixels = ctx
             .render_clipped_view_tree(tree, clear_color())
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
-        let hit_caches = self.context.compositor().text_hit_caches().clone();
+        let hit_caches = ctx.compositor().text_hit_caches().clone();
         lumina_ui::set_text_hit_cache(hit_caches);
         Ok(pixels)
     }
@@ -232,7 +196,7 @@ impl WidgetTestHarness {
     /// shows it.
     pub fn press_tab(&mut self, tree: &mut ViewTree) {
         use lumina::{Key, KeyEvent, Modifiers};
-        let state = self.context.interaction_state_mut();
+        let state = self.inner.interaction_state_mut();
         tree.handle_key_event(state, KeyEvent::down(Key::Tab, Modifiers::default()));
         state.init_animations_from_tree(
             tree,
@@ -246,7 +210,7 @@ impl WidgetTestHarness {
     /// starts finish, so the next draw shows the state it leaves at rest.
     pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
         let (x, y) = (event.x, event.y);
-        let state = self.context.interaction_state_mut();
+        let state = self.inner.interaction_state_mut();
         tree.handle_pointer_event(state, event, kind);
         lumina_ui::sync_focus_visibility(state);
         if kind == PointerEventKind::Move
@@ -274,30 +238,22 @@ impl WidgetTestHarness {
 
     /// Re-lays-out `tree` at the harness dimensions (after a `set_root`).
     pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
-        // The runner installs the theme's tokens before every layout, and
-        // its renderer the motion preference.
-        tree.set_design_tokens(ThemeContext::current_theme().tokens());
-        tree.set_motion_preference(self.context.preferences().motion);
-        let text_measurer = self
-            .context
-            .compositor_mut()
-            .text_renderer_mut()
-            .expect("HeadlessConfig must enable .with_text() for widget testing");
-        tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
-            .map_err(|e| WidgetTestError::Layout(e.to_string()))
+        Ok(self.inner.relayout_tree(tree)?)
     }
 
     /// Direct access to the headless context for multi-frame test flows
     /// (warm renders, scene-cache passes).
     pub fn context_mut(&mut self) -> &mut HeadlessContext {
-        &mut self.context
+        self.inner
+            .headless_context_mut()
+            .expect("WidgetTestHarness always uses a GPU backend")
     }
 
     /// Resets interaction state (hover, press, focus, active transitions) and
     /// root scroll state so one GPU harness can test multiple independent
     /// scenes without state leaking between deterministic keys.
     pub fn reset_interaction_state(&mut self) {
-        self.context.reset_interaction_state();
+        self.inner.reset_interaction_state();
         self.scroll = self
             .scroll
             .is_some()
@@ -306,39 +262,8 @@ impl WidgetTestHarness {
 
     /// Converts a View into a laid-out ViewTree with text measurement.
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
-        let mut tree = ViewTree::new(self.app_root(view))
-            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
-        // The runner installs the theme's tokens before every layout, and
-        // its renderer the motion preference.
-        tree.set_design_tokens(ThemeContext::current_theme().tokens());
-        tree.set_motion_preference(self.context.preferences().motion);
-        let text_measurer = self
-            .context
-            .compositor_mut()
-            .text_renderer_mut()
-            .expect("HeadlessConfig must enable .with_text() for widget testing");
-        tree.compute_layout_with_text(self.width as f32, self.height as f32, text_measurer)
-            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        settle_overlays(&mut tree);
-        // Same post-layout pass the app runner performs: image sources
-        // become textures, as in the live app.
-        self.context.resolve_images(&mut tree, 1.0);
-        // The runner's post-build pass: widgets sync selection and value
-        // state (toggle knob, check mark, progress fill), and with no frames
-        // to animate through the springs settle at once.
-        let state = self.context.interaction_state_mut();
-        lumina_ui::run_post_build(state);
-        state.init_animations_from_tree(
-            &tree,
-            ThemeContext::current_theme().motion_profile().transition(),
-        );
-        state.settle_animations();
-        // The runner's step 10: a scrollbar is built fully opaque and its
-        // auto-hide rides a node transform, so without this every bar renders
-        // at full strength — including the ones resting invisible.
-        lumina_ui::scroll_registry::drive_fades(&mut tree);
-        Ok(tree)
+        let root = self.app_root(view);
+        Ok(self.inner.layout_view(root)?)
     }
 
     /// Returns the dimensions of the render target.
@@ -348,9 +273,6 @@ impl WidgetTestHarness {
 
     /// Smoke-tests a view: builds the view tree, computes layout, and
     /// generates quads.
-    ///
-    /// Returns the number of renderable quads. Panics on construction or
-    /// layout errors, which is exactly what smoke tests want to catch.
     pub fn smoke_test(&mut self, view: View) -> SmokeTestResult {
         let tree = self
             .view_to_tree(view)
@@ -360,75 +282,34 @@ impl WidgetTestHarness {
     }
 }
 
-/// Preferences are thread-local and tests share OS threads: the next test on
-/// this one starts with none followed.
-impl Drop for WidgetTestHarness {
-    fn drop(&mut self) {
-        lumina_ui::follow_preferences(SystemPreferences::default());
-    }
-}
-
 /// A harness drawing `width × height` frames, for a test that can't go on
 /// without one.
 pub fn harness(width: u32, height: u32) -> WidgetTestHarness {
     pollster::block_on(WidgetTestHarness::new(width, height)).expect("test harness")
 }
 
-/// CPU-only widget layout and interaction harness using bundled Inter shaping
-/// with no GPU device, render target, or readback.
-///
-/// Matches [`WidgetTestHarness`]'s tree construction, overlay resolution,
-/// theme/preference setup, and interaction dispatch so tree/layout/token/focus
-/// tests run in milliseconds under `cargo test` instead of booting lavapipe.
+/// CPU-only widget layout and interaction harness backed by
+/// [`lumina_ui::testing::TestHarness`] with no GPU device, render target, or
+/// readback.
 pub struct TreeTestHarness {
-    text_measurer: lumina::text::TextRenderer,
-    width: u32,
-    height: u32,
+    inner: TestHarness,
     scroll: Option<Signal<ScrollState>>,
-    interaction_state: lumina::InteractionContext,
-    preferences: SystemPreferences,
 }
 
 impl TreeTestHarness {
     /// Creates a CPU-only harness laying out scenes in a `width × height` viewport.
     pub fn new(width: u32, height: u32) -> Self {
-        let mut text_measurer = lumina::text::TextRenderer::new_bundled();
-        text_measurer.set_family_default_features(
-            lumina_ui::theme::system_font_family(),
-            lumina_ui::theme::system_font_features(),
-        );
-        let preferences = SystemPreferences::default();
-        lumina_ui::follow_preferences(preferences);
-
-        let theme: Box<dyn lumina_ui::theme::Theme> = {
-            #[cfg(feature = "svg")]
-            {
-                Box::new(FrostedTheme::new().with_widget_icons(lumina_ui::WidgetIcons::builtin()))
-            }
-            #[cfg(not(feature = "svg"))]
-            {
-                Box::new(FrostedTheme::new())
-            }
-        };
-        ThemeContext::set_current(ThemeContext::from_boxed(
-            theme,
-            Box::new(ObsidianTheme::new()),
-        ));
-
+        let cfg = TestConfig::new(width, height).install_task_spawner(false);
+        let inner = TestHarness::with_config(cfg, View::new).expect("CPU tree harness");
         Self {
-            text_measurer,
-            width,
-            height,
+            inner,
             scroll: None,
-            interaction_state: lumina::InteractionContext::new(),
-            preferences,
         }
     }
 
     /// Updates the display preferences followed by the UI and layout pass.
     pub fn set_preferences(&mut self, preferences: SystemPreferences) {
-        self.preferences = preferences;
-        lumina_ui::follow_preferences(preferences);
+        let _ = self.inner.set_preferences(preferences);
     }
 
     /// Configures whether scenes are wrapped in the runner's root scroll viewport.
@@ -439,7 +320,7 @@ impl TreeTestHarness {
 
     /// Resets interaction and scroll state between independent scenes.
     pub fn reset_interaction_state(&mut self) {
-        self.interaction_state = lumina::InteractionContext::new();
+        self.inner.reset_interaction_state();
         self.scroll = self
             .scroll
             .is_some()
@@ -459,74 +340,48 @@ impl TreeTestHarness {
 
     /// Re-lays-out `tree` at the harness dimensions.
     pub fn layout(&mut self, tree: &mut ViewTree) -> Result<(), WidgetTestError> {
-        tree.set_design_tokens(ThemeContext::current_theme().tokens());
-        tree.set_motion_preference(self.preferences.motion);
-        tree.compute_layout_with_text(
-            self.width as f32,
-            self.height as f32,
-            &mut self.text_measurer,
-        )
-        .map_err(|e| WidgetTestError::Layout(e.to_string()))
+        Ok(self.inner.relayout_tree(tree)?)
     }
 
     /// Converts a `View` into a laid-out `ViewTree` with real text measurement.
     pub fn view_to_tree(&mut self, view: View) -> Result<ViewTree, WidgetTestError> {
-        let mut tree = ViewTree::new(self.app_root(view))
-            .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        tree.set_overlay_resolver(Some(Box::new(lumina_ui::overlay::StandardResolver::new())));
-        tree.set_design_tokens(ThemeContext::current_theme().tokens());
-        tree.set_motion_preference(self.preferences.motion);
-        tree.compute_layout_with_text(
-            self.width as f32,
-            self.height as f32,
-            &mut self.text_measurer,
-        )
-        .map_err(|e| WidgetTestError::Layout(e.to_string()))?;
-        settle_overlays(&mut tree);
-        lumina_ui::run_post_build(&mut self.interaction_state);
-        self.interaction_state.init_animations_from_tree(
-            &tree,
-            ThemeContext::current_theme().motion_profile().transition(),
-        );
-        self.interaction_state.settle_animations();
-        lumina_ui::scroll_registry::drive_fades(&mut tree);
-        Ok(tree)
+        let root = self.app_root(view);
+        Ok(self.inner.layout_view(root)?)
     }
 
     /// Presses Tab in `tree` and settles focus animations.
     pub fn press_tab(&mut self, tree: &mut ViewTree) {
         use lumina::{Key, KeyEvent, Modifiers};
-        tree.handle_key_event(
-            &mut self.interaction_state,
-            KeyEvent::down(Key::Tab, Modifiers::default()),
-        );
-        self.interaction_state.init_animations_from_tree(
+        let state = self.inner.interaction_state_mut();
+        tree.handle_key_event(state, KeyEvent::down(Key::Tab, Modifiers::default()));
+        state.init_animations_from_tree(
             tree,
             ThemeContext::current_theme().motion_profile().transition(),
         );
-        self.interaction_state.settle_animations();
+        state.settle_animations();
     }
 
     /// Delivers a pointer event to `tree` and settles animations.
     pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
         let (x, y) = (event.x, event.y);
-        tree.handle_pointer_event(&mut self.interaction_state, event, kind);
-        lumina_ui::sync_focus_visibility(&mut self.interaction_state);
+        let state = self.inner.interaction_state_mut();
+        tree.handle_pointer_event(state, event, kind);
+        lumina_ui::sync_focus_visibility(state);
         if kind == PointerEventKind::Move
             && let Some(resolver) = tree.overlay_resolver()
         {
             resolver.set_hovered(tree.node_at(x, y));
         }
-        self.interaction_state.init_animations_from_tree(
+        state.init_animations_from_tree(
             tree,
             ThemeContext::current_theme().motion_profile().transition(),
         );
-        self.interaction_state.settle_animations();
+        state.settle_animations();
     }
 
     /// Direct mutable access to the interaction state.
     pub fn interaction_state_mut(&mut self) -> &mut lumina::InteractionContext {
-        &mut self.interaction_state
+        self.inner.interaction_state_mut()
     }
 
     /// Smoke-tests a view without initializing a GPU context.
@@ -536,12 +391,6 @@ impl TreeTestHarness {
             .expect("View tree construction/layout failed");
         let quad_count = tree.generate_quads().len();
         SmokeTestResult { quad_count }
-    }
-}
-
-impl Drop for TreeTestHarness {
-    fn drop(&mut self) {
-        lumina_ui::follow_preferences(SystemPreferences::default());
     }
 }
 
@@ -607,29 +456,4 @@ fn clear_color() -> wgpu::Color {
         b: page.b as f64,
         a: 1.0,
     }
-}
-
-/// The GPU the harness renders on.
-///
-/// `LIBGL_ALWAYS_SOFTWARE` (CI runners without a GPU) pins a software
-/// adapter; otherwise lumina's own pin applies, which honors
-/// `LUMINA_ADAPTER`.
-fn adapter() -> HeadlessAdapter {
-    if env::var("LIBGL_ALWAYS_SOFTWARE").is_ok() {
-        HeadlessAdapter::Software
-    } else {
-        HeadlessAdapter::from_env()
-    }
-}
-
-/// Registers the bundled font's default features on a headless context,
-/// so a scene shapes its text exactly as the app runner does.
-pub fn install_font_defaults(context: &mut HeadlessContext) {
-    context
-        .compositor_mut()
-        .set_family_default_features(
-            lumina_ui::theme::system_font_family(),
-            lumina_ui::theme::system_font_features(),
-        )
-        .expect("headless context is built with text");
 }

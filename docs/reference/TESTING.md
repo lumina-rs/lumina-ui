@@ -1,0 +1,111 @@
+# Testing Lumina UI Applications
+
+`lumina-ui` ships a public, CPU-first (and optionally GPU-backed) test harness under `lumina_ui::testing` so applications and custom widgets can be tested through real layout, hit-testing, accessibility, pointer/keyboard/IME dispatch, and reactive/async convergence without booting an OS window or display server.
+
+## Cargo Features
+
+Add `test-harness` under `[dev-dependencies]` so production binaries pay zero compile or size cost:
+
+```toml
+[dev-dependencies]
+lumina-ui = { version = "0.2", features = ["test-harness"] }
+```
+
+| Feature | Footprint | Capabilities |
+|---|---|---|
+| `test-harness` | Pure CPU (`default-fonts` only; no `winit`, `pollster`, `muda`, `resvg`, `pulldown-cmark`, `arboard`, or `rfd`) | `TestHarness`, `TestConfig`, `TestError`, AccessKit-first semantic queries, occlusion-checked pointer/keyboard/IME/scroll/resize dispatch, 240 Hz virtual clock, `run_until_idle`, `from_app` (when `app-runner` is enabled), and RAII thread-local isolation |
+| `test-harness-gpu` | `test-harness` + `lumina/testing` + `pollster` + `wgpu` (no `example-scenes`) | Offscreen GPU `render()`, `RenderedFrame`, `FidelityReport` drop checking (`allow_dropped`), same-run `compare_renders`, and `capture_for_review` |
+
+## Quick Start (CPU-Only)
+
+Drive controls through real pointer and keyboard input rather than mutating signals directly — that exercises focus, hit-testing, overlays, and handler composition:
+
+```rust
+use std::time::Duration;
+use lumina::{Role, Signal};
+use lumina_ui::prelude::*;
+use lumina_ui::testing::{TestError, TestHarness, by_label, by_role_and_label, by_text};
+
+#[test]
+fn counter_increments_on_click() -> Result<(), TestError> {
+    let count = Signal::new(0u32);
+    let c = count.clone();
+
+    let mut harness = TestHarness::new(400, 300, move || {
+        let c_click = c.clone();
+        vstack([
+            label(format!("Count: {}", c.get())).build(),
+            button("Increment")
+                .build()
+                .on_click(move || c_click.set(c_click.get() + 1)),
+        ])
+        .gap(Space::Md)
+        .padding(Space::Md)
+        .build()
+    })?;
+
+    let btn = harness.find(&by_role_and_label(Role::Button, "Increment"))?;
+    assert!(btn.bounds.width > 0.0);
+
+    harness.click(&by_label("Increment"))?;
+    harness.run_until_idle(Duration::from_secs(1))?;
+
+    assert_eq!(count.get(), 1);
+    assert!(harness.find(&by_text("Count: 1")).is_ok());
+    Ok(())
+}
+```
+
+Every fallible method on `TestHarness` returns `Result<_, TestError>` (matching the crate's panic-free library standard), so tests propagate failures cleanly with `?`.
+
+## Semantic Queries & Occlusion Checks
+
+`TestHarness::find` and `find_all` walk active overlays front-to-back before the main view tree, returning `NodeSnapshot`s with window-space `bounds` (folding in overlay `RenderTransform`s and per-view transforms):
+
+- `by_label("Save")` — accessibility label
+- `by_role(Role::Button)` — accessibility `Role`
+- `by_role_and_label(Role::CheckBox, "Remember me")` — combined role + label
+- `by_key("sidebar")` — declared `.key(...)`
+- `by_text("Count: 1")` — exact text content (falling back to label when no separate text run exists)
+- `by_id(view_id)` — exact `ViewId`
+
+`find` returns `TestError::NotFound` when nothing matches and `TestError::Ambiguous` (with a formatted list of matched roles, labels, keys, layers, and bounds) when multiple nodes match.
+
+Targeted pointer actions (`click`, `double_click`, `right_click`, `hover`, `scroll`) verify that the target's center is actually reachable through `ViewTree::node_at` and overlay routing before dispatching. If a modal backdrop, higher overlay, or sibling covers the control—or if its bounds collapsed to zero—the call fails with `TestError::NotHittable` instead of silently clicking the covering view.
+
+## Keyboard, IME, and Full `AppBuilder` Lifecycle
+
+- **Focus & keyboard:** `press_tab()`, `press_shift_tab()`, `focused()`, `press_key(key, modifiers)`, and `type_text("...")`.
+- **IME composition:** `ime_preedit(text, cursor)` and `ime_commit(text)` route directly through `ViewTree::handle_ime_event`. Password fields (`ImeContentKind::Password`) expose masked bullets in `NodeSnapshot::value`, never plaintext.
+- **Full app runner wiring:** `TestHarness::from_app(builder)` (under `app-runner`) drives `AppBuilder` shortcuts, actions, `on_interval` timers on the virtual clock, `MainThreadSender` callbacks, and `after_layout` hooks on CPU without opening a window.
+- **Deterministic stepping:** `step(Duration)` advances virtual time at the configured FPS (default 60 fps) with 240 Hz fixed-step physics, drains `component()` partial updates and `lumina::Resource` futures through a local task queue, and converges layout. `run_until_idle(max_duration)` steps until all rebuilds, async tasks, and springs settle—returning `Err(TestError::DidNotSettle)` instead of hanging.
+- **Thread-local isolation:** `TestHarness` saves and restores `ThemeContext`, `viewport()`, `SystemPreferences`, and the async task spawner on `Drop`, keeping parallel `cargo test` threads isolated.
+
+## Offscreen GPU Rendering & Reftests (`test-harness-gpu`)
+
+Enable `test-harness-gpu` to render offscreen frames through `HeadlessContext` without pulling `example-scenes`:
+
+```rust
+use lumina_ui::testing::{Fuzz, TestError, TestHarness, by_label};
+
+#[test]
+fn toggle_changes_rendered_pixels() -> Result<(), TestError> {
+    let mut harness = TestHarness::new_gpu(320, 200, move || /* ... */)?;
+    harness.settle_animations()?;
+
+    let before = harness.render()?;
+    assert!(before.fidelity().is_complete());
+
+    harness.click(&by_label("Toggle"))?;
+    harness.settle_animations()?;
+    let after = harness.render()?;
+
+    assert!(harness.compare_renders("toggle_changed", &after, &before, Fuzz::EXACT).is_err());
+    Ok(())
+}
+```
+
+- `render()` checks `FidelityReport` automatically and returns `Err(TestError::DroppedContent(report))` if any draw, glyph, or effect was dropped unless explicitly permitted with `allow_dropped(kind, reason)`.
+- `compare_renders(name, &actual, &reference, fuzz)` compares two frames rendered in the same run on the same GPU (no stored reference PNGs).
+- `capture_for_review(name, &frame)` writes frames when `LUMINA_RENDER_DIR` is set (used by `scripts/review_renders.sh`).
+- `TestHarness::from_app_gpu(builder)` also invokes `AppBuilder::on_setup` with a headless `SetupContext`.

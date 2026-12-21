@@ -1153,7 +1153,7 @@ mod typography {
     use lumina::{Color, View};
     use lumina_ui::theme::{BreezeTheme, DefaultTheme, TextTier, Theme};
 
-    use crate::common::inspect::{bounds, children, page, parent, theme};
+    use crate::common::inspect::{bounds, children, parent, theme};
     use crate::common::{scenes, tree_harness};
 
     const WIDTH: u32 = 760;
@@ -1170,7 +1170,9 @@ mod typography {
         runs
     }
 
-    fn assert_ramp_tree(build: impl FnOnce() -> View) -> ViewTree {
+    fn assert_ramp_tree(
+        build: impl FnOnce() -> View,
+    ) -> (ViewTree, std::rc::Rc<dyn lumina_ui::theme::Theme>) {
         let mut harness = tree_harness(WIDTH, HEIGHT);
         let tree = harness.view_to_tree(build()).expect("layout");
         let theme = theme();
@@ -1235,15 +1237,15 @@ mod typography {
                 "{what}'s spec colour"
             );
         }
-        tree
+        (tree, theme)
     }
 
     /// Compact text density steps the tiers its ramp marks down from the
     /// standard density's and holds the rest.
     #[test]
     fn typography_ramp_compact() {
-        assert_ramp_tree(scenes::typography_compact);
-        let (compact, standard) = (theme(), DefaultTheme::new());
+        let (_, compact) = assert_ramp_tree(scenes::typography_compact);
+        let standard = DefaultTheme::new();
         let mut stepped = 0;
         for tier in TextTier::ALL {
             let step = compact.type_scale().ramp[tier].density_step;
@@ -1268,7 +1270,7 @@ mod typography {
     /// Breeze Dark's ramp is Breeze's; its page and text are its own.
     #[test]
     fn typography_breeze_dark() {
-        let dark = assert_ramp_tree(|| scenes::typography_in(BreezeTheme::dark()));
+        let (dark, dark_theme) = assert_ramp_tree(|| scenes::typography_in(BreezeTheme::dark()));
         let light = BreezeTheme::new();
         for (tier, run) in TextTier::ALL.into_iter().zip(samples(&dark)) {
             assert_eq!(
@@ -1278,6 +1280,10 @@ mod typography {
                 tier.name()
             );
         }
-        assert_ne!(page(), light.colors().background, "the dark page");
+        assert_ne!(
+            dark_theme.colors().background,
+            light.colors().background,
+            "the dark page"
+        );
     }
 }

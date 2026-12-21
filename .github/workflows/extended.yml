@@ -62,10 +62,20 @@ jobs:
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --no-default-features --features desktop
         env: { RUSTFLAGS: "-D warnings" }
+      - run: cargo check --no-default-features --features test-harness
+        env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --features testing
         env: { RUSTFLAGS: "-D warnings" }
       - run: cargo check --no-default-features --features embedded
         env: { RUSTFLAGS: "-D warnings" }
+      - name: Lean test-harness excludes app-runner and heavy optional deps
+        run: |
+          for dep in winit pollster muda tracing-subscriber resvg pulldown-cmark arboard rfd; do
+            if cargo tree --no-default-features --features test-harness --edges normal -i "$dep" >/dev/null 2>&1; then
+              echo "::error::test-harness leaks $dep into the dependency graph"
+              exit 1
+            fi
+          done
       # The embedded profile's whole point: no desktop dependencies. A build
       # cannot see a dependency that compiles but should not be there; the
       # resolved graph can.
