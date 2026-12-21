@@ -1386,7 +1386,11 @@ impl NumberInput {
                     if e.button != 0 {
                         return EventResult::Propagate;
                     }
-                    let was_focused = !state.field.take_just_focused();
+                    let was_focused = if e.pointer_type == PointerType::Touch {
+                        state.field.focused_signal().get_untracked()
+                    } else {
+                        !state.field.take_just_focused()
+                    };
                     if drag_to_scrub && !state.editing.get_untracked() {
                         state.begin_scrub_press(e.x);
                         return EventResult::ConsumeAndCapture;

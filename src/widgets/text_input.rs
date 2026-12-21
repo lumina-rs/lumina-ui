@@ -1639,10 +1639,13 @@ impl TextInput {
                 let text_key = text_key.clone();
                 let touch_cfg = touch_cfg.clone();
                 move |e: &PointerEvent| {
-                    let was_focused = !state.take_just_focused();
                     if e.pointer_type == PointerType::Touch {
+                        // Touch focus is deferred until release/long-press, so
+                        // `focused_signal()` still reflects pre-touch focus.
+                        let was_focused = state.focused_signal().get_untracked();
                         return handle_touch_down(&touch_cfg, e, handle_style, was_focused);
                     }
+                    let _ = state.take_just_focused();
                     if e.button != 0 {
                         return EventResult::Propagate;
                     }

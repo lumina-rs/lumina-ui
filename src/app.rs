@@ -3404,6 +3404,17 @@ impl winit::application::ApplicationHandler for RunnerState {
             if inspector_consumed {
                 tree_consumed = true;
             } else {
+                // Flush the timer wall-clock before input handlers run so a
+                // timer newly scheduled during this event (touch long-press,
+                // hover delay, password echo) never inherits the idle gap that
+                // elapsed before the event arrived.
+                let timer_now = Instant::now();
+                if let Some(prev) = self.last_timer_tick.replace(timer_now)
+                    && renderer.interaction_state().next_timer_deadline().is_some()
+                {
+                    let elapsed = (timer_now - prev).as_secs_f32();
+                    renderer.interaction_state_mut().tick_timers(elapsed);
+                }
                 tree_consumed = renderer.dispatch_to_tree(tree, &event);
                 crate::sync_focus_visibility(renderer.interaction_state_mut());
             }

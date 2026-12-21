@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Idle-gap timer bleed in `AppRunner` (`src/app.rs`):** flush `last_timer_tick` to `now` (ticking any already-active timers first) before `dispatch_to_tree` runs on input events so a newly scheduled timer (touch long-press, hover delay, password echo) never inherits the idle sleep elapsed before the event arrived.
+- **Deferred touch focus alignment (`text_input`, `text_area`, `number_input`):** read `focused_signal().get_untracked()` on `PointerType::Touch` press so caret-tap edit-toolbar detection matches deferred touch focus.
+- **Automated Android Emulator behavioral suite (`scripts/android_emu_test.py`):** added an 11-check `adb` behavioral and adversarial touch/IME test script covering scroll-over-input, real Gboard key tap, Back dismissal, re-tap re-summon, outside blur, read-only fields, and background/resume lifecycle.
+
 ## [0.2.1] - 2026-12-21
 
 ### Added
