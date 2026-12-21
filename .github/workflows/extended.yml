@@ -70,8 +70,20 @@ jobs:
         env: { RUSTFLAGS: "-D warnings" }
       - name: Lean test-harness excludes app-runner and heavy optional deps
         run: |
-          for dep in winit pollster muda tracing-subscriber resvg pulldown-cmark arboard rfd; do
-            if cargo tree --no-default-features --features test-harness --edges normal -i "$dep" >/dev/null 2>&1; then
+          # `lumina-engine` unconditionally depends on `winit`/`pollster`, so
+          # check that `lumina-ui`'s own direct normal deps do not pull in
+          # `app-runner` or `devtools` crates.
+          direct=$(cargo tree --no-default-features --features test-harness --edges normal --depth 1)
+          for dep in winit wgpu pollster muda tracing-subscriber lumina-devtools; do
+            if printf '%s\n' "$direct" | grep -Eq " $dep v"; then
+              echo "::error::test-harness directly pulls $dep (app-runner/devtools should stay off)"
+              exit 1
+            fi
+          done
+          # Check stdout non-empty rather than exit status: `cargo tree --edges normal -i <dep>`
+          # exits 0 with empty output when `<dep>` is present only as a dev-dependency.
+          for dep in muda tracing-subscriber resvg pulldown-cmark arboard rfd tray-icon accesskit lumina-devtools; do
+            if [ -n "$(cargo tree --no-default-features --features test-harness --edges normal -i "$dep" 2>/dev/null)" ]; then
               echo "::error::test-harness leaks $dep into the dependency graph"
               exit 1
             fi
