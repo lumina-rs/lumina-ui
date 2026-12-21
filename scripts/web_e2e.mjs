@@ -145,11 +145,19 @@ function encodeWsPongFrame(payload) {
 function startDevToolsWsServer() {
   return new Promise((resolve, reject) => {
     let activeSocket = null;
+    let wsClosed = false;
+    let totalReceived = 0;
+    const recentTypes = [];
     const messages = [];
     const waiters = [];
     let connectWaiters = [];
 
     function pushMessage(msg) {
+      totalReceived++;
+      if (msg && msg.type) {
+        recentTypes.push(msg.type);
+        if (recentTypes.length > 20) recentTypes.shift();
+      }
       for (let i = 0; i < waiters.length; i++) {
         if (waiters[i].pred(msg)) {
           const w = waiters.splice(i, 1)[0];
@@ -183,6 +191,10 @@ function startDevToolsWsServer() {
           `Sec-WebSocket-Accept: ${accept}\r\n\r\n`,
       );
       activeSocket = socket;
+      wsClosed = false;
+      socket.on("close", () => {
+        wsClosed = true;
+      });
       for (const fn of connectWaiters.splice(0)) fn();
 
       let buf = Buffer.alloc(0);
@@ -291,6 +303,9 @@ function startDevToolsWsServer() {
             waiters.push({ pred, resolve: res, timer });
           });
         },
+        stats() {
+          return { connected: Boolean(activeSocket) && !wsClosed, wsClosed, totalReceived, recentTypes };
+        },
         close() {
           if (activeSocket) activeSocket.destroy();
           server.close();
@@ -371,6 +386,9 @@ function launchChrome(chromePath, profileDir) {
     "--no-default-browser-check",
     "--disable-extensions",
     "--disable-background-networking",
+    "--disable-background-timer-throttling",
+    "--disable-renderer-backgrounding",
+    "--disable-backgrounding-occluded-windows",
     "--disable-dev-shm-usage",
     "--window-size=900,900",
     `--user-data-dir=${profileDir}`,
@@ -446,6 +464,16 @@ async function main() {
   let cdp = null;
   const pageErrors = [];
   const consoleErrors = [];
+  const consoleAll = [];
+  const chromeStderr = [];
+  chrome.stderr.on("data", (chunk) => {
+    for (const line of chunk.toString("utf8").split("\n")) {
+      if (line.trim()) {
+        chromeStderr.push(line.trim());
+        if (chromeStderr.length > 40) chromeStderr.shift();
+      }
+    }
+  });
 
   try {
     const browserWsUrl = await waitForDevToolsPort(chrome);
@@ -474,16 +502,23 @@ async function main() {
     });
     cdp.on("Runtime.consoleAPICalled", (params) => {
       const text = (params.args || []).map((a) => a.value ?? a.description ?? "").join(" ");
+      consoleAll.push(`[${params.type}] ${text}`);
+      if (consoleAll.length > 40) consoleAll.shift();
       if (params.type === "error" || text.includes("panicked at")) {
         consoleErrors.push(`[${params.type}] ${text}`);
       }
+    });
+    cdp.on("Log.entryAdded", (params) => {
+      const e = params.entry || {};
+      consoleAll.push(`[log:${e.level}] ${e.text || ""}`);
+      if (consoleAll.length > 40) consoleAll.shift();
     });
 
     const appUrl = `http://127.0.0.1:${httpPort}/?devtools=${wsServer.port}`;
     console.log(`[e2e] Navigating headless Chrome to ${appUrl}`);
     await cdp.send("Page.navigate", { url: appUrl });
 
-    // 1. Wait for `<canvas>` with non-zero size
+    // 1. Wait for `<canvas>` with configured non-default size (not HTML's initial 300x150)
     const deadline = Date.now() + TIMEOUT_MS;
     let canvasInfo = null;
     while (Date.now() < deadline) {
@@ -494,7 +529,7 @@ async function main() {
         const r = c.getBoundingClientRect();
         return { width: c.width, height: c.height, cssW: r.width, cssH: r.height };
       })()`);
-      if (canvasInfo && canvasInfo.width > 0 && canvasInfo.height > 0 && canvasInfo.cssW > 0) {
+      if (canvasInfo && canvasInfo.width >= 400 && canvasInfo.height >= 400 && canvasInfo.cssW > 0) {
         break;
       }
       await sleep(150);
@@ -590,6 +625,9 @@ async function main() {
       `Expected WebAccessibilityBridge to hide focused field's shadow twin (aria-hidden="true"), got: ${JSON.stringify(imeFocusInfo)}`,
     );
 
+    // Drain old snapshots BEFORE typing so we capture the frame produced by typing itself.
+    wsServer.drainMatching((m) => m.type === "Snapshot");
+
     // Type plain text + IME composition through Chrome's real input pipeline
     await cdp.send("Input.dispatchKeyEvent", {
       type: "keyDown",
@@ -611,21 +649,31 @@ async function main() {
       selectionEnd: 2,
     });
     await cdp.send("Input.insertText", { text: "日本" });
-    await sleep(300);
 
-    wsServer.drainMatching((m) => m.type === "Snapshot");
-    wsServer.send({ type: "Command", method: "RequestSnapshot" });
-    const afterTypeSnap = await wsServer.waitForMessage(
-      (m) => m.type === "Snapshot",
-      "post-typing Snapshot",
-    );
-    const afterTypeNodes = flattenSnapshot(afterTypeSnap.root);
-    const adaAfter = afterTypeNodes
-      .filter((n) => typeof n.text === "string" && n.text.includes("Ada"))
-      .map((n) => n.text);
+    // Wait for a post-typing snapshot containing both ASCII and IME committed text,
+    // nudging RequestSnapshot periodically in case the app already settled on an earlier frame.
+    let matchedAfterType = false;
+    let lastAdaAfter = [];
+    const typeDeadline = Date.now() + 25_000;
+    while (Date.now() < typeDeadline) {
+      wsServer.send({ type: "Command", method: "RequestSnapshot" });
+      try {
+        const snap = await wsServer.waitForMessage((m) => m.type === "Snapshot", "post-typing Snapshot", 2500);
+        const afterTypeNodes = flattenSnapshot(snap.root);
+        lastAdaAfter = afterTypeNodes
+          .filter((n) => typeof n.text === "string" && n.text.includes("Ada"))
+          .map((n) => n.text);
+        if (hasTextInTree(afterTypeNodes, "!") && hasTextInTree(afterTypeNodes, "日本")) {
+          matchedAfterType = true;
+          break;
+        }
+      } catch {
+        // Retry until deadline.
+      }
+    }
     assert(
-      hasTextInTree(afterTypeNodes, "!") && hasTextInTree(afterTypeNodes, "日本"),
-      `Typed ASCII + IME committed text did not appear in live WASM WidgetSnapshot (adaAfter=${JSON.stringify(adaAfter)}, imeFocus=${JSON.stringify(imeFocusInfo)})`,
+      matchedAfterType,
+      `Typed ASCII + IME committed text did not appear in live WASM WidgetSnapshot (adaAfter=${JSON.stringify(lastAdaAfter)}, imeFocus=${JSON.stringify(imeFocusInfo)})`,
     );
     console.log(
       `[e2e] PASS 4/6: WebIme focused <${imeFocusInfo.tag}> (label=${JSON.stringify(imeFocusInfo.ariaLabel)}, hiddenTwins=${imeFocusInfo.hiddenTwins}) and committed ASCII + IME text into WASM state`,
@@ -672,6 +720,14 @@ async function main() {
     assert(pageErrors.length === 0, `Uncaught JS exceptions:\n${pageErrors.join("\n")}`);
     assert(consoleErrors.length === 0, `Console/WASM errors:\n${consoleErrors.join("\n")}`);
     console.log("[e2e] ALL 6 BROWSER E2E CHECKS PASSED WITH ZERO ERRORS.");
+  } catch (err) {
+    console.error("[e2e] Diagnostics on failure:");
+    console.error("  wsStats:", JSON.stringify(wsServer.stats()));
+    if (pageErrors.length) console.error("  pageErrors:\n    " + pageErrors.join("\n    "));
+    if (consoleErrors.length) console.error("  consoleErrors:\n    " + consoleErrors.join("\n    "));
+    if (consoleAll.length) console.error("  recentConsole:\n    " + consoleAll.slice(-15).join("\n    "));
+    if (chromeStderr.length) console.error("  chromeStderr:\n    " + chromeStderr.slice(-15).join("\n    "));
+    throw err;
   } finally {
     if (cdp) cdp.close();
     wsServer.close();
