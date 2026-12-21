@@ -160,14 +160,28 @@ thread_local! {
     static FALLBACK_CLIPBOARD: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
+// macOS `NSPasteboard` is a non-thread-safe process singleton; concurrent
+// `arboard::Clipboard` reads/writes from parallel test threads race inside
+// `-[NSPasteboard _updateTypeCacheIfNeeded]` and SIGSEGV.
+#[cfg(all(
+    feature = "clipboard",
+    not(any(target_arch = "wasm32", target_os = "android"))
+))]
+static SYSTEM_CLIPBOARD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn write_clipboard(text: &str) {
     FALLBACK_CLIPBOARD.with(|cell| *cell.borrow_mut() = text.to_string());
     #[cfg(all(
         feature = "clipboard",
         not(any(target_arch = "wasm32", target_os = "android"))
     ))]
-    if let Ok(mut clip) = lumina::Clipboard::new() {
-        let _ = clip.set_text(text);
+    {
+        let _guard = SYSTEM_CLIPBOARD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Ok(mut clip) = lumina::Clipboard::new() {
+            let _ = clip.set_text(text);
+        }
     }
 }
 
@@ -176,11 +190,16 @@ fn read_clipboard() -> Option<String> {
         feature = "clipboard",
         not(any(target_arch = "wasm32", target_os = "android"))
     ))]
-    if let Ok(mut clip) = lumina::Clipboard::new()
-        && let Ok(text) = clip.get_text()
-        && !text.is_empty()
     {
-        return Some(text);
+        let _guard = SYSTEM_CLIPBOARD_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Ok(mut clip) = lumina::Clipboard::new()
+            && let Ok(text) = clip.get_text()
+            && !text.is_empty()
+        {
+            return Some(text);
+        }
     }
     FALLBACK_CLIPBOARD.with(|cell| {
         let s = cell.borrow();
