@@ -142,7 +142,10 @@ mod app_root;
 #[cfg(all(feature = "app-runner", target_os = "android"))]
 pub use app::AndroidApp;
 #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-pub use app::{FileDropEvent, MainThreadSender, SignalSender, request_close};
+pub use app::{
+    FileDropEvent, MainThreadSender, SignalSender, drag_window, request_close,
+    set_window_decorations,
+};
 #[cfg(all(
     feature = "app-runner",
     feature = "headless",

@@ -368,6 +368,57 @@ impl MainThreadSender {
 thread_local! {
     /// Set by [`request_close`], taken by the runner once per turn of its loop.
     static CLOSE_REQUESTED: Cell<bool> = const { Cell::new(false) };
+    /// Weak reference to the runner's active OS window on the UI thread,
+    /// backing [`drag_window`] and [`set_window_decorations`] without retaining
+    /// the window past exit or unwind.
+    static ACTIVE_WINDOW: RefCell<Option<std::sync::Weak<Window>>> = const { RefCell::new(None) };
+}
+
+/// Starts an interactive OS window drag on the active window.
+///
+/// Call this from a left-button `on_pointer_down` handler on a custom titlebar
+/// or floating HUD header when running without OS window decorations
+/// ([`AppBuilder::decorations`]`(false)`). Executes synchronously inside the
+/// pointer-down event so platforms like macOS AppKit capture the current
+/// mouse-down event. No-op when no window is active or on platforms that do
+/// not support app-initiated window moves.
+///
+/// # Example
+///
+/// ```ignore
+/// View::new()
+///     .style(Style::new().cursor(CursorStyle::Grab))
+///     .on_pointer_down(|e| {
+///         if e.button == 0 {
+///             lumina_ui::drag_window();
+///             EventResult::Consume
+///         } else {
+///             EventResult::Propagate
+///         }
+///     })
+/// ```
+#[cfg(not(target_arch = "wasm32"))]
+pub fn drag_window() {
+    ACTIVE_WINDOW.with(|slot| {
+        if let Some(window) = slot.borrow().as_ref().and_then(std::sync::Weak::upgrade) {
+            let _ = window.drag_window();
+        }
+    });
+}
+
+/// Toggles native OS window decorations (titlebar and frame) on the active
+/// window at runtime.
+///
+/// Useful for floating HUDs or focus modes that switch between a borderless
+/// chrome-free shell and a standard decorated window without recreating the
+/// surface. No-op when no window is active.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn set_window_decorations(decorations: bool) {
+    ACTIVE_WINDOW.with(|slot| {
+        if let Some(window) = slot.borrow().as_ref().and_then(std::sync::Weak::upgrade) {
+            window.set_decorations(decorations);
+        }
+    });
 }
 
 /// Asks the app to close its window, as the window's close button does.
@@ -1223,7 +1274,10 @@ pub struct AppBuilder {
     min_height: Option<u32>,
     maximized: bool,
     resizable: Option<bool>,
+    decorations: bool,
     transparent: bool,
+    window_attributes_fns:
+        Vec<Box<dyn Fn(winit::window::WindowAttributes) -> winit::window::WindowAttributes>>,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
@@ -1363,7 +1417,9 @@ impl AppBuilder {
             min_height: None,
             maximized: false,
             resizable: None,
+            decorations: true,
             transparent: false,
+            window_attributes_fns: Vec::new(),
             background: None,
             setup_fn: None,
             build_fn: None,
@@ -1426,6 +1482,36 @@ impl AppBuilder {
     pub fn transparent(mut self, transparent: bool) -> Self {
         self.transparent = transparent;
         self.renderer_config.transparent = transparent;
+        self
+    }
+
+    /// Enables or disables native OS window decorations (titlebar and window
+    /// borders). Defaults to `true`.
+    ///
+    /// Combine `.decorations(false)` with `.transparent(true)` and
+    /// [`drag_window`](crate::drag_window) on a custom drag handle to build
+    /// borderless floating palettes, HUDs, or launcher shells.
+    pub fn decorations(mut self, decorations: bool) -> Self {
+        self.decorations = decorations;
+        self
+    }
+
+    /// Customizes the underlying `winit::window::WindowAttributes` before the
+    /// OS window is created (window level such as `WindowLevel::AlwaysOnTop`,
+    /// initial position, or platform extensions like
+    /// `WindowAttributesExtMacOS::with_has_shadow`).
+    ///
+    /// Runs after the built-in title, size, resizable, decorations, and
+    /// transparency settings. Multiple calls apply in registration order.
+    ///
+    /// To enable transparent rendering, prefer [`transparent`](Self::transparent)
+    /// so both the OS window and the renderer's swapchain alpha mode are
+    /// configured together.
+    pub fn window_attributes(
+        mut self,
+        configure: impl Fn(winit::window::WindowAttributes) -> winit::window::WindowAttributes + 'static,
+    ) -> Self {
+        self.window_attributes_fns.push(Box::new(configure));
         self
     }
 
@@ -2396,7 +2482,9 @@ impl AppBuilder {
             min_height: self.min_height,
             maximized: self.maximized,
             resizable: self.resizable,
+            decorations: self.decorations,
             transparent: self.transparent,
+            window_attributes_fns: self.window_attributes_fns,
             background: self.background,
             setup_fn: self.setup_fn,
             build_fn,
@@ -2614,7 +2702,10 @@ struct RunnerState {
     min_height: Option<u32>,
     maximized: bool,
     resizable: Option<bool>,
+    decorations: bool,
     transparent: bool,
+    window_attributes_fns:
+        Vec<Box<dyn Fn(winit::window::WindowAttributes) -> winit::window::WindowAttributes>>,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
@@ -2788,6 +2879,10 @@ impl RunnerState {
     /// redraw requester, and (when enabled) devtools wake hook.
     fn set_active_window(&mut self, window: Option<Arc<Window>>) {
         *self.active_window.borrow_mut() = window.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        ACTIVE_WINDOW.with(|slot| {
+            *slot.borrow_mut() = window.as_ref().map(Arc::downgrade);
+        });
         #[cfg(all(
             feature = "devtools",
             not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
@@ -2804,16 +2899,20 @@ impl RunnerState {
             .with_title(&self.title)
             .with_maximized(self.maximized)
             .with_resizable(self.resizable.unwrap_or(true))
+            .with_decorations(self.decorations)
             .with_transparent(self.transparent);
         // On iOS, let UIKit / the active `UIWindowScene` own the window bounds
         // rather than clamping the root `UIWindow` to desktop's 800×600 default.
         #[cfg(not(target_os = "ios"))]
         let attrs = attrs.with_inner_size(LogicalSize::new(self.width, self.height));
-        if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
+        let attrs = if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
             attrs.with_min_inner_size(LogicalSize::new(w, h))
         } else {
             attrs
-        }
+        };
+        self.window_attributes_fns
+            .iter()
+            .fold(attrs, |acc, configure| configure(acc))
     }
 
     /// Creates (or recreates) the build Effect.
@@ -5799,5 +5898,39 @@ mod tests {
         let reactive_bg = BackgroundSource::Reactive(reactive);
         assert_eq!(resolve_clear_color(Some(&reactive_bg), false).a, 1.0);
         assert!((resolve_clear_color(Some(&reactive_bg), true).a - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn borderless_and_window_attributes_configure_window() {
+        let builder = AppBuilder::new("Floating HUD")
+            .decorations(false)
+            .transparent(true)
+            .window_attributes(|attrs| {
+                attrs.with_window_level(winit::window::WindowLevel::AlwaysOnTop)
+            });
+        assert!(!builder.decorations);
+        assert!(builder.transparent);
+        assert_eq!(builder.window_attributes_fns.len(), 1);
+
+        let base = Window::default_attributes()
+            .with_decorations(builder.decorations)
+            .with_transparent(builder.transparent);
+        let configured = builder
+            .window_attributes_fns
+            .iter()
+            .fold(base, |acc, f| f(acc));
+        assert!(!configured.decorations);
+        assert!(configured.transparent);
+        assert_eq!(
+            configured.window_level,
+            winit::window::WindowLevel::AlwaysOnTop
+        );
+
+        // Safe no-ops when no live OS window is active on this thread.
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            drag_window();
+            set_window_decorations(false);
+        }
     }
 }
