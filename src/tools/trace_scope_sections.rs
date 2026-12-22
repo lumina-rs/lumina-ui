@@ -5,7 +5,8 @@ use lumina::{
     clone,
 };
 use lumina_devtools::trace::{
-    FrameSummary, IndexedSpan, SwimlaneTrack, TraceLevel, TraceSession, WireframeNode,
+    FrameSummary, IndexedSpan, SpanHotspot, StateSwimlaneEvent, SwimlaneTrack, TraceLevel,
+    TraceSession, WireframeNode,
 };
 
 use crate::icons::WidgetIcons;
@@ -14,10 +15,14 @@ use crate::overlay::Tooltip;
 use crate::theme::{Space, TextTier, accessible_ink};
 use crate::widgets::{
     ScrollAxis, ScrollbarGutter, icon_button, panel, scroll_view, segmented_control_controlled,
+    text_input,
 };
 
 use super::ToolText;
-use super::trace_scope_panel::{TraceScopeColors, TraceScopeState, WireframeLayer, format_us};
+use super::trace_scope_panel::{
+    FlamegraphViewMode, TraceScopeColors, TraceScopeState, WireframeLayer, format_signed_us,
+    format_us,
+};
 
 const MAX_FILMSTRIP_BARS: usize = 160;
 const FILMSTRIP_HEIGHT: f32 = 64.0;
@@ -187,11 +192,15 @@ pub(super) fn build_filmstrip(
 // Lens 2: CPU/GPU Flamegraph + Span-Pinned Events + Baseline Ghost Diff
 // =============================================================================
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_flamegraph_pane(
     state: &TraceScopeState,
     session: &TraceSession,
+    baseline_session: Option<&TraceSession>,
     selected_idx: usize,
     selected_span: Option<u64>,
+    mode: FlamegraphViewMode,
+    span_filter: &str,
     show_ghost: bool,
     colors: &TraceScopeColors,
 ) -> View {
@@ -206,99 +215,168 @@ pub(super) fn build_flamegraph_pane(
         );
     };
 
-    let frame_us = frame.duration_us.max(1);
-    let baseline = session.baseline();
+    let baseline = baseline_session
+        .map(TraceSession::baseline)
+        .unwrap_or_else(|| session.baseline());
+    let filter_spec = parse_span_filter(span_filter);
+
+    let mode_picker = segmented_control_controlled(
+        &FlamegraphViewMode::LABELS,
+        Some(mode.to_index()),
+        clone!([state => s], move |idx| {
+            s.flamegraph_mode.set(FlamegraphViewMode::from_index(idx));
+        }),
+    )
+    .key("ts_fg_mode")
+    .build();
+
+    let filter_box = text_input(&state.span_filter)
+        .key("ts_fg_filter")
+        .placeholder("Filter spans or >1ms…")
+        .build()
+        .with_style(|s| s.width(150.0).flex_shrink(0.0));
+
+    let header_controls = hstack([filter_box, mode_picker])
+        .gap(Space::Xs)
+        .build()
+        .with_style(|s| s.align(AlignItems::Center).flex_shrink(0.0));
 
     let mut rows: Vec<View> = Vec::new();
-    for span in &frame.spans {
-        rows.push(build_span_row(
-            state,
-            span,
-            frame_us,
-            selected_span == Some(span.wire_id),
-            show_ghost
-                .then(|| baseline.median_span_us.get(&span.name).copied())
-                .flatten(),
-            colors,
-        ));
-    }
-
-    // Aligned GPU pass track
-    if !frame.gpu_passes.is_empty() {
-        rows.push(divider().build());
-        let pass_count = frame.gpu_passes.len();
-        let pass_word = if pass_count == 1 { "pass" } else { "passes" };
-        let gpu_header = format!(
-            "GPU Track ({pass_count} {pass_word} · {})",
-            format_us(frame.gpu_total_us.unwrap_or(0.0).round().max(0.0) as u64)
-        );
-        rows.push(
-            label(&gpu_header)
-                .tool_tier(TextTier::Footnote)
-                .color(colors.text_secondary)
-                .build()
-                .with_style(|s| s.padding_top(Space::Px(2.0))),
-        );
-        let gpu_total = frame.gpu_total_us.unwrap_or(1.0).max(1.0);
-        for pass in &frame.gpu_passes {
-            let pct = ((pass.gpu_us / gpu_total) as f32).clamp(0.04, 1.0) * 100.0;
-            let pass_dur = format_us(pass.gpu_us.round().max(0.0) as u64);
-            rows.push(
-                hstack([
-                    label(&pass.label)
+    let header = match mode {
+        FlamegraphViewMode::Frame => {
+            let frame_us = frame.duration_us.max(1);
+            for span in &frame.spans {
+                if !span_matches_filter(span, &filter_spec) {
+                    continue;
+                }
+                rows.push(build_span_row(
+                    state,
+                    span,
+                    frame_us,
+                    selected_span == Some(span.wire_id),
+                    show_ghost
+                        .then(|| baseline.median_span_us.get(&span.name).copied())
+                        .flatten(),
+                    colors,
+                ));
+            }
+            if rows.is_empty() && !span_filter.trim().is_empty() {
+                rows.push(
+                    label(format!("No spans match \"{}\"", span_filter.trim()))
                         .tool_tier(TextTier::Footnote)
-                        .color(colors.text)
+                        .color(colors.text_tertiary)
                         .build()
-                        .with_style(|s| s.width(120.0).flex_shrink(0.0)),
-                    View::new()
-                        .style(
-                            Style::new()
-                                .flex_grow(1.0)
-                                .height(10.0)
-                                .background(colors.surface)
-                                .corner_radius(Radius::Px(2.0))
-                                .overflow(Overflow::Hidden),
-                        )
-                        .child(
-                            View::new().style(
-                                Style::new()
-                                    .width_percent(pct)
-                                    .height_percent(100.0)
-                                    .background(colors.phase_compositor),
-                            ),
-                        ),
-                    hstack([
-                        spacer().into(),
-                        label(pass_dur)
-                            .tool_tier(TextTier::Footnote)
-                            .color(colors.text_secondary)
-                            .build(),
-                    ])
-                    .build()
-                    .with_style(|s| s.width(64.0).flex_shrink(0.0)),
-                ])
-                .gap(Space::Sm)
-                .build()
-                .with_style(|s| s.align(AlignItems::Center)),
-            );
+                        .with_style(|s| s.padding(Space::Sm)),
+                );
+            }
+
+            // Aligned GPU pass track
+            if !frame.gpu_passes.is_empty() {
+                rows.push(divider().build());
+                let pass_count = frame.gpu_passes.len();
+                let pass_word = if pass_count == 1 { "pass" } else { "passes" };
+                let gpu_header = format!(
+                    "GPU Track ({pass_count} {pass_word} · {})",
+                    format_us(frame.gpu_total_us.unwrap_or(0.0).round().max(0.0) as u64)
+                );
+                rows.push(
+                    label(&gpu_header)
+                        .tool_tier(TextTier::Footnote)
+                        .color(colors.text_secondary)
+                        .build()
+                        .with_style(|s| s.padding_top(Space::Px(2.0))),
+                );
+                let gpu_total = frame.gpu_total_us.unwrap_or(1.0).max(1.0);
+                for pass in &frame.gpu_passes {
+                    let pct = ((pass.gpu_us / gpu_total) as f32).clamp(0.04, 1.0) * 100.0;
+                    let pass_dur = format_us(pass.gpu_us.round().max(0.0) as u64);
+                    rows.push(
+                        hstack([
+                            label(&pass.label)
+                                .tool_tier(TextTier::Footnote)
+                                .color(colors.text)
+                                .build()
+                                .with_style(|s| s.width(120.0).flex_shrink(0.0)),
+                            View::new()
+                                .style(
+                                    Style::new()
+                                        .flex_grow(1.0)
+                                        .height(10.0)
+                                        .background(colors.surface)
+                                        .corner_radius(Radius::Px(2.0))
+                                        .overflow(Overflow::Hidden),
+                                )
+                                .child(
+                                    View::new().style(
+                                        Style::new()
+                                            .width_percent(pct)
+                                            .height_percent(100.0)
+                                            .background(colors.phase_compositor),
+                                    ),
+                                ),
+                            hstack([
+                                spacer().into(),
+                                label(pass_dur)
+                                    .tool_tier(TextTier::Footnote)
+                                    .color(colors.text_secondary)
+                                    .build(),
+                            ])
+                            .build()
+                            .with_style(|s| s.width(64.0).flex_shrink(0.0)),
+                        ])
+                        .gap(Space::Sm)
+                        .build()
+                        .with_style(|s| s.align(AlignItems::Center)),
+                    );
+                }
+            }
+
+            // Selected span detail & pinned event chips
+            if let Some(sid) = selected_span
+                && let Some(span) = frame.spans.iter().find(|s| s.wire_id == sid)
+            {
+                rows.push(divider().build());
+                rows.push(build_span_detail(span, colors));
+            }
+
+            format!(
+                "Flamegraph · Frame #{} ({})",
+                frame.frame_number,
+                format_us(frame.duration_us)
+            )
         }
-    }
+        FlamegraphViewMode::Hotspots => {
+            let hotspots = session.hotspots();
+            let max_self = hotspots
+                .iter()
+                .map(|h| h.self_us.max(h.total_us))
+                .max()
+                .unwrap_or(1)
+                .max(1);
+            for h in hotspots.iter().take(60) {
+                if !hotspot_matches_filter(h, &filter_spec) {
+                    continue;
+                }
+                let base_med = baseline_session
+                    .and_then(|b| b.baseline().median_span_us.get(&h.name).copied());
+                rows.push(build_hotspot_row(h, max_self, base_med, colors));
+            }
+            if rows.is_empty() {
+                rows.push(
+                    label("No span hotspots match this filter")
+                        .tool_tier(TextTier::Footnote)
+                        .color(colors.text_tertiary)
+                        .build()
+                        .with_style(|s| s.padding(Space::Sm)),
+                );
+            }
+            format!("Hotspots · All {} frames", session.frames().len())
+        }
+    };
 
-    // Selected span detail & pinned event chips
-    if let Some(sid) = selected_span
-        && let Some(span) = frame.spans.iter().find(|s| s.wire_id == sid)
-    {
-        rows.push(divider().build());
-        rows.push(build_span_detail(span, colors));
-    }
-
-    let header = format!(
-        "Flamegraph · Frame #{} ({})",
-        frame.frame_number,
-        format_us(frame.duration_us)
-    );
-    pane_card(
+    pane_card_with_trailing(
         &header,
+        Some(header_controls),
         scroll_view(vstack(rows).gap(Space::Px(3.0)).padding(Space::Sm).build())
             .controller(&state.flamegraph_scroll)
             .fill()
@@ -311,6 +389,132 @@ pub(super) fn build_flamegraph_pane(
             }),
         colors,
     )
+}
+
+struct SpanFilterSpec {
+    min_us: Option<u64>,
+    needle: String,
+}
+
+fn parse_span_filter(raw: &str) -> SpanFilterSpec {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix('>') {
+        let r = rest.trim().to_lowercase();
+        if let Some(ms_str) = r.strip_suffix("ms")
+            && let Ok(ms) = ms_str.trim().parse::<f64>()
+        {
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+            return SpanFilterSpec {
+                min_us: Some((ms.max(0.0) * 1000.0) as u64),
+                needle: String::new(),
+            };
+        }
+        if let Some(us_str) = r.strip_suffix("us").or_else(|| r.strip_suffix("µs"))
+            && let Ok(us) = us_str.trim().parse::<u64>()
+        {
+            return SpanFilterSpec {
+                min_us: Some(us),
+                needle: String::new(),
+            };
+        }
+    }
+    SpanFilterSpec {
+        min_us: None,
+        needle: trimmed.to_lowercase(),
+    }
+}
+
+fn span_matches_filter(span: &IndexedSpan, spec: &SpanFilterSpec) -> bool {
+    if let Some(min_us) = spec.min_us {
+        return span.duration_us >= min_us;
+    }
+    if spec.needle.is_empty() {
+        return true;
+    }
+    span.name.to_lowercase().contains(&spec.needle)
+        || span.target.to_lowercase().contains(&spec.needle)
+        || span
+            .pinned_events
+            .iter()
+            .any(|e| e.message.to_lowercase().contains(&spec.needle))
+}
+
+fn hotspot_matches_filter(h: &SpanHotspot, spec: &SpanFilterSpec) -> bool {
+    if let Some(min_us) = spec.min_us {
+        return h.max_us >= min_us || h.self_us >= min_us;
+    }
+    if spec.needle.is_empty() {
+        return true;
+    }
+    h.name.to_lowercase().contains(&spec.needle) || h.target.to_lowercase().contains(&spec.needle)
+}
+
+fn build_hotspot_row(
+    h: &SpanHotspot,
+    max_us: u64,
+    baseline_med_us: Option<u64>,
+    colors: &TraceScopeColors,
+) -> View {
+    let pct = ((h.self_us as f32 / max_us as f32) * 100.0).clamp(2.0, 100.0);
+    let bar_color = colors.phase_color(h.phase);
+    let delta_tag = baseline_med_us
+        .filter(|&m| m > 0)
+        .map(|m| {
+            let d = i64::try_from(h.median_us)
+                .unwrap_or(i64::MAX)
+                .saturating_sub(i64::try_from(m).unwrap_or(i64::MAX));
+            format!(" · Δ{}", format_signed_us(d))
+        })
+        .unwrap_or_default();
+    let summary = format!(
+        "self {} · total {} · ×{} · p95 {}{delta_tag}",
+        format_us(h.self_us),
+        format_us(h.total_us),
+        h.calls,
+        format_us(h.p95_us),
+    );
+    View::new()
+        .style(
+            Style::new()
+                .position(Position::Relative)
+                .width_percent(100.0)
+                .min_height(22.0)
+                .border(1.0, colors.border.with_alpha(0.35))
+                .corner_radius(Radius::Px(3.0))
+                .overflow(Overflow::Hidden)
+                .flex_shrink(0.0),
+        )
+        .children([
+            View::new().style(
+                Style::new()
+                    .position(Position::Absolute)
+                    .left(0.0)
+                    .top(0.0)
+                    .height_percent(100.0)
+                    .width_percent(pct)
+                    .background(bar_color.with_alpha(0.24)),
+            ),
+            hstack([
+                label(&h.name)
+                    .tool_tier(TextTier::Footnote)
+                    .color(colors.text)
+                    .truncate()
+                    .build()
+                    .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
+                label(summary)
+                    .tool_tier(TextTier::Footnote)
+                    .color(colors.text_secondary)
+                    .build()
+                    .with_style(|s| s.flex_shrink(0.0)),
+            ])
+            .gap(Space::Sm)
+            .build()
+            .with_style(|s| {
+                s.width_percent(100.0)
+                    .padding_vh(Space::Px(2.0), Space::Xs)
+                    .align(AlignItems::Center)
+            }),
+        ])
 }
 
 fn build_span_row(
@@ -328,8 +532,13 @@ fn build_span_row(
     let bar_color = colors.phase_color(span.phase);
 
     let delta_tag = baseline_median_us
-        .filter(|&med| med > 0 && span.duration_us > med + 100)
-        .map(|med| format!(" (+{})", format_us(span.duration_us.saturating_sub(med))));
+        .filter(|&med| med > 0 && span.duration_us.abs_diff(med) > 100)
+        .map(|med| {
+            let d = i64::try_from(span.duration_us)
+                .unwrap_or(i64::MAX)
+                .saturating_sub(i64::try_from(med).unwrap_or(i64::MAX));
+            format!(" ({})", format_signed_us(d))
+        });
 
     let pin_tag = if span.pinned_events.is_empty() {
         String::new()
@@ -780,115 +989,40 @@ pub(super) fn build_swimlanes_pane(
     selected_idx: usize,
     colors: &TraceScopeColors,
 ) -> View {
-    let mut rows = Vec::with_capacity(SwimlaneTrack::ALL.len());
+    let custom_tracks = session.custom_swimlane_tracks();
+    let mut rows = Vec::with_capacity(SwimlaneTrack::ALL.len() + custom_tracks.len());
     for (track_idx, track) in SwimlaneTrack::ALL.into_iter().enumerate() {
-        let mut pills: Vec<View> = Vec::new();
-        for (ev_i, ev) in session
+        let events: Vec<&StateSwimlaneEvent> = session
             .swimlanes()
             .iter()
             .filter(|e| e.track == track)
             .take(MAX_SWIMLANE_PILLS_PER_TRACK)
-            .enumerate()
-        {
-            let active = ev.frame_index == selected_idx;
-            let f_idx = ev.frame_index;
-            let vid = ev.view_id;
-            let sid = ev.span_id;
-            let pill_bg = if active {
-                colors.primary
-            } else {
-                colors.surface_elevated
-            };
-            let pill_text = if active {
-                colors.ink_on(pill_bg)
-            } else {
-                colors.text
-            };
-            let pill_border = if active {
-                colors.primary
-            } else {
-                colors.border
-            };
-            let pill_label = format!("#{} {}", f_idx + 1, compact_swimlane_label(&ev.label));
-            let pill = colors.interactive_chrome(
-                View::new()
-                    .key(format!("ts_sl_{}_{ev_i}", track.label()))
-                    .role(Role::Button)
-                    .label(pill_label.clone())
-                    .a11y_selected(active)
-                    .style(
-                        Style::new()
-                            .padding_vh(Space::Px(3.0), Space::Sm)
-                            .background(pill_bg)
-                            .border(1.0, pill_border)
-                            .corner_radius(Radius::Sm)
-                            .cursor(CursorStyle::Pointer)
-                            .flex_shrink(0.0),
-                    )
-                    .child(
-                        label(pill_label)
-                            .tool_tier(TextTier::Footnote)
-                            .color(pill_text)
-                            .build(),
-                    )
-                    .on_click(clone!([state => s], move || {
-                        s.select_frame_index(f_idx);
-                        if sid.is_some() {
-                            s.selected_span.set(sid);
-                        }
-                        s.selected_view_id.set(vid);
-                    })),
-            );
-            pills.push(
-                Tooltip::new(format!("Jump to frame #{} — {}", f_idx + 1, ev.label))
-                    .trigger(pill)
-                    .build(),
-            );
-        }
-
-        let lane_content = if pills.is_empty() {
-            hstack([label("—")
-                .tool_tier(TextTier::Footnote)
-                .color(colors.text_tertiary)
-                .build()])
-            .build()
-            .with_style(|s| s.height(30.0).align(AlignItems::Center))
-        } else {
-            hstack(pills)
-                .gap(Space::Sm)
-                .build()
-                .with_style(|s| s.height(30.0).align(AlignItems::Center))
-        };
-
-        rows.push(
-            hstack([
-                label(track.label())
-                    .tool_tier(TextTier::Footnote)
-                    .color(colors.text_secondary)
-                    .build()
-                    .with_style(|s| s.width(78.0).flex_shrink(0.0)),
-                scroll_view(lane_content)
-                    .controller(&state.swimlane_lane_scrolls[track_idx])
-                    .axis(ScrollAxis::Horizontal)
-                    .scrollbar_gutter(ScrollbarGutter::Overlay)
-                    .external_bounds()
-                    .viewport_height(30.0)
-                    .build()
-                    .with_style(|s| {
-                        s.flex_grow(1.0)
-                            .min_width(0.0)
-                            .height(30.0)
-                            .flex_shrink(0.0)
-                    }),
-            ])
-            .gap(Space::Sm)
-            .build()
-            .with_style(|s| {
-                s.min_height(30.0)
-                    .align(AlignItems::Center)
-                    .flex_shrink(0.0)
-            }),
-        );
+            .collect();
+        rows.push(build_swimlane_row(
+            state,
+            track.label(),
+            &events,
+            &state.swimlane_lane_scrolls[track_idx],
+            selected_idx,
+            colors,
+        ));
+    }
+    for custom_name in &custom_tracks {
+        let events: Vec<&StateSwimlaneEvent> = session
+            .swimlanes()
+            .iter()
+            .filter(|e| e.track == SwimlaneTrack::Custom && e.track_name() == custom_name)
+            .take(MAX_SWIMLANE_PILLS_PER_TRACK)
+            .collect();
+        let ctrl = state.custom_lane_scroll(custom_name);
+        rows.push(build_swimlane_row(
+            state,
+            custom_name,
+            &events,
+            &ctrl,
+            selected_idx,
+            colors,
+        ));
     }
 
     let ev_count = session.swimlanes().len();
@@ -907,6 +1041,116 @@ pub(super) fn build_swimlanes_pane(
             }),
         colors,
     )
+}
+
+fn build_swimlane_row(
+    state: &TraceScopeState,
+    track_label: &str,
+    events: &[&StateSwimlaneEvent],
+    scroll_ctrl: &crate::widgets::ScrollController,
+    selected_idx: usize,
+    colors: &TraceScopeColors,
+) -> View {
+    let mut pills: Vec<View> = Vec::with_capacity(events.len());
+    for (ev_i, ev) in events.iter().enumerate() {
+        let active = ev.frame_index == selected_idx;
+        let f_idx = ev.frame_index;
+        let vid = ev.view_id;
+        let sid = ev.span_id;
+        let pill_bg = if active {
+            colors.primary
+        } else {
+            colors.surface_elevated
+        };
+        let pill_text = if active {
+            colors.ink_on(pill_bg)
+        } else {
+            colors.text
+        };
+        let pill_border = if active {
+            colors.primary
+        } else {
+            colors.border
+        };
+        let pill_label = format!("#{} {}", f_idx + 1, compact_swimlane_label(&ev.label));
+        let pill = colors.interactive_chrome(
+            View::new()
+                .key(format!("ts_sl_{track_label}_{ev_i}"))
+                .role(Role::Button)
+                .label(pill_label.clone())
+                .a11y_selected(active)
+                .style(
+                    Style::new()
+                        .padding_vh(Space::Px(3.0), Space::Sm)
+                        .background(pill_bg)
+                        .border(1.0, pill_border)
+                        .corner_radius(Radius::Sm)
+                        .cursor(CursorStyle::Pointer)
+                        .flex_shrink(0.0),
+                )
+                .child(
+                    label(pill_label)
+                        .tool_tier(TextTier::Footnote)
+                        .color(pill_text)
+                        .build(),
+                )
+                .on_click(clone!([state => s], move || {
+                    s.select_frame_index(f_idx);
+                    if sid.is_some() {
+                        s.selected_span.set(sid);
+                    }
+                    s.selected_view_id.set(vid);
+                })),
+        );
+        pills.push(
+            Tooltip::new(format!("Jump to frame #{} — {}", f_idx + 1, ev.label))
+                .trigger(pill)
+                .build(),
+        );
+    }
+
+    let lane_content = if pills.is_empty() {
+        hstack([label("—")
+            .tool_tier(TextTier::Footnote)
+            .color(colors.text_tertiary)
+            .build()])
+        .build()
+        .with_style(|s| s.height(30.0).align(AlignItems::Center))
+    } else {
+        hstack(pills)
+            .gap(Space::Sm)
+            .build()
+            .with_style(|s| s.height(30.0).align(AlignItems::Center))
+    };
+
+    hstack([
+        label(track_label)
+            .tool_tier(TextTier::Footnote)
+            .color(colors.text_secondary)
+            .truncate()
+            .build()
+            .with_style(|s| s.width(78.0).flex_shrink(0.0)),
+        scroll_view(lane_content)
+            .controller(scroll_ctrl)
+            .axis(ScrollAxis::Horizontal)
+            .scrollbar_gutter(ScrollbarGutter::Overlay)
+            .external_bounds()
+            .viewport_height(30.0)
+            .build()
+            .with_style(|s| {
+                s.flex_grow(1.0)
+                    .min_width(0.0)
+                    .height(30.0)
+                    .flex_shrink(0.0)
+            }),
+    ])
+    .gap(Space::Sm)
+    .build()
+    .with_style(|s| {
+        s.min_height(30.0)
+            .align(AlignItems::Center)
+            .flex_shrink(0.0)
+    })
 }
 
 fn compact_swimlane_label(raw: &str) -> &str {
@@ -1031,6 +1275,43 @@ pub(super) fn build_counters_pane(
         .build()
         .with_style(|s| s.padding_top(Space::Px(2.0)).align(AlignItems::Center)),
     );
+
+    // Custom application counters (`lumina.counter = "..."`)
+    for c in &frame.custom_counters {
+        let formatted_val = match &c.unit {
+            Some(u) if !u.is_empty() => format!("{:.2} {u}", c.value),
+            _ => format!("{:.2}", c.value),
+        };
+        if let Some(max_val) = c.max.filter(|&m| m > 0.0) {
+            let frac = (c.value / max_val) as f32;
+            let bar_color = if frac >= 0.90 {
+                colors.warning
+            } else {
+                colors.phase_app
+            };
+            let summary = match &c.unit {
+                Some(u) if !u.is_empty() => format!("{formatted_val} / {max_val:.0} {u}"),
+                _ => format!("{formatted_val} / {max_val:.0}"),
+            };
+            rows.push(counter_bar_row(&c.name, &summary, frac, bar_color, colors));
+        } else {
+            rows.push(
+                hstack([
+                    label(&c.name)
+                        .tool_tier(TextTier::Footnote)
+                        .color(colors.text)
+                        .build(),
+                    spacer().into(),
+                    label(formatted_val)
+                        .tool_tier(TextTier::Footnote)
+                        .color(colors.text_secondary)
+                        .build(),
+                ])
+                .build()
+                .with_style(|s| s.padding_top(Space::Px(2.0)).align(AlignItems::Center)),
+            );
+        }
+    }
 
     if !frame.anomalies.is_empty() {
         rows.push(divider().build());

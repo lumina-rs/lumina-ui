@@ -134,8 +134,8 @@ pub use shared_transition::{SharedTransition, shared_transition, transition_grou
 mod app;
 #[cfg(feature = "app-runner")]
 pub use app::{
-    ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder, AppContext, AppRunError,
-    SetupContext, UnloadDecision, app,
+    ACTION_TRACE_SCOPE, ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder,
+    AppContext, AppRunError, SetupContext, UnloadDecision, app,
 };
 #[cfg(any(feature = "app-runner", feature = "test-harness"))]
 mod app_root;
@@ -280,7 +280,9 @@ pub use overlay::{ToastLayerExt, ToastStackRegistration};
 pub mod tools;
 #[cfg(feature = "trace-capture")]
 pub use lumina_devtools::trace::{
-    TraceCapture, TraceError, TraceRecorderHandle, TraceRingConfig, TraceRingLayer, TraceSession,
+    CustomCounterSample, FrameSpikeInfo, FrameSpikeTrigger, SpanDiffEntry, SpanHotspot,
+    TraceAnalyzerConfig, TraceBudget, TraceCapture, TraceDiff, TraceError, TraceRecorderHandle,
+    TraceRingConfig, TraceRingLayer, TraceSession,
 };
 #[cfg(any(feature = "inspector", feature = "profiler"))]
 pub use tools::DockSide;
@@ -288,11 +290,13 @@ pub use tools::DockSide;
 pub use tools::ProfilerPanel;
 #[cfg(feature = "inspector")]
 pub use tools::{ElementInfo, InspectorPanel, PropertyEdit};
+#[cfg(feature = "trace-viewer")]
+pub use tools::{
+    FlamegraphViewMode, TraceScopeCallbacks, TraceScopeConfig, TraceScopePanel, WireframeLayer,
+};
 #[doc(hidden)]
 #[cfg(all(feature = "profiler", feature = "testing"))]
 pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
-#[cfg(feature = "trace-viewer")]
-pub use tools::{TraceScopeCallbacks, TraceScopePanel, WireframeLayer};
 
 // Extractable example scenes for headless smoke testing
 #[doc(hidden)]

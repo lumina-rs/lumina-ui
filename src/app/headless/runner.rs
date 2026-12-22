@@ -219,6 +219,8 @@ impl HeadlessSession {
                     shortcut_registry: shortcut_registry.clone(),
                     actions: actions.clone(),
                     main_thread_sender: main_thread_sender.clone(),
+                    #[cfg(feature = "trace-capture")]
+                    trace_recorder: None,
                 };
                 let view = match direction {
                     Some(dir) => crate::with_direction(dir, || {

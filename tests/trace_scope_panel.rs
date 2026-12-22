@@ -233,3 +233,86 @@ fn trace_scope_keyboard_navigation_and_theme_contrast() {
     tree.handle_key_event(&mut interaction, down(Key::End));
     assert_eq!(panel.selected_frame(), 1, "End jumps to last frame");
 }
+
+#[test]
+fn trace_scope_custom_config_baseline_diff_hotspots_and_custom_tracks() {
+    use lumina_devtools::trace::{FRAME_SPAN_NAME, TraceRingConfig, TraceRingLayer};
+    use lumina_ui::TraceScopeConfig;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let (layer, handle) = TraceRingLayer::new(TraceRingConfig::default().with_app_name("custom"));
+    let sub = tracing_subscriber::registry().with(layer);
+    tracing::subscriber::with_default(sub, || {
+        let _f = tracing::trace_span!(
+            FRAME_SPAN_NAME,
+            frame = 1_u64,
+            width = 1280_u32,
+            height = 720_u32
+        )
+        .entered();
+        handle.mark("user clicked sync");
+        let _s = tracing::info_span!("sync_records").entered();
+        tracing::info!(lumina.swimlane = "Network", "batch uploaded");
+        tracing::info!(
+            lumina.counter = "queue_depth",
+            value = 42_u64,
+            max = 100_u64,
+            unit = "jobs"
+        );
+    });
+
+    let baseline = handle.freeze_capture().into_session();
+    let candidate = handle.freeze_capture().into_session();
+
+    let mut panel = TraceScopePanel::new();
+    panel.load_session(candidate);
+    panel.set_baseline_session(baseline);
+    assert!(panel.has_baseline());
+
+    let mut tree = ViewTree::new(panel.build_embedded_view()).expect("embedded tree");
+    tree.compute_layout(1280.0, 800.0).expect("layout");
+    // Custom swimlane tracks + Flamegraph mode picker + filter input should mount cleanly
+    assert!(tree.find_view_by_key("ts_fg_mode-0").is_some());
+    assert!(tree.find_view_by_key("ts_fg_mode-1").is_some());
+    assert!(tree.find_view_by_key("ts_fg_filter").is_some());
+    assert!(
+        tree.find_view_by_key("ts_sl_custom_Markers-scroll-viewport")
+            .is_some()
+    );
+    assert!(
+        tree.find_view_by_key("ts_sl_custom_Network-scroll-viewport")
+            .is_some()
+    );
+
+    // Switching to Hotspots mode via segmented control should lay out cleanly
+    let hotspots_seg = tree.find_view_by_key("ts_fg_mode-1").expect("hotspots seg");
+    assert!(tree.dispatch_click(hotspots_seg));
+    let mut tree2 = ViewTree::new(panel.build_embedded_view()).expect("hotspots tree");
+    tree2
+        .compute_layout(1280.0, 800.0)
+        .expect("hotspots layout");
+
+    // Hiding wireframe & swimlanes via TraceScopeConfig collapses those split panes cleanly
+    panel.set_config(
+        TraceScopeConfig::default()
+            .show_wireframe(false)
+            .show_swimlanes(false)
+            .redact_on_save(true),
+    );
+    let mut tree3 = ViewTree::new(panel.build_embedded_view()).expect("minimal tree");
+    tree3.compute_layout(1280.0, 800.0).expect("minimal layout");
+    assert!(tree3.find_view_by_key("ts_wf_layer-0").is_none());
+    assert!(
+        tree3
+            .find_view_by_key("ts-swimlanes-scroll-viewport")
+            .is_none()
+    );
+    assert!(
+        tree3
+            .find_view_by_key("ts-counters-scroll-viewport")
+            .is_some()
+    );
+
+    panel.clear_baseline();
+    assert!(!panel.has_baseline());
+}

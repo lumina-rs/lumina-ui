@@ -55,4 +55,6 @@ pub use profiler_panel::ProfilerPanel;
 #[cfg(all(feature = "profiler", feature = "testing"))]
 pub use profiler_panel::{FrameDetail, ProfileSnapshot, TimelineBar};
 #[cfg(feature = "trace-viewer")]
-pub use trace_scope_panel::{TraceScopeCallbacks, TraceScopePanel, WireframeLayer};
+pub use trace_scope_panel::{
+    FlamegraphViewMode, TraceScopeCallbacks, TraceScopeConfig, TraceScopePanel, WireframeLayer,
+};

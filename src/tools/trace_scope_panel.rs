@@ -17,6 +17,7 @@
 //!    batches vs instances, text pipelines, cache misses, and shelf evictions.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use lumina::{
@@ -24,8 +25,8 @@ use lumina::{
     OverlayLayer, Radius, Role, Signal, Style, StyleOverride, View, ViewTree, clone,
 };
 use lumina_devtools::trace::{
-    AnomalyKind, DominantPhase, FrameSummary, SwimlaneTrack, TraceCapture, TraceError,
-    TraceRecorderHandle, TraceSession, export_chrome_trace_json,
+    AnomalyKind, DominantPhase, FrameSummary, SwimlaneTrack, TraceAnalyzerConfig, TraceCapture,
+    TraceError, TraceRecorderHandle, TraceSession, export_chrome_trace_json,
 };
 
 use crate::component;
@@ -37,7 +38,7 @@ use crate::theme::{
 };
 use crate::widgets::focus::focus_on_itself;
 use crate::widgets::{
-    ButtonVariant, ControlSize, ScrollController, button, icon_button, panel, split_view,
+    ButtonVariant, ControlSize, ScrollController, TextFieldState, button, icon_button, split_view,
     with_control_size,
 };
 
@@ -45,6 +46,104 @@ use super::ToolText;
 use super::trace_scope_sections;
 
 const OVERLAY_KEY: &str = "__trace_scope_panel";
+
+/// Active view mode inside the Flamegraph lens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FlamegraphViewMode {
+    /// Hierarchical CPU/GPU flamegraph for the currently selected frame.
+    Frame,
+    /// Aggregated span hotspots across every frame in the session.
+    Hotspots,
+}
+
+impl FlamegraphViewMode {
+    /// Ordered labels matching [`crate::widgets::segmented_control_controlled`] indices.
+    pub const LABELS: [&'static str; 2] = ["Frame", "Hotspots"];
+
+    /// Zero-based index for segmented controls.
+    #[must_use]
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::Frame => 0,
+            Self::Hotspots => 1,
+        }
+    }
+
+    /// Maps a segmented-control index back to [`FlamegraphViewMode`].
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        if idx == 1 {
+            Self::Hotspots
+        } else {
+            Self::Frame
+        }
+    }
+}
+
+/// Customization options for [`TraceScopePanel`].
+#[derive(Debug, Clone)]
+pub struct TraceScopeConfig {
+    /// Whether to display the Spatial Wireframe Heatmap lens (default: `true`).
+    pub show_wireframe: bool,
+    /// Whether to display the State-Machine & Custom Swimlanes lens (default: `true`).
+    pub show_swimlanes: bool,
+    /// Whether to display the Resources, Batching & Anomalies lens (default: `true`).
+    pub show_counters: bool,
+    /// Whether Save/Export defaults to privacy-redacted captures (default: `false`).
+    pub redact_on_save: bool,
+    /// Custom phase classification and target-FPS rules applied when decoding
+    /// or freezing captures.
+    pub analyzer: TraceAnalyzerConfig,
+}
+
+impl Default for TraceScopeConfig {
+    fn default() -> Self {
+        Self {
+            show_wireframe: true,
+            show_swimlanes: true,
+            show_counters: true,
+            redact_on_save: false,
+            analyzer: TraceAnalyzerConfig::default(),
+        }
+    }
+}
+
+impl TraceScopeConfig {
+    /// Shows or hides the Spatial Wireframe Heatmap pane.
+    #[must_use]
+    pub const fn show_wireframe(mut self, show: bool) -> Self {
+        self.show_wireframe = show;
+        self
+    }
+
+    /// Shows or hides the State-Machine Swimlanes pane.
+    #[must_use]
+    pub const fn show_swimlanes(mut self, show: bool) -> Self {
+        self.show_swimlanes = show;
+        self
+    }
+
+    /// Shows or hides the Resources, Batching & Anomalies pane.
+    #[must_use]
+    pub const fn show_counters(mut self, show: bool) -> Self {
+        self.show_counters = show;
+        self
+    }
+
+    /// Sets whether Save/Export defaults to scrubbing dynamic user strings.
+    #[must_use]
+    pub const fn redact_on_save(mut self, redact: bool) -> Self {
+        self.redact_on_save = redact;
+        self
+    }
+
+    /// Sets custom analyzer rules (phase classification + target FPS override).
+    #[must_use]
+    pub fn analyzer(mut self, analyzer: TraceAnalyzerConfig) -> Self {
+        self.analyzer = analyzer;
+        self
+    }
+}
 
 /// Active spatial overlay layer projected onto the wireframe lens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -182,6 +281,8 @@ impl TraceScopeColors {
             AnomalyKind::Fallback => self.warning,
             AnomalyKind::FrameSpike | AnomalyKind::WarningOrError => self.error,
             AnomalyKind::DroppedRecords => self.text_tertiary,
+            AnomalyKind::Marker => self.primary,
+            AnomalyKind::UserAnomaly => self.warning,
         }
     }
 
@@ -224,12 +325,16 @@ pub struct TraceScopeCallbacks {
 #[derive(Clone)]
 pub(super) struct TraceScopeState {
     pub(super) session: Rc<RefCell<Option<TraceSession>>>,
+    pub(super) baseline_session: Rc<RefCell<Option<TraceSession>>>,
     pub(super) session_rev: Signal<u64>,
     pub(super) selected_frame: Signal<usize>,
     pub(super) selected_span: Signal<Option<u64>>,
     pub(super) selected_view_id: Signal<Option<u64>>,
     pub(super) wireframe_layer: Signal<WireframeLayer>,
+    pub(super) flamegraph_mode: Signal<FlamegraphViewMode>,
+    pub(super) span_filter: TextFieldState,
     pub(super) show_baseline_ghost: Signal<bool>,
+    pub(super) redact_on_save: Signal<bool>,
     pub(super) split_vertical: Signal<f32>,
     pub(super) split_top: Signal<f32>,
     pub(super) split_bottom: Signal<f32>,
@@ -237,12 +342,26 @@ pub(super) struct TraceScopeState {
     pub(super) swimlanes_scroll: ScrollController,
     pub(super) counters_scroll: ScrollController,
     pub(super) swimlane_lane_scrolls: [ScrollController; 5],
+    pub(super) custom_lane_scrolls: Rc<RefCell<HashMap<String, ScrollController>>>,
     pub(super) status_note: Signal<Option<String>>,
     pub(super) visible: Signal<bool>,
+    pub(super) config: Rc<RefCell<TraceScopeConfig>>,
     pub(super) callbacks: Rc<RefCell<TraceScopeCallbacks>>,
 }
 
 impl TraceScopeState {
+    /// Returns a persistent horizontal [`ScrollController`] for a custom
+    /// swimlane track name, creating it on first use.
+    pub(super) fn custom_lane_scroll(&self, track_name: &str) -> ScrollController {
+        let mut map = self.custom_lane_scrolls.borrow_mut();
+        if let Some(ctrl) = map.get(track_name) {
+            return ctrl.clone();
+        }
+        let ctrl =
+            ScrollController::horizontal(0.0, 0.0).key_prefix(format!("ts_sl_custom_{track_name}"));
+        map.insert(track_name.to_owned(), ctrl.clone());
+        ctrl
+    }
     /// Selects a frame index (clamped) and auto-picks the heaviest child span
     /// with pinned events so the detail inspector remains populated while
     /// scrubbing frames.
@@ -290,12 +409,16 @@ impl TraceScopePanel {
         Self {
             state: TraceScopeState {
                 session: Rc::new(RefCell::new(None)),
+                baseline_session: Rc::new(RefCell::new(None)),
                 session_rev: Signal::new(0),
                 selected_frame: Signal::new(0),
                 selected_span: Signal::new(None),
                 selected_view_id: Signal::new(None),
                 wireframe_layer: Signal::new(WireframeLayer::Damage),
+                flamegraph_mode: Signal::new(FlamegraphViewMode::Frame),
+                span_filter: TextFieldState::new(""),
                 show_baseline_ghost: Signal::new(true),
+                redact_on_save: Signal::new(false),
                 split_vertical: Signal::new(0.60),
                 split_top: Signal::new(0.58),
                 split_bottom: Signal::new(0.48),
@@ -306,8 +429,10 @@ impl TraceScopePanel {
                     ScrollController::horizontal(0.0, 0.0)
                         .key_prefix(format!("ts_sl_lane_{}", SwimlaneTrack::ALL[i].label()))
                 }),
+                custom_lane_scrolls: Rc::new(RefCell::new(HashMap::new())),
                 status_note: Signal::new(None),
                 visible: Signal::new(false),
+                config: Rc::new(RefCell::new(TraceScopeConfig::default())),
                 callbacks: Rc::new(RefCell::new(TraceScopeCallbacks::default())),
             },
             needs_overlay_rebuild: false,
@@ -319,6 +444,52 @@ impl TraceScopePanel {
     /// Configures host save/export/selection callbacks.
     pub fn set_callbacks(&self, callbacks: TraceScopeCallbacks) {
         *self.state.callbacks.borrow_mut() = callbacks;
+    }
+
+    /// Configures lens visibility, redaction defaults, and custom analyzer rules.
+    pub fn set_config(&mut self, config: TraceScopeConfig) {
+        self.state.redact_on_save.set(config.redact_on_save);
+        *self.state.config.borrow_mut() = config;
+        let next = self.state.session_rev.get().wrapping_add(1);
+        self.state.session_rev.set(next);
+        self.needs_overlay_rebuild = true;
+    }
+
+    /// Loads a baseline [`TraceSession`] for A/B comparison against the active
+    /// capture (replaces the Flamegraph ghost rail with the baseline's median
+    /// span durations and shows median/p95 deltas in the summary bar).
+    pub fn set_baseline_session(&mut self, baseline: TraceSession) {
+        *self.state.baseline_session.borrow_mut() = Some(baseline);
+        self.state.show_baseline_ghost.set(true);
+        let next = self.state.session_rev.get().wrapping_add(1);
+        self.state.session_rev.set(next);
+        self.needs_overlay_rebuild = true;
+    }
+
+    /// Decodes `.lumina-trace` bytes and mounts them as the A/B comparison baseline.
+    ///
+    /// # Errors
+    /// Returns [`TraceError`] if the binary capture cannot be decoded.
+    pub fn set_baseline_bytes(&mut self, bytes: &[u8]) -> Result<(), TraceError> {
+        let capture = TraceCapture::decode_bytes(bytes)?;
+        let analyzer = self.state.config.borrow().analyzer.clone();
+        self.set_baseline_session(capture.into_session_with_config(analyzer));
+        Ok(())
+    }
+
+    /// Clears any loaded A/B comparison baseline and restores intra-session
+    /// quiet-frame median ghost comparisons.
+    pub fn clear_baseline(&mut self) {
+        *self.state.baseline_session.borrow_mut() = None;
+        let next = self.state.session_rev.get().wrapping_add(1);
+        self.state.session_rev.set(next);
+        self.needs_overlay_rebuild = true;
+    }
+
+    /// Returns whether an A/B comparison baseline session is currently loaded.
+    #[must_use]
+    pub fn has_baseline(&self) -> bool {
+        self.state.baseline_session.borrow().is_some()
     }
 
     /// Returns whether the in-app overlay is currently open.
@@ -348,7 +519,8 @@ impl TraceScopePanel {
     /// Returns [`TraceError`] if the binary capture cannot be decoded.
     pub fn load_bytes(&mut self, bytes: &[u8]) -> Result<(), TraceError> {
         let capture = TraceCapture::decode_bytes(bytes)?;
-        self.load_session(capture.into_session());
+        let analyzer = self.state.config.borrow().analyzer.clone();
+        self.load_session(capture.into_session_with_config(analyzer));
         Ok(())
     }
 
@@ -374,7 +546,8 @@ impl TraceScopePanel {
     /// overlay.
     pub fn open_frozen(&mut self, recorder: &TraceRecorderHandle) {
         recorder.set_armed(false);
-        let session = recorder.freeze_capture().into_session();
+        let analyzer = self.state.config.borrow().analyzer.clone();
+        let session = recorder.freeze_capture().into_session_with_config(analyzer);
         self.load_session(session);
         self.resumed_recorder = Some(recorder.clone());
         self.state.visible.set(true);
@@ -531,8 +704,12 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
     let selected_span = state.selected_span.get();
     let selected_view_id = state.selected_view_id.get();
     let wf_layer = state.wireframe_layer.get();
+    let fg_mode = state.flamegraph_mode.get();
+    let span_filter = state.span_filter.get();
     let show_ghost = state.show_baseline_ghost.get();
+    let redact_on_save = state.redact_on_save.get();
     let status_note = state.status_note.get();
+    let cfg = state.config.borrow().clone();
 
     let theme = ThemeContext::current_theme();
     let colors = TraceScopeColors::from_theme(theme.as_ref());
@@ -541,6 +718,8 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
     let Some(session) = session_guard.as_ref() else {
         return build_empty_state(state, &colors, show_close);
     };
+    let baseline_guard = state.baseline_session.borrow();
+    let baseline_session = baseline_guard.as_ref();
 
     let total_frames = session.frames().len();
     let header = build_header(
@@ -548,72 +727,109 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
         session,
         selected_idx,
         show_ghost,
+        redact_on_save,
+        baseline_session.is_some(),
         &colors,
         show_close,
     );
-    let summary_bar = build_summary_bar(session, &colors);
+    let summary_bar = build_summary_bar(state, session, baseline_session, &colors);
     let filmstrip = trace_scope_sections::build_filmstrip(state, session, selected_idx, &colors);
 
     let flamegraph_pane = trace_scope_sections::build_flamegraph_pane(
         state,
         session,
+        baseline_session,
         selected_idx,
         selected_span,
+        fg_mode,
+        &span_filter,
         show_ghost,
         &colors,
     );
-    let wireframe_pane = trace_scope_sections::build_wireframe_pane(
-        state,
-        session,
-        selected_idx,
-        wf_layer,
-        selected_view_id,
-        &colors,
-    );
-    let middle = split_view(flamegraph_pane, wireframe_pane)
-        .key("ts_split_top")
-        .ratio(&state.split_top)
-        .min_first(260.0)
-        .min_second(260.0)
-        .build()
-        .with_style(|s| {
-            s.width_percent(100.0)
-                .height_percent(100.0)
-                .min_width(0.0)
-                .min_height(0.0)
-        });
+    let top_row = if cfg.show_wireframe {
+        let wireframe_pane = trace_scope_sections::build_wireframe_pane(
+            state,
+            session,
+            selected_idx,
+            wf_layer,
+            selected_view_id,
+            &colors,
+        );
+        split_view(flamegraph_pane, wireframe_pane)
+            .key("ts_split_top")
+            .ratio(&state.split_top)
+            .min_first(260.0)
+            .min_second(260.0)
+            .build()
+            .with_style(|s| {
+                s.width_percent(100.0)
+                    .height_percent(100.0)
+                    .min_width(0.0)
+                    .min_height(0.0)
+            })
+    } else {
+        flamegraph_pane
+    };
 
-    let swimlanes_pane =
-        trace_scope_sections::build_swimlanes_pane(state, session, selected_idx, &colors);
-    let counters_pane =
-        trace_scope_sections::build_counters_pane(state, session, selected_idx, &colors);
-    let bottom = split_view(swimlanes_pane, counters_pane)
-        .key("ts_split_bottom")
-        .ratio(&state.split_bottom)
-        .min_first(220.0)
-        .min_second(240.0)
-        .build()
-        .with_style(|s| {
-            s.width_percent(100.0)
-                .height_percent(100.0)
-                .min_width(0.0)
-                .min_height(0.0)
-        });
+    let bottom_row = match (cfg.show_swimlanes, cfg.show_counters) {
+        (true, true) => {
+            let swimlanes_pane =
+                trace_scope_sections::build_swimlanes_pane(state, session, selected_idx, &colors);
+            let counters_pane =
+                trace_scope_sections::build_counters_pane(state, session, selected_idx, &colors);
+            Some(
+                split_view(swimlanes_pane, counters_pane)
+                    .key("ts_split_bottom")
+                    .ratio(&state.split_bottom)
+                    .min_first(220.0)
+                    .min_second(240.0)
+                    .build()
+                    .with_style(|s| {
+                        s.width_percent(100.0)
+                            .height_percent(100.0)
+                            .min_width(0.0)
+                            .min_height(0.0)
+                    }),
+            )
+        }
+        (true, false) => Some(trace_scope_sections::build_swimlanes_pane(
+            state,
+            session,
+            selected_idx,
+            &colors,
+        )),
+        (false, true) => Some(trace_scope_sections::build_counters_pane(
+            state,
+            session,
+            selected_idx,
+            &colors,
+        )),
+        (false, false) => None,
+    };
 
-    let panes = split_view(middle, bottom)
-        .key("ts_split_vertical")
-        .vertical()
-        .ratio(&state.split_vertical)
-        .min_first(180.0)
-        .min_second(140.0)
-        .build()
-        .with_style(|s| {
+    let panes = match bottom_row {
+        Some(bottom) => split_view(top_row, bottom)
+            .key("ts_split_vertical")
+            .vertical()
+            .ratio(&state.split_vertical)
+            .min_first(180.0)
+            .min_second(140.0)
+            .build()
+            .with_style(|s| {
+                s.flex_grow(1.0)
+                    .width_percent(100.0)
+                    .min_width(0.0)
+                    .min_height(0.0)
+                    .overflow(Overflow::Hidden)
+            }),
+        None => top_row.with_style(|s| {
             s.flex_grow(1.0)
                 .width_percent(100.0)
                 .min_width(0.0)
                 .min_height(0.0)
                 .overflow(Overflow::Hidden)
-        });
+        }),
+    };
 
     let mut root_children = vec![
         header,
@@ -763,7 +979,12 @@ fn build_empty_state(state: &TraceScopeState, colors: &TraceScopeColors, show_cl
     })
 }
 
-fn build_summary_bar(session: &TraceSession, colors: &TraceScopeColors) -> View {
+fn build_summary_bar(
+    state: &TraceScopeState,
+    session: &TraceSession,
+    baseline_session: Option<&TraceSession>,
+    colors: &TraceScopeColors,
+) -> View {
     let meta = &session.capture().metadata;
     let total_frames = session.frames().len();
     let baseline = session.baseline();
@@ -785,22 +1006,62 @@ fn build_summary_bar(session: &TraceSession, colors: &TraceScopeColors) -> View 
             .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
     ];
 
+    if let Some(base) = baseline_session {
+        let diff = session.diff_against(base);
+        let delta_color = if diff.median_frame_delta_us <= 0 {
+            colors.success
+        } else {
+            colors.error
+        };
+        let badge_ink = accessible_ink(delta_color, colors.surface_elevated, 4.5);
+        let delta_label = format!(
+            "vs {}: {} med · {} p95",
+            base.capture().metadata.app_name,
+            format_signed_us(diff.median_frame_delta_us),
+            format_signed_us(diff.p95_frame_delta_us),
+        );
+        items.push(
+            hstack([
+                label(delta_label)
+                    .tool_tier(TextTier::Footnote)
+                    .color(badge_ink)
+                    .build(),
+                icon_button(
+                    WidgetIcons::pick_or(|i| i.close, '\u{00D7}'),
+                    "Clear A/B baseline",
+                )
+                .on_click(clone!([state => s], move || {
+                    *s.baseline_session.borrow_mut() = None;
+                    let next = s.session_rev.get().wrapping_add(1);
+                    s.session_rev.set(next);
+                }))
+                .build(),
+            ])
+            .gap(Space::Xs)
+            .build()
+            .with_style(|s| {
+                s.padding_vh(Space::Px(1.0), Space::Xs)
+                    .border(1.0, delta_color.with_alpha(0.45))
+                    .corner_radius(Radius::Sm)
+                    .align(AlignItems::Center)
+                    .flex_shrink(0.0)
+            }),
+        );
+    }
+
     if meta.dropped_records > 0 {
-        let warn_ink = accessible_ink(colors.warning, colors.surface, 4.5);
+        let warn_ink = accessible_ink(colors.warning, colors.surface_elevated, 4.5);
         items.push(
             Tooltip::new("Records overwritten in the fixed-size ring buffer before this snapshot")
                 .trigger(
-                    panel()
-                        .flush()
-                        .build(vec![
-                            label(format!("{} dropped", meta.dropped_records))
-                                .tool_tier(TextTier::Footnote)
-                                .color(warn_ink)
-                                .truncate()
-                                .build(),
-                        ])
+                    label(format!("{} dropped", meta.dropped_records))
+                        .tool_tier(TextTier::Footnote)
+                        .color(warn_ink)
+                        .truncate()
+                        .build()
                         .with_style(|s| {
                             s.padding_vh(Space::Px(1.0), Space::Xs)
+                                .border(1.0, colors.warning.with_alpha(0.5))
                                 .corner_radius(Radius::Sm)
                                 .flex_shrink(0.0)
                         }),
@@ -818,11 +1079,14 @@ fn build_summary_bar(session: &TraceSession, colors: &TraceScopeColors) -> View 
     })
 }
 
+#[allow(clippy::too_many_arguments)]
 fn build_header(
     state: &TraceScopeState,
     session: &TraceSession,
     selected_idx: usize,
     show_ghost: bool,
+    redact_on_save: bool,
+    has_external_baseline: bool,
     colors: &TraceScopeColors,
     show_close: bool,
 ) -> View {
@@ -936,22 +1200,50 @@ fn build_header(
         .build(),
     );
     items.push(
-        Tooltip::new("Show or hide rolling-median baseline ghost rail on flamegraph spans")
-            .trigger(
-                button(if show_ghost {
-                    "Ghost: On"
+        Tooltip::new(if has_external_baseline {
+            "Show or hide A/B baseline ghost rail on flamegraph spans"
+        } else {
+            "Show or hide rolling-median baseline ghost rail on flamegraph spans"
+        })
+        .trigger(
+            button(if show_ghost {
+                if has_external_baseline {
+                    "A/B Ghost: On"
                 } else {
-                    "Ghost: Off"
-                })
-                .variant(ButtonVariant::Ghost)
-                .active(show_ghost)
-                .on_click(clone!([state => s], move || {
-                    s.show_baseline_ghost.set(!s.show_baseline_ghost.get());
-                }))
-                .build()
-                .a11y_checked(show_ghost),
-            )
-            .build(),
+                    "Ghost: On"
+                }
+            } else {
+                "Ghost: Off"
+            })
+            .variant(ButtonVariant::Ghost)
+            .active(show_ghost)
+            .on_click(clone!([state => s], move || {
+                s.show_baseline_ghost.set(!s.show_baseline_ghost.get());
+            }))
+            .build()
+            .a11y_checked(show_ghost),
+        )
+        .build(),
+    );
+    items.push(
+        Tooltip::new(
+            "Scrub dynamic string payloads (file paths, event messages) when saving or exporting",
+        )
+        .trigger(
+            button(if redact_on_save {
+                "Redact: On"
+            } else {
+                "Redact: Off"
+            })
+            .variant(ButtonVariant::Ghost)
+            .active(redact_on_save)
+            .on_click(clone!([state => s], move || {
+                s.redact_on_save.set(!s.redact_on_save.get());
+            }))
+            .build()
+            .a11y_checked(redact_on_save),
+        )
+        .build(),
     );
     items.push(
         Tooltip::new("Save this capture as a compact binary .lumina-trace file")
@@ -959,11 +1251,14 @@ fn build_header(
                 button("Save .lumina-trace")
                     .variant(ButtonVariant::Secondary)
                     .on_click(clone!([state => s], move || {
-                        let bytes = s
-                            .session
-                            .borrow()
-                            .as_ref()
-                            .map(|sess| sess.capture().encode_bytes());
+                        let redact = s.redact_on_save.get();
+                        let bytes = s.session.borrow().as_ref().map(|sess| {
+                            if redact {
+                                sess.capture().redact_strings().encode_bytes()
+                            } else {
+                                sess.capture().encode_bytes()
+                            }
+                        });
                         let Some(bytes) = bytes else {
                             return;
                         };
@@ -987,11 +1282,15 @@ fn build_header(
                 button("Perfetto JSON")
                     .variant(ButtonVariant::Ghost)
                     .on_click(clone!([state => s], move || {
-                        let json = s
-                            .session
-                            .borrow()
-                            .as_ref()
-                            .map(export_chrome_trace_json);
+                        let redact = s.redact_on_save.get();
+                        let json = s.session.borrow().as_ref().map(|sess| {
+                            if redact {
+                                let redacted = sess.capture().redact_strings().into_session();
+                                export_chrome_trace_json(&redacted)
+                            } else {
+                                export_chrome_trace_json(sess)
+                            }
+                        });
                         let Some(json) = json else {
                             return;
                         };
@@ -1063,5 +1362,15 @@ pub(super) fn format_us(us: u64) -> String {
         format!("{:.2} ms", us as f64 / 1000.0)
     } else {
         format!("{us} µs")
+    }
+}
+
+/// Formats signed microsecond deltas (`+1.20 ms`, `-450 µs`) for A/B diffs.
+pub(super) fn format_signed_us(delta_us: i64) -> String {
+    let sign = if delta_us > 0 { "+" } else { "" };
+    if delta_us.abs() >= 1_000 {
+        format!("{sign}{:.2} ms", delta_us as f64 / 1000.0)
+    } else {
+        format!("{sign}{delta_us} µs")
     }
 }

@@ -884,6 +884,13 @@ impl AppClock {
     }
 }
 
+/// Built-in action ID for toggling the Trace Scope overlay (or dumping the
+/// flight-recorder ring buffer when built with `trace-capture` only).
+///
+/// Customize its binding via [`AppBuilder::trace_hotkey`] or remap it at
+/// runtime via [`ActionRegistry::set_shortcut`].
+pub const ACTION_TRACE_SCOPE: ActionId = ActionId("lumina.trace_scope");
+
 /// Context passed to the build function each frame.
 pub struct AppContext {
     window: Option<Arc<Window>>,
@@ -892,6 +899,8 @@ pub struct AppContext {
     actions: ActionRegistry,
     #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
+    #[cfg(feature = "trace-capture")]
+    trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
 }
 
 impl AppContext {
@@ -950,6 +959,16 @@ impl AppContext {
         self.main_thread_sender.clone()
     }
 
+    /// Returns the active flight-recorder handle, if `trace-capture` is enabled.
+    ///
+    /// Use this inside menu items, buttons, or background callbacks to record
+    /// named markers ([`TraceRecorderHandle::mark`](crate::TraceRecorderHandle::mark)),
+    /// dump `.lumina-trace` bug-report bundles, or toggle arming at runtime.
+    #[cfg(feature = "trace-capture")]
+    pub fn trace_recorder(&self) -> Option<&lumina_devtools::trace::TraceRecorderHandle> {
+        self.trace_recorder.as_ref()
+    }
+
     #[cfg(all(feature = "test-harness", not(target_arch = "wasm32")))]
     pub(crate) fn for_test(
         clock: AppClock,
@@ -963,6 +982,8 @@ impl AppContext {
             shortcut_registry,
             actions,
             main_thread_sender,
+            #[cfg(feature = "trace-capture")]
+            trace_recorder: None,
         }
     }
 }
@@ -983,12 +1004,22 @@ enum SetupBackend<'a> {
 /// before the first build — in both windowed and headless PNG runs).
 pub struct SetupContext<'a> {
     backend: SetupBackend<'a>,
+    #[cfg(feature = "trace-capture")]
+    trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
 }
 
 impl<'a> SetupContext<'a> {
-    fn windowed(renderer: &'a mut Renderer<'static>, window: &'a Arc<Window>) -> Self {
+    fn windowed(
+        renderer: &'a mut Renderer<'static>,
+        window: &'a Arc<Window>,
+        #[cfg(feature = "trace-capture")] trace_recorder: Option<
+            lumina_devtools::trace::TraceRecorderHandle,
+        >,
+    ) -> Self {
         Self {
             backend: SetupBackend::Windowed { renderer, window },
+            #[cfg(feature = "trace-capture")]
+            trace_recorder,
         }
     }
 
@@ -999,7 +1030,16 @@ impl<'a> SetupContext<'a> {
     pub(crate) fn headless(context: &'a mut lumina::HeadlessContext) -> Self {
         Self {
             backend: SetupBackend::Headless(context),
+            #[cfg(feature = "trace-capture")]
+            trace_recorder: None,
         }
+    }
+
+    /// Returns the active flight-recorder handle, if initialized before setup
+    /// (for example via [`App::trace_recorder`] or `trace-capture` without `devtools`).
+    #[cfg(feature = "trace-capture")]
+    pub fn trace_recorder(&self) -> Option<&lumina_devtools::trace::TraceRecorderHandle> {
+        self.trace_recorder.as_ref()
     }
 
     /// Logical viewport dimensions `(width, height)` in logical pixels.
@@ -1231,6 +1271,22 @@ pub struct AppBuilder {
     /// `LUMINA_TRACE_RING_MB` on native; default 16 MiB).
     #[cfg_attr(not(feature = "trace-capture"), allow(dead_code))]
     trace_ring_mb: Option<usize>,
+    /// Optional custom flight-recorder configuration.
+    #[cfg(feature = "trace-capture")]
+    trace_config: Option<lumina_devtools::trace::TraceRingConfig>,
+    /// Optional externally-installed flight-recorder handle (bring-your-own
+    /// `tracing_subscriber`).
+    #[cfg(feature = "trace-capture")]
+    external_trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
+    /// Configurable Trace Scope hotkey (`Some(F10)` by default; `None` disables).
+    #[cfg_attr(not(feature = "trace-capture"), allow(dead_code))]
+    trace_hotkey: Option<Shortcut>,
+    /// Optional host callbacks for the built-in `TraceScopePanel` overlay.
+    #[cfg(feature = "trace-viewer")]
+    trace_scope_callbacks: Option<crate::tools::TraceScopeCallbacks>,
+    /// Optional customization config for the built-in `TraceScopePanel` overlay.
+    #[cfg(feature = "trace-viewer")]
+    trace_scope_config: Option<crate::tools::TraceScopeConfig>,
     /// What the renderer the runner creates is built with: the builder's
     /// renderer options fill it.
     renderer_config: lumina::RendererConfig,
@@ -1335,6 +1391,15 @@ impl AppBuilder {
             devtools_port: None,
             devtools_url: None,
             trace_ring_mb: None,
+            #[cfg(feature = "trace-capture")]
+            trace_config: None,
+            #[cfg(feature = "trace-capture")]
+            external_trace_recorder: None,
+            trace_hotkey: Some(Shortcut::key_only(Key::F10)),
+            #[cfg(feature = "trace-viewer")]
+            trace_scope_callbacks: None,
+            #[cfg(feature = "trace-viewer")]
+            trace_scope_config: None,
             renderer_config: {
                 let mut cfg = lumina::RendererConfig::default();
                 cfg.blend_space = lumina::BlendSpace::Srgb;
@@ -1629,6 +1694,55 @@ impl AppBuilder {
     /// feature, so callers do not need `#[cfg]` guards on their builder chain.
     pub fn trace_ring_mb(mut self, mb: usize) -> Self {
         self.trace_ring_mb = Some(mb.max(1));
+        self
+    }
+
+    /// Configures the built-in flight-recorder hotkey (default: `F10`).
+    ///
+    /// Pass `None` to disable the built-in hotkey (for example in apps that
+    /// trigger Trace Scope from a menu item or bind `F10` for their own use).
+    /// When enabled, the binding is also registered under [`ACTION_TRACE_SCOPE`]
+    /// in the app's [`ActionRegistry`] so users can remap it at runtime.
+    pub fn trace_hotkey(mut self, shortcut: Option<Shortcut>) -> Self {
+        self.trace_hotkey = shortcut;
+        self
+    }
+
+    /// Provides a full [`TraceRingConfig`](crate::TraceRingConfig) for the
+    /// built-in flight recorder (ring size, target filters, spike auto-triggers,
+    /// and target FPS).
+    #[cfg(feature = "trace-capture")]
+    pub fn trace_config(mut self, config: lumina_devtools::trace::TraceRingConfig) -> Self {
+        self.trace_config = Some(config);
+        self
+    }
+
+    /// Attaches an externally-installed [`TraceRecorderHandle`](crate::TraceRecorderHandle)
+    /// when your application initializes its own `tracing_subscriber` stack
+    /// (e.g. Sentry, OpenTelemetry, or custom file logging).
+    ///
+    /// When set, `App::run` and `DevToolsServer` reuse this handle directly
+    /// without attempting to initialize a global `tracing_subscriber`.
+    #[cfg(feature = "trace-capture")]
+    pub fn trace_recorder(mut self, recorder: lumina_devtools::trace::TraceRecorderHandle) -> Self {
+        self.external_trace_recorder = Some(recorder);
+        self
+    }
+
+    /// Registers custom Save/Export/View-selection callbacks on the built-in
+    /// in-app [`TraceScopePanel`](crate::TraceScopePanel) overlay.
+    #[cfg(feature = "trace-viewer")]
+    pub fn trace_scope_callbacks(mut self, callbacks: crate::tools::TraceScopeCallbacks) -> Self {
+        self.trace_scope_callbacks = Some(callbacks);
+        self
+    }
+
+    /// Configures lens visibility, redaction defaults, and custom analyzer
+    /// rules for the built-in in-app [`TraceScopePanel`](crate::TraceScopePanel)
+    /// overlay.
+    #[cfg(feature = "trace-viewer")]
+    pub fn trace_scope_config(mut self, config: crate::tools::TraceScopeConfig) -> Self {
+        self.trace_scope_config = Some(config);
         self
     }
 
@@ -2133,9 +2247,16 @@ impl AppBuilder {
 
     fn run_with_event_loop(self, event_loop: EventLoop<()>) -> Result<(), AppRunError> {
         #[cfg(feature = "trace-capture")]
-        let trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle> = {
-            let mut ring_cfg = lumina_devtools::trace::TraceRingConfig::default()
-                .with_app_name(self.title.clone());
+        let (trace_recorder, trace_ring_config): (
+            Option<lumina_devtools::trace::TraceRecorderHandle>,
+            lumina_devtools::trace::TraceRingConfig,
+        ) = {
+            let mut ring_cfg = self.trace_config.unwrap_or_else(|| {
+                lumina_devtools::trace::TraceRingConfig::default().with_app_name(self.title.clone())
+            });
+            if ring_cfg.app_name == "lumina-app" {
+                ring_cfg.app_name = self.title.clone();
+            }
             if let Some(fps) = self.profiler_target_fps {
                 ring_cfg = ring_cfg.with_target_fps(fps);
             }
@@ -2156,42 +2277,64 @@ impl AppBuilder {
                 ring_cfg = ring_cfg.with_ring_mb(mb);
             }
 
-            #[cfg(all(
-                feature = "devtools",
-                not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-            ))]
-            {
-                let _ = ring_cfg;
-                None
-            }
-            #[cfg(not(all(
-                feature = "devtools",
-                not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-            )))]
-            {
-                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+            if let Some(external) = self.external_trace_recorder {
+                (Some(external), ring_cfg)
+            } else {
+                #[cfg(all(
+                    feature = "devtools",
+                    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+                ))]
                 {
-                    use std::str::FromStr;
-                    use tracing_subscriber::filter::{LevelFilter, Targets};
-                    use tracing_subscriber::prelude::*;
+                    (None, ring_cfg)
+                }
+                #[cfg(not(all(
+                    feature = "devtools",
+                    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+                )))]
+                {
+                    #[cfg(not(any(
+                        target_arch = "wasm32",
+                        target_os = "android",
+                        target_os = "ios"
+                    )))]
+                    {
+                        use std::str::FromStr;
+                        use tracing_subscriber::filter::{LevelFilter, Targets};
+                        use tracing_subscriber::prelude::*;
 
-                    let (ring_layer, handle) =
-                        lumina_devtools::trace::TraceRingLayer::new(ring_cfg);
-                    let filter = std::env::var("RUST_LOG")
-                        .ok()
-                        .and_then(|s| Targets::from_str(&s).ok())
-                        .unwrap_or_else(|| Targets::new().with_default(LevelFilter::WARN));
-                    let _ = tracing_subscriber::registry()
-                        .with(ring_layer)
-                        .with(tracing_subscriber::fmt::layer().with_filter(filter))
-                        .try_init();
-                    Some(handle)
-                }
-                #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
-                {
-                    lumina_devtools::trace::install_flight_recorder(ring_cfg).ok()
+                        let (ring_layer, handle) =
+                            lumina_devtools::trace::TraceRingLayer::new(ring_cfg.clone());
+                        let filter = std::env::var("RUST_LOG")
+                            .ok()
+                            .and_then(|s| Targets::from_str(&s).ok())
+                            .unwrap_or_else(|| Targets::new().with_default(LevelFilter::WARN));
+                        let _ = tracing_subscriber::registry()
+                            .with(ring_layer)
+                            .with(tracing_subscriber::fmt::layer().with_filter(filter))
+                            .try_init();
+                        (Some(handle), ring_cfg)
+                    }
+                    #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+                    {
+                        (
+                            lumina_devtools::trace::install_flight_recorder(ring_cfg.clone()).ok(),
+                            ring_cfg,
+                        )
+                    }
                 }
             }
+        };
+
+        #[cfg(feature = "trace-capture")]
+        let trace_hotkey_enabled = if let Some(ref hotkey) = self.trace_hotkey {
+            let spec = ActionSpec::new(ACTION_TRACE_SCOPE, "Trace Scope")
+                .category("Diagnostics")
+                .default_shortcut(hotkey.clone())
+                .global(true);
+            self.actions.register(spec);
+            true
+        } else {
+            false
         };
 
         let build_fn = Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?));
@@ -2358,8 +2501,21 @@ impl AppBuilder {
             profiler_target_fps_override: self.profiler_target_fps.is_some(),
             #[cfg(feature = "trace-capture")]
             trace_recorder,
+            #[cfg(feature = "trace-capture")]
+            trace_ring_config,
+            #[cfg(feature = "trace-capture")]
+            trace_hotkey_enabled,
             #[cfg(feature = "trace-viewer")]
-            trace_scope_panel: crate::tools::TraceScopePanel::new(),
+            trace_scope_panel: {
+                let mut panel = crate::tools::TraceScopePanel::new();
+                if let Some(cfg) = self.trace_scope_config {
+                    panel.set_config(cfg);
+                }
+                if let Some(cbs) = self.trace_scope_callbacks {
+                    panel.set_callbacks(cbs);
+                }
+                panel
+            },
             #[cfg(target_os = "macos")]
             macos_app_menu: None,
             #[cfg(target_arch = "wasm32")]
@@ -2603,6 +2759,17 @@ struct RunnerState {
     profiler_target_fps_override: bool,
     #[cfg(feature = "trace-capture")]
     trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
+    #[cfg(feature = "trace-capture")]
+    #[cfg_attr(
+        not(all(
+            feature = "devtools",
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+        )),
+        allow(dead_code)
+    )]
+    trace_ring_config: lumina_devtools::trace::TraceRingConfig,
+    #[cfg(feature = "trace-capture")]
+    trace_hotkey_enabled: bool,
     #[cfg(feature = "trace-viewer")]
     trace_scope_panel: crate::tools::TraceScopePanel,
 
@@ -2687,6 +2854,8 @@ impl RunnerState {
         let actions = self.actions.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
+        #[cfg(feature = "trace-capture")]
+        let trace_recorder = self.trace_recorder.clone();
         let scroll_signal = self.scroll_signal.clone();
         let direction = self.direction;
         let blink_tick = self.blink_tick.clone();
@@ -2706,6 +2875,8 @@ impl RunnerState {
                 actions: actions.clone(),
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
+                #[cfg(feature = "trace-capture")]
+                trace_recorder: trace_recorder.clone(),
             };
             let view = match direction {
                 Some(dir) => crate::with_direction(dir, || {
@@ -2764,10 +2935,20 @@ impl RunnerState {
                 self.profiler_panel.toggle();
                 return;
             }
-            // F10 toggles frozen Trace Scope overlay (trace-viewer) or dumps
-            // the flight recorder ring directly to disk (trace-capture).
+            // Configurable Trace Scope hotkey (default F10, remappable via
+            // ACTION_TRACE_SCOPE) toggles the frozen overlay (`trace-viewer`) or
+            // dumps the flight-recorder ring directly to disk (`trace-capture`).
             #[cfg(feature = "trace-viewer")]
-            if key == Key::F10 {
+            if self.trace_hotkey_enabled
+                && self.actions.matches_action(
+                    ACTION_TRACE_SCOPE,
+                    key,
+                    mods.ctrl,
+                    mods.shift,
+                    mods.alt,
+                    mods.meta,
+                )
+            {
                 for f in &mut self.key_event_fns {
                     f(key, pressed, mods);
                 }
@@ -2788,7 +2969,16 @@ impl RunnerState {
                 not(feature = "trace-viewer"),
                 not(target_arch = "wasm32")
             ))]
-            if key == Key::F10 {
+            if self.trace_hotkey_enabled
+                && self.actions.matches_action(
+                    ACTION_TRACE_SCOPE,
+                    key,
+                    mods.ctrl,
+                    mods.shift,
+                    mods.alt,
+                    mods.meta,
+                )
+            {
                 for f in &mut self.key_event_fns {
                     f(key, pressed, mods);
                 }
@@ -3183,7 +3373,12 @@ impl RunnerState {
 
         // Run user setup (icon loading, theme configuration, etc.)
         if let Some(setup) = self.setup_fn.take() {
-            let mut ctx = SetupContext::windowed(&mut renderer, &window);
+            let mut ctx = SetupContext::windowed(
+                &mut renderer,
+                &window,
+                #[cfg(feature = "trace-capture")]
+                self.trace_recorder.clone(),
+            );
             setup(&mut ctx);
         }
 
@@ -3241,7 +3436,15 @@ impl RunnerState {
         {
             let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
             let mut dt = lumina_devtools::DevToolsServer::new(port);
-            match dt.start_with_tracing() {
+            #[cfg(feature = "trace-capture")]
+            if let Some(ref existing) = self.trace_recorder {
+                dt.set_trace_recorder(existing.clone());
+            }
+            #[cfg(feature = "trace-capture")]
+            let start_res = dt.start_with_trace_config(self.trace_ring_config.clone());
+            #[cfg(not(feature = "trace-capture"))]
+            let start_res = dt.start_with_tracing();
+            match start_res {
                 Ok(()) => {
                     // Inbound tool commands (resize, snapshot requests) must
                     // wake the loop — an idle app (ControlFlow::Wait) would
