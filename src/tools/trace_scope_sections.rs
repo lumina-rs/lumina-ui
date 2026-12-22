@@ -1149,6 +1149,8 @@ fn pane_card_with_trailing(
         header_items.push(t);
     }
     panel()
+        .corner_radius(Radius::None)
+        .border(0.0, Color::TRANSPARENT)
         .flush()
         .build(vec![
             vstack([

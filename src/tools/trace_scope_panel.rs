@@ -649,19 +649,7 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
             }),
         );
     }
-    root_children.push(
-        View::new()
-            .style(
-                Style::new()
-                    .flex_grow(1.0)
-                    .width_percent(100.0)
-                    .min_width(0.0)
-                    .min_height(0.0)
-                    .padding(Space::Sm)
-                    .overflow(Overflow::Hidden),
-            )
-            .child(panes),
-    );
+    root_children.push(panes);
 
     vstack(root_children)
         .gap(Space::Px(0.0))
