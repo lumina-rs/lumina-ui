@@ -1,5 +1,5 @@
 # Build, lint and unit tests on every push. The feature matrix and the web
-# build live in extended.yml (weekly and on demand).
+# build live in extended.yml; software-rasterized visual tests live in visual.yml.
 
 name: CI
 
@@ -21,8 +21,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    name: Build & Test
+  lint:
+    name: Format, Clippy & Docs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      # Formatting first: it builds nothing and needs no system packages, so
+      # a misformatted push fails in seconds.
+      - run: cargo fmt --check
+      # gtk3/libxdo: lumina/desktop links tray-icon and muda on Linux.
+      # wayland/xkbcommon: winit's Linux backends (app-runner feature).
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: lint
+          cache-on-failure: true
+      # Clippy is a blocking gate. Default lib+bins, the lean end of the
+      # feature ladder, and the full target set (tests + example scenes) all
+      # ride at zero warnings — the callback-heavy `type-complexity-threshold`
+      # lives in clippy.toml.
+      - run: cargo clippy -- -D warnings
+      - run: cargo clippy --no-default-features -- -D warnings
+      - run: cargo lint
+      - run: cargo doc --no-deps --lib
+        env: { RUSTDOCFLAGS: "-D warnings" }
+
+  test:
+    name: Tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,22 +62,18 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libgtk-3-dev libxdo-dev libwayland-dev libxkbcommon-dev
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
-      # Clippy is a blocking gate. Default lib+bins, the lean end of the
-      # feature ladder, and the full target set (tests + example scenes) all
-      # ride at zero warnings — the callback-heavy `type-complexity-threshold`
-      # lives in clippy.toml.
-      - run: cargo clippy -- -D warnings
-      - run: cargo clippy --no-default-features -- -D warnings
-      - run: cargo lint
-      - run: cargo check
-        env: { RUSTFLAGS: "-D warnings" }
-      - run: cargo doc --no-deps --lib
-        env: { RUSTDOCFLAGS: "-D warnings" }
+        with:
+          key: test
+          cache-on-failure: true
       - run: cargo test --lib
-      - run: cargo test --features testing --test widget_tree --test example_smoke_tests --test test_harness_suite
-      - run: cargo test --features markdown,serde --test fuzz_corpus_replay
+      # `testing` already enables `markdown`, so adding `serde` runs
+      # `fuzz_corpus_replay` in the same feature build instead of recompiling
+      # the crate a separate time.
+      - run: >-
+          cargo test --features testing,serde
+          --test widget_tree
+          --test example_smoke_tests
+          --test test_harness_suite
+          --test fuzz_corpus_replay
       - run: cargo test --features test-harness --test alloc_budgets -- --test-threads=1
