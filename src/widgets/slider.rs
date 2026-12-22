@@ -400,7 +400,7 @@ impl Slider {
 
         // Track fill
         let fill_color = if disabled {
-            td.track_fill.with_alpha(td.track_fill.a * 0.4)
+            td.track_fill.with_alpha(td.track_fill.alpha() * 0.4)
         } else {
             td.track_fill
         };
@@ -985,9 +985,9 @@ mod tests {
         let light = SliderThemeData::from_theme(&FrostedTheme::new());
         let dark = SliderThemeData::from_theme(&ObsidianTheme::new());
         assert!(
-            light.track_bg.r != dark.track_bg.r
-                || light.track_bg.g != dark.track_bg.g
-                || light.track_bg.a != dark.track_bg.a,
+            light.track_bg.linear_r() != dark.track_bg.linear_r()
+                || light.track_bg.linear_g() != dark.track_bg.linear_g()
+                || light.track_bg.alpha() != dark.track_bg.alpha(),
         );
     }
 

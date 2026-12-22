@@ -1087,13 +1087,15 @@ mod tests {
             .unwrap()[3]
             .0;
         assert!(
-            (g_hot.b - g_hot.r).abs() < 0.16 && (b_hot.b - b_hot.r) > 0.40,
+            (g_hot.linear_b() - g_hot.linear_r()).abs() < 0.16
+                && (b_hot.linear_b() - b_hot.linear_r()) > 0.40,
             "graphite hover face should be slate-neutral ({g_hot:?}) vs Aero Blue ({b_hot:?})"
         );
         let b_sel = b.list().selected_gloss.as_ref().unwrap().fill[3].0;
         let g_sel = g.list().selected_gloss.as_ref().unwrap().fill[3].0;
         assert!(
-            (g_sel.b - g_sel.r).abs() < 0.16 && (b_sel.b - b_sel.r) > 0.25,
+            (g_sel.linear_b() - g_sel.linear_r()).abs() < 0.16
+                && (b_sel.linear_b() - b_sel.linear_r()) > 0.25,
             "graphite selection gloss should be slate-neutral ({g_sel:?}) vs Aero Blue ({b_sel:?})"
         );
     }

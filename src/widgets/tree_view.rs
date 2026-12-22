@@ -1502,7 +1502,7 @@ mod tests {
         tree.compute_layout(400.0, 400.0).expect("layout");
         let text = tree.generate_positioned_text(None);
         let color_of = |s: &str| text.iter().find(|t| t.text == s).expect("drawn").color;
-        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        let rgba = |c: Color| [c.linear_r(), c.linear_g(), c.linear_b(), c.alpha()];
         assert_eq!(color_of("Child A"), rgba(tc.selected_text));
         assert_eq!(color_of("Root"), rgba(tc.text));
     }

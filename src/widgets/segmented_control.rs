@@ -254,7 +254,7 @@ impl SegmentedControl {
 
             let (bg, border_w, border_col, fg) = if self.disabled {
                 let bg = if is_active {
-                    tc.active_bg.with_alpha(tc.active_bg.a * 0.5)
+                    tc.active_bg.with_alpha(tc.active_bg.alpha() * 0.5)
                 } else {
                     Color::TRANSPARENT
                 };

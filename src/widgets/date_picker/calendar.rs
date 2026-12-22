@@ -1117,7 +1117,7 @@ impl Calendar {
                     cs.outside_month_text
                 };
                 let text_color = if cell_disabled {
-                    base_text_color.with_alpha(base_text_color.a * cs.disabled_opacity)
+                    base_text_color.with_alpha(base_text_color.alpha() * cs.disabled_opacity)
                 } else {
                     base_text_color
                 };
@@ -1131,13 +1131,14 @@ impl Calendar {
                 if is_selected {
                     cell_style = cell_style.background(if cell_disabled {
                         cs.selected_bg
-                            .with_alpha(cs.selected_bg.a * cs.disabled_opacity)
+                            .with_alpha(cs.selected_bg.alpha() * cs.disabled_opacity)
                     } else {
                         cs.selected_bg
                     });
                 } else if in_range_interior && !connected_range {
                     cell_style = cell_style.background(if cell_disabled {
-                        cs.range_bg.with_alpha(cs.range_bg.a * cs.disabled_opacity)
+                        cs.range_bg
+                            .with_alpha(cs.range_bg.alpha() * cs.disabled_opacity)
                     } else {
                         cs.range_bg
                     });
@@ -1145,7 +1146,7 @@ impl Calendar {
                 if is_today && !is_selected {
                     let border_col = if cell_disabled {
                         cs.today_border
-                            .with_alpha(cs.today_border.a * cs.disabled_opacity)
+                            .with_alpha(cs.today_border.alpha() * cs.disabled_opacity)
                     } else {
                         cs.today_border
                     };
@@ -1300,7 +1301,8 @@ impl Calendar {
                     let band_view = active_range.and_then(|r| {
                         let is_multi_day = r.start() != r.end();
                         let band_bg = if cell_disabled {
-                            cs.range_bg.with_alpha(cs.range_bg.a * cs.disabled_opacity)
+                            cs.range_bg
+                                .with_alpha(cs.range_bg.alpha() * cs.disabled_opacity)
                         } else {
                             cs.range_bg
                         };
@@ -1445,7 +1447,7 @@ impl Calendar {
                 if is_current {
                     style = style.background(if tile_disabled {
                         cs.selected_bg
-                            .with_alpha(cs.selected_bg.a * cs.disabled_opacity)
+                            .with_alpha(cs.selected_bg.alpha() * cs.disabled_opacity)
                     } else {
                         cs.selected_bg
                     });
@@ -1462,7 +1464,7 @@ impl Calendar {
                     cs.text
                 };
                 let text_color = if tile_disabled {
-                    base_color.with_alpha(base_color.a * cs.disabled_opacity)
+                    base_color.with_alpha(base_color.alpha() * cs.disabled_opacity)
                 } else {
                     base_color
                 };
@@ -1611,7 +1613,7 @@ impl Calendar {
                 if is_current {
                     style = style.background(if tile_disabled {
                         cs.selected_bg
-                            .with_alpha(cs.selected_bg.a * cs.disabled_opacity)
+                            .with_alpha(cs.selected_bg.alpha() * cs.disabled_opacity)
                     } else {
                         cs.selected_bg
                     });
@@ -1628,7 +1630,7 @@ impl Calendar {
                     cs.text
                 };
                 let text_color = if tile_disabled {
-                    base_color.with_alpha(base_color.a * cs.disabled_opacity)
+                    base_color.with_alpha(base_color.alpha() * cs.disabled_opacity)
                 } else {
                     base_color
                 };
@@ -1851,7 +1853,7 @@ impl Calendar {
         }
 
         let text_color = if disabled {
-            color.with_alpha(color.a * cs.disabled_opacity)
+            color.with_alpha(color.alpha() * cs.disabled_opacity)
         } else {
             color
         };

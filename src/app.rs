@@ -2991,27 +2991,27 @@ pub(crate) fn resolve_clear_color(
 ) -> wgpu::Color {
     match background {
         Some(BackgroundSource::Static(c)) => wgpu::Color {
-            r: c.r as f64,
-            g: c.g as f64,
-            b: c.b as f64,
-            a: if transparent { c.a as f64 } else { 1.0 },
+            r: c.linear_r() as f64,
+            g: c.linear_g() as f64,
+            b: c.linear_b() as f64,
+            a: if transparent { c.alpha() as f64 } else { 1.0 },
         },
         Some(BackgroundSource::Reactive(s)) => {
             let c = s.get();
             wgpu::Color {
-                r: c.r as f64,
-                g: c.g as f64,
-                b: c.b as f64,
-                a: if transparent { c.a as f64 } else { 1.0 },
+                r: c.linear_r() as f64,
+                g: c.linear_g() as f64,
+                b: c.linear_b() as f64,
+                a: if transparent { c.alpha() as f64 } else { 1.0 },
             }
         }
         None if transparent => wgpu::Color::TRANSPARENT,
         None => {
             let bg = ThemeContext::current_theme_untracked().colors().background;
             wgpu::Color {
-                r: bg.r as f64,
-                g: bg.g as f64,
-                b: bg.b as f64,
+                r: bg.linear_r() as f64,
+                g: bg.linear_g() as f64,
+                b: bg.linear_b() as f64,
                 a: 1.0,
             }
         }

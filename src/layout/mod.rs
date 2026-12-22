@@ -1495,7 +1495,15 @@ mod tests {
         let text = tree.generate_positioned_text(None);
         for (id, color) in expected {
             let run = text.iter().find(|t| t.view_id == id).expect("label drawn");
-            assert_eq!(run.color, [color.r, color.g, color.b, color.a]);
+            assert_eq!(
+                run.color,
+                [
+                    color.linear_r(),
+                    color.linear_g(),
+                    color.linear_b(),
+                    color.alpha()
+                ]
+            );
         }
     }
 
@@ -1715,7 +1723,10 @@ mod tests {
             .label()
             .secondary_color
             .unwrap_or(theme.colors().text_secondary);
-        assert_eq!(text_of(&label("c").caption().build()).color, Some(expected));
+        assert_eq!(
+            label("c").caption().build().get_style().text_color,
+            Some(expected)
+        );
     }
 
     #[test]
@@ -1729,7 +1740,7 @@ mod tests {
         theme.label.secondary_color = Some(distinct);
 
         ThemeContext::set_current(ThemeContext::new(theme, ObsidianTheme::new()));
-        let captioned = text_of(&label("c").caption().build()).color;
+        let captioned = label("c").caption().build().get_style().text_color;
         // The ambient theme is thread-local and a thread runs several tests,
         // so put back what an unset context resolves to.
         ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
@@ -1763,92 +1774,107 @@ mod tests {
         let dc = dark.colors();
 
         assert_eq!(
-            text_of(
-                &label("p")
-                    .color_role(TextColorRole::Primary)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("p")
+                .color_role(TextColorRole::Primary)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dark.label().color.unwrap_or(dc.text))
         );
         assert_eq!(
-            text_of(&label("s").secondary().theme(&dark).build()).color,
+            label("s")
+                .secondary()
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dark.label().secondary_color.unwrap_or(dc.text_secondary))
         );
         assert_eq!(
-            text_of(&label("t").tertiary().theme(&dark).build()).color,
+            label("t")
+                .tertiary()
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dc.text_tertiary)
         );
         assert_eq!(
-            text_of(
-                &label("a")
-                    .color_role(TextColorRole::Accent)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("a")
+                .color_role(TextColorRole::Accent)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dc.primary)
         );
         assert_eq!(
-            text_of(
-                &label("e")
-                    .color_role(TextColorRole::Error)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("e")
+                .color_role(TextColorRole::Error)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dc.error)
         );
         assert_eq!(
-            text_of(
-                &label("w")
-                    .color_role(TextColorRole::Warning)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("w")
+                .color_role(TextColorRole::Warning)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dc.warning)
         );
         assert_eq!(
-            text_of(
-                &label("ok")
-                    .color_role(TextColorRole::Success)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("ok")
+                .color_role(TextColorRole::Success)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dc.success)
         );
         assert_eq!(
-            text_of(
-                &label("d")
-                    .color_role(TextColorRole::Disabled)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("d")
+                .color_role(TextColorRole::Disabled)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(dc.resolve_text_role(TextColorRole::Disabled))
         );
         assert_eq!(
-            text_of(
-                &label("op")
-                    .color_role(TextColorRole::OnPrimary)
-                    .theme(&dark)
-                    .build()
-            )
-            .color,
+            label("op")
+                .color_role(TextColorRole::OnPrimary)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(crate::theme::best_ink(dc.primary))
         );
 
         // Explicit .color() wins over .color_role() / .secondary() in either order.
         let explicit = lumina::Color::hex(0xFF00AA);
         assert_eq!(
-            text_of(&label("x").secondary().color(explicit).theme(&dark).build()).color,
+            label("x")
+                .secondary()
+                .color(explicit)
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(explicit)
         );
         assert_eq!(
-            text_of(&label("y").color(explicit).secondary().theme(&dark).build()).color,
+            label("y")
+                .color(explicit)
+                .secondary()
+                .theme(&dark)
+                .build()
+                .get_style()
+                .text_color,
             Some(explicit)
         );
     }
@@ -1875,13 +1901,16 @@ mod tests {
             assert_eq!(tc.font_size, expected_heading.size);
             assert_eq!(tc.line_height, expected_heading.line_height);
             assert_eq!(tc.weight, Some(expected_heading.weight));
-            assert_eq!(tc.color, Some(custom.colors.text));
+            assert_eq!(v.get_style().text_color, Some(custom.colors.text));
             assert_eq!(tc.font_family.as_deref(), Some(custom.font_family()));
         }
 
         // Caption after or before .theme() uses custom theme's secondary color + caption size.
         let cap = label("C").caption().theme(&custom).build();
-        assert_eq!(text_of(&cap).color, Some(custom.colors.text_secondary));
+        assert_eq!(
+            cap.get_style().text_color,
+            Some(custom.colors.text_secondary)
+        );
         assert_eq!(
             text_of(&cap).font_size,
             custom.text_style(TextTier::Caption).size
@@ -1928,7 +1957,7 @@ mod tests {
         });
         ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
 
-        assert_eq!(text_of(&plain_label).color, Some(expected));
+        assert_eq!(plain_label.get_style().text_color, Some(expected));
         let tree = lumina::layout::ViewTree::new(stack_view).expect("tree");
         let id = tree.find_view_by_key("scoped-stack").expect("stack id");
         assert_eq!(

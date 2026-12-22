@@ -2319,7 +2319,7 @@ pub(crate) fn create_tooltip_text_view_with_theme(
         let shortcut_view = View::new()
             .text(sc)
             .typography(typography)
-            .text_color(text_color.with_alpha(text_color.a * 0.65))
+            .text_color(text_color.with_alpha(text_color.alpha() * 0.65))
             .style(Style::new().pointer_events(false));
         let a11y_label = if text.is_empty() {
             sc.to_string()
@@ -2546,7 +2546,15 @@ mod tests {
 
         let text = layer.tree.generate_positioned_text(None);
         let body = text.iter().find(|t| t.text == "Body").expect("drawn");
-        assert_eq!(body.color, [expected.r, expected.g, expected.b, expected.a]);
+        assert_eq!(
+            body.color,
+            [
+                expected.linear_r(),
+                expected.linear_g(),
+                expected.linear_b(),
+                expected.alpha()
+            ]
+        );
     }
 
     /// A tooltip explains the control it hangs beside, and both vocabularies
@@ -3995,10 +4003,10 @@ mod tests {
                         let bg = q.style.background;
                         (b[2] - 800.0).abs() < 0.5
                             && (b[3] - 600.0).abs() < 0.5
-                            && (bg.r - expected_bg.r).abs() < 1e-4
-                            && (bg.g - expected_bg.g).abs() < 1e-4
-                            && (bg.b - expected_bg.b).abs() < 1e-4
-                            && (bg.a - expected_bg.a).abs() < 1e-4
+                            && (bg.linear_r() - expected_bg.linear_r()).abs() < 1e-4
+                            && (bg.linear_g() - expected_bg.linear_g()).abs() < 1e-4
+                            && (bg.linear_b() - expected_bg.linear_b()).abs() < 1e-4
+                            && (bg.alpha() - expected_bg.alpha()).abs() < 1e-4
                     }),
                     "{name} snapshot must paint an opaque full-viewport theme backing quad"
                 );
@@ -4226,10 +4234,10 @@ mod tests {
                     .flat_map(|g| g.quads.iter())
                     .any(|q| {
                         let bg = q.style.background;
-                        (bg.r - expected_bg.r).abs() < 0.02
-                            && (bg.g - expected_bg.g).abs() < 0.02
-                            && (bg.b - expected_bg.b).abs() < 0.02
-                            && bg.a > 0.9
+                        (bg.linear_r() - expected_bg.linear_r()).abs() < 0.02
+                            && (bg.linear_g() - expected_bg.linear_g()).abs() < 0.02
+                            && (bg.linear_b() - expected_bg.linear_b()).abs() < 0.02
+                            && bg.alpha() > 0.9
                     });
             assert!(
                 has_selected_chip_quad,

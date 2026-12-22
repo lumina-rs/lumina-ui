@@ -353,7 +353,7 @@ impl Tabs {
                     Some(_) => StyleOverride::new().brightness(0.05),
                     None => StyleOverride::new().background(tc.hover_bg),
                 };
-                let pressed_bg = tc.hover_bg.with_alpha(tc.hover_bg.a * 2.0);
+                let pressed_bg = tc.hover_bg.with_alpha(tc.hover_bg.alpha() * 2.0);
                 let (tv, pressed_override) = tc.interaction_feedback.apply_to(
                     tab_view,
                     StyleOverride::new().background(pressed_bg),
@@ -644,7 +644,10 @@ mod tests {
         let dark = TabsThemeColors::from_theme(&obsidian);
 
         // Active text should differ between themes
-        assert_ne!(light.inactive_text.r, dark.inactive_text.r);
+        assert_ne!(
+            light.inactive_text.linear_r(),
+            dark.inactive_text.linear_r()
+        );
     }
 
     #[test]

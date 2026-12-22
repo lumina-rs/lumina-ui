@@ -243,7 +243,7 @@ embedded = ["lumina/embedded"]
 
 # DevTools WebSocket server for remote inspection by MCP agents and external tools
 # Enables DevToolsServer embedding in examples (broadcast_snapshot, process_commands, tracing)
-devtools = ["lumina/devtools-server", "dep:lumina-devtools"]
+devtools = ["lumina/devtools", "lumina/debug-overlay", "lumina/png", "dep:lumina-devtools"]
 
 # Visual inspector panel — interactive element tree, tabbed properties, search, live editing
 # Wraps lumina's core Inspector (Tier 1) with lumina-ui widgets (Tier 2)

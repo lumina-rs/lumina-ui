@@ -1139,10 +1139,12 @@ mod tests {
         let dark = SplitViewThemeColors::from_theme(&obsidian);
 
         // Light background should be lighter than dark background
-        let light_lum =
-            0.2126 * light.background.r + 0.7152 * light.background.g + 0.0722 * light.background.b;
-        let dark_lum =
-            0.2126 * dark.background.r + 0.7152 * dark.background.g + 0.0722 * dark.background.b;
+        let light_lum = 0.2126 * light.background.linear_r()
+            + 0.7152 * light.background.linear_g()
+            + 0.0722 * light.background.linear_b();
+        let dark_lum = 0.2126 * dark.background.linear_r()
+            + 0.7152 * dark.background.linear_g()
+            + 0.0722 * dark.background.linear_b();
         assert!(
             light_lum > dark_lum,
             "Light theme background should be brighter than dark theme background"

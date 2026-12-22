@@ -451,9 +451,9 @@ fn settle_overlays(tree: &mut ViewTree) {
 fn clear_color() -> wgpu::Color {
     let page = ThemeContext::current_theme().colors().background;
     wgpu::Color {
-        r: page.r as f64,
-        g: page.g as f64,
-        b: page.b as f64,
+        r: page.linear_r() as f64,
+        g: page.linear_g() as f64,
+        b: page.linear_b() as f64,
         a: 1.0,
     }
 }

@@ -746,18 +746,18 @@ mod tests {
             let base = tree.get_style(id).expect("style").clone();
 
             let mut prev_luma: Option<f32> = None;
-            let mut prev_alpha = base.background.a;
+            let mut prev_alpha = base.background.alpha();
             let mut first_luma = 0.0;
             let mut last_luma = 0.0;
             for step in 0..=20 {
                 let t = step as f32 / 20.0;
                 let bg = base.apply_override(&hover, t).background;
                 assert!(
-                    bg.a + 1e-6 >= prev_alpha,
+                    bg.alpha() + 1e-6 >= prev_alpha,
                     "{name}: panel alpha dropped at t={t:.2} ({prev_alpha} -> {})",
-                    bg.a
+                    bg.alpha()
                 );
-                prev_alpha = bg.a;
+                prev_alpha = bg.alpha();
 
                 let composited = composite_over_srgb(bg, colors.background);
                 let [r, g, b, _] = composited.to_srgba();

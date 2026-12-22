@@ -842,7 +842,7 @@ mod tests {
 
         // External color change updates swatch.
         let sw3 = store.swatch("tint", Color::srgb(1.0, 0.0, 0.0));
-        assert!((sw3.color().r - 1.0).abs() < 0.01);
+        assert!((sw3.color().linear_r() - 1.0).abs() < 0.01);
 
         // Draft swatch never reseeds.
         let dsw = store.swatch_draft("new_col", Color::BLACK);

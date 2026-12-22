@@ -726,7 +726,11 @@ impl Select {
         };
         let chevron_color = if tc.chevron_cap_gloss.is_some() {
             let c = tc.chevron_cap_color.unwrap_or(tc.text);
-            if disabled { c.with_alpha(c.a * 0.5) } else { c }
+            if disabled {
+                c.with_alpha(c.alpha() * 0.5)
+            } else {
+                c
+            }
         } else {
             text_color
         };
@@ -1517,9 +1521,9 @@ mod tests {
 
             let settled = base.apply_override(&hover, 1.0).background;
             assert!(
-                (settled.a - 1.0).abs() < 1e-5,
+                (settled.alpha() - 1.0).abs() < 1e-5,
                 "{name}: opaque field select must remain opaque on hover, got alpha {}",
-                settled.a
+                settled.alpha()
             );
 
             // Sample the sRGB-composited fill across the full hover ramp to

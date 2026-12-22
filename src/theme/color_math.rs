@@ -368,9 +368,21 @@ impl Oklch {
 
     /// Converts a linear sRGB [`Color`] into OKLCH.
     pub fn from_color(color: Color) -> Self {
-        let r = if color.r.is_finite() { color.r } else { 0.0 };
-        let g = if color.g.is_finite() { color.g } else { 0.0 };
-        let b = if color.b.is_finite() { color.b } else { 0.0 };
+        let r = if color.linear_r().is_finite() {
+            color.linear_r()
+        } else {
+            0.0
+        };
+        let g = if color.linear_g().is_finite() {
+            color.linear_g()
+        } else {
+            0.0
+        };
+        let b = if color.linear_b().is_finite() {
+            color.linear_b()
+        } else {
+            0.0
+        };
 
         let l = 0.412_221_47 * r + 0.536_332_54 * g + 0.051_445_995 * b;
         let m = 0.211_903_5 * r + 0.680_699_5 * g + 0.107_396_96 * b;
@@ -545,24 +557,24 @@ impl ContrastGrade {
 
 /// Alpha-composites `fg` over `bg` using Porter-Duff `source-over` in linear RGB.
 pub fn composite_over(fg: Color, bg: Color) -> Color {
-    let a_f = fg.a.clamp(0.0, 1.0);
-    let a_b = bg.a.clamp(0.0, 1.0);
+    let a_f = fg.alpha().clamp(0.0, 1.0);
+    let a_b = bg.alpha().clamp(0.0, 1.0);
     let out_a = a_f + a_b * (1.0 - a_f);
     if out_a <= 1e-6 {
         return Color::TRANSPARENT;
     }
     let inv = 1.0 / out_a;
-    let r = (fg.r * a_f + bg.r * a_b * (1.0 - a_f)) * inv;
-    let g = (fg.g * a_f + bg.g * a_b * (1.0 - a_f)) * inv;
-    let b = (fg.b * a_f + bg.b * a_b * (1.0 - a_f)) * inv;
+    let r = (fg.linear_r() * a_f + bg.linear_r() * a_b * (1.0 - a_f)) * inv;
+    let g = (fg.linear_g() * a_f + bg.linear_g() * a_b * (1.0 - a_f)) * inv;
+    let b = (fg.linear_b() * a_f + bg.linear_b() * a_b * (1.0 - a_f)) * inv;
     Color::linear(r, g, b, out_a)
 }
 
 /// Composites `fg` over `bg` in gamma-encoded sRGB space — matching
 /// `lumina-ui`'s default `BlendSpace::Srgb` compositing pipeline.
 pub fn composite_over_srgb(fg: Color, bg: Color) -> Color {
-    let a_f = fg.a.clamp(0.0, 1.0);
-    let a_b = bg.a.clamp(0.0, 1.0);
+    let a_f = fg.alpha().clamp(0.0, 1.0);
+    let a_b = bg.alpha().clamp(0.0, 1.0);
     let out_a = a_f + a_b * (1.0 - a_f);
     if out_a <= 1e-6 {
         return Color::TRANSPARENT;
@@ -584,18 +596,18 @@ pub fn composite_over_srgb(fg: Color, bg: Color) -> Color {
 /// projection of `bg` before evaluating relative luminance.
 pub fn contrast_ratio(fg: Color, bg: Color) -> f32 {
     let opaque_bg = Color::linear(
-        bg.r.clamp(0.0, 1.0),
-        bg.g.clamp(0.0, 1.0),
-        bg.b.clamp(0.0, 1.0),
+        bg.linear_r().clamp(0.0, 1.0),
+        bg.linear_g().clamp(0.0, 1.0),
+        bg.linear_b().clamp(0.0, 1.0),
         1.0,
     );
-    let eff_fg = if fg.a < 0.9999 {
+    let eff_fg = if fg.alpha() < 0.9999 {
         composite_over(fg, opaque_bg)
     } else {
         Color::linear(
-            fg.r.clamp(0.0, 1.0),
-            fg.g.clamp(0.0, 1.0),
-            fg.b.clamp(0.0, 1.0),
+            fg.linear_r().clamp(0.0, 1.0),
+            fg.linear_g().clamp(0.0, 1.0),
+            fg.linear_b().clamp(0.0, 1.0),
             1.0,
         )
     };
@@ -637,7 +649,7 @@ pub fn nudge_lightness_for_contrast(fg: Color, bg: Color, target_ratio: f32) -> 
 
     let search = |toward_white: bool| -> Color {
         let endpoint = if toward_white { 1.0_f32 } else { 0.0_f32 };
-        let extreme = Oklch::new(endpoint, fg_ok.c, fg_ok.h).to_color_clamped(fg.a);
+        let extreme = Oklch::new(endpoint, fg_ok.c, fg_ok.h).to_color_clamped(fg.alpha());
         if contrast_ratio(extreme, bg) < target_ratio {
             return extreme;
         }
@@ -645,14 +657,14 @@ pub fn nudge_lightness_for_contrast(fg: Color, bg: Color, target_ratio: f32) -> 
         let mut hi = endpoint;
         for _ in 0..18 {
             let mid = 0.5 * (lo + hi);
-            let cand = Oklch::new(mid, fg_ok.c, fg_ok.h).to_color_clamped(fg.a);
+            let cand = Oklch::new(mid, fg_ok.c, fg_ok.h).to_color_clamped(fg.alpha());
             if contrast_ratio(cand, bg) >= target_ratio {
                 hi = mid;
             } else {
                 lo = mid;
             }
         }
-        Oklch::new(hi, fg_ok.c, fg_ok.h).to_color_clamped(fg.a)
+        Oklch::new(hi, fg_ok.c, fg_ok.h).to_color_clamped(fg.alpha())
     };
 
     let primary = search(go_lighter);
@@ -680,10 +692,10 @@ pub fn nudge_for_contrast(fg: Color, bg: Color, target_ratio: f32) -> Color {
         return fg;
     }
 
-    if fg.a < 0.9999 {
+    if fg.alpha() < 0.9999 {
         let opaque = fg.with_alpha(1.0);
         if contrast_ratio(opaque, bg) >= target_ratio {
-            let mut lo = fg.a.clamp(0.0, 1.0);
+            let mut lo = fg.alpha().clamp(0.0, 1.0);
             let mut hi = 1.0_f32;
             for _ in 0..18 {
                 let mid = 0.5 * (lo + hi);
@@ -746,9 +758,9 @@ pub fn tinted_surface(
     border_alpha: f32,
 ) -> TintedSurface {
     let opaque_surface = Color::linear(
-        surface.r.clamp(0.0, 1.0),
-        surface.g.clamp(0.0, 1.0),
-        surface.b.clamp(0.0, 1.0),
+        surface.linear_r().clamp(0.0, 1.0),
+        surface.linear_g().clamp(0.0, 1.0),
+        surface.linear_b().clamp(0.0, 1.0),
         1.0,
     );
     let background = accent.with_alpha(bg_alpha.clamp(0.0, 1.0));
@@ -784,7 +796,7 @@ pub fn derive_hover(base: Color, polarity: ThemePolarity) -> Color {
     };
     Oklch::from_color(base)
         .shift_lightness(delta)
-        .to_color_clamped(base.a)
+        .to_color_clamped(base.alpha())
 }
 
 /// Derives a perceptually balanced pressed state color from `base`.
@@ -795,7 +807,7 @@ pub fn derive_pressed(base: Color, polarity: ThemePolarity) -> Color {
     };
     Oklch::from_color(base)
         .shift_lightness(delta)
-        .to_color_clamped(base.a)
+        .to_color_clamped(base.alpha())
 }
 
 /// Derives harmonic `(success, warning, error)` colors tuned to `polarity` and
@@ -927,7 +939,7 @@ pub fn retint_hue(color: Color, target_accent: Color) -> Color {
     }
     let dst = Oklch::from_color(target_accent);
     let chroma = (src.c * (dst.c / 0.16).clamp(0.4, 1.4)).min(0.32);
-    Oklch::new(src.l, chroma, dst.h).to_color_clamped(color.a)
+    Oklch::new(src.l, chroma, dst.h).to_color_clamped(color.alpha())
 }
 
 #[cfg(test)]
@@ -935,10 +947,10 @@ mod tests {
     use super::*;
 
     fn approx_color(a: Color, b: Color, eps: f32) -> bool {
-        (a.r - b.r).abs() < eps
-            && (a.g - b.g).abs() < eps
-            && (a.b - b.b).abs() < eps
-            && (a.a - b.a).abs() < eps
+        (a.linear_r() - b.linear_r()).abs() < eps
+            && (a.linear_g() - b.linear_g()).abs() < eps
+            && (a.linear_b() - b.linear_b()).abs() < eps
+            && (a.alpha() - b.alpha()).abs() < eps
     }
 
     #[test]
@@ -956,7 +968,7 @@ mod tests {
         ];
         for c in samples {
             let ok = Oklch::from_color(c);
-            let back = ok.to_color_clamped(c.a);
+            let back = ok.to_color_clamped(c.alpha());
             assert!(
                 approx_color(c, back, 2e-3),
                 "round-trip drift for {c:?}: ok={ok:?}, back={back:?}"
@@ -968,10 +980,10 @@ mod tests {
     fn oklch_clamping_preserves_gamut_and_hue() {
         let extreme = Oklch::new(0.75, 0.45, 140.0);
         let clamped = extreme.to_color_clamped(0.8);
-        assert!((0.0..=1.0).contains(&clamped.r));
-        assert!((0.0..=1.0).contains(&clamped.g));
-        assert!((0.0..=1.0).contains(&clamped.b));
-        assert!((clamped.a - 0.8).abs() < 1e-6);
+        assert!((0.0..=1.0).contains(&clamped.linear_r()));
+        assert!((0.0..=1.0).contains(&clamped.linear_g()));
+        assert!((0.0..=1.0).contains(&clamped.linear_b()));
+        assert!((clamped.alpha() - 0.8).abs() < 1e-6);
 
         let back = Oklch::from_color(clamped);
         assert!((back.l - 0.75).abs() < 0.02, "lightness drifted: {back:?}");
@@ -1053,16 +1065,16 @@ mod tests {
             contrast_ratio(fixed, light_surface)
         );
         // RGB channels stay identical; only alpha increased.
-        assert!((fixed.r - faint_ring.r).abs() < 1e-5);
-        assert!((fixed.g - faint_ring.g).abs() < 1e-5);
-        assert!((fixed.b - faint_ring.b).abs() < 1e-5);
-        assert!(fixed.a > faint_ring.a);
+        assert!((fixed.linear_r() - faint_ring.linear_r()).abs() < 1e-5);
+        assert!((fixed.linear_g() - faint_ring.linear_g()).abs() < 1e-5);
+        assert!((fixed.linear_b() - faint_ring.linear_b()).abs() < 1e-5);
+        assert!(fixed.alpha() > faint_ring.alpha());
 
         // Translucent black border on light surface cannot darken further, so alpha rises.
         let hairline = Color::BLACK.with_alpha(0.18);
         let stronger = nudge_for_contrast(hairline, light_surface, 1.5);
         assert!(contrast_ratio(stronger, light_surface) >= 1.49);
-        assert!(stronger.a > hairline.a);
+        assert!(stronger.alpha() > hairline.alpha());
     }
 
     #[test]
@@ -1102,7 +1114,7 @@ mod tests {
             "nudged amber contrast {} < 4.5",
             contrast_ratio(nudged, light_surface)
         );
-        assert_eq!(nudged.a, 1.0);
+        assert_eq!(nudged.alpha(), 1.0);
         let orig_h = Oklch::from_color(light_amber).h;
         let nudged_h = Oklch::from_color(nudged).h;
         assert!(
@@ -1125,9 +1137,9 @@ mod tests {
                 [(light_surface, 0.12, 0.30), (dark_surface, 0.18, 0.36)]
             {
                 let pair = tinted_surface(accent, surface, bg_a, border_a);
-                assert!((pair.background.a - bg_a).abs() < 1e-5);
-                assert!((pair.border.a - border_a).abs() < 1e-5);
-                assert!((pair.ink.a - 1.0).abs() < 1e-5);
+                assert!((pair.background.alpha() - bg_a).abs() < 1e-5);
+                assert!((pair.border.alpha() - border_a).abs() < 1e-5);
+                assert!((pair.ink.alpha() - 1.0).abs() < 1e-5);
 
                 let r_linear = contrast_ratio(pair.ink, composite_over(pair.background, surface));
                 let r_srgb =

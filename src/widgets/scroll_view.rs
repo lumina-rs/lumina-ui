@@ -858,7 +858,8 @@ impl ScrollViewBuilder {
                                             .right(0.0)
                                             .height(glow_h)
                                             .gradient(
-                                                glow_color.with_alpha(glow_color.a * glow_top),
+                                                glow_color
+                                                    .with_alpha(glow_color.alpha() * glow_top),
                                                 Color::TRANSPARENT,
                                             )
                                             .gradient_angle_degrees(90.0)
@@ -880,7 +881,8 @@ impl ScrollViewBuilder {
                                             .height(glow_h)
                                             .gradient(
                                                 Color::TRANSPARENT,
-                                                glow_color.with_alpha(glow_color.a * glow_bottom),
+                                                glow_color
+                                                    .with_alpha(glow_color.alpha() * glow_bottom),
                                             )
                                             .gradient_angle_degrees(90.0)
                                             .pointer_events(false),
@@ -903,7 +905,8 @@ impl ScrollViewBuilder {
                                             .bottom(0.0)
                                             .width(glow_w)
                                             .gradient(
-                                                glow_color.with_alpha(glow_color.a * glow_left),
+                                                glow_color
+                                                    .with_alpha(glow_color.alpha() * glow_left),
                                                 Color::TRANSPARENT,
                                             )
                                             .pointer_events(false),
@@ -924,7 +927,8 @@ impl ScrollViewBuilder {
                                             .width(glow_w)
                                             .gradient(
                                                 Color::TRANSPARENT,
-                                                glow_color.with_alpha(glow_color.a * glow_right),
+                                                glow_color
+                                                    .with_alpha(glow_color.alpha() * glow_right),
                                             )
                                             .pointer_events(false),
                                     ),
@@ -1755,10 +1759,10 @@ mod tests {
         .expect("tree");
 
         let track_id = tree.id_for_key("scrollbar-track").expect("track");
-        let alpha = tree.get_style(track_id).map(|s| s.background.a);
+        let alpha = tree.get_style(track_id).map(|s| s.background.alpha());
         assert_eq!(
             alpha,
-            Some(ScrollbarConfig::light().track_color.a),
+            Some(ScrollbarConfig::light().track_color.alpha()),
             "the track carries its themed alpha, not a faded one"
         );
     }

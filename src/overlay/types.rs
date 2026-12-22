@@ -299,7 +299,7 @@ mod tests {
     fn modal_backdrop_default_is_scrim() {
         match ModalBackdrop::default() {
             ModalBackdrop::Scrim(color) => {
-                assert_eq!(color.a, 0.5);
+                assert_eq!(color.alpha(), 0.5);
             }
             _ => panic!("Expected Scrim as default"),
         }
@@ -345,7 +345,7 @@ mod tests {
 
         // Backdrop opacity tiers: modal darkest, fullscreen lightest.
         let alpha = |b: ModalBackdrop| match b {
-            ModalBackdrop::Scrim(c) => c.a,
+            ModalBackdrop::Scrim(c) => c.alpha(),
             _ => -1.0,
         };
         assert_eq!(alpha(Presentation::modal().default_backdrop()), 0.5);

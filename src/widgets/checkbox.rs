@@ -188,7 +188,7 @@ impl Checkbox {
         // `selected_style` is the checked state, so fill and border spring in
         // lockstep with the check mark. Disabled fades the enabled paint by
         // scaling its alpha, so a translucent token stays translucent.
-        let faded = |color: Color, factor: f32| color.with_alpha(color.a * factor);
+        let faded = |color: Color, factor: f32| color.with_alpha(color.alpha() * factor);
         let unchecked_bg = if self.disabled {
             faded(tc.unchecked_bg, 0.5)
         } else {
@@ -293,7 +293,7 @@ impl Checkbox {
         if !self.disabled {
             let hover_override = if has_gloss {
                 StyleOverride::new().brightness(0.06)
-            } else if tc.unchecked_bg.a > 0.05 {
+            } else if tc.unchecked_bg.alpha() > 0.05 {
                 let delta = if tc.unchecked_bg.luminance() > 0.25 {
                     -0.08
                 } else {
@@ -524,7 +524,7 @@ mod tests {
             let style = tree.get_style(check_box).expect("box style").clone();
             (style.background, style.border_edges()[0], mark_color)
         };
-        let faded = |color: Color, factor: f32| color.with_alpha(color.a * factor);
+        let faded = |color: Color, factor: f32| color.with_alpha(color.alpha() * factor);
         for (name, theme) in crate::theme::every_theme() {
             let glossy = theme.checkbox().checked_gloss.is_some()
                 || theme.checkbox().unchecked_gloss.is_some();

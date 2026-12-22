@@ -195,7 +195,12 @@ mod root_fill_tests {
             .expect("caption is positioned");
         assert_eq!(
             caption.color,
-            [expected.r, expected.g, expected.b, expected.a],
+            [
+                expected.linear_r(),
+                expected.linear_g(),
+                expected.linear_b(),
+                expected.alpha()
+            ],
             "raw text takes the theme text colour"
         );
     }
@@ -254,7 +259,11 @@ mod root_fill_tests {
     fn component_root_keeps_theme_text_colour_after_patch_subtree() {
         let (_guard, expected) = DarkThemeGuard::enter();
         assert_ne!(
-            [expected.r, expected.g, expected.b],
+            [
+                expected.linear_r(),
+                expected.linear_g(),
+                expected.linear_b()
+            ],
             [0.0, 0.0, 0.0],
             "dark theme text must not be black"
         );
@@ -290,7 +299,12 @@ mod root_fill_tests {
                 .expect("caption is positioned");
             assert_eq!(
                 caption.color,
-                [expected.r, expected.g, expected.b, expected.a],
+                [
+                    expected.linear_r(),
+                    expected.linear_g(),
+                    expected.linear_b(),
+                    expected.alpha()
+                ],
                 "{mode}: patched root component must still inherit theme text colour"
             );
         }
@@ -332,7 +346,12 @@ mod root_fill_tests {
             .expect("label positioned");
         assert_eq!(
             entry.color,
-            [expected.r, expected.g, expected.b, expected.a],
+            [
+                expected.linear_r(),
+                expected.linear_g(),
+                expected.linear_b(),
+                expected.alpha()
+            ],
             "patched NavigationStack screen must inherit theme text colour"
         );
     }

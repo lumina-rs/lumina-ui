@@ -1083,7 +1083,7 @@ impl TextInput {
         );
 
         let bg = if disabled {
-            td.background.with_alpha(td.background.a * 0.5)
+            td.background.with_alpha(td.background.alpha() * 0.5)
         } else {
             td.background
         };
@@ -1094,12 +1094,12 @@ impl TextInput {
             disabled,
         );
         let border_col = if disabled {
-            border_color.with_alpha(border_color.a * 0.5)
+            border_color.with_alpha(border_color.alpha() * 0.5)
         } else {
             border_color
         };
         let text_col = if disabled {
-            td.text_color.with_alpha(td.text_color.a * 0.5)
+            td.text_color.with_alpha(td.text_color.alpha() * 0.5)
         } else {
             td.text_color
         };
@@ -1185,7 +1185,7 @@ impl TextInput {
             // Placeholder text
             let ph_color = if disabled {
                 td.placeholder_color
-                    .with_alpha(td.placeholder_color.a * 0.5)
+                    .with_alpha(td.placeholder_color.alpha() * 0.5)
             } else {
                 td.placeholder_color
             };
@@ -1204,13 +1204,15 @@ impl TextInput {
             // placeholder is decoration beside it, dimmed, at the same origin.
             let ph_color = td
                 .placeholder_color
-                .with_alpha(td.placeholder_color.a * 0.5);
+                .with_alpha(td.placeholder_color.alpha() * 0.5);
             let edit_info = if !disabled {
                 let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
                 Some(lumina::TextEditInfo {
                     caret: Some(lumina::CaretInfo {
                         byte_offset: 0,
-                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        color: td
+                            .cursor_color
+                            .with_alpha(td.cursor_color.alpha() * caret_alpha),
                         width: td.cursor_width,
                         corner_radius: td.cursor_width / 2.0,
                         height_padding: 2.0,
@@ -1956,7 +1958,11 @@ pub(crate) fn field_edit_info(
         };
     };
     let (cursor, selection) = state.with_field_ref(|f| (f.cursor(), f.selection()));
-    let alpha = if paint.visible { paint.color.a } else { 0.0 };
+    let alpha = if paint.visible {
+        paint.color.alpha()
+    } else {
+        0.0
+    };
     lumina::TextEditInfo {
         caret: Some(lumina::CaretInfo {
             byte_offset: cursor,
@@ -2403,7 +2409,7 @@ mod tests {
         state.with_field(|f| f.set_selection(1, 4));
         let info = field_edit_info(&state, Some(paint(true)));
         let caret = info.caret.expect("a caret");
-        assert_eq!((caret.byte_offset, caret.color.a), (4, 1.0));
+        assert_eq!((caret.byte_offset, caret.color.alpha()), (4, 1.0));
         let selection = info.selection.expect("a selection");
         assert_eq!((selection.anchor, selection.active), (1, 4));
     }
@@ -2412,7 +2418,7 @@ mod tests {
     fn a_blinked_off_caret_is_transparent_and_still_there() {
         let state = TextFieldState::new("hello");
         let caret = field_edit_info(&state, Some(paint(false))).caret;
-        assert_eq!(caret.map(|c| c.color.a), Some(0.0));
+        assert_eq!(caret.map(|c| c.color.alpha()), Some(0.0));
     }
 
     #[test]

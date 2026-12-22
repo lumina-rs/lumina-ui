@@ -148,7 +148,7 @@ fn dark() -> std::rc::Rc<dyn Theme> {
 }
 
 fn rgb(color: Color) -> [f32; 3] {
-    [color.r, color.g, color.b]
+    [color.linear_r(), color.linear_g(), color.linear_b()]
 }
 
 /// What the chart draws: a bar per frame, in history order, and the budget

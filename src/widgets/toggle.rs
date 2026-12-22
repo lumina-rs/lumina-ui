@@ -239,7 +239,7 @@ impl Toggle {
         // alpha, not setting it, keeps a translucent track translucent.
         let fade = |c: Color| {
             if self.disabled {
-                c.with_alpha(c.a * 0.5)
+                c.with_alpha(c.alpha() * 0.5)
             } else {
                 c
             }
@@ -253,7 +253,7 @@ impl Toggle {
 
         // Knob color (dimmed when disabled)
         let knob_bg = if self.disabled {
-            tc.knob_color.with_alpha(tc.knob_color.a * 0.7)
+            tc.knob_color.with_alpha(tc.knob_color.alpha() * 0.7)
         } else {
             tc.knob_color
         };
@@ -326,7 +326,7 @@ impl Toggle {
         let mut knob_selected = StyleOverride::new().translation(delta_x * rtl_sign, 0.0);
         if let Some(on_knob) = tc.on_knob_color {
             let on_knob_bg = if self.disabled {
-                on_knob.with_alpha(on_knob.a * 0.7)
+                on_knob.with_alpha(on_knob.alpha() * 0.7)
             } else {
                 on_knob
             };
@@ -638,17 +638,17 @@ mod tests {
                 let (dim_fill, dim_border, dim_knob) = paint(&*theme, on, true);
                 assert_eq!(
                     dim_fill,
-                    fill.with_alpha(fill.a * 0.5),
+                    fill.with_alpha(fill.alpha() * 0.5),
                     "{name}, on {on}: track"
                 );
                 assert_eq!(
                     dim_border,
-                    border.map(|(w, c)| (w, c.with_alpha(c.a * 0.5))),
+                    border.map(|(w, c)| (w, c.with_alpha(c.alpha() * 0.5))),
                     "{name}, on {on}: border"
                 );
                 assert_eq!(
                     dim_knob,
-                    knob.with_alpha(knob.a * 0.7),
+                    knob.with_alpha(knob.alpha() * 0.7),
                     "{name}, on {on}: knob"
                 );
             }
@@ -749,12 +749,12 @@ mod tests {
         let dark = ToggleThemeColors::from_theme(&obsidian);
 
         // Light text should be darker (lower luminance) than dark theme text (which is bright)
-        let light_lum = 0.2126 * light.text_primary.r
-            + 0.7152 * light.text_primary.g
-            + 0.0722 * light.text_primary.b;
-        let dark_lum = 0.2126 * dark.text_primary.r
-            + 0.7152 * dark.text_primary.g
-            + 0.0722 * dark.text_primary.b;
+        let light_lum = 0.2126 * light.text_primary.linear_r()
+            + 0.7152 * light.text_primary.linear_g()
+            + 0.0722 * light.text_primary.linear_b();
+        let dark_lum = 0.2126 * dark.text_primary.linear_r()
+            + 0.7152 * dark.text_primary.linear_g()
+            + 0.0722 * dark.text_primary.linear_b();
         assert!(
             light_lum < dark_lum,
             "Light theme text should be darker than dark theme text"

@@ -290,10 +290,10 @@ mod tests {
                     .color,
             );
             assert!(
-                (actual.r - expected.r).abs() < 0.002
-                    && (actual.g - expected.g).abs() < 0.002
-                    && (actual.b - expected.b).abs() < 0.002
-                    && (actual.a - expected.a).abs() < 0.002,
+                (actual.linear_r() - expected.linear_r()).abs() < 0.002
+                    && (actual.linear_g() - expected.linear_g()).abs() < 0.002
+                    && (actual.linear_b() - expected.linear_b()).abs() < 0.002
+                    && (actual.alpha() - expected.alpha()).abs() < 0.002,
                 "{needle}: expected {expected:?}, got {actual:?}"
             );
         };

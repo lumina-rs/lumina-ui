@@ -433,14 +433,17 @@ mod tests {
     #[test]
     fn frosted_theme_creates() {
         let theme = FrostedTheme::new();
-        assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
+        assert_eq!(
+            theme.colors().primary.linear_r(),
+            palette::ACCENT.linear_r()
+        );
     }
 
     #[test]
     fn frosted_theme_with_accent() {
         let purple = Color::srgb(0.5, 0.0, 0.5);
         let theme = FrostedTheme::with_accent(purple);
-        assert_eq!(theme.colors().primary.r, purple.r);
+        assert_eq!(theme.colors().primary.linear_r(), purple.linear_r());
     }
 
     #[test]
@@ -449,26 +452,41 @@ mod tests {
         let theme = FrostedTheme::with_accent(purple);
 
         // Colors
-        assert_eq!(theme.colors().primary.r, purple.r);
-        assert_eq!(theme.colors().focus_ring.r, purple.r);
-        assert_eq!(theme.colors().selection.r, purple.r);
+        assert_eq!(theme.colors().primary.linear_r(), purple.linear_r());
+        assert_eq!(theme.colors().focus_ring.linear_r(), purple.linear_r());
+        assert_eq!(theme.colors().selection.linear_r(), purple.linear_r());
 
         // Tabs
-        assert_eq!(theme.tabs().indicator_color.unwrap().r, purple.r);
-        assert_eq!(theme.tabs().active_text.unwrap().r, purple.r);
+        assert_eq!(
+            theme.tabs().indicator_color.unwrap().linear_r(),
+            purple.linear_r()
+        );
+        assert_eq!(
+            theme.tabs().active_text.unwrap().linear_r(),
+            purple.linear_r()
+        );
 
         // Menu
-        assert_eq!(theme.menu().hover_background.unwrap().r, purple.r);
-        assert_eq!(theme.menu().selected_background.unwrap().r, purple.r);
+        assert_eq!(
+            theme.menu().hover_background.unwrap().linear_r(),
+            purple.linear_r()
+        );
+        assert_eq!(
+            theme.menu().selected_background.unwrap().linear_r(),
+            purple.linear_r()
+        );
 
         // Button hover/pressed are derived, not identical to base accent
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
         assert!(
-            hover.r < purple.r,
+            hover.linear_r() < purple.linear_r(),
             "Hover should be darkened for light theme"
         );
-        assert!(pressed.r < hover.r, "Pressed should be darker than hover");
+        assert!(
+            pressed.linear_r() < hover.linear_r(),
+            "Pressed should be darker than hover"
+        );
     }
 
     #[test]

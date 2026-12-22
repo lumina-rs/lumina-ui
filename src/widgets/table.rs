@@ -1095,7 +1095,7 @@ mod tests {
         tree.compute_layout(600.0, 400.0).expect("layout");
         let text = tree.generate_positioned_text(None);
         let color_of = |s: &str| text.iter().find(|t| t.text == s).expect("drawn").color;
-        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        let rgba = |c: Color| [c.linear_r(), c.linear_g(), c.linear_b(), c.alpha()];
         assert_eq!(color_of("Alice"), rgba(tc.selected_text));
         assert_eq!(color_of("Bob"), rgba(tc.text_color));
     }
@@ -1228,10 +1228,12 @@ mod tests {
         let light = TableThemeColors::from_theme(&frosted);
         let dark = TableThemeColors::from_theme(&obsidian);
 
-        let light_lum =
-            0.2126 * light.header_bg.r + 0.7152 * light.header_bg.g + 0.0722 * light.header_bg.b;
-        let dark_lum =
-            0.2126 * dark.header_bg.r + 0.7152 * dark.header_bg.g + 0.0722 * dark.header_bg.b;
+        let light_lum = 0.2126 * light.header_bg.linear_r()
+            + 0.7152 * light.header_bg.linear_g()
+            + 0.0722 * light.header_bg.linear_b();
+        let dark_lum = 0.2126 * dark.header_bg.linear_r()
+            + 0.7152 * dark.header_bg.linear_g()
+            + 0.0722 * dark.header_bg.linear_b();
         assert!(
             light_lum > dark_lum,
             "Light header bg should be brighter than dark"

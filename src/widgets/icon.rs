@@ -813,7 +813,7 @@ mod tests {
             .get_style(active_id)
             .map(|s| s.background)
             .expect("active icon button style");
-        assert!(bg.a > 0.05 && bg.a < 0.3);
+        assert!(bg.alpha() > 0.05 && bg.alpha() < 0.3);
     }
 
     #[test]

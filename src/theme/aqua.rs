@@ -929,7 +929,7 @@ mod tests {
     #[test]
     fn aqua_theme_creates() {
         let theme = AquaTheme::new();
-        assert_eq!(theme.colors().primary.r, palette::AQUA.r);
+        assert_eq!(theme.colors().primary.linear_r(), palette::AQUA.linear_r());
     }
 
     #[test]
@@ -939,11 +939,11 @@ mod tests {
         // Graphite's accent is gray: its channels are near-equal, unlike blue.
         let g = graphite.colors().primary;
         assert!(
-            (g.r - g.b).abs() < 0.05,
+            (g.linear_r() - g.linear_b()).abs() < 0.05,
             "graphite accent should be near-neutral"
         );
         assert!(
-            blue.colors().primary.b > blue.colors().primary.r,
+            blue.colors().primary.linear_b() > blue.colors().primary.linear_r(),
             "blue accent is blue"
         );
     }
@@ -971,7 +971,7 @@ mod tests {
         let gel = super::graphite_gel();
         let (top, _) = gel.fill[0];
         assert!(
-            (top.r - top.b).abs() < 0.1,
+            (top.linear_r() - top.linear_b()).abs() < 0.1,
             "graphite gel body should be near-neutral"
         );
     }

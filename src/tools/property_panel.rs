@@ -567,8 +567,8 @@ fn hex(color: Color) -> String {
 /// Property row with a color swatch next to the value.
 fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
     let hex = hex(color);
-    let alpha_suffix = if color.a < 0.99 {
-        format!(" ({:.0}%)", color.a * 100.0)
+    let alpha_suffix = if color.alpha() < 0.99 {
+        format!(" ({:.0}%)", color.alpha() * 100.0)
     } else {
         String::new()
     };

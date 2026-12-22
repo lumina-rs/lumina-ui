@@ -285,20 +285,20 @@ pub(crate) mod theme_color {
     }
 
     fn to_repr(c: Color) -> ColorRepr {
-        let sdr = c.r.is_finite()
-            && c.g.is_finite()
-            && c.b.is_finite()
-            && c.a.is_finite()
-            && (0.0..=1.0).contains(&c.r)
-            && (0.0..=1.0).contains(&c.g)
-            && (0.0..=1.0).contains(&c.b)
-            && (0.0..=1.0).contains(&c.a);
+        let sdr = c.linear_r().is_finite()
+            && c.linear_g().is_finite()
+            && c.linear_b().is_finite()
+            && c.alpha().is_finite()
+            && (0.0..=1.0).contains(&c.linear_r())
+            && (0.0..=1.0).contains(&c.linear_g())
+            && (0.0..=1.0).contains(&c.linear_b())
+            && (0.0..=1.0).contains(&c.alpha());
         if !sdr {
             return ColorRepr::Linear {
-                r: c.r,
-                g: c.g,
-                b: c.b,
-                a: c.a,
+                r: c.linear_r(),
+                g: c.linear_g(),
+                b: c.linear_b(),
+                a: c.alpha(),
             };
         }
         let s = c.to_srgba();
@@ -1144,10 +1144,10 @@ fn is_explicit(paths: &HashSet<String>, path: &str) -> bool {
 
 fn color_approx_eq(a: Color, b: Color) -> bool {
     const EPS: f32 = 2e-3;
-    (a.r - b.r).abs() < EPS
-        && (a.g - b.g).abs() < EPS
-        && (a.b - b.b).abs() < EPS
-        && (a.a - b.a).abs() < EPS
+    (a.linear_r() - b.linear_r()).abs() < EPS
+        && (a.linear_g() - b.linear_g()).abs() < EPS
+        && (a.linear_b() - b.linear_b()).abs() < EPS
+        && (a.alpha() - b.alpha()).abs() < EPS
 }
 
 /// Retints every chromatic stop and shadow of a [`Gloss`] toward `target`
@@ -1612,11 +1612,11 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
     if role_changed(ThemeColorRole::Surface) {
         let surf = cfg.colors.surface;
         if !is_explicit(explicit, "panel.background") {
-            let alpha = base.panel.background.map_or(1.0, |c| c.a);
+            let alpha = base.panel.background.map_or(1.0, |c| c.alpha());
             cfg.panel.background = Some(surf.with_alpha(alpha));
         }
         if !is_explicit(explicit, "menu_bar.background") {
-            let alpha = base.menu_bar.background.map_or(1.0, |c| c.a);
+            let alpha = base.menu_bar.background.map_or(1.0, |c| c.alpha());
             cfg.menu_bar.background = Some(surf.with_alpha(alpha));
         }
         if !is_explicit(explicit, "toolbar.background") {
@@ -1643,7 +1643,7 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
     if role_changed(ThemeColorRole::SurfaceElevated) {
         let elev = cfg.colors.surface_elevated;
         if !is_explicit(explicit, "menu.background") {
-            let alpha = base.menu.background.map_or(1.0, |c| c.a);
+            let alpha = base.menu.background.map_or(1.0, |c| c.alpha());
             cfg.menu.background = Some(elev.with_alpha(alpha));
         }
         if !is_explicit(explicit, "toast.background") {
@@ -2182,10 +2182,10 @@ mod tests {
 
     fn color_close(a: Color, b: Color) -> bool {
         const EPS: f32 = 0.01;
-        (a.r - b.r).abs() < EPS
-            && (a.g - b.g).abs() < EPS
-            && (a.b - b.b).abs() < EPS
-            && (a.a - b.a).abs() < EPS
+        (a.linear_r() - b.linear_r()).abs() < EPS
+            && (a.linear_g() - b.linear_g()).abs() < EPS
+            && (a.linear_b() - b.linear_b()).abs() < EPS
+            && (a.alpha() - b.alpha()).abs() < EPS
     }
 
     #[test]
@@ -2737,7 +2737,7 @@ ghost_text_color = "$primary"
         let base_mid = aqua_base.checkbox().checked_gloss.as_ref().unwrap().fill[3].0;
         let retinted_mid = aqua.checkbox().checked_gloss.as_ref().unwrap().fill[3].0;
         assert!(
-            retinted_mid.r > base_mid.r,
+            retinted_mid.linear_r() > base_mid.linear_r(),
             "Aqua checked gloss should retint toward the custom primary hue"
         );
     }

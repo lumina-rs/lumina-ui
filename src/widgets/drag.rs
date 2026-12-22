@@ -515,7 +515,7 @@ mod tests {
         let dark = DragThemeColors::from_theme(&obsidian);
 
         // Primary colors should differ between light and dark themes
-        assert_ne!(light.primary.r, dark.primary.r);
+        assert_ne!(light.primary.linear_r(), dark.primary.linear_r());
     }
 
     #[test]
@@ -523,15 +523,15 @@ mod tests {
         let theme = DefaultTheme::new();
         let tc = DragThemeColors::from_theme(&theme);
         // drop_highlight_color should be the primary color (fallback)
-        assert_eq!(tc.drop_highlight_color.r, tc.primary.r);
-        assert_eq!(tc.drop_highlight_color.g, tc.primary.g);
+        assert_eq!(tc.drop_highlight_color.linear_r(), tc.primary.linear_r());
+        assert_eq!(tc.drop_highlight_color.linear_g(), tc.primary.linear_g());
     }
 
     #[test]
     fn drag_theme_falls_back_to_error() {
         let theme = DefaultTheme::new();
         let tc = DragThemeColors::from_theme(&theme);
-        assert_eq!(tc.invalid_indicator_color.r, tc.error.r);
+        assert_eq!(tc.invalid_indicator_color.linear_r(), tc.error.linear_r());
     }
 
     // -------------------------------------------------------------------------

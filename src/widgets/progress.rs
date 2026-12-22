@@ -572,14 +572,14 @@ mod tests {
         // Starts at 12 o'clock (-PI/2 in +x-origin conic space).
         assert!((grad.params0[2] - (-std::f32::consts::FRAC_PI_2)).abs() < 1e-4);
         assert_eq!(grad.stops[0].position, 0.0);
-        assert_eq!(grad.stops[0].color.a, 0.0);
+        assert_eq!(grad.stops[0].color.alpha(), 0.0);
         // Leading edge reaches full opacity at the arc's sweep (0.75).
         assert!((grad.stops[1].position - 0.75).abs() < 1e-4);
-        assert!((grad.stops[1].color.a - 1.0).abs() < 1e-4);
+        assert!((grad.stops[1].color.alpha() - 1.0).abs() < 1e-4);
         // Trailing wrap point at 1.0 is transparent so no seam bleeds at 12 o'clock.
         let last = grad.stops.last().expect("stops");
         assert_eq!(last.position, 1.0);
-        assert_eq!(last.color.a, 0.0);
+        assert_eq!(last.color.alpha(), 0.0);
     }
 
     #[test]
@@ -592,7 +592,7 @@ mod tests {
 
         let alphas: Vec<f32> = dots
             .iter()
-            .map(|&id| tree.get_style(id).expect("dot style").background.a)
+            .map(|&id| tree.get_style(id).expect("dot style").background.alpha())
             .collect();
         // Opacity must increase clockwise so the brightest dot leads under
         // positive (clockwise) ContinuousAnimation::Rotate.
@@ -620,11 +620,12 @@ mod tests {
         let dark = ProgressThemeColors::from_theme(&obsidian);
 
         // Light track should differ from dark track (frosted uses black@8%, obsidian uses white@10%)
-        let light_lum = 0.2126 * light.track_color.r
-            + 0.7152 * light.track_color.g
-            + 0.0722 * light.track_color.b;
-        let dark_lum =
-            0.2126 * dark.track_color.r + 0.7152 * dark.track_color.g + 0.0722 * dark.track_color.b;
+        let light_lum = 0.2126 * light.track_color.linear_r()
+            + 0.7152 * light.track_color.linear_g()
+            + 0.0722 * light.track_color.linear_b();
+        let dark_lum = 0.2126 * dark.track_color.linear_r()
+            + 0.7152 * dark.track_color.linear_g()
+            + 0.0722 * dark.track_color.linear_b();
         assert!(
             (light_lum - dark_lum).abs() > 0.001,
             "Light and dark track colors should differ"

@@ -415,7 +415,7 @@ pub(crate) fn control_of(tree: &ViewTree, label: &str) -> ViewId {
 }
 
 fn faded(color: Color, factor: f32) -> Color {
-    color.with_alpha(color.a * factor)
+    color.with_alpha(color.alpha() * factor)
 }
 
 /// Each state's track takes its fill, the knob dims when disabled, and an
@@ -933,7 +933,7 @@ fn assert_picker(
     }
     let swatch = children(tree, row)[0];
     let translucent = children(tree, swatch);
-    let fill = if color.a < 1.0 {
+    let fill = if color.alpha() < 1.0 {
         assert_eq!(
             translucent.len(),
             2,

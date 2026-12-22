@@ -1013,13 +1013,13 @@ impl Gloss {
             fill: self
                 .fill
                 .iter()
-                .map(|&(c, p)| (c.with_alpha(c.a * opacity), p))
+                .map(|&(c, p)| (c.with_alpha(c.alpha() * opacity), p))
                 .collect(),
             shadows: self
                 .shadows
                 .iter()
                 .map(|s| Shadow {
-                    color: s.color.with_alpha(s.color.a * opacity),
+                    color: s.color.with_alpha(s.color.alpha() * opacity),
                     ..*s
                 })
                 .collect(),
@@ -1080,11 +1080,13 @@ pub(crate) fn brighten(color: Color, adj: f32) -> Color {
     }
     let target = if adj > 0.0 { 1.0 } else { 0.0 };
     let t = adj.abs();
-    let mut color = color;
-    color.r += (target - color.r) * t;
-    color.g += (target - color.g) * t;
-    color.b += (target - color.b) * t;
-    color
+    let [r, g, b, a] = color.to_linear_rgba();
+    Color::linear(
+        r + (target - r) * t,
+        g + (target - g) * t,
+        b + (target - b) * t,
+        a,
+    )
 }
 
 /// `color` with each sRGB channel scaled by `factor` and clamped, its alpha
@@ -1484,7 +1486,7 @@ impl ThemeColors {
             TextColorRole::Error => self.error,
             TextColorRole::Warning => self.warning,
             TextColorRole::Success => self.success,
-            TextColorRole::Disabled => self.text.with_alpha(self.text.a * 0.45),
+            TextColorRole::Disabled => self.text.with_alpha(self.text.alpha() * 0.45),
             TextColorRole::OnPrimary => best_ink(self.primary),
         }
     }
@@ -3530,7 +3532,7 @@ impl ListTheme {
     /// selection tints over `colors.surface`).
     pub(crate) fn resolved_selection(&self, colors: &ThemeColors) -> (Color, Color) {
         let bg = self.selected_background.unwrap_or(colors.primary);
-        let effective = if bg.a < 1.0 {
+        let effective = if bg.alpha() < 1.0 {
             color_math::composite_over(bg, colors.surface)
         } else {
             bg
@@ -3553,7 +3555,7 @@ impl ListTheme {
         const BASE_ALPHA: f32 = 0.80;
 
         let (bg, primary) = self.resolved_selection(colors);
-        let effective_bg = if bg.a < 1.0 {
+        let effective_bg = if bg.alpha() < 1.0 {
             color_math::composite_over(bg, colors.surface)
         } else {
             bg
@@ -6733,8 +6735,8 @@ fn apply_accent_to(
     let hover = derive_hover(accent, polarity);
     let pressed = derive_pressed(accent, polarity);
     let on_accent = best_ink(accent);
-    let focus_color = accent.with_alpha(focus_ring.color.a);
-    let selection_color = accent.with_alpha(colors.selection.a);
+    let focus_color = accent.with_alpha(focus_ring.color.alpha());
+    let selection_color = accent.with_alpha(colors.selection.alpha());
 
     colors.primary = accent;
     colors.focus_ring = focus_color;
@@ -7736,7 +7738,10 @@ mod tests {
         let tracked = ctx.get();
         let untracked = ctx.get_untracked();
         // Both should refer to the same theme (same colors)
-        assert_eq!(tracked.colors().primary.r, untracked.colors().primary.r);
+        assert_eq!(
+            tracked.colors().primary.linear_r(),
+            untracked.colors().primary.linear_r()
+        );
     }
 
     #[test]
@@ -7832,9 +7837,9 @@ mod tests {
         let surface = Color::WHITE;
         let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, 0.0);
-        assert!((result.r - surface.r).abs() < f32::EPSILON);
-        assert!((result.g - surface.g).abs() < f32::EPSILON);
-        assert!((result.b - surface.b).abs() < f32::EPSILON);
+        assert!((result.linear_r() - surface.linear_r()).abs() < f32::EPSILON);
+        assert!((result.linear_g() - surface.linear_g()).abs() < f32::EPSILON);
+        assert!((result.linear_b() - surface.linear_b()).abs() < f32::EPSILON);
     }
 
     #[test]
@@ -7842,7 +7847,7 @@ mod tests {
         let surface = Color::WHITE;
         let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, -5.0);
-        assert!((result.r - surface.r).abs() < f32::EPSILON);
+        assert!((result.linear_r() - surface.linear_r()).abs() < f32::EPSILON);
     }
 
     /// Shading works on the bytes a colour picker shows: 90% of a swatch is
@@ -7857,10 +7862,14 @@ mod tests {
         let quarter = mix_srgb(Color::rgb(255, 255, 255), Color::rgb(0, 0, 0), 0.25);
         assert_eq!(quarter.to_rgba8(), [191, 191, 191, 255]);
         let faint = Color::rgba(200, 100, 50, 128);
-        assert_eq!(scale_srgb(faint, 0.5).a, faint.a, "alpha is kept");
         assert_eq!(
-            mix_srgb(faint, Color::BLACK, 0.5).a,
-            faint.a,
+            scale_srgb(faint, 0.5).alpha(),
+            faint.alpha(),
+            "alpha is kept"
+        );
+        assert_eq!(
+            mix_srgb(faint, Color::BLACK, 0.5).alpha(),
+            faint.alpha(),
             "alpha is kept"
         );
     }
@@ -7871,8 +7880,11 @@ mod tests {
         let tint = Color::srgb(0.0, 0.0, 1.0);
         let result = tonal_surface(surface, tint, 6.0);
         // At 6dp, alpha ≈ 10.8% → blue channel should increase, red/green decrease
-        assert!(result.r < surface.r, "Red should decrease from white");
-        assert!(result.b > 0.9, "Blue should stay high");
+        assert!(
+            result.linear_r() < surface.linear_r(),
+            "Red should decrease from white"
+        );
+        assert!(result.linear_b() > 0.9, "Blue should stay high");
     }
 
     #[test]
@@ -7882,7 +7894,10 @@ mod tests {
         let low = tonal_surface(surface, tint, 1.0);
         let high = tonal_surface(surface, tint, 24.0);
         // Higher elevation = more tint = lower red
-        assert!(high.r < low.r, "Higher elevation should have more tint");
+        assert!(
+            high.linear_r() < low.linear_r(),
+            "Higher elevation should have more tint"
+        );
     }
 
     // =========================================================================
@@ -7891,18 +7906,18 @@ mod tests {
 
     /// Hue angle (0–360) from a Color.
     fn hue_angle(c: Color) -> f32 {
-        let max = c.r.max(c.g).max(c.b);
-        let min = c.r.min(c.g).min(c.b);
+        let max = c.linear_r().max(c.linear_g()).max(c.linear_b());
+        let min = c.linear_r().min(c.linear_g()).min(c.linear_b());
         let delta = max - min;
         if delta < 0.001 {
             return 0.0; // achromatic
         }
-        let hue = if (max - c.r).abs() < 0.001 {
-            60.0 * (((c.g - c.b) / delta) % 6.0)
-        } else if (max - c.g).abs() < 0.001 {
-            60.0 * (((c.b - c.r) / delta) + 2.0)
+        let hue = if (max - c.linear_r()).abs() < 0.001 {
+            60.0 * (((c.linear_g() - c.linear_b()) / delta) % 6.0)
+        } else if (max - c.linear_g()).abs() < 0.001 {
+            60.0 * (((c.linear_b() - c.linear_r()) / delta) + 2.0)
         } else {
-            60.0 * (((c.r - c.g) / delta) + 4.0)
+            60.0 * (((c.linear_r() - c.linear_g()) / delta) + 4.0)
         };
         if hue < 0.0 { hue + 360.0 } else { hue }
     }
@@ -7993,7 +8008,7 @@ mod tests {
         ];
         for (name, theme) in themes {
             let c = theme.colors();
-            let surface = if c.surface.a < 0.9999 {
+            let surface = if c.surface.alpha() < 0.9999 {
                 composite_over(c.surface, c.background)
             } else {
                 c.surface
@@ -8064,9 +8079,9 @@ mod tests {
 
             // focus_ring has same RGB channels as primary (just with alpha)
             let focus_hue = hue_angle(Color::linear_rgb(
-                c.focus_ring.r,
-                c.focus_ring.g,
-                c.focus_ring.b,
+                c.focus_ring.linear_r(),
+                c.focus_ring.linear_g(),
+                c.focus_ring.linear_b(),
             ));
             assert!(
                 hues_match(primary_hue, focus_hue, 5.0),
@@ -8075,9 +8090,9 @@ mod tests {
 
             // selection has same RGB channels as primary (just with alpha)
             let sel_hue = hue_angle(Color::linear_rgb(
-                c.selection.r,
-                c.selection.g,
-                c.selection.b,
+                c.selection.linear_r(),
+                c.selection.linear_g(),
+                c.selection.linear_b(),
             ));
             assert!(
                 hues_match(primary_hue, sel_hue, 5.0),
@@ -8483,11 +8498,11 @@ mod tests {
         let ember_colors = ember.colors();
 
         assert!(
-            (dark_colors.primary.r - ember_colors.primary.r).abs() < 0.01,
+            (dark_colors.primary.linear_r() - ember_colors.primary.linear_r()).abs() < 0.01,
             "current_dark should return the registered dark theme (Ember), not ObsidianTheme. \
              Got primary.r={}, expected={}",
-            dark_colors.primary.r,
-            ember_colors.primary.r,
+            dark_colors.primary.linear_r(),
+            ember_colors.primary.linear_r(),
         );
 
         AMBIENT_THEME.with(|cell| *cell.borrow_mut() = None);
@@ -8505,7 +8520,7 @@ mod tests {
         let default_colors = default_theme.colors();
 
         assert!(
-            (light_colors.primary.r - default_colors.primary.r).abs() < 0.01,
+            (light_colors.primary.linear_r() - default_colors.primary.linear_r()).abs() < 0.01,
             "current_light should return the registered light theme (DefaultTheme), not FrostedTheme",
         );
 
@@ -8775,8 +8790,8 @@ mod tests {
         let base = Color::hex(0x3D3B36);
         let hovered = c.hover_on(base);
         let pressed = c.press_on(base);
-        assert!((hovered.a - 1.0).abs() < 1e-5);
-        assert!((pressed.a - 1.0).abs() < 1e-5);
+        assert!((hovered.alpha() - 1.0).abs() < 1e-5);
+        assert!((pressed.alpha() - 1.0).abs() < 1e-5);
         assert!(hovered.luminance() > base.luminance());
         assert!(pressed.luminance() > hovered.luminance());
     }
@@ -8980,8 +8995,8 @@ mod tests {
             assert_eq!(theme.colors().primary, accent, "{name}: colors.primary");
             let fr = theme.focus_ring().color;
             assert_eq!(
-                (fr.r, fr.g, fr.b),
-                (accent.r, accent.g, accent.b),
+                (fr.linear_r(), fr.linear_g(), fr.linear_b()),
+                (accent.linear_r(), accent.linear_g(), accent.linear_b()),
                 "{name}: focus_ring.color RGB must match accent"
             );
             let sel = theme
@@ -8989,8 +9004,8 @@ mod tests {
                 .selection_color
                 .expect("text_input.selection_color must be set");
             assert_eq!(
-                (sel.r, sel.g, sel.b),
-                (accent.r, accent.g, accent.b),
+                (sel.linear_r(), sel.linear_g(), sel.linear_b()),
+                (accent.linear_r(), accent.linear_g(), accent.linear_b()),
                 "{name}: text_input.selection_color RGB must match accent"
             );
             assert_eq!(

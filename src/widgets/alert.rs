@@ -357,8 +357,8 @@ mod tests {
                 let view = alert("Notice").variant(variant).theme(theme).build();
                 let view_id = view.id();
                 let title_color = view.child_views()[1]
-                    .text_content()
-                    .and_then(|t| t.color)
+                    .get_style()
+                    .text_color
                     .expect("title color");
                 let tree = ViewTree::new(view).expect("tree");
                 let bg = tree.get_style(view_id).expect("style").background;

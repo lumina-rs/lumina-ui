@@ -478,7 +478,7 @@ impl TextArea {
         // --- Container style ---
         let static_focused = self.focused;
         let bg = if disabled {
-            td.background.with_alpha(td.background.a * 0.5)
+            td.background.with_alpha(td.background.alpha() * 0.5)
         } else {
             td.background
         };
@@ -492,12 +492,12 @@ impl TextArea {
             td.warning_color,
         );
         let border_col = if disabled {
-            border_color.with_alpha(border_color.a * 0.5)
+            border_color.with_alpha(border_color.alpha() * 0.5)
         } else {
             border_color
         };
         let text_col = if disabled {
-            td.text_color.with_alpha(td.text_color.a * 0.5)
+            td.text_color.with_alpha(td.text_color.alpha() * 0.5)
         } else {
             td.text_color
         };
@@ -543,7 +543,7 @@ impl TextArea {
         let mut children = if show_placeholder && !focused {
             let ph_color = if disabled {
                 td.placeholder_color
-                    .with_alpha(td.placeholder_color.a * 0.5)
+                    .with_alpha(td.placeholder_color.alpha() * 0.5)
             } else {
                 td.placeholder_color
             };
@@ -571,13 +571,15 @@ impl TextArea {
             // placeholder is decoration beside it, dimmed, on the same line.
             let ph_color = td
                 .placeholder_color
-                .with_alpha(td.placeholder_color.a * 0.5);
+                .with_alpha(td.placeholder_color.alpha() * 0.5);
             let edit_info = if !disabled {
                 let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
                 Some(lumina::TextEditInfo {
                     caret: Some(lumina::CaretInfo {
                         byte_offset: 0,
-                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        color: td
+                            .cursor_color
+                            .with_alpha(td.cursor_color.alpha() * caret_alpha),
                         width: td.cursor_width,
                         corner_radius: td.cursor_width / 2.0,
                         height_padding: 2.0,

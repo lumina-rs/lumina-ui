@@ -750,7 +750,7 @@ mod tests {
         let tree = laid_out_in(view, 300.0, 400.0);
         let drawn = tree.generate_positioned_text(None);
         let color_of = |s: &str| drawn.iter().find(|t| t.text == s).expect("drawn").color;
-        let rgba = |c: Color| [c.r, c.g, c.b, c.a];
+        let rgba = |c: Color| [c.linear_r(), c.linear_g(), c.linear_b(), c.alpha()];
         assert_eq!(color_of("Item 1"), rgba(selected));
         assert_eq!(color_of("Item 0"), rgba(text));
     }

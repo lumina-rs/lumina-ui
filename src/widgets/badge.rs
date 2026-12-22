@@ -639,9 +639,9 @@ mod tests {
         let base = tree.get_style(id).expect("style").clone();
         let settled = base.apply_override(&hover, 1.0).background;
         assert!(
-            (settled.a - 1.0).abs() < 1e-5,
+            (settled.alpha() - 1.0).abs() < 1e-5,
             "opaque chip must remain opaque on hover, got alpha {}",
-            settled.a
+            settled.alpha()
         );
         assert_eq!(settled, dark.colors().hover_on(dark.colors().surface));
     }

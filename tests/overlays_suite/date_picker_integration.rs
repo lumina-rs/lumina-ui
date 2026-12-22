@@ -449,13 +449,15 @@ fn date_picker_button_mode_a11y_and_clear_shortcut() {
 fn calendar_theme_round_trips_through_theme_config() {
     use lumina_ui::theme::{CalendarRangeStyle, CalendarTheme, Theme, ThemeConfig};
 
-    let mut cfg = ThemeConfig::default();
-    cfg.calendar = CalendarTheme {
-        cell_size: 36.0,
-        cell_gap: 4.0,
-        border_width: 2.0,
-        range_style: CalendarRangeStyle::Separated,
-        ..CalendarTheme::default()
+    let cfg = ThemeConfig {
+        calendar: CalendarTheme {
+            cell_size: 36.0,
+            cell_gap: 4.0,
+            border_width: 2.0,
+            range_style: CalendarRangeStyle::Separated,
+            ..CalendarTheme::default()
+        },
+        ..ThemeConfig::default()
     };
     let json = serde_json::to_string(&cfg).expect("serialize ThemeConfig");
     let back: ThemeConfig = serde_json::from_str(&json).expect("deserialize ThemeConfig");

@@ -126,7 +126,7 @@ pub fn effective_style(tree: &ViewTree, state: &InteractionContext, id: ViewId) 
 pub fn assert_style_no_border(resolved: &Style, what: &str) {
     for edge in resolved.border_edges() {
         assert!(
-            edge.is_none_or(|(width, color)| width == 0.0 || color.a == 0.0),
+            edge.is_none_or(|(width, color)| width == 0.0 || color.alpha() == 0.0),
             "{what} draws no border, but has {edge:?}"
         );
     }
@@ -145,7 +145,7 @@ pub fn assert_style_border(resolved: &Style, width: f32, color: Color, what: &st
 pub fn assert_no_border(tree: &ViewTree, id: ViewId, what: &str) {
     for edge in style(tree, id).border_edges() {
         assert!(
-            edge.is_none_or(|(width, color)| width == 0.0 || color.a == 0.0),
+            edge.is_none_or(|(width, color)| width == 0.0 || color.alpha() == 0.0),
             "{what} draws no border, but has {edge:?}"
         );
     }
@@ -232,7 +232,7 @@ fn encode(linear: f32) -> f32 {
 /// The sRGB levels an opaque fill of `color` stores, unrounded: with half a
 /// level, [`assert_reads`] accepts only the byte a correct encoding stores.
 pub fn srgb(color: Color) -> [f32; 3] {
-    [color.r, color.g, color.b].map(encode)
+    [color.linear_r(), color.linear_g(), color.linear_b()].map(encode)
 }
 
 /// `color` at its alpha over an opaque `page`, as the runner composites: in
@@ -245,7 +245,7 @@ pub fn over(color: Color, page: Color) -> [f32; 3] {
 /// `color` at its alpha over what a frame already holds there, as sRGB
 /// levels: [`over`] for a ground that is itself a blend.
 pub fn onto(color: Color, levels: [f32; 3]) -> [f32; 3] {
-    let (top, a) = (srgb(color), color.a);
+    let (top, a) = (srgb(color), color.alpha());
     [0, 1, 2].map(|c| top[c] * a + levels[c] * (1.0 - a))
 }
 
@@ -292,7 +292,7 @@ pub fn assert_same_color(actual: Color, expected: Color, what: &str) {
         .map(|(a, e)| (a - e).abs())
         .fold(0.0, f32::max);
     assert!(
-        off < 0.01 && (actual.a - expected.a).abs() < 1e-5,
+        off < 0.01 && (actual.alpha() - expected.alpha()).abs() < 1e-5,
         "{what} is {actual:?}, expected {expected:?}"
     );
 }

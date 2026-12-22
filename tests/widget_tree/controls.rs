@@ -41,7 +41,7 @@ fn shows(harness: &mut TreeTestHarness, tree: &ViewTree, id: ViewId) -> bool {
 }
 
 fn faded(color: Color, factor: f32) -> Color {
-    color.with_alpha(color.a * factor)
+    color.with_alpha(color.alpha() * factor)
 }
 
 const STATES: [(&str, bool, bool); 4] = [
@@ -578,7 +578,11 @@ fn text_fields_focused_empty() {
             "{key}'s placeholder sits where text starts"
         );
         let dimmed = text_color(&tree, words);
-        assert_same_color(dimmed, placeholder.with_alpha(placeholder.a * 0.5), key);
+        assert_same_color(
+            dimmed,
+            placeholder.with_alpha(placeholder.alpha() * 0.5),
+            key,
+        );
     }
 }
 
@@ -756,13 +760,13 @@ fn badge_variants() {
         match meaning {
             Some(meaning) => {
                 assert_eq!(
-                    fill.with_alpha(meaning.a),
+                    fill.with_alpha(meaning.alpha()),
                     meaning,
                     "{label} tints with its meaning"
                 );
-                assert!(fill.a < 1.0, "{label}'s tint is translucent");
+                assert!(fill.alpha() < 1.0, "{label}'s tint is translucent");
             }
-            None => assert_eq!(fill.a, 1.0, "the default badge is filled"),
+            None => assert_eq!(fill.alpha(), 1.0, "the default badge is filled"),
         }
         let text = srgb(text_color(&tree, label));
         let ratio = contrast(text, over(fill, page()));

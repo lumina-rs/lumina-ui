@@ -722,7 +722,7 @@ mod tests {
                 p.track_bg,
                 p.row_stripe,
             ] {
-                assert_eq!(color.a, 1.0, "{scheme}: {color:?} is not opaque");
+                assert_eq!(color.alpha(), 1.0, "{scheme}: {color:?} is not opaque");
             }
         }
     }

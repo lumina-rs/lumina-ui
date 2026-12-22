@@ -847,14 +847,20 @@ mod tests {
     fn glass_theme_creates() {
         let theme = GlassTheme::new();
         assert_eq!(theme.scheme(), ColorScheme::Light);
-        assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
+        assert_eq!(
+            theme.colors().primary.linear_r(),
+            palette::ACCENT.linear_r()
+        );
     }
 
     #[test]
     fn glass_theme_dark_creates() {
         let theme = GlassTheme::dark();
         assert_eq!(theme.scheme(), ColorScheme::Dark);
-        assert_eq!(theme.colors().primary.r, dark_palette::ACCENT.r);
+        assert_eq!(
+            theme.colors().primary.linear_r(),
+            dark_palette::ACCENT.linear_r()
+        );
         assert!(theme.colors().background.luminance() < 0.05);
         assert!(theme.colors().text.luminance() > 0.9);
     }
@@ -1064,9 +1070,9 @@ mod tests {
     fn glass_hover_overlay_is_translucent_while_menu_hover_is_accent() {
         for theme in [GlassTheme::dark(), GlassTheme::light()] {
             assert!(
-                theme.colors().hover_overlay.a < 0.25,
+                theme.colors().hover_overlay.alpha() < 0.25,
                 "hover_overlay must be a subtle wash, got alpha {}",
-                theme.colors().hover_overlay.a
+                theme.colors().hover_overlay.alpha()
             );
             assert_eq!(theme.menu().hover_background, Some(theme.colors().primary));
         }
@@ -1141,11 +1147,11 @@ mod tests {
     fn glass_surfaces_are_translucent() {
         for theme in [GlassTheme::dark(), GlassTheme::light()] {
             assert!(
-                theme.colors().surface.a < 1.0,
+                theme.colors().surface.alpha() < 1.0,
                 "Glass surface should be semi-transparent"
             );
             assert!(
-                theme.colors().surface_elevated.a < 1.0,
+                theme.colors().surface_elevated.alpha() < 1.0,
                 "Glass elevated surface should be semi-transparent"
             );
         }

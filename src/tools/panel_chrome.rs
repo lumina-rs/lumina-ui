@@ -173,7 +173,7 @@ pub(super) fn collapsible_section(
             StyleOverride::new().background(
                 style
                     .header_bg
-                    .with_alpha((style.header_bg.a + 0.04).min(1.0)),
+                    .with_alpha((style.header_bg.alpha() + 0.04).min(1.0)),
             ),
         )
         .transition(Transition::SNAPPY)

@@ -804,7 +804,7 @@ mod profiler {
     }
 
     fn rgb(color: Color) -> [f32; 3] {
-        [color.r, color.g, color.b]
+        [color.linear_r(), color.linear_g(), color.linear_b()]
     }
 
     struct Chart {

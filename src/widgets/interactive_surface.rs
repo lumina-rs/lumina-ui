@@ -212,7 +212,7 @@ impl InteractiveSurface {
         let base_bg = if let Some(bg) = self.background {
             bg
         } else if is_tinted {
-            if tc.colors.selection.a > 0.01 {
+            if tc.colors.selection.alpha() > 0.01 {
                 tc.colors.selection
             } else {
                 tc.colors
@@ -386,7 +386,7 @@ mod tests {
         let tree = ViewTree::new(view).expect("tree");
         let style = tree.get_style(id).expect("style");
         assert!(
-            style.background.a > 0.05,
+            style.background.alpha() > 0.05,
             "selected surface should be tinted"
         );
 
@@ -428,7 +428,7 @@ mod tests {
         let underlines = ul_tree
             .generate_animated_quads(&ul_ctx)
             .into_iter()
-            .filter(|q| (q.size[1] - underline_h).abs() < 0.01 && q.style.background.a > 0.1)
+            .filter(|q| (q.size[1] - underline_h).abs() < 0.01 && q.style.background.alpha() > 0.1)
             .count();
         assert_eq!(
             underlines, 1,

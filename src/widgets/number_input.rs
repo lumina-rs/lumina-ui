@@ -789,7 +789,7 @@ impl NumberInput {
 
         // --- Colors ---
         let bg = if disabled {
-            td.background.with_alpha(td.background.a * 0.5)
+            td.background.with_alpha(td.background.alpha() * 0.5)
         } else {
             td.background
         };
@@ -803,12 +803,12 @@ impl NumberInput {
             td.warning_color,
         );
         let border_col = if disabled {
-            border_color.with_alpha(border_color.a * 0.5)
+            border_color.with_alpha(border_color.alpha() * 0.5)
         } else {
             border_color
         };
         let text_col = if disabled {
-            td.text_color.with_alpha(td.text_color.a * 0.5)
+            td.text_color.with_alpha(td.text_color.alpha() * 0.5)
         } else {
             td.text_color
         };
@@ -977,7 +977,9 @@ impl NumberInput {
                 Some(lumina::TextEditInfo {
                     caret: Some(lumina::CaretInfo {
                         byte_offset: cursor_pos,
-                        color: td.cursor_color.with_alpha(td.cursor_color.a * caret_alpha),
+                        color: td
+                            .cursor_color
+                            .with_alpha(td.cursor_color.alpha() * caret_alpha),
                         width: td.cursor_width,
                         corner_radius: td.cursor_width / 2.0,
                         height_padding: 2.0,

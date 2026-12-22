@@ -858,12 +858,12 @@ impl MenuThemeColors {
             if hover_matches_selected {
                 selected_text
             } else {
-                let effective_bg = if background.a > 0.001 {
+                let effective_bg = if background.alpha() > 0.001 {
                     background
                 } else {
                     colors.background
                 };
-                let eff_hover = if item_hover.a < 0.9999 {
+                let eff_hover = if item_hover.alpha() < 0.9999 {
                     composite_over(item_hover, effective_bg)
                 } else {
                     item_hover

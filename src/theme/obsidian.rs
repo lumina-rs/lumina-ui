@@ -474,14 +474,17 @@ mod tests {
     #[test]
     fn obsidian_theme_creates() {
         let theme = ObsidianTheme::new();
-        assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
+        assert_eq!(
+            theme.colors().primary.linear_r(),
+            palette::ACCENT.linear_r()
+        );
     }
 
     #[test]
     fn obsidian_theme_with_accent() {
         let purple = Color::srgb(0.5, 0.0, 0.5);
         let theme = ObsidianTheme::with_accent(purple);
-        assert_eq!(theme.colors().primary.r, purple.r);
+        assert_eq!(theme.colors().primary.linear_r(), purple.linear_r());
     }
 
     #[test]
@@ -490,26 +493,41 @@ mod tests {
         let theme = ObsidianTheme::with_accent(accent);
 
         // Colors
-        assert_eq!(theme.colors().primary.r, accent.r);
-        assert_eq!(theme.colors().focus_ring.r, accent.r);
-        assert_eq!(theme.colors().selection.r, accent.r);
+        assert_eq!(theme.colors().primary.linear_r(), accent.linear_r());
+        assert_eq!(theme.colors().focus_ring.linear_r(), accent.linear_r());
+        assert_eq!(theme.colors().selection.linear_r(), accent.linear_r());
 
         // Tabs
-        assert_eq!(theme.tabs().indicator_color.unwrap().r, accent.r);
-        assert_eq!(theme.tabs().active_text.unwrap().r, accent.r);
+        assert_eq!(
+            theme.tabs().indicator_color.unwrap().linear_r(),
+            accent.linear_r()
+        );
+        assert_eq!(
+            theme.tabs().active_text.unwrap().linear_r(),
+            accent.linear_r()
+        );
 
         // Menu
-        assert_eq!(theme.menu().hover_background.unwrap().r, accent.r);
-        assert_eq!(theme.menu().selected_background.unwrap().r, accent.r);
+        assert_eq!(
+            theme.menu().hover_background.unwrap().linear_r(),
+            accent.linear_r()
+        );
+        assert_eq!(
+            theme.menu().selected_background.unwrap().linear_r(),
+            accent.linear_r()
+        );
 
         // Button hover is lightened for dark theme, pressed is darkened
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
         assert!(
-            hover.r > accent.r,
+            hover.linear_r() > accent.linear_r(),
             "Hover should be lightened for dark theme"
         );
-        assert!(pressed.r < accent.r, "Pressed should be darkened");
+        assert!(
+            pressed.linear_r() < accent.linear_r(),
+            "Pressed should be darkened"
+        );
     }
 
     #[test]

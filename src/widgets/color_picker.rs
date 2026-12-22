@@ -104,7 +104,7 @@ impl Hsl {
                 h: 0.0,
                 s: 0.0,
                 l,
-                a: color.a,
+                a: color.alpha(),
             };
         }
 
@@ -126,7 +126,7 @@ impl Hsl {
             h,
             s,
             l,
-            a: color.a,
+            a: color.alpha(),
         }
     }
 
@@ -243,7 +243,7 @@ impl Hsv {
                 h: 0.0,
                 s: 0.0,
                 v,
-                a: color.a,
+                a: color.alpha(),
             };
         }
 
@@ -261,7 +261,7 @@ impl Hsv {
             h,
             s,
             v,
-            a: color.a,
+            a: color.alpha(),
         }
     }
 
@@ -1057,9 +1057,9 @@ mod tests {
         let hsl = Hsl::from_color(original);
         let back = hsl.to_color();
 
-        assert!((original.r - back.r).abs() < 0.01);
-        assert!((original.g - back.g).abs() < 0.01);
-        assert!((original.b - back.b).abs() < 0.01);
+        assert!((original.linear_r() - back.linear_r()).abs() < 0.01);
+        assert!((original.linear_g() - back.linear_g()).abs() < 0.01);
+        assert!((original.linear_b() - back.linear_b()).abs() < 0.01);
     }
 
     #[test]
@@ -1089,7 +1089,7 @@ mod tests {
         assert!((hsl.a - 0.6).abs() < 0.01);
 
         let back = hsl.to_color();
-        assert!((back.a - 0.6).abs() < 0.01);
+        assert!((back.alpha() - 0.6).abs() < 0.01);
     }
 
     #[test]
@@ -1098,7 +1098,7 @@ mod tests {
         assert!((hsl.a - 0.3).abs() < 0.01);
 
         let c = hsl.to_color();
-        assert!((c.a - 0.3).abs() < 0.01);
+        assert!((c.alpha() - 0.3).abs() < 0.01);
     }
 
     #[test]
@@ -1130,9 +1130,9 @@ mod tests {
         let hsv = Hsv::from_color(original);
         let back = hsv.to_color();
 
-        assert!((original.r - back.r).abs() < 0.01);
-        assert!((original.g - back.g).abs() < 0.01);
-        assert!((original.b - back.b).abs() < 0.01);
+        assert!((original.linear_r() - back.linear_r()).abs() < 0.01);
+        assert!((original.linear_g() - back.linear_g()).abs() < 0.01);
+        assert!((original.linear_b() - back.linear_b()).abs() < 0.01);
     }
 
     #[test]
@@ -1196,7 +1196,7 @@ mod tests {
         assert!((hsv.a - 0.7).abs() < 0.01);
 
         let back = hsv.to_color();
-        assert!((back.a - 0.7).abs() < 0.01);
+        assert!((back.alpha() - 0.7).abs() < 0.01);
     }
 
     #[test]
@@ -1205,7 +1205,7 @@ mod tests {
         assert!((hsv.a - 0.25).abs() < 0.01);
 
         let c = hsv.to_color();
-        assert!((c.a - 0.25).abs() < 0.01);
+        assert!((c.alpha() - 0.25).abs() < 0.01);
     }
 
     #[test]
@@ -1338,7 +1338,7 @@ mod tests {
                     color_picker(&hsv)
                         .show_alpha(true)
                         .key("cp")
-                        .on_change(move |c| last_alpha.set(c.a))
+                        .on_change(move |c| last_alpha.set(c.alpha()))
                         .build(),
                 )
         };

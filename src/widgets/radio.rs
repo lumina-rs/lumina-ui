@@ -746,12 +746,12 @@ mod tests {
         let dark = RadioThemeColors::from_theme(&obsidian);
 
         // Light unchecked border should differ from dark unchecked border
-        let light_lum = 0.2126 * light.unchecked_border.r
-            + 0.7152 * light.unchecked_border.g
-            + 0.0722 * light.unchecked_border.b;
-        let dark_lum = 0.2126 * dark.unchecked_border.r
-            + 0.7152 * dark.unchecked_border.g
-            + 0.0722 * dark.unchecked_border.b;
+        let light_lum = 0.2126 * light.unchecked_border.linear_r()
+            + 0.7152 * light.unchecked_border.linear_g()
+            + 0.0722 * light.unchecked_border.linear_b();
+        let dark_lum = 0.2126 * dark.unchecked_border.linear_r()
+            + 0.7152 * dark.unchecked_border.linear_g()
+            + 0.0722 * dark.unchecked_border.linear_b();
         assert!(
             (light_lum - dark_lum).abs() > 0.01,
             "Light and dark border colors should differ"

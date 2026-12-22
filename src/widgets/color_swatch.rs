@@ -228,7 +228,7 @@ impl ColorSwatch {
             well_style = well_style.cursor(CursorStyle::Pointer);
         }
 
-        let translucent = self.show_alpha && current.a < 1.0 - 0.002;
+        let translucent = self.show_alpha && current.alpha() < 1.0 - 0.002;
         let mut well = View::new().style(well_style);
         if translucent {
             well = well.children(vec![
@@ -313,7 +313,11 @@ mod tests {
     fn state_seeds_from_color_and_round_trips() {
         let state = ColorSwatchState::new(Color::srgba(0.2, 0.4, 0.9, 0.8));
         let back = state.color();
-        assert!((back.a - 0.8).abs() < 1e-3, "alpha survives: {}", back.a);
+        assert!(
+            (back.alpha() - 0.8).abs() < 1e-3,
+            "alpha survives: {}",
+            back.alpha()
+        );
         assert!(!state.open.get(), "popover starts closed");
     }
 
@@ -322,8 +326,11 @@ mod tests {
         let state = ColorSwatchState::new(Color::srgba(1.0, 0.0, 0.0, 1.0));
         state.seed(Color::srgba(0.0, 0.0, 1.0, 0.5));
         let c = state.color();
-        assert!(c.b > 0.9 && c.r < 0.1, "seed replaced red with blue");
-        assert!((c.a - 0.5).abs() < 1e-3);
+        assert!(
+            c.linear_b() > 0.9 && c.linear_r() < 0.1,
+            "seed replaced red with blue"
+        );
+        assert!((c.alpha() - 0.5).abs() < 1e-3);
     }
 
     #[test]

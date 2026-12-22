@@ -207,9 +207,9 @@ impl TestHarness {
         }
         let page = ThemeContext::current_theme().colors().background;
         wgpu::Color {
-            r: f64::from(page.r),
-            g: f64::from(page.g),
-            b: f64::from(page.b),
+            r: f64::from(page.linear_r()),
+            g: f64::from(page.linear_g()),
+            b: f64::from(page.linear_b()),
             a: 1.0,
         }
     }

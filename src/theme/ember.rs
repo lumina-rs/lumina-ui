@@ -781,17 +781,29 @@ mod tests {
     #[test]
     fn ember_theme_creates() {
         let theme = EmberTheme::new();
-        assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
-        assert_eq!(theme.colors().background.r, palette::BACKGROUND.r);
+        assert_eq!(
+            theme.colors().primary.linear_r(),
+            palette::ACCENT.linear_r()
+        );
+        assert_eq!(
+            theme.colors().background.linear_r(),
+            palette::BACKGROUND.linear_r()
+        );
     }
 
     #[test]
     fn ember_theme_with_accent() {
         let teal = Color::srgb(0.2, 0.7, 0.6);
         let theme = EmberTheme::with_accent(teal);
-        assert_eq!(theme.colors().primary.r, teal.r);
-        assert_eq!(theme.button().primary_background.unwrap().r, teal.r);
-        assert_eq!(theme.tabs().indicator_color.unwrap().r, teal.r);
+        assert_eq!(theme.colors().primary.linear_r(), teal.linear_r());
+        assert_eq!(
+            theme.button().primary_background.unwrap().linear_r(),
+            teal.linear_r()
+        );
+        assert_eq!(
+            theme.tabs().indicator_color.unwrap().linear_r(),
+            teal.linear_r()
+        );
     }
 
     #[test]
@@ -800,27 +812,51 @@ mod tests {
         let theme = EmberTheme::with_accent(coral);
 
         // Core
-        assert_eq!(theme.colors().primary.r, coral.r);
-        assert_eq!(theme.colors().focus_ring.r, coral.r);
-        assert_eq!(theme.colors().selection.r, coral.r);
+        assert_eq!(theme.colors().primary.linear_r(), coral.linear_r());
+        assert_eq!(theme.colors().focus_ring.linear_r(), coral.linear_r());
+        assert_eq!(theme.colors().selection.linear_r(), coral.linear_r());
 
         // Widgets
-        assert_eq!(theme.checkbox().checked_background.unwrap().r, coral.r);
-        assert_eq!(theme.slider().track_fill.unwrap().r, coral.r);
-        assert_eq!(theme.toggle().on_color.unwrap().r, coral.r);
-        assert_eq!(theme.radio().checked_border.unwrap().r, coral.r);
-        assert_eq!(theme.progress().fill_color.unwrap().r, coral.r);
-        assert_eq!(theme.menu().hover_background.unwrap().r, coral.r);
-        assert_eq!(theme.list().selected_background.unwrap().r, coral.r);
+        assert_eq!(
+            theme.checkbox().checked_background.unwrap().linear_r(),
+            coral.linear_r()
+        );
+        assert_eq!(
+            theme.slider().track_fill.unwrap().linear_r(),
+            coral.linear_r()
+        );
+        assert_eq!(
+            theme.toggle().on_color.unwrap().linear_r(),
+            coral.linear_r()
+        );
+        assert_eq!(
+            theme.radio().checked_border.unwrap().linear_r(),
+            coral.linear_r()
+        );
+        assert_eq!(
+            theme.progress().fill_color.unwrap().linear_r(),
+            coral.linear_r()
+        );
+        assert_eq!(
+            theme.menu().hover_background.unwrap().linear_r(),
+            coral.linear_r()
+        );
+        assert_eq!(
+            theme.list().selected_background.unwrap().linear_r(),
+            coral.linear_r()
+        );
 
         // Hover/pressed are derived, not identical
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
         assert!(
-            hover.r > coral.r,
+            hover.linear_r() > coral.linear_r(),
             "Hover should be lightened for dark theme"
         );
-        assert!(pressed.r < coral.r, "Pressed should be darker than base");
+        assert!(
+            pressed.linear_r() < coral.linear_r(),
+            "Pressed should be darker than base"
+        );
     }
 
     #[test]
@@ -884,12 +920,12 @@ mod tests {
         let elev = palette::SURFACE_ELEVATED;
 
         // Surfaces get progressively lighter
-        assert!(surf.r > bg.r);
-        assert!(elev.r > surf.r);
+        assert!(surf.linear_r() > bg.linear_r());
+        assert!(elev.linear_r() > surf.linear_r());
 
         // Text has cream warmth — red channel higher than blue
         let text = palette::TEXT_PRIMARY;
-        assert!(text.r > text.b);
+        assert!(text.linear_r() > text.linear_b());
     }
 
     #[test]

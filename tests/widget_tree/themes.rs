@@ -116,8 +116,8 @@ fn hc_colors(scheme: ColorScheme) -> Vec<Color> {
 #[track_caller]
 fn assert_high_contrast(harness: &mut TreeTestHarness, tree: &ViewTree, scheme: ColorScheme) {
     let allowed = hc_colors(scheme);
-    let paints = |c: Color| c.a > 0.0;
-    let in_palette = |c: Color| c.a == 1.0 && allowed.contains(&c);
+    let paints = |c: Color| c.alpha() > 0.0;
+    let in_palette = |c: Color| c.alpha() == 1.0 && allowed.contains(&c);
     let mut broken = Vec::new();
     tree.for_each_view(|view| {
         let id = view.id();
@@ -237,7 +237,11 @@ fn hc_form_controls() {
         if selected {
             assert_eq!(dot_bg, hc::ACCENT, "{label}'s dot");
         } else {
-            assert_eq!(dot_bg.a, 0.0, "{label}'s unselected dot is transparent");
+            assert_eq!(
+                dot_bg.alpha(),
+                0.0,
+                "{label}'s unselected dot is transparent"
+            );
         }
     }
 }
@@ -323,10 +327,10 @@ fn brightened(color: Color, amount: f32) -> Color {
     let target = if amount > 0.0 { 1.0 } else { 0.0 };
     let t = amount.abs();
     Color::linear(
-        color.r + (target - color.r) * t,
-        color.g + (target - color.g) * t,
-        color.b + (target - color.b) * t,
-        color.a,
+        color.linear_r() + (target - color.linear_r()) * t,
+        color.linear_g() + (target - color.linear_g()) * t,
+        color.linear_b() + (target - color.linear_b()) * t,
+        color.alpha(),
     )
 }
 
@@ -346,7 +350,11 @@ fn face_stops(tree: &ViewTree, id: ViewId) -> Vec<(Color, f32)> {
 
 /// The shadows in `stack` that paint something.
 fn painting(stack: &[Shadow]) -> Vec<Shadow> {
-    stack.iter().filter(|s| s.color.a > 0.0).copied().collect()
+    stack
+        .iter()
+        .filter(|s| s.color.alpha() > 0.0)
+        .copied()
+        .collect()
 }
 
 /// The highlight layers `id` holds: its children hidden from assistive

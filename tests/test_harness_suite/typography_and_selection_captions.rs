@@ -29,10 +29,10 @@ fn run_color(harness: &TestHarness, needle: &str) -> Color {
 
 fn assert_color_eq(actual: Color, expected: Color, label: &str) {
     assert!(
-        (actual.r - expected.r).abs() < 0.004
-            && (actual.g - expected.g).abs() < 0.004
-            && (actual.b - expected.b).abs() < 0.004
-            && (actual.a - expected.a).abs() < 0.004,
+        (actual.linear_r() - expected.linear_r()).abs() < 0.004
+            && (actual.linear_g() - expected.linear_g()).abs() < 0.004
+            && (actual.linear_b() - expected.linear_b()).abs() < 0.004
+            && (actual.alpha() - expected.alpha()).abs() < 0.004,
         "{label}: expected {expected:?}, got {actual:?}"
     );
 }

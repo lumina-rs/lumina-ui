@@ -135,10 +135,10 @@ fn settle_navigation<F>(
 
 fn render(ctx: &mut HeadlessContext, tree: &ViewTree, clear: Color) -> Vec<u8> {
     let wgpu_clear = wgpu::Color {
-        r: f64::from(clear.r),
-        g: f64::from(clear.g),
-        b: f64::from(clear.b),
-        a: f64::from(clear.a),
+        r: f64::from(clear.linear_r()),
+        g: f64::from(clear.linear_g()),
+        b: f64::from(clear.linear_b()),
+        a: f64::from(clear.alpha()),
     };
     ctx.render_clipped_view_tree(tree, wgpu_clear)
         .expect("render clipped view tree")

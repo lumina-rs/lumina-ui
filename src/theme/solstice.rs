@@ -784,17 +784,29 @@ mod tests {
     #[test]
     fn solstice_theme_creates() {
         let theme = SolsticeTheme::new();
-        assert_eq!(theme.colors().primary.r, palette::ACCENT.r);
-        assert_eq!(theme.colors().background.r, palette::BACKGROUND.r);
+        assert_eq!(
+            theme.colors().primary.linear_r(),
+            palette::ACCENT.linear_r()
+        );
+        assert_eq!(
+            theme.colors().background.linear_r(),
+            palette::BACKGROUND.linear_r()
+        );
     }
 
     #[test]
     fn solstice_theme_with_accent() {
         let cyan = Color::srgb(0.2, 0.8, 0.9);
         let theme = SolsticeTheme::with_accent(cyan);
-        assert_eq!(theme.colors().primary.r, cyan.r);
-        assert_eq!(theme.button().primary_background.unwrap().r, cyan.r);
-        assert_eq!(theme.tabs().indicator_color.unwrap().r, cyan.r);
+        assert_eq!(theme.colors().primary.linear_r(), cyan.linear_r());
+        assert_eq!(
+            theme.button().primary_background.unwrap().linear_r(),
+            cyan.linear_r()
+        );
+        assert_eq!(
+            theme.tabs().indicator_color.unwrap().linear_r(),
+            cyan.linear_r()
+        );
     }
 
     #[test]
@@ -803,24 +815,48 @@ mod tests {
         let theme = SolsticeTheme::with_accent(pink);
 
         // Core
-        assert_eq!(theme.colors().primary.r, pink.r);
-        assert_eq!(theme.colors().focus_ring.r, pink.r);
-        assert_eq!(theme.colors().selection.r, pink.r);
+        assert_eq!(theme.colors().primary.linear_r(), pink.linear_r());
+        assert_eq!(theme.colors().focus_ring.linear_r(), pink.linear_r());
+        assert_eq!(theme.colors().selection.linear_r(), pink.linear_r());
 
         // Widgets
-        assert_eq!(theme.checkbox().checked_background.unwrap().r, pink.r);
-        assert_eq!(theme.slider().track_fill.unwrap().r, pink.r);
-        assert_eq!(theme.toggle().on_color.unwrap().r, pink.r);
-        assert_eq!(theme.radio().checked_border.unwrap().r, pink.r);
-        assert_eq!(theme.progress().fill_color.unwrap().r, pink.r);
-        assert_eq!(theme.menu().hover_background.unwrap().r, pink.r);
-        assert_eq!(theme.list().selected_background.unwrap().r, pink.r);
+        assert_eq!(
+            theme.checkbox().checked_background.unwrap().linear_r(),
+            pink.linear_r()
+        );
+        assert_eq!(
+            theme.slider().track_fill.unwrap().linear_r(),
+            pink.linear_r()
+        );
+        assert_eq!(theme.toggle().on_color.unwrap().linear_r(), pink.linear_r());
+        assert_eq!(
+            theme.radio().checked_border.unwrap().linear_r(),
+            pink.linear_r()
+        );
+        assert_eq!(
+            theme.progress().fill_color.unwrap().linear_r(),
+            pink.linear_r()
+        );
+        assert_eq!(
+            theme.menu().hover_background.unwrap().linear_r(),
+            pink.linear_r()
+        );
+        assert_eq!(
+            theme.list().selected_background.unwrap().linear_r(),
+            pink.linear_r()
+        );
 
         // Hover/pressed derived
         let hover = theme.button().primary_hover.unwrap();
         let pressed = theme.button().primary_pressed.unwrap();
-        assert!(hover.r > pink.r, "Hover should be lightened for dark theme");
-        assert!(pressed.r < pink.r, "Pressed should be darker than base");
+        assert!(
+            hover.linear_r() > pink.linear_r(),
+            "Hover should be lightened for dark theme"
+        );
+        assert!(
+            pressed.linear_r() < pink.linear_r(),
+            "Pressed should be darker than base"
+        );
     }
 
     #[test]
@@ -883,12 +919,18 @@ mod tests {
         let elev = palette::SURFACE_ELEVATED;
 
         // Surfaces get progressively lighter
-        assert!(surf.r > bg.r);
-        assert!(elev.r > surf.r);
+        assert!(surf.linear_r() > bg.linear_r());
+        assert!(elev.linear_r() > surf.linear_r());
 
         // Cool undertone: blue > red in surfaces
-        assert!(bg.b > bg.r, "Background should have blue undertone");
-        assert!(surf.b > surf.r, "Surface should have blue undertone");
+        assert!(
+            bg.linear_b() > bg.linear_r(),
+            "Background should have blue undertone"
+        );
+        assert!(
+            surf.linear_b() > surf.linear_r(),
+            "Surface should have blue undertone"
+        );
     }
 
     #[test]

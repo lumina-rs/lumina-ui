@@ -585,7 +585,7 @@ impl Button {
             }
 
             // Vertical gradient (KDE Breeze style)
-            if colors.gradient_strength > 0.0 && bg.a > 0.5 {
+            if colors.gradient_strength > 0.0 && bg.alpha() > 0.5 {
                 // The top is the face lifted by the strength on its sRGB
                 // values.
                 let s = colors.gradient_strength;
@@ -848,7 +848,7 @@ impl Button {
                     let bg = in_state(tint.background);
                     (bg, tint.ink, tint.border, colors.border_width.max(1.0))
                 } else {
-                    let bw = if colors.ghost_border_color.a > 0.0 {
+                    let bw = if colors.ghost_border_color.alpha() > 0.0 {
                         colors.border_width
                     } else {
                         0.0
@@ -884,7 +884,7 @@ impl Button {
                     );
                 }
                 let rest_bg = colors.secondary_bg.unwrap_or(Color::TRANSPARENT);
-                if rest_bg.a > 0.5 {
+                if rest_bg.alpha() > 0.5 {
                     (
                         colors
                             .secondary_hover
@@ -1260,10 +1260,14 @@ mod tests {
         );
 
         // Light theme text should be dark (low luminance)
-        let light_lum = 0.2126 * light_color.r + 0.7152 * light_color.g + 0.0722 * light_color.b;
+        let light_lum = 0.2126 * light_color.linear_r()
+            + 0.7152 * light_color.linear_g()
+            + 0.0722 * light_color.linear_b();
 
         // Dark theme text should be light (high luminance)
-        let dark_lum = 0.2126 * dark_color.r + 0.7152 * dark_color.g + 0.0722 * dark_color.b;
+        let dark_lum = 0.2126 * dark_color.linear_r()
+            + 0.7152 * dark_color.linear_g()
+            + 0.0722 * dark_color.linear_b();
 
         assert!(light_lum < 0.5, "Light theme ghost text should be dark");
         assert!(dark_lum > 0.5, "Dark theme ghost text should be light");
@@ -1395,9 +1399,9 @@ mod tests {
         assert_eq!(stacks.resting.len(), 3);
         assert_eq!(stacks.pressed.as_ref().unwrap().len(), 3);
         assert_eq!(stacks.focused.as_ref().unwrap().len(), 3);
-        assert_eq!(stacks.resting[2].color.a, 0.0);
-        assert_eq!(stacks.pressed.as_ref().unwrap()[2].color.a, 0.0);
-        assert!(stacks.focused.as_ref().unwrap()[2].color.a > 0.0);
+        assert_eq!(stacks.resting[2].color.alpha(), 0.0);
+        assert_eq!(stacks.pressed.as_ref().unwrap()[2].color.alpha(), 0.0);
+        assert!(stacks.focused.as_ref().unwrap()[2].color.alpha() > 0.0);
     }
 
     #[test]
@@ -1415,9 +1419,9 @@ mod tests {
         let pressed = stacks.static_stack(false, true, true);
         assert_eq!(pressed[0].offset[1], 2.5);
         let focused = stacks.static_stack(false, false, true);
-        assert!(focused[2].color.a > 0.0);
+        assert!(focused[2].color.alpha() > 0.0);
         let resting = stacks.static_stack(false, false, false);
-        assert_eq!(resting[2].color.a, 0.0);
+        assert_eq!(resting[2].color.alpha(), 0.0);
     }
 
     #[test]
@@ -1425,10 +1429,10 @@ mod tests {
         let base = Color::srgba(0.5, 0.5, 0.5, 0.6);
         let lighter = brighten(base, 0.5);
         let darker = brighten(base, -0.5);
-        assert!(lighter.r > base.r && lighter.g > base.g);
-        assert!(darker.r < base.r && darker.g < base.g);
-        assert_eq!(lighter.a, base.a);
-        assert_eq!(darker.a, base.a);
+        assert!(lighter.linear_r() > base.linear_r() && lighter.linear_g() > base.linear_g());
+        assert!(darker.linear_r() < base.linear_r() && darker.linear_g() < base.linear_g());
+        assert_eq!(lighter.alpha(), base.alpha());
+        assert_eq!(darker.alpha(), base.alpha());
         assert_eq!(brighten(base, 0.0), base);
     }
 
@@ -1856,7 +1860,7 @@ mod tests {
         let tree = ViewTree::new(active).expect("tree");
         let bg = tree.get_style(active_id).expect("style").background;
         assert!(
-            bg.a > 0.05 && bg.a < 0.35,
+            bg.alpha() > 0.05 && bg.alpha() < 0.35,
             "active ghost should have accent tint, got {bg:?}"
         );
     }
@@ -1890,9 +1894,9 @@ mod tests {
             );
             let expected = best_ink(coral);
             assert!(
-                (rendered.r - expected.r).abs() < 0.002
-                    && (rendered.g - expected.g).abs() < 0.002
-                    && (rendered.b - expected.b).abs() < 0.002,
+                (rendered.linear_r() - expected.linear_r()).abs() < 0.002
+                    && (rendered.linear_g() - expected.linear_g()).abs() < 0.002
+                    && (rendered.linear_b() - expected.linear_b()).abs() < 0.002,
                 "{label}: expected best_ink({coral:?}) = {expected:?}, got {rendered:?}"
             );
             let ratio = crate::theme::contrast_ratio(rendered, coral);
@@ -1920,9 +1924,9 @@ mod tests {
                 .color,
         );
         assert!(
-            (rendered.r - Color::WHITE.r).abs() < 0.002
-                && (rendered.g - Color::WHITE.g).abs() < 0.002
-                && (rendered.b - Color::WHITE.b).abs() < 0.002,
+            (rendered.linear_r() - Color::WHITE.linear_r()).abs() < 0.002
+                && (rendered.linear_g() - Color::WHITE.linear_g()).abs() < 0.002
+                && (rendered.linear_b() - Color::WHITE.linear_b()).abs() < 0.002,
             "Blue Primary: expected white ink, got {rendered:?}"
         );
     }

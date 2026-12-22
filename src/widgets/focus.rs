@@ -322,8 +322,8 @@ pub(crate) mod tests {
         let lines = |tree: &ViewTree, state: &InteractionContext| -> Vec<f32> {
             tree.generate_animated_quads(state)
                 .into_iter()
-                .filter(|q| q.size == [40.0, 2.0] && q.style.background.a > 0.0)
-                .map(|q| q.style.background.a)
+                .filter(|q| q.size == [40.0, 2.0] && q.style.background.alpha() > 0.0)
+                .map(|q| q.style.background.alpha())
                 .collect()
         };
 
@@ -394,10 +394,10 @@ pub(crate) mod tests {
                 .into_iter()
                 .filter(|q| {
                     (q.size[1] - underline_h).abs() < 0.01
-                        && (q.style.background.r - underline_color.r).abs() < 0.01
-                        && (q.style.background.g - underline_color.g).abs() < 0.01
-                        && (q.style.background.b - underline_color.b).abs() < 0.01
-                        && q.style.background.a > 0.1
+                        && (q.style.background.linear_r() - underline_color.linear_r()).abs() < 0.01
+                        && (q.style.background.linear_g() - underline_color.linear_g()).abs() < 0.01
+                        && (q.style.background.linear_b() - underline_color.linear_b()).abs() < 0.01
+                        && q.style.background.alpha() > 0.1
                 })
                 .count()
         };
@@ -550,10 +550,10 @@ pub(crate) mod tests {
                 .into_iter()
                 .filter(|q| {
                     (q.size[1] - underline_h).abs() < 0.01
-                        && (q.style.background.r - underline_color.r).abs() < 0.01
-                        && (q.style.background.g - underline_color.g).abs() < 0.01
-                        && (q.style.background.b - underline_color.b).abs() < 0.01
-                        && q.style.background.a > 0.1
+                        && (q.style.background.linear_r() - underline_color.linear_r()).abs() < 0.01
+                        && (q.style.background.linear_g() - underline_color.linear_g()).abs() < 0.01
+                        && (q.style.background.linear_b() - underline_color.linear_b()).abs() < 0.01
+                        && q.style.background.alpha() > 0.1
                 })
                 .count()
         };
