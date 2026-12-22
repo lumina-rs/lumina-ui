@@ -68,9 +68,14 @@ impl SegmentedThemeColors {
         let button = theme.button();
         let focus = theme.focus_ring();
         let density = theme.density();
+        let track_bg = if colors.surface.alpha() < 1.0 {
+            theme.text_input().background.unwrap_or(colors.surface)
+        } else {
+            colors.background
+        };
 
         Self {
-            track_bg: colors.background,
+            track_bg,
             track_border: colors.border,
             active_bg: colors.selection,
             active_border: colors.primary.with_alpha(0.55),
@@ -754,5 +759,30 @@ mod tests {
         let pill1 = bounds(&tree, "seg-glide::indicator");
         assert!((pill1.x - seg1.x).abs() < 1.0);
         assert!((pill1.width - seg1.width).abs() < 1.0);
+    }
+
+    #[test]
+    fn glass_theme_uses_translucent_track_instead_of_opaque_background() {
+        use crate::theme::{FrostedTheme, GlassTheme};
+
+        for glass in [GlassTheme::dark(), GlassTheme::light()] {
+            let resolved = SegmentedThemeColors::from_theme(&glass);
+            assert!(
+                resolved.track_bg.alpha() < 1.0,
+                "GlassTheme segmented_control track must stay translucent, got {:?}",
+                resolved.track_bg
+            );
+            assert_eq!(
+                resolved.track_bg,
+                glass
+                    .text_input()
+                    .background
+                    .expect("GlassTheme sets input_surface")
+            );
+        }
+
+        let frosted = FrostedTheme::new();
+        let resolved = SegmentedThemeColors::from_theme(&frosted);
+        assert_eq!(resolved.track_bg, frosted.colors().background);
     }
 }

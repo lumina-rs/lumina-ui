@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `trace-viewer` adds the reusable, split-pane `lumina_ui::tools::TraceScopePanel` (Frame Filmstrip + Anomaly/Marker Pins, CPU/GPU Flamegraph with rolling-median & A/B baseline ghost diff + **Hotspots (All Frames)** view + live span filter, Spatial Wireframe Heatmap, State-Machine & Custom `lumina.swimlane` / `Markers` Swimlanes, and Resource/Batching + custom `lumina.counter` counters), `TraceScopeConfig` lens visibility/redaction/analyzer customization, `AppBuilder::{trace_scope_config, trace_scope_callbacks}`, privacy-redacted Save/Export toggle, and a freeze-first in-app overlay so downstream apps can inspect captured frames—including their own `tracing` spans—without observer-effect distortion or external tools.
 - **Fixed `SegmentedControl` keyboard navigation (`src/widgets/segmented_control.rs`):** synced focus onto the active segment via `register_post_build` (matching `tabs`) and tracked live selection across rapid controlled arrow-key stepping so Left/Right no longer stick or skip items.
 
+### Fixed
+- **Translucent `SegmentedControl` track under `GlassTheme` (`src/widgets/segmented_control.rs`):** resolved `SegmentedThemeColors::track_bg` from `text_input().background` (falling back to `colors.surface`) when `colors.surface.alpha() < 1.0`, instead of painting the opaque fallback `colors.background` over glass surfaces.
+
 ## [0.2.2] - 2026-12-21
 
 ### Added
