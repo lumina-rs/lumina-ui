@@ -300,8 +300,15 @@ pub(super) fn build_flamegraph_pane(
     pane_card(
         &header,
         scroll_view(vstack(rows).gap(Space::Px(3.0)).padding(Space::Sm).build())
+            .controller(&state.flamegraph_scroll)
+            .fill()
             .build()
-            .with_style(|s| s.flex_grow(1.0).min_height(0.0).min_width(0.0)),
+            .with_style(|s| {
+                s.flex_grow(1.0)
+                    .min_height(0.0)
+                    .min_width(0.0)
+                    .overflow(Overflow::Hidden)
+            }),
         colors,
     )
 }
@@ -773,7 +780,7 @@ pub(super) fn build_swimlanes_pane(
     colors: &TraceScopeColors,
 ) -> View {
     let mut rows = Vec::with_capacity(SwimlaneTrack::ALL.len());
-    for track in SwimlaneTrack::ALL {
+    for (track_idx, track) in SwimlaneTrack::ALL.into_iter().enumerate() {
         let mut pills: Vec<View> = Vec::new();
         for (ev_i, ev) in session
             .swimlanes()
@@ -860,9 +867,10 @@ pub(super) fn build_swimlanes_pane(
                     .build()
                     .with_style(|s| s.width(78.0).flex_shrink(0.0)),
                 scroll_view(lane_content)
-                    .key_prefix(format!("ts_sl_lane_{}", track.label()))
+                    .controller(&state.swimlane_lane_scrolls[track_idx])
                     .axis(ScrollAxis::Horizontal)
                     .scrollbar_gutter(ScrollbarGutter::Overlay)
+                    .external_bounds()
                     .viewport_height(30.0)
                     .build()
                     .with_style(|s| {
@@ -887,8 +895,15 @@ pub(super) fn build_swimlanes_pane(
     pane_card(
         &format!("State-Machine Swimlanes ({ev_count} {ev_word})"),
         scroll_view(vstack(rows).gap(Space::Px(4.0)).padding(Space::Sm).build())
+            .controller(&state.swimlanes_scroll)
+            .fill()
             .build()
-            .with_style(|s| s.flex_grow(1.0).min_height(0.0).min_width(0.0)),
+            .with_style(|s| {
+                s.flex_grow(1.0)
+                    .min_height(0.0)
+                    .min_width(0.0)
+                    .overflow(Overflow::Hidden)
+            }),
         colors,
     )
 }
@@ -905,6 +920,7 @@ fn compact_swimlane_label(raw: &str) -> &str {
 // =============================================================================
 
 pub(super) fn build_counters_pane(
+    state: &TraceScopeState,
     session: &TraceSession,
     selected_idx: usize,
     colors: &TraceScopeColors,
@@ -1054,6 +1070,8 @@ pub(super) fn build_counters_pane(
                 .padding_edges(Space::Sm, Space::Sm, Space::Md, Space::Sm)
                 .build(),
         )
+        .controller(&state.counters_scroll)
+        .fill()
         .build()
         .with_style(|s| {
             s.flex_grow(1.0)

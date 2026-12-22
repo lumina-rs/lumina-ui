@@ -21,11 +21,11 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Overflow,
-    OverlayLayer, Position, Radius, Role, Signal, Style, StyleOverride, View, ViewTree, clone,
+    OverlayLayer, Radius, Role, Signal, Style, StyleOverride, View, ViewTree, clone,
 };
 use lumina_devtools::trace::{
-    AnomalyKind, DominantPhase, FrameSummary, TraceCapture, TraceError, TraceRecorderHandle,
-    TraceSession, export_chrome_trace_json,
+    AnomalyKind, DominantPhase, FrameSummary, SwimlaneTrack, TraceCapture, TraceError,
+    TraceRecorderHandle, TraceSession, export_chrome_trace_json,
 };
 
 use crate::component;
@@ -37,7 +37,8 @@ use crate::theme::{
 };
 use crate::widgets::focus::focus_on_itself;
 use crate::widgets::{
-    ButtonVariant, ControlSize, button, icon_button, panel, split_view, with_control_size,
+    ButtonVariant, ControlSize, ScrollController, button, icon_button, panel, split_view,
+    with_control_size,
 };
 
 use super::ToolText;
@@ -232,6 +233,10 @@ pub(super) struct TraceScopeState {
     pub(super) split_vertical: Signal<f32>,
     pub(super) split_top: Signal<f32>,
     pub(super) split_bottom: Signal<f32>,
+    pub(super) flamegraph_scroll: ScrollController,
+    pub(super) swimlanes_scroll: ScrollController,
+    pub(super) counters_scroll: ScrollController,
+    pub(super) swimlane_lane_scrolls: [ScrollController; 5],
     pub(super) status_note: Signal<Option<String>>,
     pub(super) visible: Signal<bool>,
     pub(super) callbacks: Rc<RefCell<TraceScopeCallbacks>>,
@@ -294,6 +299,13 @@ impl TraceScopePanel {
                 split_vertical: Signal::new(0.60),
                 split_top: Signal::new(0.58),
                 split_bottom: Signal::new(0.48),
+                flamegraph_scroll: ScrollController::new(0.0, 0.0).key_prefix("ts-flamegraph"),
+                swimlanes_scroll: ScrollController::new(0.0, 0.0).key_prefix("ts-swimlanes"),
+                counters_scroll: ScrollController::new(0.0, 0.0).key_prefix("ts-counters"),
+                swimlane_lane_scrolls: std::array::from_fn(|i| {
+                    ScrollController::horizontal(0.0, 0.0)
+                        .key_prefix(format!("ts_sl_lane_{}", SwimlaneTrack::ALL[i].label()))
+                }),
                 status_note: Signal::new(None),
                 visible: Signal::new(false),
                 callbacks: Rc::new(RefCell::new(TraceScopeCallbacks::default())),
@@ -458,8 +470,6 @@ impl TraceScopePanel {
                 .label("Lumina Trace Scope")
                 .style(
                     Style::new()
-                        .position(Position::Absolute)
-                        .inset(0.0, 0.0, 0.0, 0.0)
                         .width_percent(100.0)
                         .height_percent(100.0)
                         .padding(Space::Md)
@@ -575,7 +585,8 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
 
     let swimlanes_pane =
         trace_scope_sections::build_swimlanes_pane(state, session, selected_idx, &colors);
-    let counters_pane = trace_scope_sections::build_counters_pane(session, selected_idx, &colors);
+    let counters_pane =
+        trace_scope_sections::build_counters_pane(state, session, selected_idx, &colors);
     let bottom = split_view(swimlanes_pane, counters_pane)
         .key("ts_split_bottom")
         .ratio(&state.split_bottom)

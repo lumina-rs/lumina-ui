@@ -169,6 +169,20 @@ fn trace_scope_keyboard_navigation_and_theme_contrast() {
     tree.compute_layout(1280.0, 800.0)
         .expect("light theme layout");
 
+    // Verify all scrollable panes & horizontal swimlane tracks mount their controlled viewports
+    for key in [
+        "ts-flamegraph-scroll-viewport",
+        "ts-swimlanes-scroll-viewport",
+        "ts-counters-scroll-viewport",
+        "ts_sl_lane_Drag-scroll-viewport",
+        "ts_sl_lane_Overlays-scroll-viewport",
+    ] {
+        assert!(
+            tree.find_view_by_key(key).is_some(),
+            "expected controlled scroll viewport `{key}` to be mounted"
+        );
+    }
+
     // Verify swimlane horizontal scroll viewport keeps full 30px height (Overlay gutter,
     // never reserving a bottom scrollbar gutter that slices off pill descenders/borders).
     let lane_vp_id = tree
