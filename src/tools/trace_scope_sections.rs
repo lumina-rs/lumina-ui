@@ -516,6 +516,7 @@ pub(super) fn build_wireframe_pane(
             s.wireframe_layer.set(WireframeLayer::from_index(idx));
         }),
     )
+    .key("ts_wf_layer")
     .build();
 
     let damage_count = frame.damage_rects.len();

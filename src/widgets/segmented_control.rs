@@ -18,6 +18,7 @@
 //!     .build();
 //! ```
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use lumina::{
@@ -219,6 +220,10 @@ impl SegmentedControl {
         let use_sliding_pill = !self.disabled && active_idx.is_some() && measured_slots.is_some();
 
         let mut children = Vec::with_capacity(count + usize::from(use_sliding_pill));
+        // Tracks the most recent selection across multiple key events before the
+        // next rebuild (essential for `segmented_control_controlled`, which has
+        // no `Signal<usize>` to read back).
+        let live_active = Rc::new(Cell::new(active_idx));
 
         if use_sliding_pill
             && let (Some(idx), Some(slots)) = (active_idx, &measured_slots)
@@ -364,6 +369,7 @@ impl SegmentedControl {
                 if count > 1 && (self.selected_signal.is_some() || self.on_change.is_some()) {
                     let sig = self.selected_signal.clone();
                     let cb = self.on_change.clone();
+                    let live = live_active.clone();
                     let is_rtl = crate::current_direction().is_rtl();
                     let prev_key = if is_rtl { Key::Right } else { Key::Left };
                     let next_key = if is_rtl { Key::Left } else { Key::Right };
@@ -374,6 +380,7 @@ impl SegmentedControl {
                         let current = sig
                             .as_ref()
                             .map(|s| s.get_untracked().min(count - 1))
+                            .or_else(|| live.get().map(|idx| idx.min(count - 1)))
                             .unwrap_or(i);
                         let target = match *key {
                             k if k == prev_key => (current + count - 1) % count,
@@ -383,6 +390,7 @@ impl SegmentedControl {
                             _ => return EventResult::Propagate,
                         };
                         if target != current {
+                            live.set(Some(target));
                             if let Some(ref s) = sig {
                                 s.set(target);
                             }
@@ -396,6 +404,25 @@ impl SegmentedControl {
             }
 
             children.push(seg);
+        }
+
+        // Focus inside the segmented control rides the active segment, so arrow
+        // keys or programmatic selection changes keep focus on the chosen option
+        // (matching `tabs`).
+        if !self.disabled {
+            let sig = self.selected_signal.clone();
+            let fallback_idx = active_idx;
+            let keys = seg_keys;
+            crate::register_post_build(move |ctx| {
+                let target_idx = sig.as_ref().map(|s| s.get_untracked()).or(fallback_idx);
+                let Some(active_key) = target_idx.and_then(|idx| keys.get(idx)) else {
+                    return;
+                };
+                let inside = ctx.focused().is_some_and(|f| keys.iter().any(|k| k == f));
+                if inside && ctx.focused() != Some(active_key.as_str()) {
+                    ctx.set_focused(Some(active_key.clone()));
+                }
+            });
         }
 
         let mut track_style = Style::new()
@@ -484,7 +511,6 @@ mod tests {
     use crate::widgets::{button, number_input, text_input};
     use crate::{NumberInputState, TextFieldState};
     use lumina::ViewTree;
-    use std::cell::Cell;
 
     #[test]
     fn small_size_matches_button_and_input_heights() {
@@ -575,6 +601,68 @@ mod tests {
         );
         assert!(tree.dispatch_click(seg1));
         assert_eq!(picked.get(), Some(1));
+    }
+
+    #[test]
+    fn controlled_arrow_keys_step_sequentially_and_sync_focus() {
+        use lumina::{InteractionContext, Modifiers};
+
+        let mut ctx = InteractionContext::new();
+        crate::run_post_build(&mut ctx);
+
+        let selected = Rc::new(Cell::new(0usize));
+        let build_control = |sel: &Rc<Cell<usize>>| {
+            let sel_cb = sel.clone();
+            segmented_control_controlled(
+                &["Damage", "Diff Churn", "Render Cost"],
+                Some(sel.get()),
+                move |idx| sel_cb.set(idx),
+            )
+            .key("wf")
+            .build()
+        };
+
+        let mut tree = ViewTree::new(build_control(&selected)).expect("tree");
+        tree.compute_layout(360.0, 60.0).expect("layout");
+        ctx.set_focused(Some("wf-0"));
+        crate::run_post_build(&mut ctx);
+
+        let steps = [
+            (Key::Right, 1, "wf-1"),
+            (Key::Right, 2, "wf-2"),
+            (Key::Left, 1, "wf-1"),
+            (Key::Left, 0, "wf-0"),
+            (Key::Left, 2, "wf-2"),
+            (Key::Right, 0, "wf-0"),
+        ];
+        for (key, expected_idx, expected_focus) in steps {
+            assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(key, Modifiers::default())));
+            assert_eq!(selected.get(), expected_idx);
+            tree.set_root(build_control(&selected)).expect("rebuild");
+            tree.compute_layout(360.0, 60.0).expect("relayout");
+            crate::run_post_build(&mut ctx);
+            assert_eq!(
+                ctx.focused(),
+                Some(expected_focus),
+                "focus must ride active segment after {key:?}"
+            );
+        }
+
+        // Two rapid arrow presses before a rebuild still advance 0 -> 1 -> 2.
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Right, Modifiers::default())));
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Right, Modifiers::default())));
+        assert_eq!(selected.get(), 2);
+        tree.set_root(build_control(&selected))
+            .expect("rebuild after burst");
+        tree.compute_layout(360.0, 60.0).expect("relayout burst");
+        crate::run_post_build(&mut ctx);
+        assert_eq!(ctx.focused(), Some("wf-2"));
+
+        // Focus outside the segmented control is never stolen.
+        ctx.set_focused(Some("elsewhere"));
+        let _ = build_control(&selected);
+        crate::run_post_build(&mut ctx);
+        assert_eq!(ctx.focused(), Some("elsewhere"));
     }
 
     #[test]
