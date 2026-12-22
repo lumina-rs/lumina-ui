@@ -345,10 +345,10 @@ Lumina handles the hard parts—GPU rendering, text shaping, accessibility tree,
 
 ```toml
 [dependencies]
-lumina-ui = "0.2"
+lumina-ui = "0.3"
 # Optional: add lumina-engine with default-features = false if you import lower-level
 # engine types directly, so lumina-ui keeps control of engine features:
-# lumina-engine = { version = "0.2", default-features = false }
+# lumina-engine = { version = "0.3", default-features = false }
 
 # Cargo ignores [profile.release] in dependency crates, so add this to your
 # app's Cargo.toml for lean binaries. Lumina renders on the GPU, so
@@ -393,6 +393,8 @@ with no measured values — run:
 cargo run --example starter
 ```
 
+For floating transparent or borderless launcher-style HUD windows, chain `.transparent(true)`, `.decorations(false)`, and `.window_attributes(...)` on `lumina_ui::app(...)` alongside desktop `lumina_ui::drag_window()` and `lumina_ui::set_window_decorations(bool)` (see `cargo run --example transparent_hud_demo`).
+
 ## Why Not Just Use Native Platform Toolkits?
 
 Platform-native toolkits (SwiftUI, WinUI, GTK) are strong choices when targeting a single OS. Lumina UI makes a different trade-off:
@@ -429,7 +431,7 @@ Enable the lean CPU-only `test-harness` feature under `[dev-dependencies]` to te
 
 ```toml
 [dev-dependencies]
-lumina-ui = { version = "0.2", features = ["test-harness"] }
+lumina-ui = { version = "0.3", features = ["test-harness"] }
 ```
 
 ```rust
@@ -488,7 +490,7 @@ For **browser (`wasm32`)** builds, `--features devtools` wires `lumina-devtools`
 
 Enable `--features trace-viewer` (off by default to keep release binaries lean) to embed the 5-lens **Trace Scope** flight-recorder inspector directly in any `lumina-ui` app with zero boilerplate:
 
-- Press **`F10`** to freeze the rolling 16 MiB binary ring buffer first (preventing observer-effect distortion) and inspect the captured frames across a Frame Filmstrip with anomaly pins, CPU/GPU Flamegraph with rolling-median ghost diffs, Spatial Wireframe Heatmap (damage rects, diff churn, render cost), State-Machine Swimlanes, and Resource/Batching counters — including any `tracing` spans emitted by your own app code.
+- Press **`F10`** (remappable via `AppBuilder::trace_hotkey` / `ACTION_TRACE_SCOPE`) to freeze the rolling 16 MiB binary ring buffer first (preventing observer-effect distortion) and inspect the captured frames across a Frame Filmstrip with anomaly pins, CPU/GPU Flamegraph with rolling-median & A/B baseline ghost diffs + Hotspots view, Spatial Wireframe Heatmap (damage rects, diff churn, render cost), State-Machine & Custom `lumina.swimlane` Swimlanes, and Resource/Batching counters — including any `tracing` spans emitted by your own app code (compose with your own `tracing_subscriber` stack via `AppBuilder::trace_recorder`).
 - Use `--features trace-capture` alone (zero WebSocket/`tokio` dependencies) with `F10` or `LUMINA_TRACE_OUT=capture.lumina-trace` (and `LUMINA_TRACE_RING_MB` / `AppBuilder::trace_ring_mb`) to dump `.lumina-trace` files for offline inspection in Lumina Builder Live Connect or Perfetto JSON export.
 
 ## Embedded Support
@@ -498,7 +500,7 @@ Lumina UI supports Linux-based embedded systems with careful feature gating:
 ```toml
 # For kiosks, HMIs, and embedded displays
 [dependencies]
-lumina-ui = { version = "0.2", default-features = false, features = ["embedded"] }
+lumina-ui = { version = "0.3", default-features = false, features = ["embedded"] }
 
 ```
 

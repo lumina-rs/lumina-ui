@@ -16,6 +16,6 @@ path = "src/main.rs"
 
 [dependencies]
 lumina-ui = { path = "../..", features = ["example-scenes"] }
-lumina = { package = "lumina-engine", version = "0.2.2", features = ["color-fonts"] }
+lumina = { package = "lumina-engine", version = "0.3.0", features = ["color-fonts"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }

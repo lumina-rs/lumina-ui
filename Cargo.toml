@@ -1,6 +1,6 @@
 [package]
 name = "lumina-ui"
-version = "0.2.2"
+version = "0.3.0"
 edition = "2024"
 description = "Declarative UI framework built on Lumina compositor"
 license = "MIT OR Apache-2.0"
@@ -35,7 +35,7 @@ path = "src/lib.rs"
 # capability they pull: an `embedded` build must not silently link tray icons,
 # file dialogs, and clipboard just because they are in lumina's desktop
 # default. `text` is unconditional — widgets without text don't exist.
-lumina = { package = "lumina-engine", version = "0.2.2", default-features = false, features = ["text"] }
+lumina = { package = "lumina-engine", version = "0.3.0", default-features = false, features = ["text"] }
 
 # Cross-platform time (works on native and WASM)
 web-time = "1.1"
@@ -58,7 +58,7 @@ tracing = "0.1"
 # DevTools transport + lightweight binary flight-recorder trace capture.
 # Default features stay off so `trace-capture` pulls zero WebSocket/tokio deps,
 # while `devtools` activates `auto-transport` + `debug-overlay`.
-lumina-devtools = { version = "0.2.2", optional = true, default-features = false }
+lumina-devtools = { version = "0.3.0", optional = true, default-features = false }
 
 # Theme serialization (TOML and JSON, behind the `serde` feature)
 serde = { version = "1.0", features = ["derive"], optional = true }
