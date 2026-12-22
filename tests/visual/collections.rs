@@ -434,7 +434,7 @@ fn tree_chevron_rotates_smoothly_on_gpu_during_expand_and_collapse() {
         ctx.resolve_images(tree, 1.0);
         lumina_ui::apply_measured_sizes(tree);
         ctx.frame(clear)
-            .animated_clipped_view_tree(tree, 1.0)
+            .animated_view_tree(tree)
             .render()
             .expect("render")
     };

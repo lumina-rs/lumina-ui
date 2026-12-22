@@ -4180,8 +4180,12 @@ impl winit::application::ApplicationHandler for RunnerState {
                 // SurfaceOccluded/timeout here is how a hidden window is
                 // detected on platforms without an Occluded event.
                 self.pacer.observe_frame_result(&frame_result, now);
-                let result = frame_result
-                    .map(|frame| frame.animated_clipped_view_tree(tree, alpha).present());
+                let result = frame_result.map(|frame| {
+                    frame
+                        .interpolation_alpha(alpha)
+                        .animated_view_tree(tree)
+                        .present()
+                });
                 self.rendering = false;
 
                 // The renderer reads the system again as a frame starts, so

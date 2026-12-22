@@ -2,7 +2,7 @@
 //!
 //! Each test drives the full `lumina-ui` + `lumina` app-runner pipeline
 //! (`app_root` → `StandardResolver` → `InteractionContext::layout_frame` →
-//! `run_post_build` → `sync_components` → `HeadlessContext::render_clipped_view_tree`)
+//! `run_post_build` → `sync_components` → `HeadlessFrame::animated_view_tree`)
 //! across multi-screen navigations, modal exits, scroll caching, rounded
 //! ancestors, and 2× HiDPI scaling so interactions between subsystems are
 //! locked in directly rather than only tested in isolation.
@@ -140,8 +140,10 @@ fn render(ctx: &mut HeadlessContext, tree: &ViewTree, clear: Color) -> Vec<u8> {
         b: f64::from(clear.linear_b()),
         a: f64::from(clear.alpha()),
     };
-    ctx.render_clipped_view_tree(tree, wgpu_clear)
-        .expect("render clipped view tree")
+    ctx.frame(wgpu_clear)
+        .animated_view_tree(tree)
+        .render()
+        .expect("render view tree")
 }
 
 fn pixel(buf: &[u8], width: u32, x: u32, y: u32) -> [u8; 4] {

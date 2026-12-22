@@ -95,7 +95,9 @@ fn time_renders(harness: &mut WidgetTestHarness, tree: &ViewTree) -> f64 {
     // sample.
     harness
         .context_mut()
-        .render_clipped_view_tree(tree, wgpu::Color::BLACK)
+        .frame(wgpu::Color::BLACK)
+        .animated_view_tree(tree)
+        .render()
         .expect("warm render");
 
     let mut samples = Vec::with_capacity(RENDERS as usize);
@@ -103,7 +105,9 @@ fn time_renders(harness: &mut WidgetTestHarness, tree: &ViewTree) -> f64 {
         let start = Instant::now();
         harness
             .context_mut()
-            .render_clipped_view_tree(tree, wgpu::Color::BLACK)
+            .frame(wgpu::Color::BLACK)
+            .animated_view_tree(tree)
+            .render()
             .expect("render");
         samples.push(start.elapsed().as_secs_f64() * 1000.0);
     }

@@ -135,7 +135,8 @@ impl TestHarness {
         let pixels = ctx
             .frame(clear)
             .time(time)
-            .animated_clipped_view_tree(tree, alpha)
+            .interpolation_alpha(alpha)
+            .animated_view_tree(tree)
             .render()
             .map_err(|e| {
                 let fidelity = ctx.last_fidelity_report();

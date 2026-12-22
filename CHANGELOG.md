@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Breaking
 - **Upgraded `wgpu` from `30.0.1` to `31.0.1`** in lockstep with `lumina-engine` `0.3`.
 - **Adapted to `lumina-engine` `0.3` core API hygiene:** updated `Color` linear field accesses to explicit `alpha()` / `to_linear_rgba()` / `linear_{r,g,b}()` accessors, updated `devtools` feature wiring to enable `lumina/{devtools,debug-overlay,png}` directly (retiring `lumina/devtools-server`), and adapted label/alert tests to CSS-inherited `View::text_color`.
+- **Adapted to unified `Frame::animated_view_tree` / `interpolation_alpha`:** updated `AppRunner`, headless runner, GPU test harness, and widget tests from the removed `animated_clipped_view_tree` / `render_clipped_view_tree` verbs to `.interpolation_alpha(alpha).animated_view_tree(tree)`.
 
 ### Added
 - **Transparent window support (`AppBuilder::transparent(bool)`):** configures both the OS window (`WindowAttributes::with_transparent`) and `lumina::RendererConfig::transparent`, defaults unset backgrounds to `Color::TRANSPARENT`, preserves explicit background alpha, and mirrors the transparent mode into headless `--snap` sessions.

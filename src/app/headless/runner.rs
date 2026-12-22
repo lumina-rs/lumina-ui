@@ -739,7 +739,8 @@ impl HeadlessSession {
         self.ctx
             .frame(clear_color)
             .time(time)
-            .animated_clipped_view_tree(tree, alpha)
+            .interpolation_alpha(alpha)
+            .animated_view_tree(tree)
             .submit()?;
         Ok(())
     }

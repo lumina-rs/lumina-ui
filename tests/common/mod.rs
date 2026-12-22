@@ -184,7 +184,9 @@ impl WidgetTestHarness {
     pub fn draw(&mut self, tree: &ViewTree) -> Result<Vec<u8>, WidgetTestError> {
         let ctx = self.context_mut();
         let pixels = ctx
-            .render_clipped_view_tree(tree, clear_color())
+            .frame(clear_color())
+            .animated_view_tree(tree)
+            .render()
             .map_err(|e| WidgetTestError::Layout(format!("{e:?}")))?;
         let hit_caches = ctx.compositor().text_hit_caches().clone();
         lumina_ui::set_text_hit_cache(hit_caches);

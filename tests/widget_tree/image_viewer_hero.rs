@@ -28,7 +28,9 @@ const H: u32 = 420;
 fn draw(harness: &mut WidgetTestHarness, tree: &mut ViewTree) {
     let _ = harness
         .context_mut()
-        .render_clipped_view_tree(tree, wgpu::Color::BLACK)
+        .frame(wgpu::Color::BLACK)
+        .animated_view_tree(tree)
+        .render()
         .expect("render");
     let ctx = harness.context_mut();
     let _ = tree.generate_clipped_scene_with_cache(ctx.interaction_state(), 1.0, &HashSet::new());
@@ -251,7 +253,9 @@ fn the_pan_driver_cannot_reveal_the_destination_mid_flight() {
 
     let mid_flight = harness
         .context_mut()
-        .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
+        .frame(wgpu::Color::BLACK)
+        .animated_view_tree(&tree)
+        .render()
         .expect("render");
     capture("image_viewer_hero_pan_mid_flight", &mid_flight, W, H).expect("capture");
 
@@ -259,7 +263,9 @@ fn the_pan_driver_cannot_reveal_the_destination_mid_flight() {
     runner_frame(&mut harness, &mut tree, &state, &mut driver);
     let landed = harness
         .context_mut()
-        .render_clipped_view_tree(&tree, wgpu::Color::BLACK)
+        .frame(wgpu::Color::BLACK)
+        .animated_view_tree(&tree)
+        .render()
         .expect("render");
     capture("image_viewer_hero_pan_landed", &landed, W, H).expect("capture");
 
