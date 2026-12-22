@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-21
+
 ### Added
 - **iOS target support & Simulator form demo (`examples/form_demo_ios/`):** gated desktop-only runner/clipboard/file-dialog paths off `target_os = "ios"`, registered Lumina's `UIScene` lifecycle bridge in `AppBuilder::run()`, let UIKit own the root window bounds on iOS, logged renderer startup/resume errors cleanly, and added `examples/form_demo_ios/` with `run_sim.sh` and an automated 11-check XCUITest touch/scroll/IME verification harness (`run_sim_test.sh`, `uitests/`).
 
