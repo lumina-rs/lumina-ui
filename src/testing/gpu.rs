@@ -203,7 +203,7 @@ impl TestHarness {
     fn resolve_clear_color(&self) -> wgpu::Color {
         #[cfg(feature = "app-runner")]
         if let Some(hooks) = self.app_hooks.as_ref() {
-            return crate::app::resolve_clear_color(hooks.background.as_ref());
+            return crate::app::resolve_clear_color(hooks.background.as_ref(), false);
         }
         let page = ThemeContext::current_theme().colors().background;
         wgpu::Color {

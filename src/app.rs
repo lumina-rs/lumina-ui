@@ -1183,6 +1183,7 @@ pub struct AppBuilder {
     min_height: Option<u32>,
     maximized: bool,
     resizable: Option<bool>,
+    transparent: bool,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
@@ -1302,6 +1303,7 @@ impl AppBuilder {
             min_height: None,
             maximized: false,
             resizable: None,
+            transparent: false,
             background: None,
             setup_fn: None,
             build_fn: None,
@@ -1340,6 +1342,20 @@ impl AppBuilder {
     pub fn size(mut self, width: u32, height: u32) -> Self {
         self.width = width;
         self.height = height;
+        self
+    }
+
+    /// Enables or disables a transparent OS window and swapchain surface so
+    /// frames with alpha below `1.0` let the desktop or HTML page show through.
+    ///
+    /// When enabled without an explicit [`background`](Self::background), the
+    /// window clears to [`Color::TRANSPARENT`] instead of the active theme's
+    /// opaque page background. When a [`background`](Self::background) is set,
+    /// its alpha channel is preserved. Behind-window OS blur (vibrancy) is not
+    /// enabled automatically.
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self.renderer_config.transparent = transparent;
         self
     }
 
@@ -2159,6 +2175,7 @@ impl AppBuilder {
             min_height: self.min_height,
             maximized: self.maximized,
             resizable: self.resizable,
+            transparent: self.transparent,
             background: self.background,
             setup_fn: self.setup_fn,
             build_fn,
@@ -2351,6 +2368,7 @@ struct RunnerState {
     min_height: Option<u32>,
     maximized: bool,
     resizable: Option<bool>,
+    transparent: bool,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
@@ -2524,7 +2542,8 @@ impl RunnerState {
         let attrs = Window::default_attributes()
             .with_title(&self.title)
             .with_maximized(self.maximized)
-            .with_resizable(self.resizable.unwrap_or(true));
+            .with_resizable(self.resizable.unwrap_or(true))
+            .with_transparent(self.transparent);
         // On iOS, let UIKit / the active `UIWindowScene` own the window bounds
         // rather than clamping the root `UIWindow` to desktop's 800×600 default.
         #[cfg(not(target_os = "ios"))]
@@ -2966,17 +2985,36 @@ pub(crate) fn run_post_layout(
     active
 }
 
-pub(crate) fn resolve_clear_color(background: Option<&BackgroundSource>) -> wgpu::Color {
-    let bg = match background {
-        Some(BackgroundSource::Static(c)) => *c,
-        Some(BackgroundSource::Reactive(s)) => s.get(),
-        None => ThemeContext::current_theme_untracked().colors().background,
-    };
-    wgpu::Color {
-        r: bg.r as f64,
-        g: bg.g as f64,
-        b: bg.b as f64,
-        a: 1.0,
+pub(crate) fn resolve_clear_color(
+    background: Option<&BackgroundSource>,
+    transparent: bool,
+) -> wgpu::Color {
+    match background {
+        Some(BackgroundSource::Static(c)) => wgpu::Color {
+            r: c.r as f64,
+            g: c.g as f64,
+            b: c.b as f64,
+            a: if transparent { c.a as f64 } else { 1.0 },
+        },
+        Some(BackgroundSource::Reactive(s)) => {
+            let c = s.get();
+            wgpu::Color {
+                r: c.r as f64,
+                g: c.g as f64,
+                b: c.b as f64,
+                a: if transparent { c.a as f64 } else { 1.0 },
+            }
+        }
+        None if transparent => wgpu::Color::TRANSPARENT,
+        None => {
+            let bg = ThemeContext::current_theme_untracked().colors().background;
+            wgpu::Color {
+                r: bg.r as f64,
+                g: bg.g as f64,
+                b: bg.b as f64,
+                a: 1.0,
+            }
+        }
     }
 }
 
@@ -3954,7 +3992,7 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 // Render
 
-                let clear_color = resolve_clear_color(self.background.as_ref());
+                let clear_color = resolve_clear_color(self.background.as_ref(), self.transparent);
 
                 // Paced animation time: frozen across any interval the window
                 // was hidden, so continuous animations resume in place rather
@@ -5356,5 +5394,28 @@ mod tests {
         assert_eq!(count_sig.get_untracked(), 15);
         // All three worker handles dropped -> slot leases cleaned up with zero leaks.
         assert_eq!(signal_slot_count(), 0);
+    }
+
+    #[test]
+    fn transparent_builder_and_clear_color_preserve_alpha() {
+        let builder = AppBuilder::new("Transparent").transparent(true);
+        assert!(builder.transparent);
+        assert!(builder.renderer_config.transparent);
+
+        // No explicit background: opaque uses theme alpha 1.0, transparent clears to TRANSPARENT.
+        let opaque_default = resolve_clear_color(None, false);
+        assert_eq!(opaque_default.a, 1.0);
+        assert_eq!(resolve_clear_color(None, true), wgpu::Color::TRANSPARENT);
+
+        // Explicit translucent background: alpha preserved only when transparent.
+        let tint = lumina::Color::srgba(0.2, 0.4, 0.6, 0.5);
+        let static_bg = BackgroundSource::Static(tint);
+        assert_eq!(resolve_clear_color(Some(&static_bg), false).a, 1.0);
+        assert!((resolve_clear_color(Some(&static_bg), true).a - 0.5).abs() < 1e-6);
+
+        let reactive = Signal::new(tint);
+        let reactive_bg = BackgroundSource::Reactive(reactive);
+        assert_eq!(resolve_clear_color(Some(&reactive_bg), false).a, 1.0);
+        assert!((resolve_clear_color(Some(&reactive_bg), true).a - 0.5).abs() < 1e-6);
     }
 }

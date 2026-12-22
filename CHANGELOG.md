@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking
+- **Upgraded `wgpu` from `30.0.1` to `31.0.1`** in lockstep with `lumina-engine` `0.3`.
+
+### Added
+- **Transparent window support (`AppBuilder::transparent(bool)`):** configures both the OS window (`WindowAttributes::with_transparent`) and `lumina::RendererConfig::transparent`, defaults unset backgrounds to `Color::TRANSPARENT`, preserves explicit background alpha, and mirrors the transparent mode into headless `--snap` sessions.
+
 ## [0.2.2] - 2026-12-21
 
 ### Added

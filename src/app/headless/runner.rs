@@ -87,6 +87,7 @@ pub(crate) fn render_to_png_bytes(
 struct HeadlessSession {
     ctx: HeadlessContext,
     view_tree: Option<ViewTree>,
+    transparent: bool,
     background: Option<BackgroundSource>,
     shortcuts: Vec<ShortcutEntry>,
     actions: super::super::ActionRegistry,
@@ -156,6 +157,10 @@ impl HeadlessSession {
         }
 
         let mut ctx = pollster::block_on(HeadlessContext::new(headless_cfg))?;
+        if builder.transparent {
+            ctx.compositor_mut()
+                .set_surface_alpha_mode(wgpu::CompositeAlphaMode::PreMultiplied);
+        }
 
         if let Err(e) = ctx.set_family_default_features(
             crate::theme::system_font_family(),
@@ -246,6 +251,7 @@ impl HeadlessSession {
         let mut session = Self {
             ctx,
             view_tree: None,
+            transparent: builder.transparent,
             background: builder.background,
             shortcuts: builder.shortcuts,
             actions: builder.actions,
@@ -727,7 +733,7 @@ impl HeadlessSession {
         let scale = self.ctx.scale_factor();
         self.ctx.resolve_images(tree, scale);
 
-        let clear_color = resolve_clear_color(self.background.as_ref());
+        let clear_color = resolve_clear_color(self.background.as_ref(), self.transparent);
         let alpha = ((self.tick_accumulator * FIXED_TICK_HZ) as f32).clamp(0.0, 1.0);
         let time = self.virtual_elapsed.get().as_secs_f64();
         self.ctx

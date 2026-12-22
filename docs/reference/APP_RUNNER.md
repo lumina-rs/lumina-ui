@@ -82,7 +82,7 @@ Everything `RedrawRequested` does, in order. The ordering constraints marked **w
 
 ### Render
 
-18. **Clear colour:** static `background()`, reactive `background_signal()`, or the theme's `background`.
+18. **Clear colour:** static `background()`, reactive `background_signal()`, or the theme's `background` (or `Color::TRANSPARENT` when `AppBuilder::transparent(true)` is set with no explicit background; explicit background alpha is preserved when transparent).
 19. **`renderer.frame(clear, time)` → `animated_clipped_view_tree(tree, alpha)` → `present()`.** `time` comes from the pacer and is frozen while the window is hidden, so continuous animations resume in place. `alpha` is the engine's interpolation fraction between the last two ticks.
 
 ### After present
