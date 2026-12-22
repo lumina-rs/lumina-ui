@@ -30,13 +30,15 @@ use lumina_devtools::trace::{
 
 use crate::component;
 use crate::icons::WidgetIcons;
-use crate::layout::{columns, divider, hstack, label, spacer, vstack};
+use crate::layout::{divider, hstack, label, spacer, vstack};
 use crate::overlay::Tooltip;
 use crate::theme::{
     ElevationStyle, FocusIndicatorStyle, Space, TextTier, Theme, ThemeContext, accessible_ink,
 };
 use crate::widgets::focus::focus_on_itself;
-use crate::widgets::{ButtonVariant, ControlSize, button, icon_button, panel, with_control_size};
+use crate::widgets::{
+    ButtonVariant, ControlSize, button, icon_button, panel, split_view, with_control_size,
+};
 
 use super::ToolText;
 use super::trace_scope_sections;
@@ -227,6 +229,9 @@ pub(super) struct TraceScopeState {
     pub(super) selected_view_id: Signal<Option<u64>>,
     pub(super) wireframe_layer: Signal<WireframeLayer>,
     pub(super) show_baseline_ghost: Signal<bool>,
+    pub(super) split_vertical: Signal<f32>,
+    pub(super) split_top: Signal<f32>,
+    pub(super) split_bottom: Signal<f32>,
     pub(super) status_note: Signal<Option<String>>,
     pub(super) visible: Signal<bool>,
     pub(super) callbacks: Rc<RefCell<TraceScopeCallbacks>>,
@@ -286,6 +291,9 @@ impl TraceScopePanel {
                 selected_view_id: Signal::new(None),
                 wireframe_layer: Signal::new(WireframeLayer::Damage),
                 show_baseline_ghost: Signal::new(true),
+                split_vertical: Signal::new(0.60),
+                split_top: Signal::new(0.58),
+                split_bottom: Signal::new(0.48),
                 status_note: Signal::new(None),
                 visible: Signal::new(false),
                 callbacks: Rc::new(RefCell::new(TraceScopeCallbacks::default())),
@@ -454,7 +462,7 @@ impl TraceScopePanel {
                         .inset(0.0, 0.0, 0.0, 0.0)
                         .width_percent(100.0)
                         .height_percent(100.0)
-                        .padding(Space::Lg)
+                        .padding(Space::Md)
                         .background(colors.backdrop)
                         .justify(JustifyContent::Center)
                         .align(AlignItems::Stretch),
@@ -533,39 +541,76 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
         &colors,
         show_close,
     );
+    let summary_bar = build_summary_bar(session, &colors);
     let filmstrip = trace_scope_sections::build_filmstrip(state, session, selected_idx, &colors);
 
-    let middle = columns([
-        trace_scope_sections::build_flamegraph_pane(
-            state,
-            session,
-            selected_idx,
-            selected_span,
-            show_ghost,
-            &colors,
-        ),
-        trace_scope_sections::build_wireframe_pane(
-            state,
-            session,
-            selected_idx,
-            wf_layer,
-            selected_view_id,
-            &colors,
-        ),
-    ])
-    .gap(Space::Sm)
-    .build()
-    .with_style(|s| s.flex_grow(1.4).min_height(240.0).min_width(0.0));
+    let flamegraph_pane = trace_scope_sections::build_flamegraph_pane(
+        state,
+        session,
+        selected_idx,
+        selected_span,
+        show_ghost,
+        &colors,
+    );
+    let wireframe_pane = trace_scope_sections::build_wireframe_pane(
+        state,
+        session,
+        selected_idx,
+        wf_layer,
+        selected_view_id,
+        &colors,
+    );
+    let middle = split_view(flamegraph_pane, wireframe_pane)
+        .key("ts_split_top")
+        .ratio(&state.split_top)
+        .min_first(260.0)
+        .min_second(260.0)
+        .build()
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .min_width(0.0)
+                .min_height(0.0)
+        });
 
-    let bottom = columns([
-        trace_scope_sections::build_swimlanes_pane(state, session, selected_idx, &colors),
-        trace_scope_sections::build_counters_pane(session, selected_idx, &colors),
-    ])
-    .gap(Space::Sm)
-    .build()
-    .with_style(|s| s.flex_grow(0.85).min_height(180.0).min_width(0.0));
+    let swimlanes_pane =
+        trace_scope_sections::build_swimlanes_pane(state, session, selected_idx, &colors);
+    let counters_pane = trace_scope_sections::build_counters_pane(session, selected_idx, &colors);
+    let bottom = split_view(swimlanes_pane, counters_pane)
+        .key("ts_split_bottom")
+        .ratio(&state.split_bottom)
+        .min_first(220.0)
+        .min_second(240.0)
+        .build()
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .min_width(0.0)
+                .min_height(0.0)
+        });
 
-    let mut root_children = vec![header, divider().build(), filmstrip, divider().build()];
+    let panes = split_view(middle, bottom)
+        .key("ts_split_vertical")
+        .vertical()
+        .ratio(&state.split_vertical)
+        .min_first(180.0)
+        .min_second(140.0)
+        .build()
+        .with_style(|s| {
+            s.flex_grow(1.0)
+                .width_percent(100.0)
+                .min_width(0.0)
+                .min_height(0.0)
+                .overflow(Overflow::Hidden)
+        });
+
+    let mut root_children = vec![
+        header,
+        divider().build(),
+        summary_bar,
+        filmstrip,
+        divider().build(),
+    ];
     if let Some(note) = status_note {
         let dismiss = icon_button(
             WidgetIcons::pick_or(|i| i.close, '\u{00D7}'),
@@ -578,8 +623,9 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
                 label(&note)
                     .tool_tier(TextTier::Caption)
                     .color(colors.primary)
-                    .build(),
-                spacer().into(),
+                    .truncate()
+                    .build()
+                    .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
                 dismiss,
             ])
             .gap(Space::Sm)
@@ -593,16 +639,17 @@ fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
         );
     }
     root_children.push(
-        vstack([middle, bottom])
-            .gap(Space::Sm)
-            .padding(Space::Sm)
-            .build()
-            .with_style(|s| {
-                s.flex_grow(1.0)
+        View::new()
+            .style(
+                Style::new()
+                    .flex_grow(1.0)
+                    .width_percent(100.0)
                     .min_width(0.0)
                     .min_height(0.0)
-                    .overflow(Overflow::Hidden)
-            }),
+                    .padding(Space::Sm)
+                    .overflow(Overflow::Hidden),
+            )
+            .child(panes),
     );
 
     vstack(root_children)
@@ -717,14 +764,7 @@ fn build_empty_state(state: &TraceScopeState, colors: &TraceScopeColors, show_cl
     })
 }
 
-fn build_header(
-    state: &TraceScopeState,
-    session: &TraceSession,
-    selected_idx: usize,
-    show_ghost: bool,
-    colors: &TraceScopeColors,
-    show_close: bool,
-) -> View {
+fn build_summary_bar(session: &TraceSession, colors: &TraceScopeColors) -> View {
     let meta = &session.capture().metadata;
     let total_frames = session.frames().len();
     let baseline = session.baseline();
@@ -736,6 +776,58 @@ fn build_header(
         baseline.median_frame_us as f64 / 1000.0,
         baseline.p95_frame_us as f64 / 1000.0,
     );
+
+    let mut items = vec![
+        label(&summary_text)
+            .tool_tier(TextTier::Footnote)
+            .color(colors.text_secondary)
+            .truncate()
+            .build()
+            .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
+    ];
+
+    if meta.dropped_records > 0 {
+        let warn_ink = accessible_ink(colors.warning, colors.surface, 4.5);
+        items.push(
+            Tooltip::new("Records overwritten in the fixed-size ring buffer before this snapshot")
+                .trigger(
+                    panel()
+                        .flush()
+                        .build(vec![
+                            label(format!("{} dropped", meta.dropped_records))
+                                .tool_tier(TextTier::Footnote)
+                                .color(warn_ink)
+                                .truncate()
+                                .build(),
+                        ])
+                        .with_style(|s| {
+                            s.padding_vh(Space::Px(1.0), Space::Xs)
+                                .corner_radius(Radius::Sm)
+                                .flex_shrink(0.0)
+                        }),
+                )
+                .build(),
+        );
+    }
+
+    hstack(items).gap(Space::Sm).build().with_style(|s| {
+        s.padding_vh(Space::Px(4.0), Space::Sm)
+            .background(colors.surface_elevated)
+            .align(AlignItems::Center)
+            .flex_shrink(0.0)
+            .min_width(0.0)
+    })
+}
+
+fn build_header(
+    state: &TraceScopeState,
+    session: &TraceSession,
+    selected_idx: usize,
+    show_ghost: bool,
+    colors: &TraceScopeColors,
+    show_close: bool,
+) -> View {
+    let total_frames = session.frames().len();
 
     let worst_idx = session
         .frames()
@@ -761,34 +853,10 @@ fn build_header(
         label("Trace Scope")
             .tool_tier(TextTier::Subheading)
             .color(colors.text)
-            .build(),
-        label(&summary_text)
-            .tool_tier(TextTier::Caption)
-            .color(colors.text_secondary)
+            .truncate()
             .build()
-            .with_style(|s| s.padding_left(Space::Xs)),
+            .with_style(|s| s.flex_shrink(0.0)),
     ];
-
-    if meta.dropped_records > 0 {
-        items.push(
-            Tooltip::new("Records overwritten in the fixed-size ring buffer before this snapshot")
-                .trigger(
-                    panel()
-                        .flush()
-                        .build(vec![
-                            label(format!("{} dropped", meta.dropped_records))
-                                .tool_tier(TextTier::Footnote)
-                                .color(colors.warning)
-                                .build(),
-                        ])
-                        .with_style(|s| {
-                            s.padding_vh(Space::Px(2.0), Space::Xs)
-                                .corner_radius(Radius::Sm)
-                        }),
-                )
-                .build(),
-        );
-    }
 
     items.push(spacer().into());
 
@@ -828,8 +896,9 @@ fn build_header(
         ))
         .tool_tier(TextTier::Caption)
         .color(colors.text)
+        .truncate()
         .build()
-        .with_style(|s| s.padding_vh(Space::Px(0.0), Space::Xs)),
+        .with_style(|s| s.padding_vh(Space::Px(0.0), Space::Xs).flex_shrink(0.0)),
     );
     items.push(
         Tooltip::new(if at_last {
@@ -886,7 +955,7 @@ fn build_header(
             .build(),
     );
     items.push(
-        Tooltip::new("Download or write this capture as a compact binary .lumina-trace file")
+        Tooltip::new("Save this capture as a compact binary .lumina-trace file")
             .trigger(
                 button("Save .lumina-trace")
                     .variant(ButtonVariant::Secondary)
@@ -916,7 +985,7 @@ fn build_header(
     items.push(
         Tooltip::new("Export CPU spans, GPU passes, and counters as Perfetto / Chrome Trace JSON")
             .trigger(
-                button("Export Perfetto JSON")
+                button("Perfetto JSON")
                     .variant(ButtonVariant::Ghost)
                     .on_click(clone!([state => s], move || {
                         let json = s

@@ -530,7 +530,9 @@ pub(super) fn build_wireframe_pane(
             label(sel_text)
                 .tool_tier(TextTier::Footnote)
                 .color(colors.primary)
-                .build(),
+                .truncate()
+                .build()
+                .with_style(|s| s.min_width(0.0)),
         );
         bar_items.push(
             icon_button(
@@ -542,20 +544,10 @@ pub(super) fn build_wireframe_pane(
         );
     }
 
-    bar_items.push(
-        label(format!(
-            "{}×{} · {damage_count} damage {damage_word}",
-            frame.viewport.0, frame.viewport.1,
-        ))
-        .tool_tier(TextTier::Footnote)
-        .color(colors.text_secondary)
-        .build(),
-    );
-
     let toggles = hstack(bar_items)
         .gap(Space::Sm)
         .build()
-        .with_style(|s| s.align(AlignItems::Center).flex_shrink(0.0));
+        .with_style(|s| s.align(AlignItems::Center).flex_shrink(0.0).min_width(0.0));
 
     let canvas = build_wireframe_canvas(
         state,
@@ -567,13 +559,29 @@ pub(super) fn build_wireframe_pane(
         colors,
     );
 
-    pane_card(
+    let header_meta = label(format!(
+        "{}×{} · {damage_count} damage {damage_word}",
+        frame.viewport.0, frame.viewport.1,
+    ))
+    .tool_tier(TextTier::Footnote)
+    .color(colors.text_secondary)
+    .truncate()
+    .build()
+    .with_style(|s| s.flex_shrink(0.0));
+
+    pane_card_with_trailing(
         "Spatial Wireframe Heatmap",
+        Some(header_meta),
         vstack([toggles, canvas])
             .gap(Space::Sm)
             .padding(Space::Sm)
             .build()
-            .with_style(|s| s.flex_grow(1.0).min_height(0.0).min_width(0.0)),
+            .with_style(|s| {
+                s.flex_grow(1.0)
+                    .min_height(0.0)
+                    .min_width(0.0)
+                    .overflow(Overflow::Hidden)
+            }),
         colors,
     )
 }
@@ -655,15 +663,19 @@ fn build_wireframe_canvas(
             );
             if is_leaf
                 && let Some(k) = key_str
-                && w >= 120.0
-                && h >= 32.0
+                && (w / vp_w) >= 0.16
+                && (h / vp_h) >= 0.08
             {
                 box_view = box_view.child(
                     label(k)
                         .tool_tier(TextTier::Footnote)
                         .color(colors.text_secondary)
+                        .truncate()
                         .build()
-                        .with_style(|s| s.padding_vh(Space::Px(4.0), Space::Px(6.0))),
+                        .with_style(|s| {
+                            s.width_percent(100.0)
+                                .padding_vh(Space::Px(3.0), Space::Px(5.0))
+                        }),
                 );
             }
             children.push(box_view);
@@ -1036,9 +1048,19 @@ pub(super) fn build_counters_pane(
 
     pane_card(
         "Resources, Batching & Anomalies",
-        scroll_view(vstack(rows).gap(Space::Sm).padding(Space::Sm).build())
-            .build()
-            .with_style(|s| s.flex_grow(1.0).min_height(0.0).min_width(0.0)),
+        scroll_view(
+            vstack(rows)
+                .gap(Space::Sm)
+                .padding_edges(Space::Sm, Space::Sm, Space::Md, Space::Sm)
+                .build(),
+        )
+        .build()
+        .with_style(|s| {
+            s.flex_grow(1.0)
+                .min_height(0.0)
+                .min_width(0.0)
+                .overflow(Overflow::Hidden)
+        }),
         colors,
     )
 }
@@ -1087,23 +1109,37 @@ fn counter_bar_row(
 }
 
 fn pane_card(title: &str, body: View, colors: &TraceScopeColors) -> View {
+    pane_card_with_trailing(title, None, body, colors)
+}
+
+fn pane_card_with_trailing(
+    title: &str,
+    trailing: Option<View>,
+    body: View,
+    colors: &TraceScopeColors,
+) -> View {
+    let mut header_items = vec![
+        label(title)
+            .tool_tier(TextTier::Caption)
+            .color(colors.text)
+            .truncate()
+            .build()
+            .with_style(|s| s.min_width(0.0)),
+        spacer().into(),
+    ];
+    if let Some(t) = trailing {
+        header_items.push(t);
+    }
     panel()
         .flush()
         .build(vec![
             vstack([
-                hstack([
-                    label(title)
-                        .tool_tier(TextTier::Caption)
-                        .color(colors.text)
-                        .build(),
-                    spacer().into(),
-                ])
-                .build()
-                .with_style(|s| {
+                hstack(header_items).gap(Space::Sm).build().with_style(|s| {
                     s.padding_vh(Space::Xs, Space::Sm)
                         .background(colors.surface_elevated)
                         .align(AlignItems::Center)
                         .flex_shrink(0.0)
+                        .min_width(0.0)
                 }),
                 divider().build(),
                 body,
@@ -1115,10 +1151,13 @@ fn pane_card(title: &str, body: View, colors: &TraceScopeColors) -> View {
                     .height_percent(100.0)
                     .min_width(0.0)
                     .min_height(0.0)
+                    .overflow(Overflow::Hidden)
             }),
         ])
         .with_style(|s| {
-            s.flex_grow(1.0)
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .flex_grow(1.0)
                 .min_width(0.0)
                 .min_height(0.0)
                 .overflow(Overflow::Hidden)
