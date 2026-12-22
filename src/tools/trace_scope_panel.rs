@@ -1,0 +1,999 @@
+//! Visual 5-lens flight-recorder trace inspector (`TraceScopePanel`).
+//!
+//! Renders a frame-synchronized visual scope over any [`TraceSession`]
+//! (either frozen in-app via the `F10` hotkey, loaded from a `.lumina-trace`
+//! file, or pulled remotely over Live Connect):
+//!
+//! 1. **Frame Filmstrip & Anomaly Pins** — vertical bars vs frame budget with
+//!    interaction, layout-churn, cache-churn, fallback, and warning pins.
+//! 2. **CPU/GPU Flamegraph + Baseline Ghost Diff** — nested microsecond spans,
+//!    aligned GPU pass track, span-pinned event lollipops, and median ghost
+//!    comparisons.
+//! 3. **Spatial Wireframe Heatmap** — projects damage rects, diff-churn
+//!    ratios, and render-cost highlights onto the captured wireframe.
+//! 4. **State-Machine & Causal Swimlanes** — discrete `Drag`, `Overlays`,
+//!    `Menus`, `Back / IME`, and `Transitions` tracks linked to frames.
+//! 5. **Aggregated Resource & Batching Strip** — layout reuse ratio, quad
+//!    batches vs instances, text pipelines, cache misses, and shelf evictions.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use lumina::{
+    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Key, KeyEvent, Overflow,
+    OverlayLayer, Position, Radius, Role, Signal, Style, StyleOverride, View, ViewTree, clone,
+};
+use lumina_devtools::trace::{
+    AnomalyKind, DominantPhase, FrameSummary, TraceCapture, TraceError, TraceRecorderHandle,
+    TraceSession, export_chrome_trace_json,
+};
+
+use crate::component;
+use crate::icons::WidgetIcons;
+use crate::layout::{columns, divider, hstack, label, spacer, vstack};
+use crate::overlay::Tooltip;
+use crate::theme::{
+    ElevationStyle, FocusIndicatorStyle, Space, TextTier, Theme, ThemeContext, accessible_ink,
+};
+use crate::widgets::focus::focus_on_itself;
+use crate::widgets::{ButtonVariant, ControlSize, button, icon_button, panel, with_control_size};
+
+use super::ToolText;
+use super::trace_scope_sections;
+
+const OVERLAY_KEY: &str = "__trace_scope_panel";
+
+/// Active spatial overlay layer projected onto the wireframe lens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WireframeLayer {
+    /// Highlight `DamageTracker::mark_damaged` rectangles.
+    Damage,
+    /// Highlight layout diff churn (`created`, `style_updated`, `fully_reused`).
+    DiffChurn,
+    /// Highlight blur/material/upload hotspots and selected `ViewId`.
+    RenderCost,
+}
+
+impl WireframeLayer {
+    /// Ordered variants matching [`segmented_control_controlled`] indices.
+    pub const ALL: [Self; 3] = [Self::Damage, Self::DiffChurn, Self::RenderCost];
+
+    /// Ordered labels matching [`Self::ALL`].
+    pub const LABELS: [&'static str; 3] = ["Damage", "Diff Churn", "Render Cost"];
+
+    /// Short toggle button label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Damage => "Damage",
+            Self::DiffChurn => "Diff Churn",
+            Self::RenderCost => "Render Cost",
+        }
+    }
+
+    /// Zero-based index for [`crate::widgets::segmented_control_controlled`].
+    #[must_use]
+    pub const fn to_index(self) -> usize {
+        match self {
+            Self::Damage => 0,
+            Self::DiffChurn => 1,
+            Self::RenderCost => 2,
+        }
+    }
+
+    /// Maps a segmented-control index back to [`WireframeLayer`].
+    #[must_use]
+    pub const fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Self::DiffChurn,
+            2 => Self::RenderCost,
+            _ => Self::Damage,
+        }
+    }
+}
+
+/// Theme-derived color and interaction palette for [`TraceScopePanel`].
+pub(super) struct TraceScopeColors {
+    pub(super) surface: Color,
+    pub(super) surface_elevated: Color,
+    pub(super) border: Color,
+    pub(super) text: Color,
+    pub(super) text_secondary: Color,
+    pub(super) text_tertiary: Color,
+    pub(super) primary: Color,
+    pub(super) selection: Color,
+    pub(super) success: Color,
+    pub(super) warning: Color,
+    pub(super) error: Color,
+    pub(super) hover_overlay: Color,
+    pub(super) press_overlay: Color,
+    pub(super) backdrop: Color,
+    pub(super) shadow: Color,
+    pub(super) elevation: ElevationStyle,
+    pub(super) focus_style: FocusIndicatorStyle,
+    pub(super) focus_width: f32,
+    pub(super) focus_color: Color,
+    pub(super) focus_offset: f32,
+    pub(super) phase_input: Color,
+    pub(super) phase_diff: Color,
+    pub(super) phase_layout: Color,
+    pub(super) phase_compositor: Color,
+    pub(super) phase_present: Color,
+    pub(super) phase_app: Color,
+}
+
+impl TraceScopeColors {
+    pub(super) fn from_theme(theme: &dyn Theme) -> Self {
+        let c = theme.colors();
+        let focus = theme.focus_ring();
+        let is_dark = c.background.linear_r() * 0.2126
+            + c.background.linear_g() * 0.7152
+            + c.background.linear_b() * 0.0722
+            < 0.5;
+        Self {
+            surface: c.surface,
+            surface_elevated: c.surface_elevated,
+            border: c.divider,
+            text: c.text,
+            text_secondary: c.text_secondary,
+            text_tertiary: c.text_tertiary,
+            primary: c.primary,
+            selection: c.selection,
+            success: c.success,
+            warning: c.warning,
+            error: c.error,
+            hover_overlay: c.hover_overlay,
+            press_overlay: c.press_overlay,
+            backdrop: Color::BLACK.with_alpha(if is_dark { 0.55 } else { 0.32 }),
+            shadow: Color::BLACK.with_alpha(if is_dark { 0.42 } else { 0.18 }),
+            elevation: theme.elevation_style(),
+            focus_style: focus.style,
+            focus_width: focus.width,
+            focus_color: focus.color,
+            focus_offset: focus.offset,
+            phase_input: c.secondary,
+            phase_diff: c.warning,
+            phase_layout: c.primary,
+            phase_compositor: c.success,
+            phase_present: c.text_secondary,
+            phase_app: c.secondary,
+        }
+    }
+
+    pub(super) fn phase_color(&self, phase: DominantPhase) -> Color {
+        match phase {
+            DominantPhase::Input => self.phase_input,
+            DominantPhase::Diff => self.phase_diff,
+            DominantPhase::Layout => self.phase_layout,
+            DominantPhase::Compositor => self.phase_compositor,
+            DominantPhase::Present => self.phase_present,
+            DominantPhase::App => self.phase_app,
+        }
+    }
+
+    pub(super) fn anomaly_color(&self, kind: AnomalyKind) -> Color {
+        match kind {
+            AnomalyKind::Interaction => self.phase_input,
+            AnomalyKind::LayoutChurn => self.warning,
+            AnomalyKind::CacheChurn => self.phase_app,
+            AnomalyKind::Fallback => self.warning,
+            AnomalyKind::FrameSpike | AnomalyKind::WarningOrError => self.error,
+            AnomalyKind::DroppedRecords => self.text_tertiary,
+        }
+    }
+
+    /// Resolves high-contrast text ink against an arbitrary backing fill
+    /// (such as active swimlane pills or damage badges).
+    pub(super) fn ink_on(&self, backing: Color) -> Color {
+        accessible_ink(self.text, backing, 4.5)
+    }
+
+    /// Applies theme hover/press overlays and keyboard focus ring to a custom
+    /// interactive control view.
+    pub(super) fn interactive_chrome(&self, view: View) -> View {
+        focus_on_itself(
+            view.focusable(true)
+                .hover_style(StyleOverride::new().background_overlay(self.hover_overlay))
+                .pressed_style(StyleOverride::new().background_overlay(self.press_overlay)),
+            self.focus_style,
+            self.focus_width,
+            self.focus_color,
+            self.focus_offset,
+        )
+    }
+}
+
+/// Optional host callbacks for saving `.lumina-trace` captures or exporting
+/// Perfetto/Chrome Trace JSON (e.g. native file dialogs or browser downloads).
+#[derive(Clone, Default)]
+pub struct TraceScopeCallbacks {
+    /// Invoked when the user clicks "Save .lumina-trace" with encoded bytes.
+    pub on_save_trace: Option<Rc<dyn Fn(&[u8]) -> Result<String, String>>>,
+    /// Invoked when the user clicks "Export Perfetto JSON" with JSON text.
+    pub on_export_json: Option<Rc<dyn Fn(&str) -> Result<String, String>>>,
+    /// Invoked when the user selects a `ViewId` in the trace scope (e.g. to
+    /// jump to Live Connect's Inspector).
+    pub on_select_view: Option<Rc<dyn Fn(u64)>>,
+}
+
+/// Shared reactive state backing both the in-app overlay and embedded workspace
+/// views of [`TraceScopePanel`].
+#[derive(Clone)]
+pub(super) struct TraceScopeState {
+    pub(super) session: Rc<RefCell<Option<TraceSession>>>,
+    pub(super) session_rev: Signal<u64>,
+    pub(super) selected_frame: Signal<usize>,
+    pub(super) selected_span: Signal<Option<u64>>,
+    pub(super) selected_view_id: Signal<Option<u64>>,
+    pub(super) wireframe_layer: Signal<WireframeLayer>,
+    pub(super) show_baseline_ghost: Signal<bool>,
+    pub(super) status_note: Signal<Option<String>>,
+    pub(super) visible: Signal<bool>,
+    pub(super) callbacks: Rc<RefCell<TraceScopeCallbacks>>,
+}
+
+impl TraceScopeState {
+    /// Selects a frame index (clamped) and auto-picks the heaviest child span
+    /// with pinned events so the detail inspector remains populated while
+    /// scrubbing frames.
+    pub(super) fn select_frame_index(&self, index: usize) {
+        let (clamped, best_span) = {
+            let guard = self.session.borrow();
+            let Some(session) = guard.as_ref() else {
+                return;
+            };
+            let max_idx = session.frames().len().saturating_sub(1);
+            let idx = index.min(max_idx);
+            let span_id = session.frame(idx).and_then(pick_initial_span);
+            (idx, span_id)
+        };
+        self.selected_frame.set(clamped);
+        self.selected_span.set(best_span);
+    }
+}
+
+/// Reusable 5-lens visual trace inspector panel.
+///
+/// Can be mounted either:
+/// - **In-app as a freeze-first overlay** (`open_frozen` / `close` / `update`)
+///   inside any `lumina-ui` application built with `--features trace-viewer`, or
+/// - **Embedded inside a desktop/WASM workspace** (`build_embedded_view`) such
+///   as `lumina-builder`'s Live Connect **Trace** tab or a standalone viewer.
+#[derive(Clone)]
+pub struct TraceScopePanel {
+    state: TraceScopeState,
+    needs_overlay_rebuild: bool,
+    was_visible: bool,
+    resumed_recorder: Option<TraceRecorderHandle>,
+}
+
+impl Default for TraceScopePanel {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl TraceScopePanel {
+    /// Creates an empty, initially hidden [`TraceScopePanel`].
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            state: TraceScopeState {
+                session: Rc::new(RefCell::new(None)),
+                session_rev: Signal::new(0),
+                selected_frame: Signal::new(0),
+                selected_span: Signal::new(None),
+                selected_view_id: Signal::new(None),
+                wireframe_layer: Signal::new(WireframeLayer::Damage),
+                show_baseline_ghost: Signal::new(true),
+                status_note: Signal::new(None),
+                visible: Signal::new(false),
+                callbacks: Rc::new(RefCell::new(TraceScopeCallbacks::default())),
+            },
+            needs_overlay_rebuild: false,
+            was_visible: false,
+            resumed_recorder: None,
+        }
+    }
+
+    /// Configures host save/export/selection callbacks.
+    pub fn set_callbacks(&self, callbacks: TraceScopeCallbacks) {
+        *self.state.callbacks.borrow_mut() = callbacks;
+    }
+
+    /// Returns whether the in-app overlay is currently open.
+    #[must_use]
+    pub fn is_visible(&self) -> bool {
+        self.state.visible.get()
+    }
+
+    /// Loads an indexed [`TraceSession`] and jumps to the most informative frame
+    /// (first frame with a spike/warning/churn anomaly, or the latest frame).
+    pub fn load_session(&mut self, session: TraceSession) {
+        let initial_frame = pick_initial_frame(&session);
+        let initial_span = session.frame(initial_frame).and_then(pick_initial_span);
+        *self.state.session.borrow_mut() = Some(session);
+        self.state.selected_frame.set(initial_frame);
+        self.state.selected_span.set(initial_span);
+        self.state.selected_view_id.set(None);
+        self.state.status_note.set(None);
+        let next = self.state.session_rev.get().wrapping_add(1);
+        self.state.session_rev.set(next);
+        self.needs_overlay_rebuild = true;
+    }
+
+    /// Decodes raw `.lumina-trace` bytes and loads the resulting session.
+    ///
+    /// # Errors
+    /// Returns [`TraceError`] if the binary capture cannot be decoded.
+    pub fn load_bytes(&mut self, bytes: &[u8]) -> Result<(), TraceError> {
+        let capture = TraceCapture::decode_bytes(bytes)?;
+        self.load_session(capture.into_session());
+        Ok(())
+    }
+
+    /// Returns whether a session is currently loaded.
+    #[must_use]
+    pub fn has_session(&self) -> bool {
+        self.state.session.borrow().is_some()
+    }
+
+    /// Returns the currently selected frame index.
+    #[must_use]
+    pub fn selected_frame(&self) -> usize {
+        self.state.selected_frame.get()
+    }
+
+    /// Selects a specific frame index (clamped to the loaded session).
+    pub fn select_frame(&self, index: usize) {
+        self.state.select_frame_index(index);
+    }
+
+    /// Freezes `recorder` first (preventing observer-effect pollution from
+    /// rendering the panel), snapshots the ring buffer, and opens the in-app
+    /// overlay.
+    pub fn open_frozen(&mut self, recorder: &TraceRecorderHandle) {
+        recorder.set_armed(false);
+        let session = recorder.freeze_capture().into_session();
+        self.load_session(session);
+        self.resumed_recorder = Some(recorder.clone());
+        self.state.visible.set(true);
+        self.needs_overlay_rebuild = true;
+    }
+
+    /// Closes the in-app overlay and re-arms the recorder that was frozen when
+    /// opened (if any).
+    pub fn close(&mut self) {
+        self.state.visible.set(false);
+        if let Some(recorder) = self.resumed_recorder.take() {
+            recorder.set_armed(true);
+        }
+        self.needs_overlay_rebuild = true;
+    }
+
+    /// Toggles the in-app frozen overlay against `recorder`.
+    pub fn toggle_frozen(&mut self, recorder: &TraceRecorderHandle) {
+        if self.is_visible() {
+            self.close();
+        } else {
+            self.open_frozen(recorder);
+        }
+    }
+
+    /// Synchronizes the in-app overlay tree (`__trace_scope_panel`) with the
+    /// host `ViewTree`. Call once per frame from the app runner.
+    pub fn update(&mut self, tree: &mut ViewTree) {
+        let visible = self.state.visible.get();
+        if !visible {
+            if self.was_visible {
+                tree.remove_overlay(OVERLAY_KEY);
+                if let Some(recorder) = self.resumed_recorder.take() {
+                    recorder.set_armed(true);
+                }
+                self.was_visible = false;
+            }
+            return;
+        }
+
+        let overlay_missing = tree.overlay_mut(OVERLAY_KEY).is_none();
+        if !self.was_visible || self.needs_overlay_rebuild || overlay_missing {
+            let root = self.build_overlay_view();
+            if let Ok(overlay_tree) = ViewTree::new(root) {
+                tree.set_overlay(OverlayLayer::new(OVERLAY_KEY, overlay_tree).z_index(1050));
+            }
+            self.was_visible = true;
+            self.needs_overlay_rebuild = false;
+        }
+    }
+
+    /// Builds the 5-lens workspace body for embedding inside `lumina-builder`
+    /// Live Connect, a standalone viewer, or a web showcase.
+    #[must_use]
+    pub fn build_embedded_view(&self) -> View {
+        let state = self.state.clone();
+        component("trace_scope_workspace", move || {
+            with_control_size(ControlSize::Small, || build_scope_body(&state, false))
+        })
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .min_width(0.0)
+                .min_height(0.0)
+        })
+    }
+
+    fn build_overlay_view(&self) -> View {
+        let state = self.state.clone();
+        component("trace_scope_overlay", move || {
+            let theme = ThemeContext::current_theme();
+            let colors = TraceScopeColors::from_theme(theme.as_ref());
+            let inner = with_control_size(ControlSize::Small, || build_scope_body(&state, true));
+
+            let mut card_style = Style::new()
+                .flex_grow(1.0)
+                .min_width(0.0)
+                .min_height(0.0)
+                .background(colors.surface)
+                .border(1.0, colors.border)
+                .corner_radius(Radius::Lg)
+                .overflow(Overflow::Hidden);
+            if matches!(
+                colors.elevation,
+                ElevationStyle::Shadow | ElevationStyle::Blur
+            ) {
+                card_style = card_style.shadow(24.0, colors.shadow, [0.0, 12.0]);
+            }
+
+            View::new()
+                .key(OVERLAY_KEY)
+                .role(Role::Dialog)
+                .label("Lumina Trace Scope")
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .inset(0.0, 0.0, 0.0, 0.0)
+                        .width_percent(100.0)
+                        .height_percent(100.0)
+                        .padding(Space::Lg)
+                        .background(colors.backdrop)
+                        .justify(JustifyContent::Center)
+                        .align(AlignItems::Stretch),
+                )
+                .child(View::new().style(card_style).child(inner))
+        })
+    }
+}
+
+fn pick_initial_frame(session: &TraceSession) -> usize {
+    let frames = session.frames();
+    if frames.is_empty() {
+        return 0;
+    }
+    // Prefer worst frame spike or first frame with layout/cache/warning anomaly.
+    if let Some((idx, _)) = frames
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| {
+            f.anomalies.iter().any(|a| {
+                matches!(
+                    a.kind,
+                    AnomalyKind::FrameSpike
+                        | AnomalyKind::WarningOrError
+                        | AnomalyKind::LayoutChurn
+                        | AnomalyKind::CacheChurn
+                )
+            })
+        })
+        .max_by_key(|(_, f)| f.duration_us)
+    {
+        return idx;
+    }
+    frames.len().saturating_sub(1)
+}
+
+fn pick_initial_span(frame: &FrameSummary) -> Option<u64> {
+    frame
+        .spans
+        .iter()
+        .filter(|s| s.depth > 0 && !s.pinned_events.is_empty())
+        .max_by_key(|s| s.duration_us)
+        .or_else(|| {
+            frame
+                .spans
+                .iter()
+                .filter(|s| s.depth > 0)
+                .max_by_key(|s| s.duration_us)
+        })
+        .map(|s| s.wire_id)
+}
+
+fn build_scope_body(state: &TraceScopeState, show_close: bool) -> View {
+    let _rev = state.session_rev.get();
+    let selected_idx = state.selected_frame.get();
+    let selected_span = state.selected_span.get();
+    let selected_view_id = state.selected_view_id.get();
+    let wf_layer = state.wireframe_layer.get();
+    let show_ghost = state.show_baseline_ghost.get();
+    let status_note = state.status_note.get();
+
+    let theme = ThemeContext::current_theme();
+    let colors = TraceScopeColors::from_theme(theme.as_ref());
+
+    let session_guard = state.session.borrow();
+    let Some(session) = session_guard.as_ref() else {
+        return build_empty_state(state, &colors, show_close);
+    };
+
+    let total_frames = session.frames().len();
+    let header = build_header(
+        state,
+        session,
+        selected_idx,
+        show_ghost,
+        &colors,
+        show_close,
+    );
+    let filmstrip = trace_scope_sections::build_filmstrip(state, session, selected_idx, &colors);
+
+    let middle = columns([
+        trace_scope_sections::build_flamegraph_pane(
+            state,
+            session,
+            selected_idx,
+            selected_span,
+            show_ghost,
+            &colors,
+        ),
+        trace_scope_sections::build_wireframe_pane(
+            state,
+            session,
+            selected_idx,
+            wf_layer,
+            selected_view_id,
+            &colors,
+        ),
+    ])
+    .gap(Space::Sm)
+    .build()
+    .with_style(|s| s.flex_grow(1.4).min_height(240.0).min_width(0.0));
+
+    let bottom = columns([
+        trace_scope_sections::build_swimlanes_pane(state, session, selected_idx, &colors),
+        trace_scope_sections::build_counters_pane(session, selected_idx, &colors),
+    ])
+    .gap(Space::Sm)
+    .build()
+    .with_style(|s| s.flex_grow(0.85).min_height(180.0).min_width(0.0));
+
+    let mut root_children = vec![header, divider().build(), filmstrip, divider().build()];
+    if let Some(note) = status_note {
+        let dismiss = icon_button(
+            WidgetIcons::pick_or(|i| i.close, '\u{00D7}'),
+            "Dismiss notification",
+        )
+        .on_click(clone!([state => s], move || s.status_note.set(None)))
+        .build();
+        root_children.push(
+            hstack([
+                label(&note)
+                    .tool_tier(TextTier::Caption)
+                    .color(colors.primary)
+                    .build(),
+                spacer().into(),
+                dismiss,
+            ])
+            .gap(Space::Sm)
+            .build()
+            .with_style(|s| {
+                s.padding_vh(Space::Xs, Space::Sm)
+                    .background(colors.surface_elevated)
+                    .align(AlignItems::Center)
+                    .flex_shrink(0.0)
+            }),
+        );
+    }
+    root_children.push(
+        vstack([middle, bottom])
+            .gap(Space::Sm)
+            .padding(Space::Sm)
+            .build()
+            .with_style(|s| {
+                s.flex_grow(1.0)
+                    .min_width(0.0)
+                    .min_height(0.0)
+                    .overflow(Overflow::Hidden)
+            }),
+    );
+
+    vstack(root_children)
+        .gap(Space::Px(0.0))
+        .build()
+        .key("trace_scope_root")
+        .role(Role::Group)
+        .label("Trace Scope workspace")
+        .focusable(true)
+        .with_style(|s| {
+            s.width_percent(100.0)
+                .height_percent(100.0)
+                .min_width(0.0)
+                .min_height(0.0)
+                .background(colors.surface)
+                .text_color(colors.text)
+                .overflow(Overflow::Hidden)
+        })
+        .on_key_down(clone!([state => s], move |e: &KeyEvent| {
+            let Some(key) = e.key() else {
+                return EventResult::Propagate;
+            };
+            let max_idx = total_frames.saturating_sub(1);
+            let cur = s.selected_frame.get();
+            match key {
+                Key::Left => {
+                    s.select_frame_index(cur.saturating_sub(1));
+                    EventResult::Consume
+                }
+                Key::Right => {
+                    s.select_frame_index((cur + 1).min(max_idx));
+                    EventResult::Consume
+                }
+                Key::PageUp => {
+                    s.select_frame_index(cur.saturating_sub(10));
+                    EventResult::Consume
+                }
+                Key::PageDown => {
+                    s.select_frame_index((cur + 10).min(max_idx));
+                    EventResult::Consume
+                }
+                Key::Home => {
+                    s.select_frame_index(0);
+                    EventResult::Consume
+                }
+                Key::End => {
+                    s.select_frame_index(max_idx);
+                    EventResult::Consume
+                }
+                Key::Escape if show_close => {
+                    s.visible.set(false);
+                    EventResult::Consume
+                }
+                _ => EventResult::Propagate,
+            }
+        }))
+}
+
+fn build_empty_state(state: &TraceScopeState, colors: &TraceScopeColors, show_close: bool) -> View {
+    let mut bar = vec![
+        label("Trace Scope")
+            .tool_tier(TextTier::Subheading)
+            .color(colors.text)
+            .build(),
+        spacer().into(),
+    ];
+    if show_close {
+        bar.push(
+            Tooltip::new("Close Trace Scope")
+                .shortcut("Esc")
+                .trigger(
+                    button("Close")
+                        .variant(ButtonVariant::Ghost)
+                        .on_click(clone!([state => s], move || s.visible.set(false)))
+                        .build(),
+                )
+                .build(),
+        );
+    }
+    vstack([
+        hstack(bar).padding(Space::Sm).build().with_style(|s| {
+            s.background(colors.surface_elevated)
+                .align(AlignItems::Center)
+                .flex_shrink(0.0)
+        }),
+        divider().build(),
+        vstack([
+            label("No trace capture loaded")
+                .tool_tier(TextTier::Subheading)
+                .color(colors.text)
+                .build(),
+            label("Capture frames with the flight recorder (F10) or open a .lumina-trace file.")
+                .tool_tier(TextTier::Caption)
+                .color(colors.text_secondary)
+                .build(),
+        ])
+        .gap(Space::Xs)
+        .build()
+        .with_style(|s| {
+            s.flex_grow(1.0)
+                .justify(JustifyContent::Center)
+                .align(AlignItems::Center)
+                .padding(Space::Xl)
+        }),
+    ])
+    .gap(Space::Px(0.0))
+    .build()
+    .with_style(|s| {
+        s.width_percent(100.0)
+            .height_percent(100.0)
+            .background(colors.surface)
+    })
+}
+
+fn build_header(
+    state: &TraceScopeState,
+    session: &TraceSession,
+    selected_idx: usize,
+    show_ghost: bool,
+    colors: &TraceScopeColors,
+    show_close: bool,
+) -> View {
+    let meta = &session.capture().metadata;
+    let total_frames = session.frames().len();
+    let baseline = session.baseline();
+    let frame_word = if total_frames == 1 { "frame" } else { "frames" };
+    let summary_text = format!(
+        "{} · {} {frame_word} · med {:.2} ms · p95 {:.2} ms",
+        meta.app_name,
+        total_frames,
+        baseline.median_frame_us as f64 / 1000.0,
+        baseline.p95_frame_us as f64 / 1000.0,
+    );
+
+    let worst_idx = session
+        .frames()
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, f)| f.duration_us)
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    let worst_ms = session
+        .frame(worst_idx)
+        .map(|f| format_us(f.duration_us))
+        .unwrap_or_default();
+
+    let mut items = vec![
+        View::new().style(
+            Style::new()
+                .width(8.0)
+                .height(8.0)
+                .corner_radius(Radius::Full)
+                .background(colors.primary)
+                .flex_shrink(0.0),
+        ),
+        label("Trace Scope")
+            .tool_tier(TextTier::Subheading)
+            .color(colors.text)
+            .build(),
+        label(&summary_text)
+            .tool_tier(TextTier::Caption)
+            .color(colors.text_secondary)
+            .build()
+            .with_style(|s| s.padding_left(Space::Xs)),
+    ];
+
+    if meta.dropped_records > 0 {
+        items.push(
+            Tooltip::new("Records overwritten in the fixed-size ring buffer before this snapshot")
+                .trigger(
+                    panel()
+                        .flush()
+                        .build(vec![
+                            label(format!("{} dropped", meta.dropped_records))
+                                .tool_tier(TextTier::Footnote)
+                                .color(colors.warning)
+                                .build(),
+                        ])
+                        .with_style(|s| {
+                            s.padding_vh(Space::Px(2.0), Space::Xs)
+                                .corner_radius(Radius::Sm)
+                        }),
+                )
+                .build(),
+        );
+    }
+
+    items.push(spacer().into());
+
+    let at_first = selected_idx == 0;
+    let at_last = total_frames == 0 || selected_idx + 1 >= total_frames;
+
+    items.push(
+        Tooltip::new(if at_first {
+            "Already at first frame"
+        } else {
+            "Previous frame"
+        })
+        .shortcut("←")
+        .trigger(
+            icon_button(
+                WidgetIcons::pick_or(|i| i.chevron_left, '\u{25C2}'),
+                "Previous frame",
+            )
+            .no_tooltip()
+            .disabled(at_first)
+            .on_click(clone!([state => s], move || {
+                s.select_frame_index(s.selected_frame.get().saturating_sub(1));
+            }))
+            .build(),
+        )
+        .build(),
+    );
+    items.push(
+        label(format!(
+            "{} / {}",
+            if total_frames == 0 {
+                0
+            } else {
+                selected_idx + 1
+            },
+            total_frames
+        ))
+        .tool_tier(TextTier::Caption)
+        .color(colors.text)
+        .build()
+        .with_style(|s| s.padding_vh(Space::Px(0.0), Space::Xs)),
+    );
+    items.push(
+        Tooltip::new(if at_last {
+            "Already at last frame"
+        } else {
+            "Next frame"
+        })
+        .shortcut("→")
+        .trigger(
+            icon_button(
+                WidgetIcons::pick_or(|i| i.chevron_right, '\u{25B8}'),
+                "Next frame",
+            )
+            .no_tooltip()
+            .disabled(at_last)
+            .on_click(clone!([state => s], move || {
+                s.select_frame_index(s.selected_frame.get() + 1);
+            }))
+            .build(),
+        )
+        .build(),
+    );
+    items.push(
+        Tooltip::new(format!(
+            "Jump to slowest frame (#{}, {worst_ms})",
+            worst_idx + 1
+        ))
+        .trigger(
+            button("Worst Spike")
+                .variant(ButtonVariant::Ghost)
+                .on_click(clone!([state => s], move || {
+                    s.select_frame_index(worst_idx);
+                }))
+                .build(),
+        )
+        .build(),
+    );
+    items.push(
+        Tooltip::new("Show or hide rolling-median baseline ghost rail on flamegraph spans")
+            .trigger(
+                button(if show_ghost {
+                    "Ghost: On"
+                } else {
+                    "Ghost: Off"
+                })
+                .variant(ButtonVariant::Ghost)
+                .active(show_ghost)
+                .on_click(clone!([state => s], move || {
+                    s.show_baseline_ghost.set(!s.show_baseline_ghost.get());
+                }))
+                .build()
+                .a11y_checked(show_ghost),
+            )
+            .build(),
+    );
+    items.push(
+        Tooltip::new("Download or write this capture as a compact binary .lumina-trace file")
+            .trigger(
+                button("Save .lumina-trace")
+                    .variant(ButtonVariant::Secondary)
+                    .on_click(clone!([state => s], move || {
+                        let bytes = s
+                            .session
+                            .borrow()
+                            .as_ref()
+                            .map(|sess| sess.capture().encode_bytes());
+                        let Some(bytes) = bytes else {
+                            return;
+                        };
+                        let cb = s.callbacks.borrow().on_save_trace.clone();
+                        let outcome = match cb {
+                            Some(f) => f(&bytes),
+                            None => default_save_file("lumina-trace", "lumina-trace", &bytes),
+                        };
+                        match outcome {
+                            Ok(msg) => s.status_note.set(Some(msg)),
+                            Err(err) => s.status_note.set(Some(format!("Save failed: {err}"))),
+                        }
+                    }))
+                    .build(),
+            )
+            .build(),
+    );
+    items.push(
+        Tooltip::new("Export CPU spans, GPU passes, and counters as Perfetto / Chrome Trace JSON")
+            .trigger(
+                button("Export Perfetto JSON")
+                    .variant(ButtonVariant::Ghost)
+                    .on_click(clone!([state => s], move || {
+                        let json = s
+                            .session
+                            .borrow()
+                            .as_ref()
+                            .map(export_chrome_trace_json);
+                        let Some(json) = json else {
+                            return;
+                        };
+                        let cb = s.callbacks.borrow().on_export_json.clone();
+                        let outcome = match cb {
+                            Some(f) => f(&json),
+                            None => default_save_file("lumina-trace", "json", json.as_bytes()),
+                        };
+                        match outcome {
+                            Ok(msg) => s.status_note.set(Some(msg)),
+                            Err(err) => s.status_note.set(Some(format!("Export failed: {err}"))),
+                        }
+                    }))
+                    .build(),
+            )
+            .build(),
+    );
+
+    if show_close {
+        items.push(
+            Tooltip::new("Close Trace Scope and resume live flight-recorder capture")
+                .shortcut("Esc")
+                .trigger(
+                    button("Resume")
+                        .variant(ButtonVariant::Primary)
+                        .on_click(clone!([state => s], move || s.visible.set(false)))
+                        .build(),
+                )
+                .build(),
+        );
+    }
+
+    hstack(items)
+        .gap(Space::Xs)
+        .padding(Space::Sm)
+        .build()
+        .with_style(|s| {
+            s.background(colors.surface_elevated)
+                .align(AlignItems::Center)
+                .flex_shrink(0.0)
+                .min_width(0.0)
+                .cursor(CursorStyle::Default)
+        })
+        .on_pointer_down(|_| EventResult::Consume)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn default_save_file(prefix: &str, ext: &str, bytes: &[u8]) -> Result<String, String> {
+    let ts = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let path = format!("{prefix}-{ts}.{ext}");
+    std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    Ok(format!("Saved {path} ({} bytes)", bytes.len()))
+}
+
+#[cfg(target_arch = "wasm32")]
+fn default_save_file(_prefix: &str, _ext: &str, bytes: &[u8]) -> Result<String, String> {
+    Ok(format!(
+        "Prepared {} bytes (register TraceScopeCallbacks for browser download)",
+        bytes.len()
+    ))
+}
+
+/// Formats microseconds concisely for labels and flamegraph bars.
+pub(super) fn format_us(us: u64) -> String {
+    if us >= 1_000 {
+        format!("{:.2} ms", us as f64 / 1000.0)
+    } else {
+        format!("{us} µs")
+    }
+}

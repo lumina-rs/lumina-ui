@@ -484,6 +484,13 @@ claude mcp add lumina -- lumina-mcp   # or add `{"mcpServers":{"lumina":{"comman
 
 For **browser (`wasm32`)** builds, `--features devtools` wires `lumina-devtools`'s reverse-connect `WasmDevToolsClient`, which dials out to Lumina Builder's **Listen for Browser** mode or `lumina-mcp`'s `listen` tool (`ws://127.0.0.1:9229` by default, configurable via `AppBuilder::devtools_url(...)`, `AppBuilder::devtools_port(...)`, or `?devtools=<port|url|off>` in the page URL) with full input replay, continuity checks, async swapchain screenshots, and automatic reconnect across page reloads.
 
+## Visual Trace Debugging (`trace-capture` / `trace-viewer`)
+
+Enable `--features trace-viewer` (off by default to keep release binaries lean) to embed the 5-lens **Trace Scope** flight-recorder inspector directly in any `lumina-ui` app with zero boilerplate:
+
+- Press **`F10`** to freeze the rolling 16 MiB binary ring buffer first (preventing observer-effect distortion) and inspect the captured frames across a Frame Filmstrip with anomaly pins, CPU/GPU Flamegraph with rolling-median ghost diffs, Spatial Wireframe Heatmap (damage rects, diff churn, render cost), State-Machine Swimlanes, and Resource/Batching counters — including any `tracing` spans emitted by your own app code.
+- Use `--features trace-capture` alone (zero WebSocket/`tokio` dependencies) with `F10` or `LUMINA_TRACE_OUT=capture.lumina-trace` (and `LUMINA_TRACE_RING_MB` / `AppBuilder::trace_ring_mb`) to dump `.lumina-trace` files for offline inspection in Lumina Builder Live Connect or Perfetto JSON export.
+
 ## Embedded Support
 
 Lumina UI supports Linux-based embedded systems with careful feature gating:

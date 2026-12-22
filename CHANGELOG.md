@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Transparent window support (`AppBuilder::transparent(bool)`):** configures both the OS window (`WindowAttributes::with_transparent`) and `lumina::RendererConfig::transparent`, defaults unset backgrounds to `Color::TRANSPARENT`, preserves explicit background alpha, and mirrors the transparent mode into headless `--snap` sessions.
+- **Built-in binary trace flight recorder & 5-lens `TraceScopePanel` (`trace-capture` and `trace-viewer` opt-in features):**
+  - `trace-capture` installs `lumina-devtools`'s zero-WS `TraceRingLayer` alongside the default `WARN` stdout filter in `App::run()`, enters the canonical `lumina.frame` root span per redraw, captures periodic layout wireframe keyframes, and adds `AppBuilder::trace_ring_mb(usize)` + `F10` / `LUMINA_TRACE_OUT` dump support with zero release-binary impact when disabled.
+  - `trace-viewer` adds the reusable `lumina_ui::tools::TraceScopePanel` (Frame Filmstrip + Anomaly Pins, CPU/GPU Flamegraph with rolling-median ghost diff, Spatial Wireframe Heatmap, State-Machine Swimlanes, and Resource/Batching Counters) plus a freeze-first `F10` in-app overlay so downstream apps can inspect captured frames—including their own `tracing` spans—without observer-effect distortion or external tools.
 
 ## [0.2.2] - 2026-12-21
 

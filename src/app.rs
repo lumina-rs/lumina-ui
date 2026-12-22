@@ -1227,6 +1227,10 @@ pub struct AppBuilder {
         allow(dead_code)
     )]
     devtools_url: Option<String>,
+    /// Optional flight-recorder ring buffer size in MiB (overridden by
+    /// `LUMINA_TRACE_RING_MB` on native; default 16 MiB).
+    #[cfg_attr(not(feature = "trace-capture"), allow(dead_code))]
+    trace_ring_mb: Option<usize>,
     /// What the renderer the runner creates is built with: the builder's
     /// renderer options fill it.
     renderer_config: lumina::RendererConfig,
@@ -1330,6 +1334,7 @@ impl AppBuilder {
             profiler_target_fps: None,
             devtools_port: None,
             devtools_url: None,
+            trace_ring_mb: None,
             renderer_config: {
                 let mut cfg = lumina::RendererConfig::default();
                 cfg.blend_space = lumina::BlendSpace::Srgb;
@@ -1614,6 +1619,16 @@ impl AppBuilder {
     /// ```
     pub fn devtools_url(mut self, url: impl Into<String>) -> Self {
         self.devtools_url = Some(url.into());
+        self
+    }
+
+    /// Sets the in-memory ring buffer budget (in MiB, minimum 1) for the
+    /// built-in binary trace flight recorder (`F10` / `LUMINA_TRACE_OUT`).
+    ///
+    /// Has no effect when built without the `trace-capture` (or `trace-viewer`)
+    /// feature, so callers do not need `#[cfg]` guards on their builder chain.
+    pub fn trace_ring_mb(mut self, mb: usize) -> Self {
+        self.trace_ring_mb = Some(mb.max(1));
         self
     }
 
@@ -2056,6 +2071,7 @@ impl AppBuilder {
     pub fn run(self) -> Result<(), AppRunError> {
         #[cfg(all(
             not(feature = "devtools"),
+            not(feature = "trace-capture"),
             not(target_arch = "wasm32"),
             not(target_os = "android"),
             not(target_os = "ios")
@@ -2116,6 +2132,68 @@ impl AppBuilder {
     }
 
     fn run_with_event_loop(self, event_loop: EventLoop<()>) -> Result<(), AppRunError> {
+        #[cfg(feature = "trace-capture")]
+        let trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle> = {
+            let mut ring_cfg = lumina_devtools::trace::TraceRingConfig::default()
+                .with_app_name(self.title.clone());
+            if let Some(fps) = self.profiler_target_fps {
+                ring_cfg = ring_cfg.with_target_fps(fps);
+            }
+            let mb_override = {
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    std::env::var("LUMINA_TRACE_RING_MB")
+                        .ok()
+                        .and_then(|s| s.parse::<usize>().ok())
+                        .or(self.trace_ring_mb)
+                }
+                #[cfg(target_arch = "wasm32")]
+                {
+                    self.trace_ring_mb
+                }
+            };
+            if let Some(mb) = mb_override {
+                ring_cfg = ring_cfg.with_ring_mb(mb);
+            }
+
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+            ))]
+            {
+                let _ = ring_cfg;
+                None
+            }
+            #[cfg(not(all(
+                feature = "devtools",
+                not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+            )))]
+            {
+                #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+                {
+                    use std::str::FromStr;
+                    use tracing_subscriber::filter::{LevelFilter, Targets};
+                    use tracing_subscriber::prelude::*;
+
+                    let (ring_layer, handle) =
+                        lumina_devtools::trace::TraceRingLayer::new(ring_cfg);
+                    let filter = std::env::var("RUST_LOG")
+                        .ok()
+                        .and_then(|s| Targets::from_str(&s).ok())
+                        .unwrap_or_else(|| Targets::new().with_default(LevelFilter::WARN));
+                    let _ = tracing_subscriber::registry()
+                        .with(ring_layer)
+                        .with(tracing_subscriber::fmt::layer().with_filter(filter))
+                        .try_init();
+                    Some(handle)
+                }
+                #[cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))]
+                {
+                    lumina_devtools::trace::install_flight_recorder(ring_cfg).ok()
+                }
+            }
+        };
+
         let build_fn = Rc::new(RefCell::new(self.build_fn.ok_or(AppRunError::NotBuilt)?));
         if self.continuous_redraw {
             event_loop.set_control_flow(ControlFlow::Poll);
@@ -2278,6 +2356,10 @@ impl AppBuilder {
             },
             #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
             profiler_target_fps_override: self.profiler_target_fps.is_some(),
+            #[cfg(feature = "trace-capture")]
+            trace_recorder,
+            #[cfg(feature = "trace-viewer")]
+            trace_scope_panel: crate::tools::TraceScopePanel::new(),
             #[cfg(target_os = "macos")]
             macos_app_menu: None,
             #[cfg(target_arch = "wasm32")]
@@ -2291,6 +2373,14 @@ impl AppBuilder {
             let mut runner = runner;
             let run_result = event_loop.run_app(&mut runner);
             lumina::set_task_waker(None);
+            #[cfg(feature = "trace-capture")]
+            if let Ok(path) = std::env::var("LUMINA_TRACE_OUT")
+                && !path.is_empty()
+                && let Some(ref recorder) = runner.trace_recorder
+                && let Err(err) = recorder.dump_to_file(&path)
+            {
+                eprintln!("Failed to dump lumina trace to {path}: {err}");
+            }
             run_result?;
             // A fatal error inside a winit callback (renderer init) can't
             // propagate out of `run_app`; the callback stashes it here and
@@ -2511,6 +2601,10 @@ struct RunnerState {
     profiler_panel: crate::tools::ProfilerPanel,
     #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
     profiler_target_fps_override: bool,
+    #[cfg(feature = "trace-capture")]
+    trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
+    #[cfg(feature = "trace-viewer")]
+    trace_scope_panel: crate::tools::TraceScopePanel,
 
     #[cfg(target_os = "macos")]
     macos_app_menu: Option<macos_menu::MacOsAppMenu>,
@@ -2668,6 +2762,49 @@ impl RunnerState {
                     f(key, pressed, mods);
                 }
                 self.profiler_panel.toggle();
+                return;
+            }
+            // F10 toggles frozen Trace Scope overlay (trace-viewer) or dumps
+            // the flight recorder ring directly to disk (trace-capture).
+            #[cfg(feature = "trace-viewer")]
+            if key == Key::F10 {
+                for f in &mut self.key_event_fns {
+                    f(key, pressed, mods);
+                }
+                if let Some(ref recorder) = self.trace_recorder {
+                    self.trace_scope_panel.toggle_frozen(recorder);
+                    self.pacer.activity().request_frame();
+                }
+                return;
+            }
+            #[cfg(feature = "trace-viewer")]
+            if key == Key::Escape && self.trace_scope_panel.is_visible() {
+                self.trace_scope_panel.close();
+                self.pacer.activity().request_frame();
+                return;
+            }
+            #[cfg(all(
+                feature = "trace-capture",
+                not(feature = "trace-viewer"),
+                not(target_arch = "wasm32")
+            ))]
+            if key == Key::F10 {
+                for f in &mut self.key_event_fns {
+                    f(key, pressed, mods);
+                }
+                if let Some(ref recorder) = self.trace_recorder {
+                    let path = std::env::var("LUMINA_TRACE_OUT").unwrap_or_else(|_| {
+                        let ts = std::time::SystemTime::now()
+                            .duration_since(std::time::UNIX_EPOCH)
+                            .map(|d| d.as_secs())
+                            .unwrap_or(0);
+                        format!("lumina-trace-{ts}.lumina-trace")
+                    });
+                    match recorder.dump_to_file(&path) {
+                        Ok(n) => eprintln!("Lumina trace dumped to {path} ({n} bytes)"),
+                        Err(err) => eprintln!("Failed to dump lumina trace to {path}: {err}"),
+                    }
+                }
                 return;
             }
         }
@@ -3125,6 +3262,12 @@ impl RunnerState {
                             }
                         });
                     }
+                    #[cfg(feature = "trace-capture")]
+                    if let Some(recorder) = dt.trace_recorder() {
+                        recorder.set_app_name(self.title.clone());
+                        recorder.set_armed(true);
+                        self.trace_recorder = Some(recorder);
+                    }
                     self.devtools = Some(dt);
                 }
                 Err(e) => eprintln!("Failed to start devtools server: {e}"),
@@ -3152,6 +3295,12 @@ impl RunnerState {
                                 *slot = Some(capture.clone());
                             }
                         });
+                    }
+                    #[cfg(feature = "trace-capture")]
+                    if let Some(recorder) = dt.trace_recorder() {
+                        recorder.set_app_name(self.title.clone());
+                        recorder.set_armed(true);
+                        self.trace_recorder = Some(recorder);
                     }
                     self.devtools = Some(dt);
                 }
@@ -3721,6 +3870,19 @@ impl winit::application::ApplicationHandler for RunnerState {
                     }
                 }
 
+                // Open the canonical root `lumina.frame` tracing span covering
+                // rebuild, tick, layout, and render so flight-recorder dumps
+                // correlate every engine/UI/user span under one frame boundary.
+                let _trace_frame_span = self.renderer.as_ref().map(|r| {
+                    let (rw, rh) = r.size();
+                    lumina::trace_frame_span(
+                        r.compositor().frame_number(),
+                        rw.max(0.0) as u32,
+                        rh.max(0.0) as u32,
+                    )
+                    .entered()
+                });
+
                 // Start profiler wall-clock timing before rebuild/tick/layout so
                 // FrameProfile::wall_time_us and budget percentages cover the
                 // full frame (Renderer::frame excludes passive vsync wait).
@@ -3769,6 +3931,11 @@ impl winit::application::ApplicationHandler for RunnerState {
                 if let (Some(renderer), Some(tree)) = (&self.renderer, &mut self.view_tree) {
                     self.profiler_panel
                         .update(tree, renderer.compositor().profiler());
+                }
+
+                #[cfg(feature = "trace-viewer")]
+                if let Some(tree) = &mut self.view_tree {
+                    self.trace_scope_panel.update(tree);
                 }
 
                 // Reset engine timing after an idle period — or after the
@@ -3950,6 +4117,14 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "profiler")]
                 let layout_dur = layout_start.elapsed();
+
+                #[cfg(feature = "trace-capture")]
+                if let Some(ref recorder) = self.trace_recorder
+                    && recorder.is_armed()
+                    && (self.needs_rebuild.get() || renderer.compositor().frame_number() % 15 == 0)
+                {
+                    recorder.record_wireframe(tree);
+                }
 
                 // Record app-level phase timings into the profiler's span
                 // collector. These are drained alongside compositor spans

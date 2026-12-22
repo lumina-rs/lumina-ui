@@ -275,9 +275,13 @@ pub use overlay::{
 #[cfg(all(feature = "overlays", feature = "toast"))]
 pub use overlay::{ToastLayerExt, ToastStackRegistration};
 
-// Developer tools (visual inspector panel, performance profiler)
-#[cfg(any(feature = "inspector", feature = "profiler"))]
+// Developer tools (visual inspector panel, performance profiler, trace scope)
+#[cfg(any(feature = "inspector", feature = "profiler", feature = "trace-viewer"))]
 pub mod tools;
+#[cfg(feature = "trace-capture")]
+pub use lumina_devtools::trace::{
+    TraceCapture, TraceError, TraceRecorderHandle, TraceRingConfig, TraceRingLayer, TraceSession,
+};
 #[cfg(any(feature = "inspector", feature = "profiler"))]
 pub use tools::DockSide;
 #[cfg(feature = "profiler")]
@@ -287,6 +291,8 @@ pub use tools::{ElementInfo, InspectorPanel, PropertyEdit};
 #[doc(hidden)]
 #[cfg(all(feature = "profiler", feature = "testing"))]
 pub use tools::{FrameDetail, ProfileSnapshot, TimelineBar};
+#[cfg(feature = "trace-viewer")]
+pub use tools::{TraceScopeCallbacks, TraceScopePanel, WireframeLayer};
 
 // Extractable example scenes for headless smoke testing
 #[doc(hidden)]

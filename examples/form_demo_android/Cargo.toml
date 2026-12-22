@@ -20,7 +20,7 @@ lumina-ui = { path = "../..", features = ["example-scenes"] }
 # lumina-ui already depends on lumina; this direct dependency switches on the
 # Vulkan backend (feature unification), matching form_demo_web's `webgpu`.
 # Swap `vulkan` for `gles` on older devices without Vulkan 1.1 drivers.
-lumina = { package = "lumina-engine", version = "0.2", features = ["vulkan", "color-fonts"] }
+lumina = { package = "lumina-engine", version = "0.2.2", features = ["vulkan", "color-fonts"] }
 # Forward `tracing` events from lumina / lumina-ui / wgpu / winit to Android
 # logcat via the `log` facade so startup warnings and surface lifecycle logs
 # are visible in `adb logcat`.

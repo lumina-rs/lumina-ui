@@ -55,6 +55,11 @@ pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 
+# DevTools transport + lightweight binary flight-recorder trace capture.
+# Default features stay off so `trace-capture` pulls zero WebSocket/tokio deps,
+# while `devtools` activates `auto-transport` + `debug-overlay`.
+lumina-devtools = { version = "0.2.2", optional = true, default-features = false }
+
 # Theme serialization (TOML and JSON, behind the `serde` feature)
 serde = { version = "1.0", features = ["derive"], optional = true }
 serde_json = { version = "1.0", optional = true }
@@ -75,12 +80,6 @@ pollster = { version = "1.0.1", optional = true }
 [target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
 tracing-subscriber = { version = "0.3", optional = true, default-features = false, features = ["fmt", "tracing-log"] }
 
-# DevTools WebSocket server for remote inspection (feature-gated)
-lumina-devtools = { version = "0.2.1", optional = true, default-features = false, features = [
-  "websocket",
-  "debug-overlay",
-] }
-
 # macOS default application menu — replaces winit's built-in menu so
 # Quit / ⌘Q routes through `request_close()` and `on_close` instead of
 # AppKit's direct `terminate:`. Only muda's safe API is used.
@@ -89,10 +88,6 @@ muda = { version = "0.17", default-features = false, optional = true }
 
 # Web app runner dependencies (wasm32 only)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-lumina-devtools = { version = "0.2.1", optional = true, default-features = false, features = [
-  "wasm-websocket",
-  "debug-overlay",
-] }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1.7"
@@ -243,7 +238,14 @@ embedded = ["lumina/embedded"]
 
 # DevTools WebSocket server for remote inspection by MCP agents and external tools
 # Enables DevToolsServer embedding in examples (broadcast_snapshot, process_commands, tracing)
-devtools = ["lumina/devtools", "lumina/debug-overlay", "lumina/png", "dep:lumina-devtools"]
+devtools = [
+  "lumina/devtools",
+  "lumina/debug-overlay",
+  "lumina/png",
+  "dep:lumina-devtools",
+  "lumina-devtools/auto-transport",
+  "lumina-devtools/debug-overlay",
+]
 
 # Visual inspector panel — interactive element tree, tabbed properties, search, live editing
 # Wraps lumina's core Inspector (Tier 1) with lumina-ui widgets (Tier 2)
@@ -252,6 +254,14 @@ inspector = ["lumina/devtools"]
 # Performance profiler panel — frame timeline, CPU/GPU breakdown, resource gauges
 # Wraps lumina's Profiler (Stage 1) with a rich visualization panel (Stage 2)
 profiler = ["lumina/profiler", "lumina-devtools?/gpu-profiler"]
+
+# Binary flight-recorder trace capture (F10 / LUMINA_TRACE_OUT -> .lumina-trace)
+# Zero WebSocket or tokio dependencies; off by default to keep release binaries lean.
+trace-capture = ["dep:lumina-devtools", "lumina-devtools/trace-capture"]
+
+# Visual 5-lens Trace Scope overlay & reusable `TraceScopePanel` workspace widget
+# (F10 freezes the flight recorder first so the viewer never pollutes captured timings).
+trace-viewer = ["trace-capture", "overlays"]
 
 # =============================================================================
 # Testing Features
@@ -284,6 +294,14 @@ example-scenes = ["overlays", "toast", "svg", "raster-images-extra", "file-dialo
 
 # The examples that build on `example_scenes`. The rest are discovered and
 # need no entry; these are here only to carry the feature they read.
+[[test]]
+name = "trace_scope_panel"
+required-features = ["trace-viewer"]
+
+[[example]]
+name = "trace_scope_demo"
+required-features = ["trace-viewer"]
+
 [[example]]
 name = "component_os_shell"
 required-features = ["example-scenes"]

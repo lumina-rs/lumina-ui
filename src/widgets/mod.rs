@@ -562,7 +562,7 @@ mod disclosure_group;
 pub mod drag;
 mod empty_state;
 mod error_state;
-mod focus;
+pub(crate) mod focus;
 mod icon;
 mod image;
 mod interactive_surface;
