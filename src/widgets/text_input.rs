@@ -599,6 +599,7 @@ pub(crate) struct TextInputThemeData {
     density_scale: f32,
     focus_style: FocusIndicatorStyle,
     touch_chrome: TouchChromeTheme,
+    monospace_font_family: String,
 }
 
 impl TextInputThemeData {
@@ -637,6 +638,7 @@ impl TextInputThemeData {
             density_scale: density.scale,
             focus_style: fr.style,
             touch_chrome: TouchChromeTheme::from_theme(theme),
+            monospace_font_family: theme.monospace_font_family().to_string(),
         }
     }
 }
@@ -695,6 +697,8 @@ pub struct TextInput {
     #[cfg(feature = "overlays")]
     on_backspace_empty: Option<Rc<dyn Fn() + 'static>>,
     size: Option<ControlSize>,
+    use_monospace: bool,
+    font_features: Option<lumina::FontFeatures>,
 }
 
 impl TextInput {
@@ -729,7 +733,26 @@ impl TextInput {
             #[cfg(feature = "overlays")]
             on_backspace_empty: None,
             size: None,
+            use_monospace: false,
+            font_features: None,
         }
+    }
+
+    /// Uses the theme's [`monospace_font_family`](Theme::monospace_font_family)
+    /// for the field's text and placeholder.
+    pub fn monospace(mut self) -> Self {
+        self.use_monospace = true;
+        self
+    }
+
+    /// Sets OpenType font features on the field's text (merged tag-by-tag on
+    /// top of theme and font-family defaults).
+    pub fn font_features(mut self, features: lumina::FontFeatures) -> Self {
+        self.font_features = Some(match self.font_features {
+            Some(existing) => existing.merged_with(&features),
+            None => features,
+        });
+        self
     }
 
     /// Overrides the ambient [`ControlSize`] for this text input.
@@ -1178,6 +1201,19 @@ impl TextInput {
             .text_color(text_col)
             .flex_shrink(0.0)
             .pointer_events(false);
+        let mono_family = self
+            .use_monospace
+            .then_some(td.monospace_font_family.as_str());
+        let field_features = self.font_features.as_ref();
+        let decorate_text = |mut view: View| -> View {
+            if let Some(fam) = mono_family {
+                view = view.font_family(fam);
+            }
+            if let Some(feats) = field_features {
+                view = view.font_features(feats.clone());
+            }
+            view
+        };
 
         // Declarative cursor/selection: the compositor renders them using
         // real text metrics from the shaped buffer — no text splitting needed.
@@ -1189,14 +1225,14 @@ impl TextInput {
             } else {
                 td.placeholder_color
             };
-            vec![
+            vec![decorate_text(
                 View::new()
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
                     .typography(font)
                     .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
-            ]
+            )]
         } else if show_placeholder && focused {
             // The caret sits on the field's text, which is empty: the edit
             // node is what the platform's text input mirrors and hit-tests,
@@ -1223,18 +1259,22 @@ impl TextInput {
                 None
             };
             vec![
-                View::new()
-                    .key(format!("{}-text", key))
-                    .text("")
-                    .typography(font)
-                    .text_edit_info(edit_info)
-                    .style(text_style.clone()),
-                View::new()
-                    .text(&placeholder)
-                    .text_overflow(TextOverflow::Clip)
-                    .typography(font)
-                    .a11y_hidden(true)
-                    .style(Style::new().text_color(ph_color).pointer_events(false)),
+                decorate_text(
+                    View::new()
+                        .key(format!("{}-text", key))
+                        .text("")
+                        .typography(font)
+                        .text_edit_info(edit_info)
+                        .style(text_style.clone()),
+                ),
+                decorate_text(
+                    View::new()
+                        .text(&placeholder)
+                        .text_overflow(TextOverflow::Clip)
+                        .typography(font)
+                        .a11y_hidden(true)
+                        .style(Style::new().text_color(ph_color).pointer_events(false)),
+                ),
             ]
         } else {
             let edit_info = field_edit_info(
@@ -1265,13 +1305,15 @@ impl TextInput {
                 ),
             };
 
-            let mut text_view = View::new()
-                .key(format!("{}-text", key))
-                .text(shown)
-                .text_overflow(TextOverflow::Clip)
-                .typography(font)
-                .text_edit_info(Some(edit_info))
-                .style(text_style.clone());
+            let mut text_view = decorate_text(
+                View::new()
+                    .key(format!("{}-text", key))
+                    .text(shown)
+                    .text_overflow(TextOverflow::Clip)
+                    .typography(font)
+                    .text_edit_info(Some(edit_info))
+                    .style(text_style.clone()),
+            );
             if !display_spans.is_empty() {
                 text_view = text_view.text_spans(display_spans);
             }

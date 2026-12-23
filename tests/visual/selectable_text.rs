@@ -206,3 +206,65 @@ fn selectable_text_selection_highlight_respects_themes() {
         );
     }
 }
+
+/// Verifies that pointer drag selection on a heavily tracked selectable label
+/// hits the real shaped tracked glyph positions (not unspaced positions) and
+/// paints a selection highlight spanning the tracked range.
+#[test]
+fn tracked_selectable_label_hit_test_and_selection_follow_letter_spacing() {
+    const W: u32 = 460;
+    const H: u32 = 120;
+    const TEXT: &str = "ABCDEFGHIJ";
+
+    let state = SelectableTextState::new();
+    let state_b = state.clone();
+    let mut h = TestHarness::with_config(TestConfig::new(W, H).gpu(true), move || {
+        vstack([
+            label(TEXT).key("untracked-ref").font_size(20.0).build(),
+            label(TEXT)
+                .key("tracked-sel")
+                .font_size(20.0)
+                .letter_spacing(6.0)
+                .selection_state(&state_b)
+                .build(),
+        ])
+        .align(lumina::AlignItems::Start)
+        .padding(Space::Lg)
+        .build()
+        .with_style(|s| s.width(W as f32).height(H as f32))
+    })
+    .expect("gpu harness");
+
+    let baseline = h.render().expect("render baseline");
+    let ref_node = h.find(&by_key("untracked-ref")).expect("untracked-ref");
+    let node = h.find(&by_key("tracked-sel")).expect("tracked-sel");
+    let b = node.bounds;
+    assert!(
+        b.width - ref_node.bounds.width >= 50.0,
+        "10 chars with +6px tracking must widen hugging layout by ~60px (ref={:.1}, tracked={:.1})",
+        ref_node.bounds.width,
+        b.width
+    );
+    let y = b.y + b.height * 0.5;
+
+    // Dragging from ~30% to ~75% of the hugging tracked width should select a
+    // strict interior slice (neither empty nor snapped to the end from unspaced x).
+    h.drag((b.x + b.width * 0.30, y), (b.x + b.width * 0.75, y), 4)
+        .expect("drag tracked label");
+
+    let (start, end) = state
+        .selection_untracked()
+        .expect("drag over tracked label must produce a selection");
+    assert!(
+        start >= 2 && end < TEXT.len() && end - start >= 3,
+        "tracked drag should land inside interior glyphs, got {start}..{end} on width={:.1}",
+        b.width
+    );
+
+    let after = h.render().expect("render after tracked drag");
+    assert!(
+        h.compare_renders("tracked_selectable_label", &after, &baseline, Fuzz::EXACT)
+            .is_err(),
+        "selection highlight on tracked label must visibly change pixels"
+    );
+}

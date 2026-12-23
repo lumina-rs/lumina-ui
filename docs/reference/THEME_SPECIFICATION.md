@@ -56,6 +56,8 @@ pub trait Theme {
 
     // Convenience (with defaults)
     fn font_family(&self) -> &str;
+    fn monospace_font_family(&self) -> &str;             // system_monospace_font_family() ("monospace")
+    fn font_features(&self) -> Option<FontFeatures>;     // None (use family defaults unchanged)
     fn text_style(&self, tier: TextTier) -> TextMetrics;  // tokens().text(tier)
     fn space(&self, step: Space) -> f32;                 // step.resolve(spacing(), &density())
     fn tokens(&self) -> DesignTokens;                    // scales, ramp, density, motion as lumina's bundle
@@ -472,7 +474,7 @@ Defaulted on `Theme::markdown()` and serialized under `[markdown]` in `ThemeConf
 | `heading_tiers` | `[Title, Subtitle, Heading, Subheading, Callout, Caption]` | H1–H6 mapped to `TypeRamp` / `TextTier` |
 | `heading_divider_max_level` | `1` | Draws a subtle bottom divider for headings `<=` level (0 disables) |
 | `body_text` / `code_text` / `table_header_text` | `Body` / `Callout` / `Body` | Text tiers for prose, code, and table headers |
-| `code_font_family` | `None` | Falls back to `system_monospace_font_family()` (`"monospace"`) |
+| `code_font_family` | `None` | Falls back to `theme.monospace_font_family()` (`"monospace"` by default) |
 | `block_gap` / `list_item_gap` / `list_indent` | `None` / `None` / `20.0` | Block & list vertical rhythm (`None` → `spacing.md` / `spacing.xs`) |
 | `link_color` / `link_underline` | `None` / `true` | `None` → `colors.primary` |
 | `inline_code_color` / `inline_code_background` | `None` / `None` | `None` → `colors.text` on tinted `colors.surface` |

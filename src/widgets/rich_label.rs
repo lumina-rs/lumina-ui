@@ -20,9 +20,9 @@
 
 use std::rc::Rc;
 
-use lumina::{Color, RichText, Role, Style, TextOverflow, View};
+use lumina::{Color, FontFeatures, FontWeight, RichText, Role, Style, TextOverflow, View};
 
-use crate::theme::{FocusRingTheme, TextMetrics, TextTier, Theme, ThemeContext};
+use crate::theme::{DesignTokens, FocusRingTheme, StyledText, TextTier, Theme, ThemeContext};
 use crate::widgets::selectable_text::{
     SelectableText, SelectableTextConfig, SelectableTextState, build_selectable_text_view,
 };
@@ -34,7 +34,10 @@ use crate::widgets::selectable_text::{
 /// Resolved theme defaults for rich text rendering.
 #[derive(Debug, Clone)]
 struct RichLabelThemeData {
-    font: TextMetrics,
+    tokens: DesignTokens,
+    font_family: String,
+    monospace_font_family: String,
+    font_features: Option<FontFeatures>,
     text_color: Color,
     secondary_color: Color,
     selection_color: Color,
@@ -47,7 +50,10 @@ impl RichLabelThemeData {
         let label = theme.label();
         let colors = theme.colors();
         Self {
-            font: theme.text_style(TextTier::Body),
+            tokens: theme.tokens(),
+            font_family: theme.font_family().to_string(),
+            monospace_font_family: theme.monospace_font_family().to_string(),
+            font_features: theme.font_features(),
             text_color: label.color.unwrap_or(colors.text),
             secondary_color: label.secondary_color.unwrap_or(colors.text_secondary),
             selection_color: theme
@@ -76,10 +82,16 @@ enum RichLabelColorRole {
 /// [`.build()`](RichLabel::build) to produce a [`View`].
 pub struct RichLabel {
     content: RichText,
+    tier: TextTier,
     font_size: Option<f32>,
     color: Option<Color>,
     color_role: Option<RichLabelColorRole>,
     line_height: Option<f32>,
+    letter_spacing: Option<f32>,
+    weight: Option<FontWeight>,
+    font_family: Option<String>,
+    use_monospace: bool,
+    font_features: Option<FontFeatures>,
     overflow: TextOverflow,
     selectable: bool,
     key: Option<String>,
@@ -90,10 +102,16 @@ impl RichLabel {
     fn new(content: RichText) -> Self {
         Self {
             content,
+            tier: TextTier::Body,
             font_size: None,
             color: None,
             color_role: None,
             line_height: None,
+            letter_spacing: None,
+            weight: None,
+            font_family: None,
+            use_monospace: false,
+            font_features: None,
             overflow: TextOverflow::Wrap { max_lines: None },
             selectable: false,
             key: None,
@@ -110,15 +128,18 @@ impl RichLabel {
         self
     }
 
-    /// Styles the label as a tier of the theme's type ramp — size, weight and
-    /// leading together — which spans then override individually.
+    /// Styles the label as a tier of the theme's type ramp — size, weight,
+    /// leading, and tracking together — which spans then override individually.
     ///
-    /// A later [`font_size`](Self::font_size) still wins and keeps the tier's
-    /// leading ratio.
+    /// Later [`font_size`](Self::font_size), [`line_height`](Self::line_height),
+    /// and [`letter_spacing`](Self::letter_spacing) calls still win; a changed
+    /// size keeps the tier's leading ratio.
     pub fn tier(mut self, tier: TextTier) -> Self {
-        let style = ThemeContext::current_theme().text_style(tier);
-        self.font_size = Some(style.size);
-        self.line_height = Some(style.line_height);
+        self.tier = tier;
+        self.font_size = None;
+        self.line_height = None;
+        self.letter_spacing = None;
+        self.weight = None;
         self
     }
 
@@ -158,6 +179,34 @@ impl RichLabel {
     pub fn line_height(mut self, height: f32) -> Self {
         self.line_height = Some(height);
         self
+    }
+
+    /// Sets run-level letter spacing (tracking) in logical pixels.
+    pub fn letter_spacing(mut self, spacing: f32) -> Self {
+        self.letter_spacing = Some(spacing);
+        self
+    }
+
+    /// Uses the theme's [`monospace_font_family`](Theme::monospace_font_family).
+    pub fn monospace(mut self) -> Self {
+        self.use_monospace = true;
+        self.font_family = None;
+        self
+    }
+
+    /// Sets OpenType font features on the run (merged tag-by-tag on top of
+    /// theme and font-family defaults; spans override individual tags).
+    pub fn font_features(mut self, features: FontFeatures) -> Self {
+        self.font_features = Some(match self.font_features {
+            Some(existing) => existing.merged_with(&features),
+            None => features,
+        });
+        self
+    }
+
+    /// Enables tabular (fixed-width) numerals (`tnum`).
+    pub fn tabular_nums(self) -> Self {
+        self.font_features(FontFeatures::new().tabular_figures())
     }
 
     /// Sets text overflow behavior.
@@ -250,6 +299,17 @@ impl RichLabel {
         }
 
         let explicit_theme = self.theme_data.is_some();
+        let scoped_family = if self.font_family.is_none() && !self.use_monospace && !explicit_theme
+        {
+            crate::theme::scoped_font_family_override()
+        } else {
+            None
+        };
+        let scoped_features = if !explicit_theme {
+            crate::theme::scoped_font_features_override()
+        } else {
+            None
+        };
         let theme_data = self
             .theme_data
             .unwrap_or_else(|| RichLabelThemeData::from_theme(&*ThemeContext::current_theme()));
@@ -268,16 +328,88 @@ impl RichLabel {
             }
         };
 
-        let explicit_metrics =
-            if explicit_theme || self.font_size.is_some() || self.line_height.is_some() {
-                let base_size = self.font_size.unwrap_or(td.font.size);
-                let line_height = self
-                    .line_height
-                    .unwrap_or_else(|| td.font.with_size(base_size).line_height);
-                Some((base_size, line_height))
+        let tier = self.tier;
+        let font_size = self.font_size;
+        let line_height = self.line_height;
+        let letter_spacing = self.letter_spacing;
+        let weight = self.weight;
+        let resolved_family = self
+            .font_family
+            .or_else(|| self.use_monospace.then(|| td.monospace_font_family.clone()));
+        let font_features = self.font_features;
+        let explicit_tokens = explicit_theme.then_some(td.tokens);
+        let explicit_family = explicit_theme.then(|| td.font_family.clone());
+        let explicit_features =
+            explicit_theme.then(|| td.font_features.clone().unwrap_or_default());
+
+        let apply_text_props = move |mut view: View| -> View {
+            if let Some(tokens) = explicit_tokens {
+                let metrics = tokens.text(tier);
+                view = view.typography(metrics);
+                if let Some(size) = font_size {
+                    view = view.font_size(size);
+                    if line_height.is_none() {
+                        let ratio = tokens.type_scale.ramp[tier].line_height;
+                        view = view.line_height(size * ratio);
+                    }
+                }
+                if let Some(lh) = line_height {
+                    view = view.line_height(lh);
+                }
+                if let Some(w) = weight {
+                    view = view.text_weight(w);
+                }
+                if let Some(ls) = letter_spacing {
+                    view = view.letter_spacing(ls);
+                }
             } else {
-                None
-            };
+                view = view.text_tier(tier);
+                if let Some(size) = font_size {
+                    view = view.font_size(size);
+                }
+                if let Some(lh) = line_height {
+                    view = view.line_height(lh);
+                }
+                if let Some(w) = weight {
+                    view = view.text_weight(w);
+                }
+                if let Some(ls) = letter_spacing {
+                    view = view.letter_spacing(ls);
+                }
+            }
+
+            if let Some(ref fam) = resolved_family {
+                view = view.font_family(fam);
+            } else if let Some(ref fam) = explicit_family {
+                view = view.font_family(fam);
+            } else if let Some(ref fam) = scoped_family {
+                let f = fam.clone();
+                view = view.with_style(|mut s| {
+                    if s.font_family.is_none() {
+                        s.font_family = Some(f);
+                    }
+                    s
+                });
+            }
+
+            if let Some(ref feats) = explicit_features {
+                let f = feats.clone();
+                view = view.with_style(|s| s.font_features(f));
+            } else if let Some(ref feats) = scoped_features {
+                let f = feats.clone();
+                view = view.with_style(|mut s| {
+                    if s.inherited_font_features().is_none() {
+                        s = s.font_features(f);
+                    }
+                    s
+                });
+            }
+
+            if let Some(ref feats) = font_features {
+                view = view.font_features(feats.clone());
+            }
+            view
+        };
 
         if !self.selectable {
             let mut view = View::new()
@@ -285,12 +417,7 @@ impl RichLabel {
                 .text_color(base_color)
                 .text_overflow(self.overflow)
                 .style(Style::new().pointer_events(false));
-
-            if let Some((base_size, line_height)) = explicit_metrics {
-                view = view.font_size(base_size).line_height(line_height);
-            } else {
-                view = view.text_tier(TextTier::Body);
-            }
+            view = apply_text_props(view);
             if let Some(key) = self.key {
                 view = view.key(key);
             }
@@ -321,19 +448,13 @@ impl RichLabel {
                 link_hooks: None,
             },
             move || {
-                let mut view = View::new()
+                let view = View::new()
                     .rich_text(content.clone())
                     .text_color(base_color)
                     .text_overflow(overflow)
                     .role(Role::StaticText)
                     .label(plain_for_base.as_ref());
-
-                if let Some((base_size, line_height)) = explicit_metrics {
-                    view = view.font_size(base_size).line_height(line_height);
-                } else {
-                    view = view.text_tier(TextTier::Body);
-                }
-                view
+                apply_text_props(view)
             },
         )
     }
@@ -509,5 +630,39 @@ mod tests {
         assert_eq!(tc.spans[0].style.weight, Some(FontWeight::Bold));
         assert_eq!(tc.spans[1].range, 12..13);
         assert_eq!(tc.spans[1].style.color, Some(Color::hex(0xFF0000)));
+    }
+
+    #[test]
+    fn tier_preserves_weight_and_letter_spacing_with_theme_and_features() {
+        let solstice = crate::theme::SolsticeTheme::new();
+        let display = rich_label(RichText::new().text("1234"))
+            .tier(TextTier::Display)
+            .tabular_nums()
+            .monospace()
+            .theme(&solstice)
+            .build();
+        let tc = display.text_content().expect("text content");
+        let expected = solstice.text_style(TextTier::Display);
+        assert_eq!(tc.font_size, expected.size);
+        assert_eq!(tc.line_height, expected.line_height);
+        assert_eq!(tc.weight, Some(expected.weight));
+        assert_eq!(tc.letter_spacing, expected.letter_spacing);
+        assert!(
+            tc.letter_spacing < 0.0,
+            "Solstice Display has negative tracking"
+        );
+        assert_eq!(
+            tc.font_family.as_deref(),
+            Some(solstice.monospace_font_family())
+        );
+        assert_eq!(
+            tc.font_features,
+            Some(FontFeatures::new().tabular_figures())
+        );
+
+        let tracked = rich_label(RichText::new().text("WIDE"))
+            .letter_spacing(3.0)
+            .build();
+        assert_eq!(tracked.text_content().expect("tc").letter_spacing, 3.0);
     }
 }

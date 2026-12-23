@@ -1168,6 +1168,7 @@ impl Calendar {
                     .text(format!("{}", date.day()))
                     .typography(cs.day_font)
                     .text_weight(weight)
+                    .font_features(lumina::FontFeatures::new().tabular_figures())
                     .text_color(text_color)
                     .text_align(TextAlign::Center)
                     .style(Style::new().pointer_events(false))
@@ -1642,6 +1643,7 @@ impl Calendar {
                     } else {
                         cs.day_font.weight
                     })
+                    .font_features(lumina::FontFeatures::new().tabular_figures())
                     .text_color(text_color)
                     .text_align(TextAlign::Center)
                     .style(Style::new().pointer_events(false))

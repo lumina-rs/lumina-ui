@@ -602,6 +602,21 @@ pub(crate) fn scoped_font_family_override() -> Option<Arc<str>> {
     }
 }
 
+/// Returns the active scoped theme's `font_features` override when a
+/// [`with_theme`] scope is active and its feature set differs from the outer
+/// ambient theme. Returns `Some(FontFeatures::new())` when the scoped theme
+/// clears features set on the ambient theme so outer features do not leak in.
+pub(crate) fn scoped_font_features_override() -> Option<lumina::FontFeatures> {
+    let scoped = current_scoped_theme()?;
+    let scoped_features = scoped.font_features();
+    let ambient = ThemeContext::with_current(ThemeContext::get_untracked);
+    if scoped_features != ambient.font_features() {
+        Some(scoped_features.unwrap_or_default())
+    } else {
+        None
+    }
+}
+
 /// Returns the active scoped theme's primary text color when a [`with_theme`]
 /// scope is active and its primary text color differs from the outer ambient
 /// theme (for example, a light specimen preview inside a dark app shell).
@@ -617,14 +632,19 @@ pub(crate) fn scoped_text_color_override() -> Option<Color> {
     }
 }
 
-/// Seeds inheritable theme defaults (`font_family` and `text_color`) from an
-/// active [`with_theme`] override when they differ from the outer ambient
-/// theme, leaving explicit values untouched.
+/// Seeds inheritable theme defaults (`font_family`, `font_features`, and
+/// `text_color`) from an active [`with_theme`] override when they differ from
+/// the outer ambient theme, leaving explicit values untouched.
 pub(crate) fn apply_scoped_theme_defaults(mut style: lumina::Style) -> lumina::Style {
     if style.font_family.is_none()
         && let Some(family) = scoped_font_family_override()
     {
         style.font_family = Some(family);
+    }
+    if style.inherited_font_features().is_none()
+        && let Some(features) = scoped_font_features_override()
+    {
+        style = style.font_features(features);
     }
     if style.text_color.is_none()
         && let Some(text_color) = scoped_text_color_override()
@@ -1108,23 +1128,29 @@ pub(crate) fn mix_srgb(base: Color, toward: Color, t: f32) -> Color {
     Color::srgba(mix(r0, r1), mix(g0, g1), mix(b0, b1), a)
 }
 
-/// Gives `root` the theme's default text colour and font family unless `root`
-/// sets its own.
+/// Gives `root` the theme's default text colour, font family, and OpenType font
+/// features unless `root` sets its own.
 ///
-/// Text takes its colour and font family from the nearest ancestor that sets
-/// one. Every tree lumina-ui builds (the app root, each overlay, a devtools
-/// panel) is seeded here so plain text and widgets inherit the theme without
-/// stamping `font_family` on every leaf.
+/// Text takes its colour, font family, and font features from the nearest
+/// ancestor that sets them. Every tree lumina-ui builds (the app root, each
+/// overlay, a devtools panel) is seeded here so plain text and widgets inherit
+/// the theme without stamping typography defaults on every leaf.
 #[cfg(any(feature = "app-runner", feature = "overlays", feature = "test-harness"))]
 pub(crate) fn seed_theme_defaults(root: View, theme: &dyn Theme) -> View {
     let color = theme.colors().text;
     let font_family = theme.font_family();
+    let font_features = theme.font_features();
     root.with_style(|mut s| {
         if s.text_color.is_none() {
             s.text_color = Some(color);
         }
         if s.font_family.is_none() {
             s.font_family = Some(Arc::from(font_family));
+        }
+        if s.inherited_font_features().is_none()
+            && let Some(features) = font_features
+        {
+            s = s.font_features(features);
         }
         s
     })
@@ -6627,6 +6653,27 @@ pub trait Theme {
     /// ```
     fn font_family(&self) -> &str {
         system_font_family()
+    }
+
+    /// Monospace font family name for code, badges, and `.monospace()` text.
+    ///
+    /// Defaults to [`system_monospace_font_family`] (`"monospace"`), which
+    /// resolves to the platform's installed monospace typeface. Override this
+    /// in custom themes to pair a specific monospace face (such as
+    /// `"JetBrains Mono"` or `"SF Mono"`) with the theme's UI typeface.
+    fn monospace_font_family(&self) -> &str {
+        system_monospace_font_family()
+    }
+
+    /// Optional theme-wide default OpenType font features applied to text in
+    /// this theme.
+    ///
+    /// Merged tag-by-tag on top of font-family defaults (such as Inter's
+    /// slashed zero and `cv05` tailed `l`), and overridden tag-by-tag by
+    /// per-widget `.font_features(...)` / `.tabular_nums()` or rich-text spans.
+    /// Defaults to `None` (use each font family's defaults unchanged).
+    fn font_features(&self) -> Option<lumina::FontFeatures> {
+        None
     }
 
     /// Resolved text style for a tier at this theme's density.

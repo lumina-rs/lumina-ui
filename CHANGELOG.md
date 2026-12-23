@@ -8,10 +8,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Theme typography & widget font ergonomics (`Theme::{monospace_font_family, font_features}`, `ThemeConfig::{monospace_font_family, font_features}`, `Label` / `RichLabel` / `TextInput` / `TextArea`):**
+  - Added `Theme::monospace_font_family(&self) -> &str` (defaulting to `system_monospace_font_family()`, with `MarkdownTheme::code_font_family` falling back to it) and `Theme::font_features(&self) -> Option<FontFeatures>` (defaulting to `None`, seeded on roots/overlays and isolated across `with_theme` scopes via `Style::font_features`), both serialized in `ThemeConfig` TOML/JSON.
+  - Added `.monospace()`, `.font_features(...)`, and `.tabular_nums()` (`tnum`) on `Label` and `RichLabel`, `.letter_spacing(...)` on `RichLabel`, `.monospace()` and `.font_features(...)` on `TextInput` and `TextArea`, and default `tabular_figures()` on `NumberInput` and `Calendar` day/year cells.
 - **Selectable & copyable static text (`Label::selectable`, `RichLabel::selectable`, `Markdown::selectable`, `SelectableTextState`):**
   - Added zero-boilerplate `.selectable(true)` on `label(...)`, `rich_label(...)` (upgrading its previous pointer-events-only toggle), and `markdown(...)` (headings, paragraphs, blockquotes, lists, code blocks, and table cells), backed by isolated per-view `component()` updates so drag selection patches only the active text leaf without parent rebuilds, survives parent rebuilds with unchanged text, and evicts cleanly on unmount.
   - Supports I-beam hover cursor (`CursorStyle::Text`, dynamically switching to `CursorStyle::Pointer` over Markdown link spans without breaking link activation on clean clicks), mouse press-drag across single- and wrapped multi-line text via `TextHitCache`, double-click word selection, triple-click line/paragraph selection, `Shift+Click` and `Shift+Arrow`/`Home`/`End` extension, `Cmd/Ctrl+A` select all, `Cmd/Ctrl+C` clipboard copy (desktop via `arboard` and browser via `WebClipboard`), `Escape` to clear selection, blur-to-clear on outside clicks, touch long-press word selection without hijacking touch scrolling or link taps, theme-derived selection highlight color across all themes, and non-editable `Role::StaticText` / `Role::Heading` / `Role::Link` accessibility that never summons a soft keyboard.
   - Added optional `SelectableTextState` (also available via `StateStore::selectable_text`), `SelectableText<B>` wrapper (preserving `Send + Sync + UnwindSafe + RefUnwindSafe` on `Label` and `RichLabel`), `.key(...)` / `.selection_state(&state)` on `Label` and `RichLabel`, and `.on_selection_change(...)` on `Label`, `RichLabel`, and `Markdown`.
+
+### Fixed
+- **Forwarded theme typography (`weight` and `letter_spacing`) in `RichLabel::tier()` and `TextArea`:** `RichLabel` now resolves its tier through `DesignTokens` (matching `Label` and preserving `weight` and `letter_spacing` in both plain and selectable modes), and `TextArea` now applies the full `TextMetrics` snapshot (size, weight, and letter spacing) alongside its configured `line_height`.
 
 ## [0.3.0] - 2026-12-22
 

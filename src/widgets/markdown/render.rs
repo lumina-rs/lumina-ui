@@ -20,7 +20,6 @@ use crate::component::{component, component_state};
 use crate::icons::WidgetIcons;
 use crate::theme::{
     FocusRingTheme, MarkdownTheme, StyledText, TextMetrics, Theme, best_ink, font_weight_from_u16,
-    system_monospace_font_family,
 };
 use crate::widgets::focus::focus_on_itself;
 use crate::widgets::icon::icon;
@@ -132,7 +131,7 @@ impl MarkdownThemeData {
 
         let code_font_family = md
             .code_font_family
-            .unwrap_or_else(|| system_monospace_font_family().to_string());
+            .unwrap_or_else(|| theme.monospace_font_family().to_string());
 
         let cb = theme.checkbox();
         Self {

@@ -540,6 +540,8 @@ struct LabelThemeData {
     focus_ring_color: Color,
     tokens: DesignTokens,
     font_family: String,
+    monospace_font_family: String,
+    font_features: Option<lumina::FontFeatures>,
 }
 
 impl LabelThemeData {
@@ -558,6 +560,8 @@ impl LabelThemeData {
             focus_ring_color: colors.focus_ring,
             tokens: theme.tokens(),
             font_family: theme.font_family().to_string(),
+            monospace_font_family: theme.monospace_font_family().to_string(),
+            font_features: theme.font_features(),
         }
     }
 
@@ -620,6 +624,8 @@ pub struct Label {
     centered: bool,
     overflow: TextOverflow,
     font_family: Option<String>,
+    use_monospace: bool,
+    font_features: Option<lumina::FontFeatures>,
     weight: Option<FontWeight>,
     scalable: bool,
     selectable: bool,
@@ -644,6 +650,8 @@ impl Label {
             centered: false,
             overflow: TextOverflow::Wrap { max_lines: None },
             font_family: None,
+            use_monospace: false,
+            font_features: None,
             weight: None,
             scalable: false,
             selectable: false,
@@ -699,6 +707,31 @@ impl Label {
     pub fn letter_spacing(mut self, spacing: f32) -> Self {
         self.letter_spacing = Some(spacing);
         self
+    }
+
+    /// Uses the theme's [`monospace_font_family`](Theme::monospace_font_family)
+    /// (for code, identifiers, shortcuts, or fixed-width data).
+    pub fn monospace(mut self) -> Self {
+        self.use_monospace = true;
+        self.font_family = None;
+        self
+    }
+
+    /// Sets OpenType font features on this label (merged tag-by-tag on top of
+    /// theme and font-family defaults, and composable with
+    /// [`tabular_nums`](Self::tabular_nums)).
+    pub fn font_features(mut self, features: lumina::FontFeatures) -> Self {
+        self.font_features = Some(match self.font_features {
+            Some(existing) => existing.merged_with(&features),
+            None => features,
+        });
+        self
+    }
+
+    /// Enables tabular (fixed-width) numerals (`tnum`) so updating counters,
+    /// prices, timestamps, and numeric columns stay aligned without jitter.
+    pub fn tabular_nums(self) -> Self {
+        self.font_features(lumina::FontFeatures::new().tabular_figures())
     }
 
     /// Styles the label as a tier of the theme's type ramp: size, weight,
@@ -766,6 +799,7 @@ impl Label {
     /// Sets the font family.
     pub fn font_family(mut self, family: impl Into<String>) -> Self {
         self.font_family = Some(family.into());
+        self.use_monospace = false;
         self
     }
 
@@ -869,8 +903,24 @@ impl Label {
         selection_state: Option<SelectableTextState>,
         on_selection_change: Option<Rc<dyn Fn(Option<&str>)>>,
     ) -> View {
-        let scoped_family = if self.font_family.is_none() && self.theme.is_none() {
-            crate::theme::scoped_font_family_override()
+        let scoped_family =
+            if self.font_family.is_none() && !self.use_monospace && self.theme.is_none() {
+                crate::theme::scoped_font_family_override()
+            } else {
+                None
+            };
+        let scoped_features = if self.theme.is_none() {
+            crate::theme::scoped_font_features_override()
+        } else {
+            None
+        };
+        let resolved_monospace = if self.use_monospace {
+            Some(match &self.theme {
+                Some(td) => td.monospace_font_family.clone(),
+                None => ThemeContext::current_theme()
+                    .monospace_font_family()
+                    .to_string(),
+            })
         } else {
             None
         };
@@ -915,7 +965,8 @@ impl Label {
         let letter_spacing = self.letter_spacing;
         let centered = self.centered;
         let overflow = self.overflow;
-        let font_family = self.font_family;
+        let font_family = self.font_family.or(resolved_monospace);
+        let font_features = self.font_features;
         let weight = self.weight;
         let scalable = self.scalable;
         let theme = self.theme;
@@ -980,6 +1031,23 @@ impl Label {
                         }
                         s
                     });
+                }
+
+                if let Some(ref td) = theme {
+                    let theme_feats = td.font_features.clone().unwrap_or_default();
+                    view = view.with_style(|s| s.font_features(theme_feats));
+                } else if let Some(ref features) = scoped_features {
+                    let feats = features.clone();
+                    view = view.with_style(|mut s| {
+                        if s.inherited_font_features().is_none() {
+                            s = s.font_features(feats);
+                        }
+                        s
+                    });
+                }
+
+                if let Some(ref features) = font_features {
+                    view = view.font_features(features.clone());
                 }
 
                 if let Some(color) = resolved_color {
@@ -2093,6 +2161,134 @@ mod tests {
         assert_eq!(
             tree.get_style(id).expect("stack style").text_color,
             Some(expected)
+        );
+    }
+
+    #[test]
+    fn label_monospace_tabular_nums_and_theme_font_features() {
+        #[derive(Clone)]
+        struct MonoFeatureTheme(FrostedTheme);
+        impl Theme for MonoFeatureTheme {
+            fn colors(&self) -> &ThemeColors {
+                self.0.colors()
+            }
+            fn spacing(&self) -> &crate::theme::SpacingScale {
+                self.0.spacing()
+            }
+            fn radii(&self) -> &crate::theme::RadiusScale {
+                self.0.radii()
+            }
+            fn timing(&self) -> &crate::theme::ThemeTiming {
+                self.0.timing()
+            }
+            fn focus_ring(&self) -> &FocusRingTheme {
+                self.0.focus_ring()
+            }
+            fn button(&self) -> &crate::theme::ButtonTheme {
+                self.0.button()
+            }
+            fn text_input(&self) -> &crate::theme::TextInputTheme {
+                self.0.text_input()
+            }
+            fn checkbox(&self) -> &crate::theme::CheckboxTheme {
+                self.0.checkbox()
+            }
+            fn slider(&self) -> &crate::theme::SliderTheme {
+                self.0.slider()
+            }
+            fn label(&self) -> &crate::theme::LabelTheme {
+                self.0.label()
+            }
+            fn panel(&self) -> &crate::theme::PanelTheme {
+                self.0.panel()
+            }
+            fn list(&self) -> &crate::theme::ListTheme {
+                self.0.list()
+            }
+            fn select(&self) -> &crate::theme::SelectTheme {
+                self.0.select()
+            }
+            fn scroll_view(&self) -> &crate::theme::ScrollViewTheme {
+                self.0.scroll_view()
+            }
+            fn tabs(&self) -> &crate::theme::TabsTheme {
+                self.0.tabs()
+            }
+            fn menu(&self) -> &crate::theme::MenuTheme {
+                self.0.menu()
+            }
+            fn menu_bar(&self) -> &crate::theme::MenuBarTheme {
+                self.0.menu_bar()
+            }
+            fn toast(&self) -> &crate::theme::ToastTheme {
+                self.0.toast()
+            }
+            fn toggle(&self) -> &crate::theme::ToggleTheme {
+                self.0.toggle()
+            }
+            fn radio(&self) -> &crate::theme::RadioTheme {
+                self.0.radio()
+            }
+            fn progress(&self) -> &crate::theme::ProgressTheme {
+                self.0.progress()
+            }
+            fn split_view(&self) -> &crate::theme::SplitViewTheme {
+                self.0.split_view()
+            }
+            fn table(&self) -> &crate::theme::TableTheme {
+                self.0.table()
+            }
+            fn icon_button(&self) -> &crate::theme::IconButtonMetrics {
+                self.0.icon_button()
+            }
+            fn monospace_font_family(&self) -> &str {
+                "JetBrains Mono"
+            }
+            fn font_features(&self) -> Option<lumina::FontFeatures> {
+                Some(lumina::FontFeatures::new().enable(b"cv11"))
+            }
+        }
+
+        let custom = MonoFeatureTheme(FrostedTheme::new());
+
+        let mono = label("0xDEAD").monospace().theme(&custom).build();
+        let tc = text_of(&mono);
+        assert_eq!(tc.font_family.as_deref(), Some("JetBrains Mono"));
+        assert_eq!(
+            mono.get_style().inherited_font_features(),
+            Some(&lumina::FontFeatures::new().enable(b"cv11"))
+        );
+
+        let counter = label("12,345.67")
+            .tabular_nums()
+            .font_features(lumina::FontFeatures::new().slashed_zero())
+            .build();
+        let feats = text_of(&counter)
+            .font_features
+            .as_ref()
+            .expect("font features");
+        assert!(
+            feats
+                .as_slice()
+                .iter()
+                .any(|f| &f.tag == b"tnum" && f.value == 1)
+        );
+        assert!(
+            feats
+                .as_slice()
+                .iter()
+                .any(|f| &f.tag == b"zero" && f.value == 1)
+        );
+
+        // Scoped with_theme resets ambient theme font_features so outer tags never leak.
+        ThemeContext::set_current(ThemeContext::new(custom.clone(), custom));
+        let plain_theme: std::rc::Rc<dyn Theme> = std::rc::Rc::new(FrostedTheme::new());
+        let scoped_view = crate::theme::with_theme(plain_theme, || label("Scoped").build());
+        ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
+        assert_eq!(
+            scoped_view.get_style().inherited_font_features(),
+            Some(&lumina::FontFeatures::new()),
+            "with_theme to a theme with font_features=None must reset inherited features"
         );
     }
 }

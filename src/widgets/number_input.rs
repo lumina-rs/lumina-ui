@@ -1003,6 +1003,7 @@ impl NumberInput {
                 .text(&edit_text)
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
+                .font_features(lumina::FontFeatures::new().tabular_figures())
                 .text_edit_info(edit_info)
                 .style(value_area_style.text_color(text_col))
         } else if display_text.is_empty() || display_text == "NaN" {
@@ -1015,6 +1016,7 @@ impl NumberInput {
                 })
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
+                .font_features(lumina::FontFeatures::new().tabular_figures())
                 .style(value_area_style.text_color(td.placeholder_color))
         } else {
             // --- Static display ---
@@ -1022,6 +1024,7 @@ impl NumberInput {
                 .text(&display_text)
                 .text_overflow(TextOverflow::Clip)
                 .typography(font)
+                .font_features(lumina::FontFeatures::new().tabular_figures())
                 .style(value_area_style.text_color(text_col))
         };
 

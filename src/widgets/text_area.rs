@@ -31,7 +31,8 @@ use lumina::Role;
 use lumina::text::{TextEditAction, match_text_edit_action};
 
 use crate::theme::{
-    ControlShape, FocusIndicatorStyle, TextFieldVariant, TextMetrics, TextTier, Theme, ThemeContext,
+    ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
+    ThemeContext,
 };
 use crate::widgets::generate_widget_key;
 use crate::widgets::text_edit_common::{
@@ -67,8 +68,9 @@ struct TextAreaThemeData {
     cursor_blink_ms: u64,
     selection_color: Color,
     grip_color: Color,
-    font_size: f32,
+    font: TextMetrics,
     line_height: f32,
+    monospace_font_family: String,
     focus_ring_width: f32,
     focus_ring_color: Color,
     error_color: Color,
@@ -105,10 +107,11 @@ impl TextAreaThemeData {
             cursor_blink_ms: ti.cursor_blink_ms,
             selection_color: ti.selection_color.unwrap_or(colors.selection),
             grip_color: colors.text_tertiary,
-            font_size: theme.text_style(ti.text).size,
+            font: theme.text_style(ti.text),
             line_height: theme.text_style(ti.text).size
                 * ti.line_height_multiplier
                     .unwrap_or(theme.type_scale().ramp[TextTier::Body].line_height),
+            monospace_font_family: theme.monospace_font_family().to_string(),
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             error_color: colors.error,
@@ -253,6 +256,8 @@ pub struct TextArea {
     theme_data: Option<TextAreaThemeData>,
     key: String,
     spans: Vec<StyledSpan>,
+    use_monospace: bool,
+    font_features: Option<lumina::FontFeatures>,
 }
 
 impl TextArea {
@@ -272,7 +277,26 @@ impl TextArea {
             theme_data: None,
             key: generate_widget_key("text-area"),
             spans: Vec::new(),
+            use_monospace: false,
+            font_features: None,
         }
+    }
+
+    /// Uses the theme's [`monospace_font_family`](Theme::monospace_font_family)
+    /// for the text area's content and placeholder.
+    pub fn monospace(mut self) -> Self {
+        self.use_monospace = true;
+        self
+    }
+
+    /// Sets OpenType font features on the text area's content (merged
+    /// tag-by-tag on top of theme and font-family defaults).
+    pub fn font_features(mut self, features: lumina::FontFeatures) -> Self {
+        self.font_features = Some(match self.font_features {
+            Some(existing) => existing.merged_with(&features),
+            None => features,
+        });
+        self
     }
 
     /// Sets the stable key for this widget (required for focus/animation tracking).
@@ -540,6 +564,25 @@ impl TextArea {
         );
 
         // --- Content children ---
+        let area_font = TextMetrics {
+            line_height: td.line_height,
+            ..td.font
+        };
+        let mono_family = self
+            .use_monospace
+            .then_some(td.monospace_font_family.as_str());
+        let area_features = self.font_features.as_ref();
+        let decorate_text = |mut view: View| -> View {
+            view = view.typography(area_font);
+            if let Some(fam) = mono_family {
+                view = view.font_family(fam);
+            }
+            if let Some(feats) = area_features {
+                view = view.font_features(feats.clone());
+            }
+            view
+        };
+
         let mut children = if show_placeholder && !focused {
             let ph_color = if disabled {
                 td.placeholder_color
@@ -547,11 +590,10 @@ impl TextArea {
             } else {
                 td.placeholder_color
             };
-            vec![
+            vec![decorate_text(
                 View::new()
                     .text(&placeholder)
                     .text_overflow(TextOverflow::Clip)
-                    .font_size(td.font_size)
                     .a11y_hidden(true)
                     .style(
                         Style::new()
@@ -563,7 +605,7 @@ impl TextArea {
                             .overflow(lumina::Overflow::Hidden)
                             .height(line_h),
                     ),
-            ]
+            )]
         } else if show_placeholder && focused {
             // The caret sits on the area's text, which is empty: the edit
             // node is what the platform's text input mirrors and hit-tests,
@@ -601,20 +643,17 @@ impl TextArea {
                             .overflow(lumina::Overflow::Hidden)
                             .height(line_h),
                     )
-                    .child(
+                    .child(decorate_text(
                         View::new()
                             .key(format!("{}-text", key))
                             .text("")
-                            .font_size(td.font_size)
-                            .line_height(td.line_height)
                             .text_edit_info(edit_info)
                             .style(Style::new().text_color(text_col).pointer_events(false)),
-                    )
-                    .child(
+                    ))
+                    .child(decorate_text(
                         View::new()
                             .text(&placeholder)
                             .text_overflow(TextOverflow::Clip)
-                            .font_size(td.font_size)
                             .a11y_hidden(true)
                             .style(
                                 Style::new()
@@ -624,7 +663,7 @@ impl TextArea {
                                     .flex_basis(0.0)
                                     .min_width(0.0),
                             ),
-                    ),
+                    )),
             ]
         } else {
             // Declarative caret/selection: render full text as a single view,
@@ -647,22 +686,22 @@ impl TextArea {
             // (and placeholder) from inflating a flex ancestor's max-content
             // width, while `align(Start)` on the row container preserves the
             // full wrapped height for scrolling and `max_rows` growth.
-            let mut text_view = View::new()
-                .key(text_key.clone())
-                .text(&display_text)
-                .font_size(td.font_size)
-                .line_height(td.line_height)
-                .text_edit_info(Some(edit_info))
-                .style(
-                    Style::new()
-                        .text_color(text_col)
-                        .pointer_events(false)
-                        .flex_grow(1.0)
-                        .flex_basis(0.0)
-                        .min_width(0.0)
-                        .overflow(lumina::Overflow::Hidden)
-                        .translation(0.0, -scroll_offset_y),
-                );
+            let mut text_view = decorate_text(
+                View::new()
+                    .key(text_key.clone())
+                    .text(&display_text)
+                    .text_edit_info(Some(edit_info))
+                    .style(
+                        Style::new()
+                            .text_color(text_col)
+                            .pointer_events(false)
+                            .flex_grow(1.0)
+                            .flex_basis(0.0)
+                            .min_width(0.0)
+                            .overflow(lumina::Overflow::Hidden)
+                            .translation(0.0, -scroll_offset_y),
+                    ),
+            );
             if !display_spans.is_empty() {
                 text_view = text_view.text_spans(display_spans);
             }
@@ -1571,5 +1610,48 @@ mod tests {
         assert_eq!(state.selection(), (11, 38));
 
         tree.handle_pointer_event(&mut ctx, PointerEvent::new(x, y), PointerEventKind::Up);
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn text_area_forwards_theme_letter_spacing_monospace_and_font_features() {
+        let custom = crate::theme::CustomTheme::from_toml(
+            r#"
+base = "frosted"
+monospace_font_family = "JetBrains Mono"
+
+[type_scale.ramp.control]
+size = 14.0
+weight = "label"
+line_height = 1.2
+letter_spacing = 0.75
+density_step = 1.0
+"#,
+        )
+        .expect("custom theme");
+
+        let state = TextFieldState::new("let x = 0;");
+        let view = text_area(&state)
+            .key("code-area")
+            .theme(&custom)
+            .monospace()
+            .font_features(lumina::FontFeatures::new().disable_ligatures())
+            .build();
+
+        fn find_by_key<'a>(view: &'a lumina::View, key: &str) -> Option<&'a lumina::View> {
+            if view.get_key() == Some(key) {
+                return Some(view);
+            }
+            view.child_views().iter().find_map(|c| find_by_key(c, key))
+        }
+        let tc = find_by_key(&view, "code-area-text")
+            .and_then(|v| v.text_content())
+            .expect("text content");
+        assert!((tc.letter_spacing - 0.75).abs() < 1e-4);
+        assert_eq!(tc.font_family.as_deref(), Some("JetBrains Mono"));
+        assert_eq!(
+            tc.font_features,
+            Some(lumina::FontFeatures::new().disable_ligatures())
+        );
     }
 }

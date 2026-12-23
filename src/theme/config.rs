@@ -41,7 +41,7 @@ use super::{
     ShadowPreset, ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme,
     StatusBarTheme, TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors,
     ThemeTiming, ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme,
-    Win11Theme, system_font_family,
+    Win11Theme, system_font_family, system_monospace_font_family,
 };
 
 // =============================================================================
@@ -816,6 +816,14 @@ pub struct ThemeConfig {
     /// Optional explicit font family (`None` uses the platform system UI font).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// Optional explicit monospace font family (`None` uses the platform
+    /// monospace family).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub monospace_font_family: Option<String>,
+    /// Optional theme-wide default OpenType font features (`None` uses each
+    /// font family's defaults unchanged).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_features: Option<lumina::FontFeatures>,
 
     // Core tokens
     /// Semantic color palette.
@@ -934,6 +942,13 @@ impl ThemeConfig {
         } else {
             Some(family.to_string())
         };
+        let mono_family = theme.monospace_font_family();
+        let monospace_font_family = if mono_family == system_monospace_font_family() {
+            None
+        } else {
+            Some(mono_family.to_string())
+        };
+        let font_features = theme.font_features().filter(|f| !f.is_empty());
         Self {
             name: None,
             base: None,
@@ -941,6 +956,8 @@ impl ThemeConfig {
             palette: BTreeMap::new(),
             materials: BTreeMap::new(),
             font_family,
+            monospace_font_family,
+            font_features,
             colors: theme.colors().clone(),
             spacing: *theme.spacing(),
             radii: *theme.radii(),
@@ -1976,7 +1993,13 @@ fn resolve_value_tree(
         serde_json::Value::Object(map) => {
             // Leave raw definitions inside `[palette]` untouched except color expansion.
             for (k, v) in map.iter_mut() {
-                if k == "name" || k == "base" || k == "font_family" || k == "separator" {
+                if k == "name"
+                    || k == "base"
+                    || k == "font_family"
+                    || k == "monospace_font_family"
+                    || k == "font_features"
+                    || k == "separator"
+                {
                     continue;
                 }
                 resolve_value_tree(v, Some(k.as_str()), colors, materials)?;
@@ -2174,6 +2197,17 @@ impl Theme for CustomTheme {
             None => system_font_family(),
         }
     }
+
+    fn monospace_font_family(&self) -> &str {
+        match self.config.monospace_font_family.as_deref() {
+            Some(family) => family,
+            None => system_monospace_font_family(),
+        }
+    }
+
+    fn font_features(&self) -> Option<lumina::FontFeatures> {
+        self.config.font_features.clone().filter(|f| !f.is_empty())
+    }
 }
 
 #[cfg(test)]
@@ -2239,6 +2273,16 @@ mod tests {
                     "{name}: interaction_feedback"
                 );
                 assert_eq!(loaded.type_scale(), orig.type_scale(), "{name}: type_scale");
+                assert_eq!(
+                    loaded.monospace_font_family(),
+                    orig.monospace_font_family(),
+                    "{name}: monospace_font_family"
+                );
+                assert_eq!(
+                    loaded.font_features(),
+                    orig.font_features(),
+                    "{name}: font_features"
+                );
                 assert_eq!(
                     loaded.motion_profile(),
                     orig.motion_profile(),
@@ -2764,5 +2808,46 @@ ghost_text_color = "$primary"
             adw.button().secondary_border,
             Some((0.0, Color::TRANSPARENT))
         );
+    }
+
+    #[test]
+    fn toml_and_json_roundtrip_monospace_family_and_font_features() {
+        let toml = r#"
+base = "frosted"
+font_family = "Inter"
+monospace_font_family = "JetBrains Mono"
+
+[font_features]
+cv11 = true
+zero = true
+liga = false
+salt = 2
+"#;
+        let theme = CustomTheme::from_toml(toml).expect("parse custom theme");
+        assert_eq!(theme.font_family(), "Inter");
+        assert_eq!(theme.monospace_font_family(), "JetBrains Mono");
+        let feats = theme.font_features().expect("font_features present");
+        let val = |tag: &[u8; 4]| {
+            feats
+                .as_slice()
+                .iter()
+                .find(|f| &f.tag == tag)
+                .map(|f| f.value)
+        };
+        assert_eq!(val(b"cv11"), Some(1));
+        assert_eq!(val(b"zero"), Some(1));
+        assert_eq!(val(b"liga"), Some(0));
+        assert_eq!(val(b"salt"), Some(2));
+
+        // Round-trip through TOML and JSON preserves monospace family and every feature tag.
+        let cfg = ThemeConfig::from_theme(&theme);
+        let toml_out = cfg.to_toml().expect("to_toml");
+        let json_out = cfg.to_json().expect("to_json");
+        let re_toml = CustomTheme::from_toml(&toml_out).expect("re-parse toml");
+        let re_json = CustomTheme::from_json(&json_out).expect("re-parse json");
+        for loaded in [&re_toml, &re_json] {
+            assert_eq!(loaded.monospace_font_family(), "JetBrains Mono");
+            assert_eq!(loaded.font_features(), theme.font_features());
+        }
     }
 }
