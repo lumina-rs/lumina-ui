@@ -1061,6 +1061,7 @@ pub fn dispatch_command(command: lumina::StandardCommand) {
 }
 
 /// Drains all commands queued via [`dispatch_command`] in FIFO order.
+#[cfg(any(feature = "app-runner", feature = "test-harness", test))]
 pub(crate) fn drain_pending_commands() -> Vec<lumina::StandardCommand> {
     PENDING_COMMANDS.with(|queue| queue.borrow_mut().drain(..).collect())
 }
