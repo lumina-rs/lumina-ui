@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Re-exported texture mask types (`MaskFit`, `MaskMode`, `TextureMaskConfig`) in `lumina_ui::prelude`:** exposes `lumina`'s texture-based alpha/luminance masking configuration directly alongside `Style`, `View`, and `Filter`.
 - **Decoupled `SplitView` divider visual width and pointer reaction zone (`SplitView::{divider_width, divider_hit_width}`):**
   - Decoupled `SplitView`'s draggable pointer reaction area from its visual/layout width via `lumina`'s `Style::hit_slop` (`z_index(1.0)` over sibling panes, defaulting to an ergonomic `8.0` px minimum reaction zone) and added `.divider_width(f32)` and `.divider_hit_width(f32)` builder overrides so single-pixel (`1.0` px) or invisible-seam (`0.0` px) dividers drag effortlessly without widening pane gaps.
   - Preserved the pointer's grab offset across reactive drag rebuilds (eliminating initial cursor-snap jumps when grabbing inside the overhang), omitted the 2 px grip pill on `< 3.0` px dividers, and added a subtle 3 px centered hover/drag highlight bar via `interaction_group` / `follow_group` with zero layout shift.

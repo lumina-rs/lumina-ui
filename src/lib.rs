@@ -1452,6 +1452,8 @@ pub mod prelude {
         KeyEvent,
         LinkedSignal,
         LoopMode,
+        MaskFit,
+        MaskMode,
         Modifier,
         OptionField,
         Owner,
@@ -1473,6 +1475,7 @@ pub mod prelude {
         StorePath,
         Style,
         StyleOverride, // Drag-and-drop
+        TextureMaskConfig,
         TimelineAxis,
         TimerHandle,
         Transition, // Animation timing presets
