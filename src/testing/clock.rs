@@ -413,6 +413,23 @@ impl TestHarness {
                 callback();
             }
         }
+        let cmds = crate::drain_pending_commands();
+        for cmd in cmds {
+            let consumed = if let Some(tree) = self.view_tree.as_mut() {
+                tree.handle_command(self.backend.interaction_state_mut(), cmd)
+            } else {
+                false
+            };
+            #[cfg(feature = "app-runner")]
+            if !consumed
+                && let Some(hooks) = self.app_hooks.as_mut()
+                && let Some(ref mut handler) = hooks.command_fn
+            {
+                let _ = handler(cmd);
+            }
+            #[cfg(not(feature = "app-runner"))]
+            let _ = consumed;
+        }
     }
 }
 

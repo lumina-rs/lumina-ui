@@ -32,6 +32,21 @@ pub(crate) enum EditMode<'a> {
     Numeric,
 }
 
+/// Maps a responder-chain [`StandardCommand`](lumina::StandardCommand) to the
+/// corresponding [`TextEditAction`], returning `None` for unrecognized future
+/// command variants.
+pub(crate) fn command_to_edit_action(cmd: lumina::StandardCommand) -> Option<TextEditAction> {
+    match cmd {
+        lumina::StandardCommand::Undo => Some(TextEditAction::Undo),
+        lumina::StandardCommand::Redo => Some(TextEditAction::Redo),
+        lumina::StandardCommand::Cut => Some(TextEditAction::Cut),
+        lumina::StandardCommand::Copy => Some(TextEditAction::Copy),
+        lumina::StandardCommand::Paste => Some(TextEditAction::Paste),
+        lumina::StandardCommand::SelectAll => Some(TextEditAction::SelectAll),
+        _ => None,
+    }
+}
+
 /// Applies a [`TextEditAction`] to `state` according to `mode`.
 ///
 /// Returns `true` if the action was handled (text or cursor may have changed).

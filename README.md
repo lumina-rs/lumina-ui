@@ -225,7 +225,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `collapsible` / `widgets::disclosure_group` | Collapsible section behind a header |
 | `breadcrumb` | Clickable path trail |
 | `toolbar` | Icon buttons, separators, and spacers |
-| `menu_bar` / `menu` / `ContextMenu` | Application menu bar, nested menus, and right-click context menus |
+| `menu_bar` / `menu` / `ContextMenu` / `edit_menu` | Application menu bar (`AppBuilder::menu_bar`: native macOS screen-top bar or drawn bar), nested menus, standard responder-chain Edit menu, and right-click context menus |
 | `status_bar` | Bottom bar with left, center, and right sections |
 
 **Data display**

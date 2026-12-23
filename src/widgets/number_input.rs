@@ -1293,6 +1293,32 @@ impl NumberInput {
                 }
             });
 
+            input_view = input_view.on_command({
+                let state = state.clone();
+                move |cmd| {
+                    let Some(action) =
+                        crate::widgets::text_edit_common::command_to_edit_action(cmd)
+                    else {
+                        return EventResult::Propagate;
+                    };
+                    if !state.editing.get_untracked() && should_start_editing_for(action) {
+                        state.start_editing(precision);
+                    }
+                    if state.editing.get_untracked() {
+                        state.field.dismiss_touch_selection();
+                        let handled = apply_edit_action(&state.field, action, EditMode::Numeric);
+                        if handled {
+                            state.bump();
+                            EventResult::Consume
+                        } else {
+                            EventResult::Propagate
+                        }
+                    } else {
+                        EventResult::Propagate
+                    }
+                }
+            });
+
             // Committed text from platform text input (soft keyboards
             // deliver characters as IME commits, not key events). Filtered
             // through the same numeric gate as typed characters; preedit is

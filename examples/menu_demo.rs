@@ -1,83 +1,77 @@
 //! Self-contained Menu System Demo
 //!
-//! Isolated menu bar for debugging hover, submenu, and keyboard navigation.
+//! Demonstrates `AppBuilder::menu_bar(...)` (native screen-top menu bar on
+//! macOS, drawn bar on Windows/Linux/web) with reactive menu items, unified
+//! shortcuts, and `StandardCommand` responder routing. Pass `--drawn` to force
+//! the in-window drawn bar on macOS.
 //!
 //! ```bash
 //! cargo ex menu_demo
+//! cargo ex menu_demo -- --drawn
 //! ```
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina_ui::example_scenes::menu_demo::MenuDemoState;
+use lumina_ui::example_scenes::menu_demo::{MenuDemoState, body, menu_bar_items};
 use lumina_ui::prelude::*;
+use lumina_ui::widgets::{TextFieldState, text_input};
 
 fn main() {
     let state = MenuDemoState::new();
+    let scratchpad = TextFieldState::new("Focus here and try Edit → Cut / Copy / Paste / Undo");
+    let force_drawn = std::env::args().any(|a| a == "--drawn");
 
     lumina_ui::app("Menu Demo")
         .size(700, 500)
         .min_size(400, 200)
+        .menu_bar_style(if force_drawn {
+            MenuBarStyle::Drawn
+        } else {
+            MenuBarStyle::Platform
+        })
+        .menu_bar({
+            let state = state.clone();
+            move |_cx| menu_bar_items(&state)
+        })
+        .on_command({
+            let state = state.clone();
+            move |cmd| {
+                match cmd {
+                    StandardCommand::Undo => state.undo(),
+                    StandardCommand::Redo => state.redo(),
+                    StandardCommand::Cut => state.trigger("Document ← Cut"),
+                    StandardCommand::Copy => state.trigger("Document ← Copy"),
+                    StandardCommand::Paste => state.trigger("Document ← Paste"),
+                    StandardCommand::SelectAll => state.trigger("Document ← Select All"),
+                    _ => return false,
+                }
+                true
+            }
+        })
         .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
         .shortcut(
             Shortcut::new(Modifier::Primary, Key::D),
             "Toggle Dark Mode",
             lumina_ui::toggle_color_scheme,
         )
-        .shortcut(Shortcut::new_file(), "New", {
-            let state = state.clone();
-            move || state.trigger("File → New (shortcut)")
-        })
-        .shortcut(Shortcut::open(), "Open", {
-            let state = state.clone();
-            move || state.trigger("File → Open… (shortcut)")
-        })
-        .shortcut(Shortcut::save(), "Save", {
-            let state = state.clone();
-            move || state.trigger("File → Save (shortcut)")
-        })
-        .shortcut(
-            Shortcut::with_modifiers([Modifier::Primary, Modifier::Shift], Key::S),
-            "Save As",
-            {
-                let state = state.clone();
-                move || state.trigger("File → Save As… (shortcut)")
-            },
-        )
-        .shortcut(Shortcut::undo(), "Undo", {
-            let state = state.clone();
-            move || state.undo()
-        })
-        .shortcut(Shortcut::redo(), "Redo", {
-            let state = state.clone();
-            move || state.redo()
-        })
-        .shortcut(Shortcut::cut(), "Cut", {
-            let state = state.clone();
-            move || state.trigger("Edit → Cut (shortcut)")
-        })
-        .shortcut(Shortcut::copy(), "Copy", {
-            let state = state.clone();
-            move || state.trigger("Edit → Copy (shortcut)")
-        })
-        .shortcut(Shortcut::paste(), "Paste", {
-            let state = state.clone();
-            move || state.trigger("Edit → Paste (shortcut)")
-        })
-        .shortcut(Shortcut::new(Modifier::Primary, Key::Plus), "Zoom In", {
-            let state = state.clone();
-            move || state.zoom_in()
-        })
-        .shortcut(Shortcut::new(Modifier::Primary, Key::Minus), "Zoom Out", {
-            let state = state.clone();
-            move || state.zoom_out()
-        })
         .build({
             let state = state.clone();
+            let scratchpad = scratchpad.clone();
             move |_cx| {
-                lumina_ui::example_scenes::menu_demo::scene(
-                    lumina_ui::preferences().color_scheme.is_dark(),
-                    &state,
-                )
+                vstack([
+                    body(lumina_ui::preferences().color_scheme.is_dark(), &state),
+                    vstack([
+                        label("Responder Chain Scratchpad").caption().build(),
+                        text_input(&scratchpad)
+                            .key("scratchpad")
+                            .placeholder("Type here, then use Edit menu or ⌘C / ⌘V / ⌘Z")
+                            .build(),
+                    ])
+                    .gap(Space::Xs)
+                    .padding(Space::Xl)
+                    .build(),
+                ])
+                .build()
             }
         })
         .run()

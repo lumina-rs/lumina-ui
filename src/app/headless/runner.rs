@@ -19,7 +19,7 @@ use super::script::{ScriptAction, load_script_file};
 use super::{SnapConfig, SnapError};
 use crate::app::{
     AppBuilder, AppClock, AppContext, AppRunError, BackgroundSource, MainThreadSender,
-    SetupContext, ShortcutEntry, build_shortcut_registry, dispatch_app_key_core,
+    SetupContext, ShortcutEntry, build_shortcut_registry, dispatch_app_key_core, drain_commands,
     install_pending_view, register_root_scroller, resolve_clear_color, run_post_layout,
     run_post_tick, step_fixed_tick,
 };
@@ -93,6 +93,11 @@ struct HeadlessSession {
     actions: super::super::ActionRegistry,
     foreign_textures: super::super::ForeignTextureUpdater,
     pre_render_fns: Vec<super::super::PreRenderFn>,
+    #[cfg(feature = "overlays")]
+    menu_shortcuts: Rc<RefCell<Vec<super::super::menu_bar::MenuShortcutEntry>>>,
+    #[cfg(feature = "overlays")]
+    _menu_bar_effect: Option<Effect>,
+    command_fn: Option<Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
@@ -205,6 +210,63 @@ impl HeadlessSession {
         let pending_view: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
         let needs_rebuild = Rc::new(Cell::new(false));
 
+        #[cfg(feature = "overlays")]
+        let drawn_menu_items: Rc<RefCell<Vec<crate::widgets::MenuBarItem>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        #[cfg(feature = "overlays")]
+        let drawn_menu_revision = lumina::Signal::new(0u64);
+        #[cfg(feature = "overlays")]
+        let menu_shortcuts: Rc<RefCell<Vec<super::super::menu_bar::MenuShortcutEntry>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        #[cfg(feature = "overlays")]
+        let draw_menu_bar =
+            builder.menu_bar_fn.is_some() && builder.menu_bar_style.draws_in_window();
+        #[cfg(feature = "overlays")]
+        let menu_bar_effect = builder.menu_bar_fn.take().map(|menu_bar_fn| {
+            let menu_bar_fn = Rc::new(RefCell::new(menu_bar_fn));
+            let shortcut_registry = shortcut_registry.clone();
+            let actions = builder.actions.clone();
+            let foreign_textures = foreign_textures.clone();
+            let main_thread_sender = main_thread_sender.clone();
+            let clock = clock.clone();
+            let drawn_menu_items = drawn_menu_items.clone();
+            let drawn_menu_revision = drawn_menu_revision.clone();
+            let menu_shortcuts = menu_shortcuts.clone();
+            let warned = Rc::new(RefCell::new(std::collections::HashSet::new()));
+            let app_shortcut_meta: Rc<Vec<_>> = Rc::new(
+                builder
+                    .shortcuts
+                    .iter()
+                    .map(|s| (s.action_id, s.shortcut.clone(), s.name.clone()))
+                    .collect(),
+            );
+            Effect::new(move || {
+                let cx = AppContext {
+                    window: None,
+                    clock: clock.clone(),
+                    shortcut_registry: shortcut_registry.clone(),
+                    actions: actions.clone(),
+                    foreign_textures: foreign_textures.clone(),
+                    main_thread_sender: main_thread_sender.clone(),
+                    #[cfg(feature = "trace-capture")]
+                    trace_recorder: None,
+                };
+                let menus = (menu_bar_fn.borrow_mut())(&cx);
+                let sc = super::super::menu_bar::collect_menu_shortcuts(&menus);
+                super::super::menu_bar::warn_shortcut_collisions(
+                    &sc,
+                    &app_shortcut_meta,
+                    &actions,
+                    &mut warned.borrow_mut(),
+                );
+                *menu_shortcuts.borrow_mut() = sc;
+                if draw_menu_bar {
+                    *drawn_menu_items.borrow_mut() = menus;
+                    drawn_menu_revision.update(|r| *r = r.wrapping_add(1));
+                }
+            })
+        });
+
         let build_effect = Effect::new({
             let build_fn = build_fn.clone();
             let pending_view = pending_view.clone();
@@ -216,6 +278,10 @@ impl HeadlessSession {
             let scroll_signal = scroll_signal.clone();
             let direction = builder.direction;
             let clock = clock.clone();
+            #[cfg(feature = "overlays")]
+            let drawn_menu_items = drawn_menu_items.clone();
+            #[cfg(feature = "overlays")]
+            let drawn_menu_revision = drawn_menu_revision.clone();
             move || {
                 let _ = crate::preferences();
                 crate::reset_build_ids();
@@ -229,18 +295,29 @@ impl HeadlessSession {
                     #[cfg(feature = "trace-capture")]
                     trace_recorder: None,
                 };
+                let wrap_root = |raw: View| {
+                    let root = crate::app_root(raw, scroll_signal.as_ref());
+                    #[cfg(feature = "overlays")]
+                    if draw_menu_bar {
+                        return super::super::menu_bar::wrap_with_drawn_menu_bar(
+                            root,
+                            drawn_menu_items.clone(),
+                            drawn_menu_revision.clone(),
+                        );
+                    }
+                    root
+                };
                 let view = match direction {
                     Some(dir) => crate::with_direction(dir, || {
-                        crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref())
-                            .with_style(|s| {
-                                if s.direction.is_none() {
-                                    s.direction(dir)
-                                } else {
-                                    s
-                                }
-                            })
+                        wrap_root((build_fn.borrow_mut())(&cx)).with_style(|s| {
+                            if s.direction.is_none() {
+                                s.direction(dir)
+                            } else {
+                                s
+                            }
+                        })
                     }),
-                    None => crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref()),
+                    None => wrap_root((build_fn.borrow_mut())(&cx)),
                 };
                 *pending_view.borrow_mut() = Some(view);
                 needs_rebuild.set(true);
@@ -266,6 +343,11 @@ impl HeadlessSession {
             actions: builder.actions,
             foreign_textures,
             pre_render_fns,
+            #[cfg(feature = "overlays")]
+            menu_shortcuts,
+            #[cfg(feature = "overlays")]
+            _menu_bar_effect: menu_bar_effect,
+            command_fn: builder.command_fn,
             shortcut_interceptors: builder.shortcut_interceptors,
             key_event_fns: builder.key_event_fns,
             tick_fns: builder.tick_fns,
@@ -440,17 +522,26 @@ impl HeadlessSession {
                         KeyEvent::down(key, modifiers),
                     )
                 };
+                #[cfg(feature = "overlays")]
+                let menu_sc = self.menu_shortcuts.borrow().clone();
                 dispatch_app_key_core(
                     &mut self.key_event_fns,
                     &mut self.shortcut_interceptors,
                     &mut self.shortcuts,
                     &self.actions,
+                    #[cfg(feature = "overlays")]
+                    &menu_sc,
                     self.view_tree.as_mut(),
                     Some(self.ctx.interaction_state()),
                     key,
                     true,
                     modifiers,
                     tree_consumed,
+                );
+                drain_commands(
+                    self.view_tree.as_mut(),
+                    Some(self.ctx.interaction_state_mut()),
+                    self.command_fn.as_mut(),
                 );
                 self.step_one_frame("key_down")?;
                 let up_consumed = {
@@ -462,17 +553,26 @@ impl HeadlessSession {
                         KeyEvent::up(key, modifiers),
                     )
                 };
+                #[cfg(feature = "overlays")]
+                let menu_sc_up = self.menu_shortcuts.borrow().clone();
                 dispatch_app_key_core(
                     &mut self.key_event_fns,
                     &mut self.shortcut_interceptors,
                     &mut self.shortcuts,
                     &self.actions,
+                    #[cfg(feature = "overlays")]
+                    &menu_sc_up,
                     self.view_tree.as_mut(),
                     Some(self.ctx.interaction_state()),
                     key,
                     false,
                     modifiers,
                     up_consumed,
+                );
+                drain_commands(
+                    self.view_tree.as_mut(),
+                    Some(self.ctx.interaction_state_mut()),
+                    self.command_fn.as_mut(),
                 );
                 self.step_one_frame("key_up")?;
             }

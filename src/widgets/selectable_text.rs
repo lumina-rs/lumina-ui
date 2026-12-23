@@ -900,6 +900,31 @@ pub(crate) fn build_selectable_text_view(
             }
         });
 
+        view = view.on_command({
+            let state = state.clone();
+            let text_key = key.clone();
+            let plain_text = Rc::clone(&plain_text);
+            let on_selection_change = on_selection_change.clone();
+            move |cmd| {
+                let action = match cmd {
+                    lumina::StandardCommand::Copy => TextEditAction::Copy,
+                    lumina::StandardCommand::SelectAll => TextEditAction::SelectAll,
+                    _ => return EventResult::Propagate,
+                };
+                if apply_readonly_action(
+                    &state,
+                    &plain_text,
+                    &text_key,
+                    action,
+                    on_selection_change.as_ref(),
+                ) {
+                    EventResult::Consume
+                } else {
+                    EventResult::Propagate
+                }
+            }
+        });
+
         // Focus & blur: losing focus clears the selection highlight cleanly.
         view = view.on_focus({
             let state = state.clone();

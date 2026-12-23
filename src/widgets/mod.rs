@@ -656,7 +656,9 @@ pub use list::{ListItem, ListState, ListView, SelectionState, list_view};
 #[cfg(feature = "markdown")]
 pub use markdown::{Markdown, markdown};
 #[cfg(feature = "overlays")]
-pub use menu::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
+pub use menu::{
+    ContextMenu, MenuBar, MenuBarDirection, edit_menu, edit_menu_entries, menu_bar, menu_bar_item,
+};
 #[cfg(feature = "overlays")]
 pub use menu::{
     Menu, MenuBarItem, MenuEntry, MenuItem, menu, menu_item, menu_section, menu_separator,

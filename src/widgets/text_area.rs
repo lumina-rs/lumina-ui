@@ -847,6 +847,28 @@ impl TextArea {
                 }
             });
 
+            area_view = area_view.on_command({
+                let state = state.clone();
+                let on_change = on_change.clone();
+                let text_key = text_key.clone();
+                move |cmd| {
+                    let Some(action) =
+                        crate::widgets::text_edit_common::command_to_edit_action(cmd)
+                    else {
+                        return EventResult::Propagate;
+                    };
+                    state.dismiss_touch_selection();
+                    if apply_multiline_edit_action(&state, action, &text_key) {
+                        if let Some(ref cb) = on_change {
+                            cb(&state.get_untracked());
+                        }
+                        EventResult::Consume
+                    } else {
+                        EventResult::Propagate
+                    }
+                }
+            });
+
             // IME composition
             area_view = area_view.on_ime({
                 let state = state.clone();

@@ -283,6 +283,40 @@ impl TestHarness {
         Ok(())
     }
 
+    /// Dispatches a [`StandardCommand`](lumina::StandardCommand) through the
+    /// focused view tree's responder chain and, if unhandled and this harness
+    /// was constructed with [`TestHarness::from_app`], through
+    /// [`AppBuilder::on_command`](crate::AppBuilder::on_command).
+    ///
+    /// Returns `true` if either a view or the app fallback handled the command.
+    pub fn dispatch_command(
+        &mut self,
+        command: lumina::StandardCommand,
+    ) -> Result<bool, TestError> {
+        let consumed_by_tree = {
+            let tree = self.view_tree.as_mut().ok_or(TestError::NotBuilt)?;
+            let state = self.backend.interaction_state_mut();
+            tree.handle_command(state, command)
+        };
+        let handled = if consumed_by_tree {
+            true
+        } else {
+            #[cfg(feature = "app-runner")]
+            {
+                self.app_hooks
+                    .as_mut()
+                    .and_then(|h| h.command_fn.as_mut())
+                    .is_some_and(|f| f(command))
+            }
+            #[cfg(not(feature = "app-runner"))]
+            {
+                false
+            }
+        };
+        self.converge()?;
+        Ok(handled)
+    }
+
     #[cfg(feature = "app-runner")]
     fn dispatch_app_key(
         &mut self,
@@ -292,17 +326,26 @@ impl TestHarness {
         tree_consumed: bool,
     ) {
         if let Some(hooks) = self.app_hooks.as_mut() {
+            #[cfg(feature = "overlays")]
+            let menu_shortcuts = hooks.menu_shortcuts.borrow().clone();
             crate::app::dispatch_app_key_core(
                 &mut hooks.key_event_fns,
                 &mut hooks.shortcut_interceptors,
                 &mut hooks.shortcuts,
                 &hooks.actions,
+                #[cfg(feature = "overlays")]
+                &menu_shortcuts,
                 self.view_tree.as_mut(),
                 Some(self.backend.interaction_state()),
                 key,
                 pressed,
                 modifiers,
                 tree_consumed,
+            );
+            crate::app::drain_commands(
+                self.view_tree.as_mut(),
+                Some(self.backend.interaction_state_mut()),
+                hooks.command_fn.as_mut(),
             );
         }
     }

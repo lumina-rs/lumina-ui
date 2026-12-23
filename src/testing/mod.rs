@@ -413,6 +413,11 @@ pub(crate) struct AppHooks {
     pub(crate) foreign_textures: crate::app::ForeignTextureUpdater,
     #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
     pub(crate) pre_render_fns: Vec<crate::app::PreRenderFn>,
+    #[cfg(feature = "overlays")]
+    pub(crate) menu_shortcuts: Rc<RefCell<Vec<crate::app::menu_bar::MenuShortcutEntry>>>,
+    #[cfg(feature = "overlays")]
+    pub(crate) _menu_bar_effect: Option<Effect>,
+    pub(crate) command_fn: Option<Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
     pub(crate) shortcut_interceptors: Vec<Box<dyn FnMut(lumina::Key, lumina::Modifiers) -> bool>>,
     pub(crate) key_event_fns: Vec<Box<dyn FnMut(lumina::Key, bool, lumina::Modifiers)>>,
     pub(crate) tick_fns: Vec<Box<dyn FnMut(f32)>>,
@@ -587,6 +592,59 @@ impl TestHarness {
             })
             .collect();
 
+        #[cfg(feature = "overlays")]
+        let drawn_menu_items: Rc<RefCell<Vec<crate::widgets::MenuBarItem>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        #[cfg(feature = "overlays")]
+        let drawn_menu_revision = Signal::new(0u64);
+        #[cfg(feature = "overlays")]
+        let menu_shortcuts: Rc<RefCell<Vec<crate::app::menu_bar::MenuShortcutEntry>>> =
+            Rc::new(RefCell::new(Vec::new()));
+        #[cfg(feature = "overlays")]
+        let draw_menu_bar = parts.menu_bar_fn.is_some() && parts.menu_bar_style.draws_in_window();
+        #[cfg(feature = "overlays")]
+        let menu_bar_effect = parts.menu_bar_fn.map(|menu_bar_fn| {
+            let menu_bar_fn = Rc::new(RefCell::new(menu_bar_fn));
+            let shortcut_registry = shortcut_registry.clone();
+            let actions = actions.clone();
+            let foreign_textures = foreign_textures.clone();
+            let main_thread_sender = main_thread_sender.clone();
+            let clock = clock.clone();
+            let drawn_menu_items = drawn_menu_items.clone();
+            let drawn_menu_revision = drawn_menu_revision.clone();
+            let menu_shortcuts = menu_shortcuts.clone();
+            let warned = Rc::new(RefCell::new(std::collections::HashSet::new()));
+            let app_shortcut_meta: Rc<Vec<_>> = Rc::new(
+                parts
+                    .shortcuts
+                    .iter()
+                    .map(|s| (s.action_id, s.shortcut.clone(), s.name.clone()))
+                    .collect(),
+            );
+            Effect::new(move || {
+                let cx = crate::app::AppContext::for_test(
+                    clock.clone(),
+                    shortcut_registry.clone(),
+                    actions.clone(),
+                    foreign_textures.clone(),
+                    main_thread_sender.clone(),
+                );
+                let menus = (menu_bar_fn.borrow_mut())(&cx);
+                let sc = crate::app::menu_bar::collect_menu_shortcuts(&menus);
+                crate::app::menu_bar::warn_shortcut_collisions(
+                    &sc,
+                    &app_shortcut_meta,
+                    &actions,
+                    &mut warned.borrow_mut(),
+                );
+                *menu_shortcuts.borrow_mut() = sc;
+                if draw_menu_bar {
+                    *drawn_menu_items.borrow_mut() = menus;
+                    drawn_menu_revision.update(|r| *r = r.wrapping_add(1));
+                }
+            })
+        });
+
         let hooks = AppHooks {
             shortcuts: parts.shortcuts,
             actions: parts.actions,
@@ -594,6 +652,11 @@ impl TestHarness {
             foreign_textures: foreign_textures.clone(),
             #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
             pre_render_fns: Vec::new(),
+            #[cfg(feature = "overlays")]
+            menu_shortcuts,
+            #[cfg(feature = "overlays")]
+            _menu_bar_effect: menu_bar_effect,
+            command_fn: parts.command_fn,
             shortcut_interceptors: parts.shortcut_interceptors,
             key_event_fns: parts.key_event_fns,
             tick_fns: parts.tick_fns,
@@ -622,7 +685,16 @@ impl TestHarness {
                     main_thread_sender.clone(),
                 );
                 let raw = (build_fn.borrow_mut())(&cx);
-                wrap_root_view(raw, scroll_signal.as_ref(), direction)
+                let wrapped = wrap_root_view(raw, scroll_signal.as_ref(), direction);
+                #[cfg(feature = "overlays")]
+                if draw_menu_bar {
+                    return crate::app::menu_bar::wrap_with_drawn_menu_bar(
+                        wrapped,
+                        drawn_menu_items.clone(),
+                        drawn_menu_revision.clone(),
+                    );
+                }
+                wrapped
             },
         )?;
         harness.converge()?;

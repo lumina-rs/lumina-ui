@@ -602,6 +602,7 @@ pub enum MenuEntry {
 /// An actionable menu item with optional shortcut, checkmark, and disabled state.
 #[derive(Clone)]
 pub struct MenuItem {
+    pub(crate) key: Option<String>,
     pub(crate) label: String,
     pub(crate) shortcut: Option<Shortcut>,
     pub(crate) checked: Option<bool>,
@@ -704,11 +705,27 @@ impl HoverHold {
 }
 
 impl MenuItem {
-    /// Sets the accelerator shown right-aligned in the item.
+    /// Sets a stable identity key for reactive menu diffing (for example on
+    /// dynamic lists such as Open Recent whose entries insert, remove, or
+    /// reorder).
+    ///
+    /// Unkeyed items match by position within their submenu; keyed items match
+    /// by key so existing native menu items update in place instead of being
+    /// torn down and rebuilt.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the accelerator for this item.
     ///
     /// The label is rendered with the platform's conventions (`⌘V` on macOS,
-    /// `Ctrl+V` elsewhere), so pass the same `Shortcut` the action is
-    /// registered under rather than a pre-formatted string.
+    /// `Ctrl+V` elsewhere). When this item is part of an
+    /// [`AppBuilder::menu_bar`](crate::AppBuilder::menu_bar), the shortcut is
+    /// also bound as a live accelerator on every platform (native key
+    /// equivalent on macOS under `MenuBarStyle::Platform`, runner-dispatched
+    /// elsewhere). Standalone `menu()` / inline `menu_bar()` widgets display
+    /// the shortcut label only.
     pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
         self.shortcut = Some(shortcut);
         self
@@ -1767,6 +1784,7 @@ pub fn menu(items: Vec<MenuEntry>) -> Menu {
 /// ```
 pub fn menu_item(label: impl Into<String>) -> MenuItem {
     MenuItem {
+        key: None,
         label: label.into(),
         shortcut: None,
         checked: None,
@@ -1776,6 +1794,56 @@ pub fn menu_item(label: impl Into<String>) -> MenuItem {
         icon: None,
         action: None,
     }
+}
+
+/// Returns the standard Edit menu entries (`Undo`, `Redo`, separator, `Cut`,
+/// `Copy`, `Paste`, `Select All`), each dispatching its
+/// [`StandardCommand`](lumina::StandardCommand) through
+/// [`dispatch_command`](crate::dispatch_command).
+///
+/// Useful when composing an application-specific Edit menu that keeps standard
+/// responder-chain editing alongside domain commands (such as Duplicate, Find,
+/// or Preferences).
+pub fn edit_menu_entries() -> Vec<MenuEntry> {
+    use lumina::StandardCommand;
+    vec![
+        menu_item("Undo")
+            .shortcut(Shortcut::undo())
+            .action(|| crate::dispatch_command(StandardCommand::Undo))
+            .into(),
+        menu_item("Redo")
+            .shortcut(Shortcut::redo())
+            .action(|| crate::dispatch_command(StandardCommand::Redo))
+            .into(),
+        menu_separator(),
+        menu_item("Cut")
+            .shortcut(Shortcut::cut())
+            .action(|| crate::dispatch_command(StandardCommand::Cut))
+            .into(),
+        menu_item("Copy")
+            .shortcut(Shortcut::copy())
+            .action(|| crate::dispatch_command(StandardCommand::Copy))
+            .into(),
+        menu_item("Paste")
+            .shortcut(Shortcut::paste())
+            .action(|| crate::dispatch_command(StandardCommand::Paste))
+            .into(),
+        menu_item("Select All")
+            .shortcut(Shortcut::select_all())
+            .action(|| crate::dispatch_command(StandardCommand::SelectAll))
+            .into(),
+    ]
+}
+
+/// Returns a standard Edit [`MenuBarItem`] wired to the focus responder chain.
+///
+/// Each item invokes [`dispatch_command`](crate::dispatch_command), delivering
+/// [`StandardCommand`](lumina::StandardCommand) to the focused text field,
+/// selectable text, list, or table first, and falling back to
+/// [`AppBuilder::on_command`](crate::AppBuilder::on_command) when no view
+/// consumes it.
+pub fn edit_menu() -> MenuBarItem {
+    menu_bar_item("Edit", edit_menu_entries())
 }
 
 /// Creates a menu separator (horizontal divider).

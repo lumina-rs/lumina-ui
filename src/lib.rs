@@ -132,6 +132,8 @@ pub use shared_transition::{SharedTransition, shared_transition, transition_grou
 // App runner
 #[cfg(feature = "app-runner")]
 mod app;
+#[cfg(all(feature = "app-runner", feature = "overlays"))]
+pub use app::MenuBarStyle;
 #[cfg(feature = "app-runner")]
 pub use app::{
     ACTION_TRACE_SCOPE, ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder,
@@ -204,7 +206,9 @@ pub use widgets::{
     combobox_static, multi_combobox, multi_combobox_items, multi_combobox_static,
 };
 #[cfg(feature = "overlays")]
-pub use widgets::{ContextMenu, MenuBar, MenuBarDirection, menu_bar, menu_bar_item};
+pub use widgets::{
+    ContextMenu, MenuBar, MenuBarDirection, edit_menu, edit_menu_entries, menu_bar, menu_bar_item,
+};
 pub use widgets::{
     DECELERATION_FAST, DECELERATION_NORMAL, DEFAULT_SCROLL_SENSITIVITY, INPUT_GRACE_PERIOD,
     ListItem, ListState, ListView, MAX_MOMENTUM_VELOCITY, RUBBER_BAND_COEFFICIENT, ScrollAxis,
@@ -1015,6 +1019,33 @@ pub fn drain_build_phases() -> Vec<(&'static str, std::time::Duration)> {
 }
 
 // ---------------------------------------------------------------------------
+// Pending standard commands (responder chain queue)
+// ---------------------------------------------------------------------------
+
+thread_local! {
+    static PENDING_COMMANDS: RefCell<Vec<lumina::StandardCommand>> = const { RefCell::new(Vec::new()) };
+}
+
+/// Enqueues a [`StandardCommand`](lumina::StandardCommand) to be dispatched
+/// through the focused view's responder chain and then to
+/// [`AppBuilder::on_command`](crate::AppBuilder::on_command).
+///
+/// Used by [`edit_menu()`] and custom menu or toolbar actions so editing
+/// commands target whichever text input, text area, number input, selectable
+/// text, list, table, or document currently holds focus.
+pub fn dispatch_command(command: lumina::StandardCommand) {
+    PENDING_COMMANDS.with(|queue| {
+        queue.borrow_mut().push(command);
+    });
+    component::request_redraw();
+}
+
+/// Drains all commands queued via [`dispatch_command`] in FIFO order.
+pub(crate) fn drain_pending_commands() -> Vec<lumina::StandardCommand> {
+    PENDING_COMMANDS.with(|queue| queue.borrow_mut().drain(..).collect())
+}
+
+// ---------------------------------------------------------------------------
 // Post-build animation sync callbacks
 // ---------------------------------------------------------------------------
 
@@ -1323,10 +1354,11 @@ pub mod prelude {
         OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
         Presented, Select, SelectOption, SelectState, SidebarLayout, StandardResolver, Toolbar,
         ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, combobox,
-        combobox_items, combobox_option, combobox_static, date_picker, menu, menu_bar,
-        menu_bar_item, menu_button, menu_item, menu_section, menu_separator, multi_combobox,
-        multi_combobox_items, multi_combobox_static, select, select_items, select_items_with_state,
-        select_option, select_with_state, sidebar_layout, toolbar,
+        combobox_items, combobox_option, combobox_static, date_picker, edit_menu,
+        edit_menu_entries, menu, menu_bar, menu_bar_item, menu_button, menu_item, menu_section,
+        menu_separator, multi_combobox, multi_combobox_items, multi_combobox_static, select,
+        select_items, select_items_with_state, select_option, select_with_state, sidebar_layout,
+        toolbar,
     };
 
     // Toast host (system around the toast card)
@@ -1349,8 +1381,14 @@ pub mod prelude {
         toggle_color_scheme,
     };
 
+    // Standard responder-chain commands
+    pub use crate::dispatch_command;
+    pub use lumina::StandardCommand;
+
     #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
     pub use crate::{AppContext, ForeignTextureUpdater};
+    #[cfg(all(feature = "app-runner", feature = "overlays"))]
+    pub use crate::MenuBarStyle;
     #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
     pub use crate::{AppContext, ForeignTextureUpdater, MainThreadSender, SignalSender};
 

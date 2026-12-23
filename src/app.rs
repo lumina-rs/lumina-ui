@@ -62,6 +62,10 @@ mod headless;
 pub use headless::{ScriptAction, SnapConfig, SnapError};
 #[cfg(target_os = "macos")]
 mod macos_menu;
+#[cfg(feature = "overlays")]
+pub(crate) mod menu_bar;
+#[cfg(feature = "overlays")]
+pub use menu_bar::MenuBarStyle;
 
 /// Android activity handle passed to [`AppBuilder::run_android`] from
 /// `android_main`. Re-exported from `winit` so application crates do not need
@@ -905,9 +909,9 @@ impl ActionRegistry {
 
 /// A registered keyboard shortcut with its handler.
 pub(crate) struct ShortcutEntry {
-    action_id: Option<ActionId>,
-    shortcut: Shortcut,
-    name: String,
+    pub(crate) action_id: Option<ActionId>,
+    pub(crate) shortcut: Shortcut,
+    pub(crate) name: String,
     handler: Box<dyn FnMut()>,
     global: bool,
 }
@@ -1514,6 +1518,11 @@ pub(crate) struct AppTestParts {
     pub(crate) scrollable: bool,
     pub(crate) direction: Option<lumina::Direction>,
     pub(crate) build_fn: Box<dyn FnMut(&AppContext) -> View>,
+    #[cfg(feature = "overlays")]
+    pub(crate) menu_bar_fn: Option<Box<dyn FnMut(&AppContext) -> Vec<crate::widgets::MenuBarItem>>>,
+    #[cfg(feature = "overlays")]
+    pub(crate) menu_bar_style: MenuBarStyle,
+    pub(crate) command_fn: Option<Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
     #[cfg(feature = "test-harness-gpu")]
     pub(crate) setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     #[cfg(feature = "test-harness-gpu")]
@@ -1548,6 +1557,11 @@ pub struct AppBuilder {
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
+    #[cfg(feature = "overlays")]
+    menu_bar_fn: Option<Box<dyn FnMut(&AppContext) -> Vec<crate::widgets::MenuBarItem>>>,
+    #[cfg(feature = "overlays")]
+    menu_bar_style: MenuBarStyle,
+    command_fn: Option<Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
     shortcuts: Vec<ShortcutEntry>,
     actions: ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
@@ -1690,6 +1704,11 @@ impl AppBuilder {
             background: None,
             setup_fn: None,
             build_fn: None,
+            #[cfg(feature = "overlays")]
+            menu_bar_fn: None,
+            #[cfg(feature = "overlays")]
+            menu_bar_style: MenuBarStyle::Platform,
+            command_fn: None,
             shortcuts: Vec::new(),
             actions: ActionRegistry::new(),
             shortcut_interceptors: Vec::new(),
@@ -1801,6 +1820,11 @@ impl AppBuilder {
             scrollable: self.scrollable,
             direction: self.direction,
             build_fn,
+            #[cfg(feature = "overlays")]
+            menu_bar_fn: self.menu_bar_fn,
+            #[cfg(feature = "overlays")]
+            menu_bar_style: self.menu_bar_style,
+            command_fn: self.command_fn,
             #[cfg(feature = "test-harness-gpu")]
             setup_fn: self.setup_fn,
             #[cfg(feature = "test-harness-gpu")]
@@ -2127,6 +2151,52 @@ impl AppBuilder {
         self
     }
 
+    /// Declares the application's menu bar once for every platform.
+    ///
+    /// The closure runs inside a reactive [`Effect`]: any [`Signal`] read
+    /// inside it re-runs only the menu bar when that signal changes.
+    ///
+    /// - Under [`MenuBarStyle::Platform`] (the default), macOS installs the
+    ///   menus into the native screen-top bar (merged with the standard App,
+    ///   Edit, and Window menus and updated via targeted `muda` diffs) and
+    ///   renders no in-window bar; Windows, Linux, and web render a drawn
+    ///   [`MenuBar`](crate::MenuBar) above the root view.
+    /// - Under [`MenuBarStyle::Drawn`], the drawn bar renders above the root
+    ///   view on every platform, macOS included.
+    ///
+    /// Every item's `.shortcut(...)` is a live accelerator binding on every
+    /// platform, not just a display label. If a shortcut is also registered
+    /// with [`AppBuilder::shortcut`] or [`AppBuilder::global_shortcut`], the
+    /// menu item takes precedence and a warning is logged naming both.
+    #[cfg(feature = "overlays")]
+    pub fn menu_bar(
+        mut self,
+        f: impl FnMut(&AppContext) -> Vec<crate::widgets::MenuBarItem> + 'static,
+    ) -> Self {
+        self.menu_bar_fn = Some(Box::new(f));
+        self
+    }
+
+    /// Selects whether [`AppBuilder::menu_bar`] uses the native macOS
+    /// screen-top bar ([`MenuBarStyle::Platform`], default) or always draws
+    /// the in-window [`MenuBar`](crate::MenuBar) ([`MenuBarStyle::Drawn`]).
+    #[cfg(feature = "overlays")]
+    pub fn menu_bar_style(mut self, style: MenuBarStyle) -> Self {
+        self.menu_bar_style = style;
+        self
+    }
+
+    /// Registers an application-level fallback handler for
+    /// [`StandardCommand`](lumina::StandardCommand) values (such as document
+    /// Undo/Redo/Cut/Copy/Paste/Select All) that no focused view or ancestor
+    /// consumed.
+    ///
+    /// Return `true` if the application handled the command.
+    pub fn on_command(mut self, f: impl FnMut(lumina::StandardCommand) -> bool + 'static) -> Self {
+        self.command_fn = Some(Box::new(f));
+        self
+    }
+
     /// Attaches a shared [`ActionRegistry`] before registering `.action(...)` commands.
     ///
     /// Sharing the registry lets your UI read live bindings (for menus, tooltips,
@@ -2300,6 +2370,11 @@ impl AppBuilder {
     /// (`false`), and the current [`Modifiers`].
     ///
     /// Multiple callbacks can be registered and all will fire.
+    ///
+    /// Note: on macOS with [`MenuBarStyle::Platform`], a key chord bound on an
+    /// active native menu item is claimed by AppKit before the window receives
+    /// the key press, so `on_key_event` sees only the matching release event
+    /// (`pressed == false`) for that chord.
     ///
     /// # Example
     ///
@@ -2755,6 +2830,21 @@ impl AppBuilder {
             background: self.background,
             setup_fn: self.setup_fn,
             build_fn,
+            #[cfg(feature = "overlays")]
+            menu_bar_fn: self.menu_bar_fn.map(|f| Rc::new(RefCell::new(f))),
+            #[cfg(feature = "overlays")]
+            menu_bar_style: self.menu_bar_style,
+            #[cfg(feature = "overlays")]
+            drawn_menu_items: Rc::new(RefCell::new(Vec::new())),
+            #[cfg(feature = "overlays")]
+            drawn_menu_revision: Signal::new(0u64),
+            #[cfg(feature = "overlays")]
+            menu_shortcuts: Rc::new(RefCell::new(Vec::new())),
+            #[cfg(feature = "overlays")]
+            warned_menu_collisions: Rc::new(RefCell::new(std::collections::HashSet::new())),
+            #[cfg(feature = "overlays")]
+            _menu_bar_effect: None,
+            command_fn: self.command_fn,
             shortcuts: self.shortcuts,
             actions: self.actions,
             shortcut_interceptors: self.shortcut_interceptors,
@@ -2873,7 +2963,7 @@ impl AppBuilder {
                 panel
             },
             #[cfg(target_os = "macos")]
-            macos_app_menu: None,
+            macos_app_menu: Rc::new(RefCell::new(None)),
             #[cfg(target_arch = "wasm32")]
             web_pending_init: Rc::new(RefCell::new(None)),
             #[cfg(target_arch = "wasm32")]
@@ -2977,6 +3067,22 @@ struct RunnerState {
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
+    #[cfg(feature = "overlays")]
+    menu_bar_fn:
+        Option<Rc<RefCell<Box<dyn FnMut(&AppContext) -> Vec<crate::widgets::MenuBarItem>>>>>,
+    #[cfg(feature = "overlays")]
+    menu_bar_style: MenuBarStyle,
+    #[cfg(feature = "overlays")]
+    drawn_menu_items: Rc<RefCell<Vec<crate::widgets::MenuBarItem>>>,
+    #[cfg(feature = "overlays")]
+    drawn_menu_revision: Signal<u64>,
+    #[cfg(feature = "overlays")]
+    menu_shortcuts: Rc<RefCell<Vec<menu_bar::MenuShortcutEntry>>>,
+    #[cfg(feature = "overlays")]
+    warned_menu_collisions: Rc<RefCell<std::collections::HashSet<(Shortcut, String, String)>>>,
+    #[cfg(feature = "overlays")]
+    _menu_bar_effect: Option<Effect>,
+    command_fn: Option<Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
     shortcuts: Vec<ShortcutEntry>,
     actions: ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
@@ -3134,7 +3240,7 @@ struct RunnerState {
     trace_scope_panel: crate::tools::TraceScopePanel,
 
     #[cfg(target_os = "macos")]
-    macos_app_menu: Option<macos_menu::MacOsAppMenu>,
+    macos_app_menu: Rc<RefCell<Option<macos_menu::MacOsAppMenu>>>,
 
     // Web: async renderer initialization result
     #[cfg(target_arch = "wasm32")]
@@ -3184,6 +3290,80 @@ impl RunnerState {
             .fold(attrs, |acc, configure| configure(acc))
     }
 
+    /// Creates the reactive menu bar Effect when `.menu_bar(...)` was configured.
+    ///
+    /// Keeps the native macOS menu bar synced via targeted `muda` diffs under
+    /// [`MenuBarStyle::Platform`], or updates the drawn menu bar's items and
+    /// revision signal under [`MenuBarStyle::Drawn`] and on non-macOS targets.
+    /// Also refreshes the flattened menu shortcut table and checks for shortcut
+    /// collisions with `AppBuilder::shortcut` / `global_shortcut` / `action`.
+    #[cfg(feature = "overlays")]
+    fn create_menu_bar_effect(&mut self) {
+        self._menu_bar_effect = None;
+        let Some(menu_bar_fn) = self.menu_bar_fn.clone() else {
+            return;
+        };
+
+        let active_window = self.active_window.clone();
+        let start_time = self.start_time;
+        let shortcut_registry = self.shortcut_registry.clone();
+        let actions = self.actions.clone();
+        let foreign_textures = self.foreign_textures.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        let main_thread_sender = self.main_thread_sender.clone();
+        #[cfg(feature = "trace-capture")]
+        let trace_recorder = self.trace_recorder.clone();
+        let drawn_menu_items = self.drawn_menu_items.clone();
+        let drawn_menu_revision = self.drawn_menu_revision.clone();
+        let menu_shortcuts = self.menu_shortcuts.clone();
+        let warned_collisions = self.warned_menu_collisions.clone();
+        let style = self.menu_bar_style;
+        let app_shortcut_meta: Rc<Vec<(Option<ActionId>, Shortcut, String)>> = Rc::new(
+            self.shortcuts
+                .iter()
+                .map(|s| (s.action_id, s.shortcut.clone(), s.name.clone()))
+                .collect(),
+        );
+        #[cfg(target_os = "macos")]
+        let macos_app_menu = self.macos_app_menu.clone();
+
+        self._menu_bar_effect = Some(Effect::new(move || {
+            let cx = AppContext {
+                window: active_window.borrow().clone(),
+                clock: AppClock::Real(start_time),
+                shortcut_registry: shortcut_registry.clone(),
+                actions: actions.clone(),
+                foreign_textures: foreign_textures.clone(),
+                #[cfg(not(target_arch = "wasm32"))]
+                main_thread_sender: main_thread_sender.clone(),
+                #[cfg(feature = "trace-capture")]
+                trace_recorder: trace_recorder.clone(),
+            };
+            let menus = (menu_bar_fn.borrow_mut())(&cx);
+            let shortcuts = menu_bar::collect_menu_shortcuts(&menus);
+            menu_bar::warn_shortcut_collisions(
+                &shortcuts,
+                &app_shortcut_meta,
+                &actions,
+                &mut warned_collisions.borrow_mut(),
+            );
+            *menu_shortcuts.borrow_mut() = shortcuts;
+
+            #[cfg(target_os = "macos")]
+            if style.uses_native_bar()
+                && let Some(ref mut mac_menu) = *macos_app_menu.borrow_mut()
+                && let Err(err) = mac_menu.sync_menu_bar(&menus)
+            {
+                tracing::warn!("failed to sync macOS native menu bar: {err}");
+            }
+
+            if style.draws_in_window() {
+                *drawn_menu_items.borrow_mut() = menus;
+                drawn_menu_revision.update(|rev| *rev = rev.wrapping_add(1));
+            }
+        }));
+    }
+
     /// Creates (or recreates) the build Effect.
     ///
     /// The Effect runs the build function immediately (producing a pending View)
@@ -3230,6 +3410,12 @@ impl RunnerState {
         let scroll_signal = self.scroll_signal.clone();
         let direction = self.direction;
         let blink_tick = self.blink_tick.clone();
+        #[cfg(feature = "overlays")]
+        let draw_menu_bar = self.menu_bar_fn.is_some() && self.menu_bar_style.draws_in_window();
+        #[cfg(feature = "overlays")]
+        let drawn_menu_items = self.drawn_menu_items.clone();
+        #[cfg(feature = "overlays")]
+        let drawn_menu_revision = self.drawn_menu_revision.clone();
 
         self._build_effect = Some(Effect::new(move || {
             // Track blink_tick so the Effect re-runs when cursor phase changes
@@ -3250,18 +3436,29 @@ impl RunnerState {
                 #[cfg(feature = "trace-capture")]
                 trace_recorder: trace_recorder.clone(),
             };
+            let wrap_root = |raw: View| {
+                let root = crate::app_root(raw, scroll_signal.as_ref());
+                #[cfg(feature = "overlays")]
+                if draw_menu_bar {
+                    return menu_bar::wrap_with_drawn_menu_bar(
+                        root,
+                        drawn_menu_items.clone(),
+                        drawn_menu_revision.clone(),
+                    );
+                }
+                root
+            };
             let view = match direction {
                 Some(dir) => crate::with_direction(dir, || {
-                    crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref())
-                        .with_style(|s| {
-                            if s.direction.is_none() {
-                                s.direction(dir)
-                            } else {
-                                s
-                            }
-                        })
+                    wrap_root((build_fn.borrow_mut())(&cx)).with_style(|s| {
+                        if s.direction.is_none() {
+                            s.direction(dir)
+                        } else {
+                            s
+                        }
+                    })
                 }),
-                None => crate::app_root((build_fn.borrow_mut())(&cx), scroll_signal.as_ref()),
+                None => wrap_root((build_fn.borrow_mut())(&cx)),
             };
             *pending_view.borrow_mut() = Some(view);
             needs_rebuild.set(true);
@@ -3370,11 +3567,15 @@ impl RunnerState {
                 return;
             }
         }
+        #[cfg(feature = "overlays")]
+        let menu_shortcuts = self.menu_shortcuts.borrow().clone();
         dispatch_app_key_core(
             &mut self.key_event_fns,
             &mut self.shortcut_interceptors,
             &mut self.shortcuts,
             &self.actions,
+            #[cfg(feature = "overlays")]
+            &menu_shortcuts,
             self.view_tree.as_mut(),
             self.renderer.as_ref().map(|r| r.interaction_state()),
             key,
@@ -3382,6 +3583,19 @@ impl RunnerState {
             mods,
             tree_consumed,
         );
+        self.drain_pending_commands();
+    }
+
+    fn drain_pending_commands(&mut self) -> bool {
+        let ran = drain_commands(
+            self.view_tree.as_mut(),
+            self.renderer.as_mut().map(|r| r.interaction_state_mut()),
+            self.command_fn.as_mut(),
+        );
+        if ran {
+            self.pacer.activity().request_frame();
+        }
+        ran
     }
 
     /// Installs the pending view (produced by the build Effect) into the ViewTree.
@@ -3442,12 +3656,39 @@ fn exit_or_background_app(
     event_loop.exit();
 }
 
+/// Drains any [`StandardCommand`](lumina::StandardCommand) values enqueued via
+/// [`crate::dispatch_command`], offering each to the focused view tree first
+/// and then to the application's `on_command` fallback.
+///
+/// Returns `true` if at least one command was drained.
+pub(crate) fn drain_commands(
+    mut view_tree: Option<&mut ViewTree>,
+    mut interaction_state: Option<&mut lumina::InteractionContext>,
+    mut command_fn: Option<&mut Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
+) -> bool {
+    let cmds = crate::drain_pending_commands();
+    if cmds.is_empty() {
+        return false;
+    }
+    for cmd in cmds {
+        let consumed = match (view_tree.as_deref_mut(), interaction_state.as_deref_mut()) {
+            (Some(tree), Some(state)) => tree.handle_command(state, cmd),
+            _ => false,
+        };
+        if !consumed && let Some(handler) = command_fn.as_deref_mut() {
+            let _ = handler(cmd);
+        }
+    }
+    true
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_app_key_core(
     key_event_fns: &mut [Box<dyn FnMut(Key, bool, Modifiers)>],
     shortcut_interceptors: &mut [Box<dyn FnMut(Key, Modifiers) -> bool>],
     shortcuts: &mut [ShortcutEntry],
     actions: &ActionRegistry,
+    #[cfg(feature = "overlays")] menu_shortcuts: &[menu_bar::MenuShortcutEntry],
     view_tree: Option<&mut ViewTree>,
     interaction_state: Option<&lumina::InteractionContext>,
     key: Key,
@@ -3479,6 +3720,28 @@ pub(crate) fn dispatch_app_key_core(
         return;
     }
 
+    let ime_focused = match (interaction_state, view_tree.as_deref()) {
+        (Some(state), Some(tree)) => tree.focused_view_wants_ime(state),
+        _ => false,
+    };
+
+    #[cfg(feature = "overlays")]
+    if matches!(
+        menu_bar::dispatch_menu_shortcut(
+            menu_shortcuts,
+            key,
+            ctrl,
+            shift,
+            alt,
+            cmd,
+            tree_consumed,
+            ime_focused,
+        ),
+        menu_bar::MenuKeyOutcome::Claimed
+    ) {
+        return;
+    }
+
     for entry in shortcuts.iter_mut() {
         let matched = if let Some(id) = entry.action_id {
             entry.global && actions.matches_action(id, key, ctrl, shift, alt, cmd)
@@ -3495,9 +3758,7 @@ pub(crate) fn dispatch_app_key_core(
         return;
     }
 
-    if let (Some(state), Some(tree)) = (interaction_state, view_tree.as_deref())
-        && tree.focused_view_wants_ime(state)
-    {
+    if ime_focused {
         return;
     }
 
@@ -3886,6 +4147,11 @@ impl RunnerState {
             }
         }
 
+        // Create the menu bar Effect before the build Effect so initial drawn
+        // menu items and native macOS menus are ready on frame 0.
+        #[cfg(feature = "overlays")]
+        self.create_menu_bar_effect();
+
         // Create the build Effect — runs build_fn immediately, tracks signal deps
         self.create_build_effect();
         self.apply_pending_view();
@@ -4028,9 +4294,9 @@ impl winit::application::ApplicationHandler for RunnerState {
             };
             self.set_active_window(Some(window));
             #[cfg(target_os = "macos")]
-            if self.macos_app_menu.is_none() {
+            if self.macos_app_menu.borrow().is_none() {
                 match macos_menu::MacOsAppMenu::install(&self.title) {
-                    Ok(menu) => self.macos_app_menu = Some(menu),
+                    Ok(menu) => *self.macos_app_menu.borrow_mut() = Some(menu),
                     Err(err) => tracing::warn!("failed to install macOS app menu: {err}"),
                 }
             }
@@ -4231,6 +4497,9 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             }
         }
+        // Any widget click (e.g. a drawn Edit menu item) may have enqueued a
+        // StandardCommand; deliver it before the turn finishes.
+        self.drain_pending_commands();
 
         // Global key event callbacks — fire for both press and release
         if let WindowEvent::KeyboardInput {
@@ -4362,6 +4631,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                     f();
                 }
                 lumina::drain_async_tasks();
+                self.drain_pending_commands();
 
                 // Replay input a devtools client (the MCP server) injected,
                 // before this frame's rebuild and layout. Pointer events go
@@ -4902,11 +5172,27 @@ impl winit::application::ApplicationHandler for RunnerState {
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         #[cfg(target_os = "macos")]
-        if let Some(menu) = &self.macos_app_menu
-            && menu.take_quit_requested()
         {
-            request_close();
+            let drained = self
+                .macos_app_menu
+                .borrow()
+                .as_ref()
+                .map(macos_menu::MacOsAppMenu::drain_events);
+            if let Some(events) = drained {
+                if events.quit_requested {
+                    request_close();
+                }
+                #[cfg(feature = "overlays")]
+                if !events.actions.is_empty() {
+                    for action in events.actions {
+                        action();
+                    }
+                    self.pacer.activity().request_frame();
+                }
+            }
         }
+
+        self.drain_pending_commands();
 
         // Acted on here, not inside `request_close`: its caller is a handler
         // still running, which may hold the app state `on_close` reads.
@@ -5774,6 +6060,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::S,
@@ -5791,6 +6079,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::S,
@@ -5836,6 +6126,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::S,
@@ -5851,6 +6143,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::D,
@@ -5889,6 +6183,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::Backspace,
@@ -5901,6 +6197,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::Delete,
@@ -5917,6 +6215,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::Backspace,
@@ -5929,6 +6229,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::Delete,
@@ -5942,6 +6244,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::X,
@@ -5958,6 +6262,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::X,
@@ -5974,6 +6280,8 @@ mod tests {
             &mut interceptors,
             &mut shortcuts,
             &actions,
+            #[cfg(feature = "overlays")]
+            &[],
             None,
             None,
             Key::Backspace,

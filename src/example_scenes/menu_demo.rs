@@ -4,7 +4,7 @@ use lumina::{Key, Modifier, Shortcut, Signal, View};
 
 use crate::layout::{label, vstack};
 use crate::theme::Space;
-use crate::widgets::{menu_bar, menu_bar_item, menu_item, menu_separator};
+use crate::widgets::{MenuBarItem, menu_bar, menu_bar_item, menu_item, menu_separator};
 
 /// Persistent reactive state for the menu demo.
 #[derive(Clone)]
@@ -76,11 +76,8 @@ impl MenuDemoState {
     }
 }
 
-/// Builds the menu demo view.
-///
-/// The example creates `MenuDemoState` and wires matching keyboard shortcuts;
-/// this function builds the view for a single frame.
-pub fn scene(dark: bool, state: &MenuDemoState) -> View {
+/// Builds the menu bar items for [`scene`] and `examples/menu_demo.rs`.
+pub fn menu_bar_items(state: &MenuDemoState) -> Vec<MenuBarItem> {
     let action = |name: &'static str| {
         let state = state.clone();
         move || state.trigger(name)
@@ -89,10 +86,8 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
     let sidebar_on = state.show_sidebar.get();
     let toolbar_on = state.show_toolbar.get();
     let status_bar_on = state.show_status_bar.get();
-    let can_redo = state.can_redo.get();
-    let zoom_pct = state.zoom_percent.get();
 
-    let bar = menu_bar(vec![
+    vec![
         menu_bar_item(
             "File",
             vec![
@@ -107,12 +102,15 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
                 menu_item("Open Recent")
                     .submenu(vec![
                         menu_item("project.rs")
+                            .key("project.rs")
                             .action(action("File → Open Recent → project.rs"))
                             .into(),
                         menu_item("main.rs")
+                            .key("main.rs")
                             .action(action("File → Open Recent → main.rs"))
                             .into(),
                         menu_item("lib.rs")
+                            .key("lib.rs")
                             .action(action("File → Open Recent → lib.rs"))
                             .into(),
                     ])
@@ -131,39 +129,7 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
                     .into(),
             ],
         ),
-        menu_bar_item(
-            "Edit",
-            vec![
-                menu_item("Undo")
-                    .shortcut(Shortcut::undo())
-                    .action({
-                        let state = state.clone();
-                        move || state.undo()
-                    })
-                    .into(),
-                menu_item("Redo")
-                    .shortcut(Shortcut::redo())
-                    .disabled(!can_redo)
-                    .action({
-                        let state = state.clone();
-                        move || state.redo()
-                    })
-                    .into(),
-                menu_separator(),
-                menu_item("Cut")
-                    .shortcut(Shortcut::cut())
-                    .action(action("Edit → Cut"))
-                    .into(),
-                menu_item("Copy")
-                    .shortcut(Shortcut::copy())
-                    .action(action("Edit → Copy"))
-                    .into(),
-                menu_item("Paste")
-                    .shortcut(Shortcut::paste())
-                    .action(action("Edit → Paste"))
-                    .into(),
-            ],
-        ),
+        crate::widgets::edit_menu(),
         menu_bar_item(
             "View",
             vec![
@@ -242,8 +208,61 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
                 menu_item("About").action(action("Help → About")).into(),
             ],
         ),
+    ]
+}
+
+/// Builds the body of the menu demo without an inline menu bar, for apps using
+/// [`AppBuilder::menu_bar`](crate::AppBuilder::menu_bar).
+pub fn body(dark: bool, state: &MenuDemoState) -> View {
+    let sidebar_on = state.show_sidebar.get();
+    let toolbar_on = state.show_toolbar.get();
+    let status_bar_on = state.show_status_bar.get();
+    let zoom_pct = state.zoom_percent.get();
+
+    let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
+    let on_off = |b: bool| if b { "On" } else { "Off" };
+
+    let status_banner = crate::widgets::panel()
+        .gap(Space::Xs)
+        .padding(Space::Md)
+        .corner_radius(lumina::Radius::Md)
+        .build(vec![
+            label(format!("Last action: {}", state.last_action.get()))
+                .body()
+                .build(),
+            label(format!(
+                "Sidebar: {}  ·  Toolbar: {}  ·  Status Bar: {}  ·  Zoom: {}%",
+                on_off(sidebar_on),
+                on_off(toolbar_on),
+                on_off(status_bar_on),
+                zoom_pct,
+            ))
+            .caption()
+            .build(),
+        ]);
+
+    vstack([
+        label("Menu Demo").title().into(),
+        label(mode_label).caption().into(),
+        status_banner,
+        crate::layout::spacer().into(),
+        label("\u{2318}D: toggle theme  |  Q: quit")
+            .caption()
+            .into(),
     ])
-    .build();
+    .padding(Space::Xl)
+    .build()
+}
+
+/// Builds the menu demo view with an inline drawn menu bar (used by headless
+/// smoke tests).
+pub fn scene(dark: bool, state: &MenuDemoState) -> View {
+    let sidebar_on = state.show_sidebar.get();
+    let toolbar_on = state.show_toolbar.get();
+    let status_bar_on = state.show_status_bar.get();
+    let zoom_pct = state.zoom_percent.get();
+
+    let bar = menu_bar(menu_bar_items(state)).build();
 
     let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
     let on_off = |b: bool| if b { "On" } else { "Off" };

@@ -581,64 +581,78 @@ where
             colors.focus_offset,
         );
 
-        outer.on_key_down({
-            let rows_state = state.rows.clone();
-            move |event| {
-                let KeyEvent::Down { key, modifiers } = event else {
-                    return EventResult::Propagate;
-                };
-                if items.is_empty() {
-                    return EventResult::Propagate;
-                }
-
-                let mut sel = selection.get();
-                let current = sel.focused.and_then(|id| index_of(&items, id)).unwrap_or(0);
-                let last = items.len() - 1;
-                let page = page_rows(&rows_state);
-
-                let target = match key {
-                    Key::Down => (current + 1).min(last),
-                    Key::Up => current.saturating_sub(1),
-                    Key::PageDown => (current + page).min(last),
-                    Key::PageUp => current.saturating_sub(page),
-                    Key::Home => 0,
-                    Key::End => last,
-                    Key::A if modifiers.meta || modifiers.ctrl => {
+        outer
+            .on_command({
+                let items = Rc::clone(&items);
+                let selection = selection.clone();
+                move |cmd| {
+                    if cmd == lumina::StandardCommand::SelectAll && !items.is_empty() {
+                        let mut sel = selection.get();
                         sel.select_all_by(items.len(), |i| items[i].id);
                         selection.set(sel);
                         return EventResult::Consume;
                     }
-                    // Escape with nothing to clear is not the list's: it goes
-                    // on to a dialog or the app's back.
-                    Key::Escape if !sel.selected.is_empty() => {
-                        sel.clear();
-                        selection.set(sel);
-                        return EventResult::Consume;
-                    }
-                    Key::Enter => {
-                        if let (Some(activate), Some(id)) = (&on_activate, sel.focused) {
-                            activate(id);
-                            return EventResult::Consume;
-                        }
+                    EventResult::Propagate
+                }
+            })
+            .on_key_down({
+                let rows_state = state.rows.clone();
+                move |event| {
+                    let KeyEvent::Down { key, modifiers } = event else {
+                        return EventResult::Propagate;
+                    };
+                    if items.is_empty() {
                         return EventResult::Propagate;
                     }
-                    _ => return EventResult::Propagate,
-                };
 
-                if modifiers.shift {
-                    let anchor = sel
-                        .anchor
-                        .and_then(|id| index_of(&items, id))
-                        .unwrap_or(current);
-                    sel.select_range_between(anchor, target, |i| items[i].id);
-                } else {
-                    sel.select_single(items[target].id);
+                    let mut sel = selection.get();
+                    let current = sel.focused.and_then(|id| index_of(&items, id)).unwrap_or(0);
+                    let last = items.len() - 1;
+                    let page = page_rows(&rows_state);
+
+                    let target = match key {
+                        Key::Down => (current + 1).min(last),
+                        Key::Up => current.saturating_sub(1),
+                        Key::PageDown => (current + page).min(last),
+                        Key::PageUp => current.saturating_sub(page),
+                        Key::Home => 0,
+                        Key::End => last,
+                        Key::A if modifiers.meta || modifiers.ctrl => {
+                            sel.select_all_by(items.len(), |i| items[i].id);
+                            selection.set(sel);
+                            return EventResult::Consume;
+                        }
+                        // Escape with nothing to clear is not the list's: it goes
+                        // on to a dialog or the app's back.
+                        Key::Escape if !sel.selected.is_empty() => {
+                            sel.clear();
+                            selection.set(sel);
+                            return EventResult::Consume;
+                        }
+                        Key::Enter => {
+                            if let (Some(activate), Some(id)) = (&on_activate, sel.focused) {
+                                activate(id);
+                                return EventResult::Consume;
+                            }
+                            return EventResult::Propagate;
+                        }
+                        _ => return EventResult::Propagate,
+                    };
+
+                    if modifiers.shift {
+                        let anchor = sel
+                            .anchor
+                            .and_then(|id| index_of(&items, id))
+                            .unwrap_or(current);
+                        sel.select_range_between(anchor, target, |i| items[i].id);
+                    } else {
+                        sel.select_single(items[target].id);
+                    }
+                    selection.set(sel);
+                    rows_state.scroll_to_index(target, false);
+                    EventResult::Consume
                 }
-                selection.set(sel);
-                rows_state.scroll_to_index(target, false);
-                EventResult::Consume
-            }
-        })
+            })
     }
 }
 

@@ -1650,6 +1650,41 @@ impl TextInput {
                 }
             });
 
+            input_view = input_view.on_command({
+                let state = state.clone();
+                let on_change = on_change.clone();
+                let on_submit = on_submit.clone();
+                let text_key_for_cmds = text_key.clone();
+                move |cmd| {
+                    let Some(action) =
+                        crate::widgets::text_edit_common::command_to_edit_action(cmd)
+                    else {
+                        return EventResult::Propagate;
+                    };
+                    let Some(action) = (if password {
+                        password_action(action)
+                    } else {
+                        Some(action)
+                    }) else {
+                        return EventResult::Consume;
+                    };
+                    state.dismiss_touch_selection();
+                    if apply_edit_action_with_key(
+                        &state,
+                        action,
+                        on_submit.as_deref(),
+                        Some(text_key_for_cmds.as_str()),
+                    ) {
+                        if let Some(ref cb) = on_change {
+                            cb(&state.get_untracked());
+                        }
+                        EventResult::Consume
+                    } else {
+                        EventResult::Propagate
+                    }
+                }
+            });
+
             // IME composition
             input_view = input_view.on_ime({
                 let state = state.clone();

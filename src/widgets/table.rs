@@ -721,71 +721,86 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> Table<T, F> {
         );
 
         if selection.is_some() || on_activate_rc.is_some() {
-            let sel_sig = selection;
+            let sel_sig = selection.clone();
+            let cmd_sel_sig = selection;
+            let cmd_items = Rc::clone(&items);
             let vstate = virtual_state;
             let on_activate = on_activate_rc;
-            outer = outer.on_key_down(move |event| {
-                let KeyEvent::Down { key, modifiers } = event else {
-                    return EventResult::Propagate;
-                };
-                if items.is_empty() {
-                    return EventResult::Propagate;
-                }
-
-                let Some(ref sel) = sel_sig else {
-                    return EventResult::Propagate;
-                };
-
-                let mut current = sel.get();
-                let focused_idx = current.focused.and_then(|fid| index_of(&items, fid));
-                let last = items.len() - 1;
-                let page = page_rows(&vstate);
-
-                let target = match key {
-                    Key::Up => focused_idx.map(|i| i.saturating_sub(1)).or(Some(0)),
-                    Key::Down => focused_idx.map(|i| (i + 1).min(last)).or(Some(0)),
-                    Key::Home => Some(0),
-                    Key::End => Some(last),
-                    Key::PageUp => Some(focused_idx.unwrap_or(0).saturating_sub(page)),
-                    Key::PageDown => Some((focused_idx.unwrap_or(0) + page).min(last)),
-                    Key::A if modifiers.meta || modifiers.ctrl => {
-                        current.select_all_by(items.len(), |i| items[i].id);
+            outer = outer
+                .on_command(move |cmd| {
+                    if cmd == lumina::StandardCommand::SelectAll
+                        && !cmd_items.is_empty()
+                        && let Some(ref sel) = cmd_sel_sig
+                    {
+                        let mut current = sel.get();
+                        current.select_all_by(cmd_items.len(), |i| cmd_items[i].id);
                         sel.set(current);
                         return EventResult::Consume;
                     }
-                    Key::Escape if !current.selected.is_empty() => {
-                        current.clear();
-                        sel.set(current);
-                        return EventResult::Consume;
-                    }
-                    Key::Enter => {
-                        if let (Some(activate), Some(id)) = (&on_activate, current.focused) {
-                            activate(id);
-                            return EventResult::Consume;
-                        }
+                    EventResult::Propagate
+                })
+                .on_key_down(move |event| {
+                    let KeyEvent::Down { key, modifiers } = event else {
+                        return EventResult::Propagate;
+                    };
+                    if items.is_empty() {
                         return EventResult::Propagate;
                     }
-                    _ => return EventResult::Propagate,
-                };
 
-                if let Some(idx) = target {
-                    if modifiers.shift {
-                        let anchor = current
-                            .anchor
-                            .and_then(|id| index_of(&items, id))
-                            .or(focused_idx)
-                            .unwrap_or(idx);
-                        current.select_range_between(anchor, idx, |i| items[i].id);
-                    } else {
-                        current.select_single(items[idx].id);
+                    let Some(ref sel) = sel_sig else {
+                        return EventResult::Propagate;
+                    };
+
+                    let mut current = sel.get();
+                    let focused_idx = current.focused.and_then(|fid| index_of(&items, fid));
+                    let last = items.len() - 1;
+                    let page = page_rows(&vstate);
+
+                    let target = match key {
+                        Key::Up => focused_idx.map(|i| i.saturating_sub(1)).or(Some(0)),
+                        Key::Down => focused_idx.map(|i| (i + 1).min(last)).or(Some(0)),
+                        Key::Home => Some(0),
+                        Key::End => Some(last),
+                        Key::PageUp => Some(focused_idx.unwrap_or(0).saturating_sub(page)),
+                        Key::PageDown => Some((focused_idx.unwrap_or(0) + page).min(last)),
+                        Key::A if modifiers.meta || modifiers.ctrl => {
+                            current.select_all_by(items.len(), |i| items[i].id);
+                            sel.set(current);
+                            return EventResult::Consume;
+                        }
+                        Key::Escape if !current.selected.is_empty() => {
+                            current.clear();
+                            sel.set(current);
+                            return EventResult::Consume;
+                        }
+                        Key::Enter => {
+                            if let (Some(activate), Some(id)) = (&on_activate, current.focused) {
+                                activate(id);
+                                return EventResult::Consume;
+                            }
+                            return EventResult::Propagate;
+                        }
+                        _ => return EventResult::Propagate,
+                    };
+
+                    if let Some(idx) = target {
+                        if modifiers.shift {
+                            let anchor = current
+                                .anchor
+                                .and_then(|id| index_of(&items, id))
+                                .or(focused_idx)
+                                .unwrap_or(idx);
+                            current.select_range_between(anchor, idx, |i| items[i].id);
+                        } else {
+                            current.select_single(items[idx].id);
+                        }
+                        sel.set(current);
+                        vstate.scroll_to_index(idx, false);
+                        return EventResult::Consume;
                     }
-                    sel.set(current);
-                    vstate.scroll_to_index(idx, false);
-                    return EventResult::Consume;
-                }
 
-                EventResult::Propagate
-            });
+                    EventResult::Propagate
+                });
         }
 
         outer

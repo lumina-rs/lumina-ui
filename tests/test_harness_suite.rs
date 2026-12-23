@@ -9,6 +9,9 @@
 mod complexity_budgets;
 #[path = "test_harness_suite/interactive_viewport.rs"]
 mod interactive_viewport;
+#[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+#[path = "test_harness_suite/menu_bar_and_commands.rs"]
+mod menu_bar_and_commands;
 #[path = "test_harness_suite/motion_continuity.rs"]
 mod motion_continuity;
 #[cfg(not(target_arch = "wasm32"))]

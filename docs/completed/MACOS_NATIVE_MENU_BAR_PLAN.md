@@ -1,8 +1,6 @@
 # macOS Native Menu Bar Plan
 
-**Status: PLANNED, not started.** Start when a Lumina app ships on macOS; the
-Glass Workshop on the Mac is the likely first one. Until then Mac apps get
-winit's default application menu and nothing else.
+**Status: IMPLEMENTED (2026-12-23).** Shipped across `lumina` (`StandardCommand`, `View::on_command`, `ViewTree::handle_command`, `Renderer::dispatch_command`), `lumina-ui` (`AppBuilder::menu_bar`, `MenuBarStyle::{Platform, Drawn}`, `AppBuilder::on_command`, `dispatch_command`, `MenuItem::key`, `edit_menu()`, reactive `muda` diff, unified menu shortcuts, widget command handlers, `HeadlessSession` and `TestHarness` support), and `lumina-builder` (dogfood adoption).
 
 ## Scope
 
