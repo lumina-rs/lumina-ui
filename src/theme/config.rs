@@ -816,14 +816,6 @@ pub struct ThemeConfig {
     /// Optional explicit font family (`None` uses the platform system UI font).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
-    /// Optional explicit monospace font family (`None` uses the platform
-    /// monospace family).
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub monospace_font_family: Option<String>,
-    /// Optional theme-wide default OpenType font features (`None` uses each
-    /// font family's defaults unchanged).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub font_features: Option<lumina::FontFeatures>,
 
     // Core tokens
     /// Semantic color palette.
@@ -942,13 +934,6 @@ impl ThemeConfig {
         } else {
             Some(family.to_string())
         };
-        let mono_family = theme.monospace_font_family();
-        let monospace_font_family = if mono_family == system_monospace_font_family() {
-            None
-        } else {
-            Some(mono_family.to_string())
-        };
-        let font_features = theme.font_features().filter(|f| !f.is_empty());
         Self {
             name: None,
             base: None,
@@ -956,8 +941,6 @@ impl ThemeConfig {
             palette: BTreeMap::new(),
             materials: BTreeMap::new(),
             font_family,
-            monospace_font_family,
-            font_features,
             colors: theme.colors().clone(),
             spacing: *theme.spacing(),
             radii: *theme.radii(),
@@ -2044,6 +2027,8 @@ fn resolve_value_tree(
 pub struct CustomTheme {
     config: ThemeConfig,
     widget_icons: Option<crate::icons::WidgetIcons>,
+    monospace_font_family: Option<String>,
+    font_features: Option<lumina::FontFeatures>,
 }
 
 impl CustomTheme {
@@ -2052,22 +2037,69 @@ impl CustomTheme {
         Self {
             config,
             widget_icons: None,
+            monospace_font_family: None,
+            font_features: None,
         }
+    }
+
+    fn from_json_value(raw: serde_json::Value) -> Result<Self, ThemeError> {
+        let mut monospace_font_family: Option<String> = None;
+        let mut font_features: Option<lumina::FontFeatures> = None;
+        if let Some(obj) = raw.as_object() {
+            if let Some(base_name) = obj.get("base").and_then(serde_json::Value::as_str)
+                && let Some(base_theme) = resolve_builtin_theme(base_name)
+            {
+                let mono = base_theme.monospace_font_family();
+                if mono != system_monospace_font_family() {
+                    monospace_font_family = Some(mono.to_string());
+                }
+                font_features = base_theme.font_features().filter(|f| !f.is_empty());
+            }
+            if let Some(val) = obj.get("monospace_font_family") {
+                monospace_font_family = serde_json::from_value(val.clone()).map_err(|e| {
+                    ThemeError::JsonParse(format!("invalid monospace_font_family: {e}"))
+                })?;
+            }
+            if let Some(val) = obj.get("font_features") {
+                let parsed: Option<lumina::FontFeatures> = serde_json::from_value(val.clone())
+                    .map_err(|e| ThemeError::JsonParse(format!("invalid font_features: {e}")))?;
+                font_features = parsed.filter(|f| !f.is_empty());
+            }
+        }
+        let config = ThemeConfig::from_json_value(raw)?;
+        Ok(Self {
+            config,
+            widget_icons: None,
+            monospace_font_family,
+            font_features,
+        })
     }
 
     /// Parses a TOML theme document into a live [`CustomTheme`].
     pub fn from_toml(input: &str) -> Result<Self, ThemeError> {
-        ThemeConfig::from_toml(input).map(Self::from_config)
+        let raw: serde_json::Value =
+            toml::from_str(input).map_err(|e| ThemeError::TomlParse(e.to_string()))?;
+        Self::from_json_value(raw)
     }
 
     /// Parses a JSON theme document into a live [`CustomTheme`].
     pub fn from_json(input: &str) -> Result<Self, ThemeError> {
-        ThemeConfig::from_json(input).map(Self::from_config)
+        let raw: serde_json::Value =
+            serde_json::from_str(input).map_err(|e| ThemeError::JsonParse(e.to_string()))?;
+        Self::from_json_value(raw)
     }
 
     /// Parses either JSON or TOML using an optional file path hint.
     pub fn from_str_auto(input: &str, path_hint: Option<&str>) -> Result<Self, ThemeError> {
-        ThemeConfig::from_str_auto(input, path_hint).map(Self::from_config)
+        let is_json = path_hint
+            .and_then(|p| p.rsplit('.').next())
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
+            || input.trim_start().starts_with('{');
+        if is_json {
+            Self::from_json(input)
+        } else {
+            Self::from_toml(input)
+        }
     }
 
     /// Loads a `.toml` or `.json` theme file from disk.
@@ -2082,6 +2114,19 @@ impl CustomTheme {
     /// Installs widget chrome icons on this theme.
     pub fn with_widget_icons(mut self, icons: crate::icons::WidgetIcons) -> Self {
         self.widget_icons = Some(icons);
+        self
+    }
+
+    /// Sets an explicit monospace font family on this theme (overriding
+    /// [`system_monospace_font_family`]).
+    pub fn with_monospace_font_family(mut self, family: impl Into<String>) -> Self {
+        self.monospace_font_family = Some(family.into());
+        self
+    }
+
+    /// Sets theme-wide default OpenType font features on this theme.
+    pub fn with_font_features(mut self, features: lumina::FontFeatures) -> Self {
+        self.font_features = (!features.is_empty()).then_some(features);
         self
     }
 
@@ -2199,14 +2244,14 @@ impl Theme for CustomTheme {
     }
 
     fn monospace_font_family(&self) -> &str {
-        match self.config.monospace_font_family.as_deref() {
+        match self.monospace_font_family.as_deref() {
             Some(family) => family,
             None => system_monospace_font_family(),
         }
     }
 
     fn font_features(&self) -> Option<lumina::FontFeatures> {
-        self.config.font_features.clone().filter(|f| !f.is_empty())
+        self.font_features.clone().filter(|f| !f.is_empty())
     }
 }
 
@@ -2839,13 +2884,18 @@ salt = 2
         assert_eq!(val(b"liga"), Some(0));
         assert_eq!(val(b"salt"), Some(2));
 
-        // Round-trip through TOML and JSON preserves monospace family and every feature tag.
-        let cfg = ThemeConfig::from_theme(&theme);
-        let toml_out = cfg.to_toml().expect("to_toml");
-        let json_out = cfg.to_json().expect("to_json");
-        let re_toml = CustomTheme::from_toml(&toml_out).expect("re-parse toml");
-        let re_json = CustomTheme::from_json(&json_out).expect("re-parse json");
-        for loaded in [&re_toml, &re_json] {
+        // JSON parsing and CustomTheme builders preserve monospace family and every feature tag.
+        let json = r#"{
+            "base": "frosted",
+            "font_family": "Inter",
+            "monospace_font_family": "JetBrains Mono",
+            "font_features": { "cv11": true, "zero": true, "liga": false, "salt": 2 }
+        }"#;
+        let from_json = CustomTheme::from_json(json).expect("parse custom theme json");
+        let built = CustomTheme::from_config(ThemeConfig::from_theme(&theme))
+            .with_monospace_font_family("JetBrains Mono")
+            .with_font_features(feats.clone());
+        for loaded in [&from_json, &built] {
             assert_eq!(loaded.monospace_font_family(), "JetBrains Mono");
             assert_eq!(loaded.font_features(), theme.font_features());
         }
