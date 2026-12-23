@@ -231,6 +231,8 @@ pub struct SplitView {
     max_second: f32,
     collapsible: bool,
     resizable: bool,
+    divider_inset: f32,
+    background: Option<Color>,
     first_collapsed: Option<bool>,
     second_collapsed: Option<bool>,
     colors: Option<SplitViewThemeColors>,
@@ -250,6 +252,8 @@ impl SplitView {
             max_second: 0.0,
             collapsible: false,
             resizable: true,
+            divider_inset: 0.0,
+            background: None,
             first_collapsed: None,
             second_collapsed: None,
             colors: None,
@@ -424,6 +428,35 @@ impl SplitView {
         self
     }
 
+    /// Insets both ends of the divider bar along its cross-axis (in logical
+    /// pixels).
+    ///
+    /// In a horizontal split (`left | right`), this shortens the top and bottom
+    /// of the vertical divider bar so it stops cleanly short of rounded pane
+    /// corners; in a vertical split (`top / bottom`), it insets the left and
+    /// right ends of the horizontal divider bar. When greater than `0.0`, the
+    /// inset bar uses pill-rounded end caps (`Radius::Full`).
+    ///
+    /// Negative or non-finite values clamp to `0.0` (the default full-span bar).
+    pub fn divider_inset(mut self, inset: f32) -> Self {
+        self.divider_inset = if inset.is_finite() {
+            inset.max(0.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
+    /// Overrides the split view container's background color.
+    ///
+    /// Defaults to `theme.colors().background`. Pass [`Color::TRANSPARENT`]
+    /// when panes have rounded corners or sit over a custom or glass backdrop
+    /// so the container does not paint behind the corners or inset divider gaps.
+    pub fn background(mut self, color: Color) -> Self {
+        self.background = Some(color);
+        self
+    }
+
     /// Sets the theme for this split view.
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.colors = Some(SplitViewThemeColors::from_theme(theme));
@@ -496,22 +529,46 @@ impl SplitView {
         // divider springs to 0px and becomes inert so it disappears cleanly
         // alongside the pane instead of snapping or lingering at the edge.
         let divider_extent = if any_collapsed { 0.0 } else { tc.divider_width };
+        let divider_inset = self.divider_inset;
         let mut divider_style = if is_horizontal {
-            Style::new()
+            let mut style = Style::new()
                 .width(divider_extent)
-                .height_percent(100.0)
                 .flex_shrink(0.0)
                 .background(tc.divider_color)
                 .align(AlignItems::Center)
-                .justify(JustifyContent::Center)
+                .justify(JustifyContent::Center);
+            if divider_inset > 0.0 {
+                // Stretch minus cross-axis margin keeps the bar inset without
+                // overflowing 100%, and min_height(0) prevents the grip child
+                // from forcing the bar taller than short containers.
+                style = style
+                    .align_self(AlignItems::Stretch)
+                    .min_height(0.0)
+                    .margin_vh(divider_inset, 0.0)
+                    .corner_radius(Radius::Full)
+                    .overflow(lumina::Overflow::Hidden);
+            } else {
+                style = style.height_percent(100.0);
+            }
+            style
         } else {
-            Style::new()
-                .width_percent(100.0)
+            let mut style = Style::new()
                 .height(divider_extent)
                 .flex_shrink(0.0)
                 .background(tc.divider_color)
                 .align(AlignItems::Center)
-                .justify(JustifyContent::Center)
+                .justify(JustifyContent::Center);
+            if divider_inset > 0.0 {
+                style = style
+                    .align_self(AlignItems::Stretch)
+                    .min_width(0.0)
+                    .margin_vh(0.0, divider_inset)
+                    .corner_radius(Radius::Full)
+                    .overflow(lumina::Overflow::Hidden);
+            } else {
+                style = style.width_percent(100.0);
+            }
+            style
         };
         if self.resizable {
             divider_style = divider_style.cursor(cursor);
@@ -971,20 +1028,21 @@ impl SplitView {
         second_pane = with_axis_transition(second_pane, animate_second);
 
         // Container — no handlers, no cursor. Just layout.
+        let container_bg = self.background.unwrap_or(tc.background);
         let container_style = if is_horizontal {
             Style::new()
                 .row()
                 .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(tc.background)
+                .background(container_bg)
         } else {
             Style::new()
                 .column()
                 .gap(Space::Px(0.0))
                 .width_percent(100.0)
                 .height_percent(100.0)
-                .background(tc.background)
+                .background(container_bg)
         };
 
         View::new()
@@ -1767,5 +1825,272 @@ mod tests {
             lumina::PointerEventKind::Down,
         );
         assert_eq!(pane_hits.get(), 1, "pane 1 must remain interactive");
+    }
+
+    #[test]
+    fn divider_inset_shortens_vertical_bar_in_horizontal_split() {
+        let ratio = Signal::new(0.5);
+        let divider_key = format!("__split_divider_{:?}", ratio.id());
+        let divider_width = ThemeContext::current_theme().split_view().divider_width;
+
+        let sv = split_view(
+            View::new()
+                .key("p1")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+            View::new()
+                .key("p2")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+        )
+        .ratio(&ratio)
+        .divider_inset(16.0)
+        .build();
+
+        let root = View::new()
+            .style(Style::new().width(400.0).height(300.0))
+            .child(sv);
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+
+        let d_id = tree.find_view_by_key(&divider_key).expect("divider");
+        let d = tree.get_bounds(d_id).expect("divider bounds");
+        let p1 = tree
+            .get_bounds(tree.find_view_by_key("p1").expect("p1"))
+            .expect("p1 bounds");
+        let p2 = tree
+            .get_bounds(tree.find_view_by_key("p2").expect("p2"))
+            .expect("p2 bounds");
+
+        assert!((d.y - 16.0).abs() < 0.5, "divider top inset: {d:?}");
+        assert!(
+            (d.height - 268.0).abs() < 0.5,
+            "divider height should be 300 - 2*16 = 268: {d:?}"
+        );
+        assert!(
+            (d.width - divider_width).abs() < 0.5,
+            "divider width: {d:?}"
+        );
+        assert_eq!(
+            tree.get_style(d_id).expect("style").corner_radius_steps(),
+            [Radius::Full; 4]
+        );
+        assert!((p1.y).abs() < 0.5 && (p1.height - 300.0).abs() < 0.5);
+        assert!((p2.y).abs() < 0.5 && (p2.height - 300.0).abs() < 0.5);
+
+        // Negative and non-finite insets clamp to 0 (full span).
+        for bad in [-8.0_f32, f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let r = Signal::new(0.5);
+            let k = format!("__split_divider_{:?}", r.id());
+            let view = View::new()
+                .style(Style::new().width(400.0).height(300.0))
+                .child(
+                    split_view(View::new(), View::new())
+                        .ratio(&r)
+                        .divider_inset(bad)
+                        .build(),
+                );
+            let mut t = lumina::ViewTree::new(view).expect("tree");
+            t.compute_layout(400.0, 300.0).expect("layout");
+            let db = t
+                .get_bounds(t.find_view_by_key(&k).expect("divider"))
+                .expect("bounds");
+            assert!(
+                db.y.abs() < 0.5 && (db.height - 300.0).abs() < 0.5,
+                "bad inset {bad:?} must clamp to full height: {db:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn divider_inset_shortens_horizontal_bar_in_vertical_split() {
+        let ratio = Signal::new(0.5);
+        let divider_key = format!("__split_divider_{:?}", ratio.id());
+        let divider_width = ThemeContext::current_theme().split_view().divider_width;
+
+        let sv = split_view(
+            View::new()
+                .key("p1")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+            View::new()
+                .key("p2")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+        )
+        .vertical()
+        .ratio(&ratio)
+        .divider_inset(20.0)
+        .build();
+
+        let root = View::new()
+            .style(Style::new().width(400.0).height(300.0))
+            .child(sv);
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+
+        let d_id = tree.find_view_by_key(&divider_key).expect("divider");
+        let d = tree.get_bounds(d_id).expect("divider bounds");
+        let p1 = tree
+            .get_bounds(tree.find_view_by_key("p1").expect("p1"))
+            .expect("p1 bounds");
+        let p2 = tree
+            .get_bounds(tree.find_view_by_key("p2").expect("p2"))
+            .expect("p2 bounds");
+
+        assert!((d.x - 20.0).abs() < 0.5, "divider left inset: {d:?}");
+        assert!(
+            (d.width - 360.0).abs() < 0.5,
+            "divider width should be 400 - 2*20 = 360: {d:?}"
+        );
+        assert!(
+            (d.height - divider_width).abs() < 0.5,
+            "divider height: {d:?}"
+        );
+        assert_eq!(
+            tree.get_style(d_id).expect("style").corner_radius_steps(),
+            [Radius::Full; 4]
+        );
+        assert!((p1.x).abs() < 0.5 && (p1.width - 400.0).abs() < 0.5);
+        assert!((p2.x).abs() < 0.5 && (p2.width - 400.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn divider_inset_clamps_gracefully_in_short_container() {
+        let ratio = Signal::new(0.5);
+        let divider_key = format!("__split_divider_{:?}", ratio.id());
+
+        let sv = split_view(
+            View::new()
+                .key("p1")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+            View::new()
+                .key("p2")
+                .style(Style::new().width_percent(100.0).height_percent(100.0)),
+        )
+        .ratio(&ratio)
+        .divider_inset(24.0)
+        .build();
+
+        let root = View::new()
+            .style(Style::new().width(400.0).height(30.0))
+            .child(sv);
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 30.0).expect("layout");
+
+        let d = tree
+            .get_bounds(tree.find_view_by_key(&divider_key).expect("divider"))
+            .expect("divider bounds");
+        let p1 = tree
+            .get_bounds(tree.find_view_by_key("p1").expect("p1"))
+            .expect("p1 bounds");
+        let p2 = tree
+            .get_bounds(tree.find_view_by_key("p2").expect("p2"))
+            .expect("p2 bounds");
+
+        assert!(
+            d.height <= 0.5,
+            "divider must collapse cleanly when 2*inset > height, got {d:?}"
+        );
+        assert!((p1.height - 30.0).abs() < 0.5 && (p2.height - 30.0).abs() < 0.5);
+    }
+
+    #[test]
+    fn divider_inset_supports_pointer_drag_and_collapse() {
+        let ratio = Signal::new(0.5);
+        let divider_key = format!("__split_divider_{:?}", ratio.id());
+
+        let build = |collapsed: bool| {
+            View::new()
+                .style(Style::new().width(400.0).height(300.0))
+                .child(
+                    split_view(
+                        View::new()
+                            .key("p1")
+                            .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                        View::new()
+                            .key("p2")
+                            .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    )
+                    .ratio(&ratio)
+                    .divider_inset(16.0)
+                    .first_collapsed(collapsed)
+                    .build(),
+                )
+        };
+
+        let mut tree = lumina::ViewTree::new(build(false)).expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+
+        let d = tree
+            .get_bounds(tree.find_view_by_key(&divider_key).expect("divider"))
+            .expect("divider bounds");
+        let cx = d.x + d.width * 0.5;
+        let cy = d.y + d.height * 0.5;
+
+        let mut ctx = lumina::InteractionContext::new();
+        let mut down = lumina::PointerEvent::new(cx, cy);
+        down.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, down, lumina::PointerEventKind::Down);
+        let mut drag = lumina::PointerEvent::new(cx + 40.0, cy);
+        drag.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag, lumina::PointerEventKind::Move);
+        tree.handle_pointer_event(
+            &mut ctx,
+            lumina::PointerEvent::new(cx + 40.0, cy),
+            lumina::PointerEventKind::Up,
+        );
+
+        assert!(
+            (ratio.get() - 0.6).abs() < 0.02,
+            "dragging inset divider +40px on 400px split should move ratio from 0.5 to ~0.6, got {}",
+            ratio.get()
+        );
+
+        // Collapsing first pane collapses the inset divider width to 0.
+        let mut collapsed_tree = lumina::ViewTree::new(build(true)).expect("tree");
+        collapsed_tree.compute_layout(400.0, 300.0).expect("layout");
+        let collapsed_d = collapsed_tree
+            .get_bounds(collapsed_tree.find_view_by_key(&divider_key).expect("div"))
+            .expect("bounds");
+        assert!(
+            collapsed_d.width.abs() < 0.5,
+            "collapsed inset divider width should be 0: {collapsed_d:?}"
+        );
+    }
+
+    #[test]
+    fn background_override_replaces_theme_background() {
+        let theme_bg = ThemeContext::current_theme().colors().background;
+        let default_view = split_view(View::new(), View::new()).build();
+        let default_tree = lumina::ViewTree::new(default_view).expect("tree");
+        assert_eq!(
+            default_tree
+                .get_style(default_tree.root().id())
+                .expect("root style")
+                .background,
+            theme_bg
+        );
+
+        let transparent_view = split_view(View::new(), View::new())
+            .background(Color::TRANSPARENT)
+            .build();
+        let transparent_tree = lumina::ViewTree::new(transparent_view).expect("tree");
+        assert_eq!(
+            transparent_tree
+                .get_style(transparent_tree.root().id())
+                .expect("root style")
+                .background,
+            Color::TRANSPARENT
+        );
+
+        let custom = Color::hex(0x112233);
+        let custom_view = split_view(View::new(), View::new())
+            .background(custom)
+            .build();
+        let custom_tree = lumina::ViewTree::new(custom_view).expect("tree");
+        assert_eq!(
+            custom_tree
+                .get_style(custom_tree.root().id())
+                .expect("root style")
+                .background,
+            custom
+        );
     }
 }

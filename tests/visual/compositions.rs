@@ -191,6 +191,53 @@ fn split_dark() {
     );
 }
 
+/// `.divider_inset(20.0)` + `.background(Color::TRANSPARENT)` keeps the divider
+/// short of rounded pane corners and lets the backdrop show in the inset gaps.
+#[test]
+fn split_inset_rounded() {
+    let mut harness = harness(SPLIT_WIDTH, SPLIT_HEIGHT);
+    let scene = harness
+        .render("split_inset_rounded", scenes::split_inset_rounded())
+        .expect("render");
+    let tree = &scene.tree;
+    let [_, divider, _] = split_parts(tree, text_view(tree, "Sidebar"));
+
+    let t = theme();
+    let split = t.split_view().clone();
+    let line = split.divider_color.unwrap_or(t.colors().divider);
+    let backdrop = lumina::Color::hex(0x0F172A);
+
+    let b = bounds(tree, divider);
+    assert!(
+        (b.y - 20.0).abs() <= ROUNDING,
+        "inset divider starts at y=20, got {b:?}"
+    );
+    assert!(
+        (b.height - (SPLIT_HEIGHT as f32 - 40.0)).abs() <= ROUNDING,
+        "inset divider spans height - 40, got {b:?}"
+    );
+
+    let mid_x = (b.x + b.width / 2.0) as u32;
+    assert_reads(
+        scene.pixel(mid_x, 6),
+        srgb(backdrop),
+        1.0,
+        "top inset gap shows backdrop, not divider or theme background",
+    );
+    assert_reads(
+        scene.pixel(mid_x, SPLIT_HEIGHT - 6),
+        srgb(backdrop),
+        1.0,
+        "bottom inset gap shows backdrop, not divider or theme background",
+    );
+    assert_reads(
+        scene.pixel(mid_x, 40),
+        over(line, backdrop),
+        1.0,
+        "inset divider composites over backdrop",
+    );
+}
+
 // =============================================================================
 // Content states
 // =============================================================================

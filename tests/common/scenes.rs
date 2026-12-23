@@ -1322,6 +1322,50 @@ pub fn split_dark() -> View {
     lumina_ui::with_dark_theme(|| split_view(left, right).initial_ratio(0.3).build())
 }
 
+/// Horizontal split view with rounded panes, inset divider, and transparent
+/// container background over a contrasting backdrop.
+pub fn split_inset_rounded() -> View {
+    let left = View::new()
+        .text("Sidebar")
+        .text_color(Color::hex(0xF1F5F9))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0x1E293B))
+                .corner_radius(Radius::Px(16.0))
+                .padding(Space::Px(20.0)),
+        );
+    let right = View::new()
+        .text("Content")
+        .text_color(Color::hex(0xF1F5F9))
+        .font_size(14.0)
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0x334155))
+                .corner_radius(Radius::Px(16.0))
+                .padding(Space::Px(20.0)),
+        );
+
+    View::new()
+        .style(
+            Style::new()
+                .width_percent(100.0)
+                .height_percent(100.0)
+                .background(Color::hex(0x0F172A)),
+        )
+        .child(
+            split_view(left, right)
+                .initial_ratio(0.4)
+                .divider_inset(20.0)
+                .background(Color::TRANSPARENT)
+                .build(),
+        )
+}
+
 // =============================================================================
 // Table Scenes
 // =============================================================================

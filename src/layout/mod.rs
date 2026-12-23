@@ -458,6 +458,7 @@ pub struct Divider {
     /// `None` takes the theme's divider colour when built.
     color: Option<lumina::Color>,
     vertical: bool,
+    inset: f32,
 }
 
 impl Default for Divider {
@@ -466,6 +467,7 @@ impl Default for Divider {
             thickness: 1.0,
             color: None,
             vertical: false,
+            inset: 0.0,
         }
     }
 }
@@ -496,23 +498,60 @@ impl Divider {
         self
     }
 
+    /// Insets both ends of the divider along its length (in logical pixels).
+    ///
+    /// For a horizontal divider this insets the left and right ends; for a
+    /// vertical divider ([`Divider::vertical`]) this insets the top and bottom
+    /// ends so the line stops cleanly short of rounded corners or container
+    /// edges. When greater than `0.0`, the divider also uses pill-rounded end
+    /// caps (`Radius::Full`).
+    ///
+    /// Negative or non-finite values clamp to `0.0` (the default full-span
+    /// divider).
+    pub fn inset(mut self, inset: f32) -> Self {
+        self.inset = if inset.is_finite() {
+            inset.max(0.0)
+        } else {
+            0.0
+        };
+        self
+    }
+
     /// Builds the divider as a View.
     pub fn build(self) -> View {
         let color = self
             .color
             .unwrap_or_else(|| ThemeContext::current_theme().colors().divider);
         let style = if self.vertical {
-            Style::new()
+            let mut s = Style::new()
                 .width(self.thickness)
-                .height_percent(100.0)
                 .flex_shrink(0.0)
-                .background(color)
+                .background(color);
+            if self.inset > 0.0 {
+                s = s
+                    .align_self(AlignItems::Stretch)
+                    .min_height(0.0)
+                    .margin_vh(self.inset, 0.0)
+                    .corner_radius(lumina::Radius::Full);
+            } else {
+                s = s.height_percent(100.0);
+            }
+            s
         } else {
-            Style::new()
+            let mut s = Style::new()
                 .height(self.thickness)
-                .width_percent(100.0)
                 .flex_shrink(0.0)
-                .background(color)
+                .background(color);
+            if self.inset > 0.0 {
+                s = s
+                    .align_self(AlignItems::Stretch)
+                    .min_width(0.0)
+                    .margin_vh(0.0, self.inset)
+                    .corner_radius(lumina::Radius::Full);
+            } else {
+                s = s.width_percent(100.0);
+            }
+            s
         };
 
         View::new().style(style)
@@ -1397,6 +1436,82 @@ mod tests {
             "1px divider must not collapse: got {}",
             sep_b.height
         );
+    }
+
+    #[test]
+    fn divider_inset_shortens_horizontal_and_vertical_bars() {
+        use lumina::{Radius, ViewTree};
+
+        // Horizontal divider in a vstack insets left & right edges.
+        let h_sep = divider().thickness(2.0).inset(16.0).build().key("h_sep");
+        let col = vstack([h_sep])
+            .gap(Space::None)
+            .build()
+            .with_style(|s| s.width(300.0).height(100.0));
+        let mut tree = ViewTree::new(col).expect("tree");
+        tree.compute_layout(300.0, 100.0).expect("layout");
+        let (h_id, h_b) = tree.view_by_key("h_sep").expect("h_sep");
+        assert!((h_b.x - 16.0).abs() < 0.5, "horizontal inset x: {h_b:?}");
+        assert!(
+            (h_b.width - 268.0).abs() < 0.5,
+            "horizontal inset width: {h_b:?}"
+        );
+        assert!((h_b.height - 2.0).abs() < 0.5);
+        assert_eq!(
+            tree.get_style(h_id).expect("style").corner_radius_steps(),
+            [Radius::Full; 4]
+        );
+
+        // Vertical divider in columns insets top & bottom edges.
+        let left = View::new().style(Style::new().width(100.0));
+        let v_sep = Divider::vertical()
+            .thickness(2.0)
+            .inset(12.0)
+            .build()
+            .key("v_sep");
+        let right = View::new().style(Style::new().flex_grow(1.0));
+        let row = columns([left, v_sep, right])
+            .build()
+            .with_style(|s| s.width(400.0).height(200.0));
+        let mut tree = ViewTree::new(row).expect("tree");
+        tree.compute_layout(400.0, 200.0).expect("layout");
+        let (v_id, v_b) = tree.view_by_key("v_sep").expect("v_sep");
+        assert!((v_b.y - 12.0).abs() < 0.5, "vertical inset y: {v_b:?}");
+        assert!(
+            (v_b.height - 176.0).abs() < 0.5,
+            "vertical inset height: {v_b:?}"
+        );
+        assert!((v_b.width - 2.0).abs() < 0.5);
+        assert_eq!(
+            tree.get_style(v_id).expect("style").corner_radius_steps(),
+            [Radius::Full; 4]
+        );
+
+        // Negative / non-finite insets clamp to full span; oversized insets clamp to 0.
+        for bad in [-4.0_f32, f32::NAN, f32::INFINITY] {
+            let sep = divider().inset(bad).build().key("sep");
+            let col = vstack([sep])
+                .gap(Space::None)
+                .build()
+                .with_style(|s| s.width(200.0).height(40.0));
+            let mut t = ViewTree::new(col).expect("tree");
+            t.compute_layout(200.0, 40.0).expect("layout");
+            let (_, b) = t.view_by_key("sep").expect("sep");
+            assert!(
+                b.x.abs() < 0.5 && (b.width - 200.0).abs() < 0.5,
+                "bad inset {bad:?} must clamp to full width: {b:?}"
+            );
+        }
+
+        let oversized = divider().inset(150.0).build().key("sep");
+        let narrow = vstack([oversized])
+            .gap(Space::None)
+            .build()
+            .with_style(|s| s.width(100.0).height(40.0));
+        let mut t = ViewTree::new(narrow).expect("tree");
+        t.compute_layout(100.0, 40.0).expect("layout");
+        let (_, b) = t.view_by_key("sep").expect("sep");
+        assert!(b.width <= 0.5, "oversized inset collapses cleanly: {b:?}");
     }
 
     #[test]

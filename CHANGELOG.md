@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Inset dividers & container background override (`SplitView::{divider_inset, background}`, `Divider::inset`):**
+  - Added `SplitView::divider_inset(f32)` and `Divider::inset(f32)` to inset both ends of horizontal and vertical divider bars (with pill-rounded `Radius::Full` caps when `> 0.0`) so dividers stop cleanly short of rounded pane corners while preserving full pointer drag and collapse behavior on `SplitView`.
+  - Added `SplitView::background(Color)` to override the split container's default `theme.colors().background` fill (e.g., `Color::TRANSPARENT` when rounded panes sit over a custom or glass backdrop).
 - **Interactive GPU viewports (`foreign_viewport`, `ForeignViewport`, `Canvas::on_input`, `ViewportEvent`, `ForeignTextureUpdater`):**
   - Added `foreign_viewport(ForeignTextureId)` (`ForeignViewport`) and extended `canvas(&GpuCanvas)` with unified interactive input and layout-resize forwarding via `.on_input(|event: &ViewportEvent| -> EventResult)` covering local-coordinate pointer, scroll (`ViewportScrollEvent`), pinch/magnify (`ViewportMagnifyEvent`), keyboard, focus/blur, opt-in IME (`.accepts_ime(true)`, default `false` so non-text viewports are never marked editable), cursor styling, theme focus rings (`.show_focus_ring(bool)`), and debounced non-zero `ViewportEvent::Resize(ViewportResizeEvent)`.
   - Added `SetupContext::{device_arc, queue_arc, register_foreign_texture, update_foreign_texture, unregister_foreign_texture, on_pre_render, foreign_textures}` and `AppContext::foreign_textures() -> ForeignTextureUpdater` across windowed, WASM, headless `--snap`, and `TestHarness` GPU runs — flushing queued texture swaps right before `on_pre_render` and frame compositing so a foreign texture resized inside `ViewportEvent::Resize` renders at its new dimensions on the same frame.
