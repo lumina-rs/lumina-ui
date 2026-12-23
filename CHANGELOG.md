@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Added optional `SelectableTextState` (also available via `StateStore::selectable_text`), `SelectableText<B>` wrapper (preserving `Send + Sync + UnwindSafe + RefUnwindSafe` on `Label` and `RichLabel`), `.key(...)` / `.selection_state(&state)` on `Label` and `RichLabel`, and `.on_selection_change(...)` on `Label`, `RichLabel`, and `Markdown`.
 
 ### Fixed
+- **Eliminated per-frame heap allocations in steady-state `apply_measured_sizes` and cleared measured registries on `TestHarness::drop`:** `apply_measured_sizes_inner` now scans `MEASURED_SIZES` and `MEASURED_SLOTS` in place and allocates only when a view's laid-out bounds actually changed, while `TestHarness::drop` clears thread-local measured registries so multi-harness test processes (such as `alloc_budgets`) stay isolated.
 - **Removed duplicate emoji prefix from `widgets_demo` tree rows:** `tree_specimen` no longer prepends literal `📁`/`📄` glyphs onto `TreeView` row text alongside the widget's built-in `WidgetIcons` folder/document SVGs (eliminating `.notdef` tofu on WASM builds without `color-fonts`).
 - **Forwarded theme typography (`weight` and `letter_spacing`) in `RichLabel::tier()` and `TextArea`:** `RichLabel` now resolves its tier through `DesignTokens` (matching `Label` and preserving `weight` and `letter_spacing` in both plain and selectable modes), and `TextArea` now applies the full `TextMetrics` snapshot (size, weight, and letter spacing) alongside its configured `line_height`.
 

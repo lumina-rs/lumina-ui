@@ -85,18 +85,18 @@ pub use lumina::{
 pub mod theme;
 pub use theme::{
     AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, CalendarRangeStyle,
-    CalendarTheme, CodeEditorTheme, ContextMenuTheme, ContrastGrade, ControlPlacement, ControlShape, Density,
-    DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme,
-    GlassTheme, Gloss, HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor,
+    CalendarTheme, CodeEditorTheme, ContextMenuTheme, ContrastGrade, ControlPlacement,
+    ControlShape, Density, DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle,
+    FrostedTheme, GlassTheme, Gloss, HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor,
     InteractionFeedback, MagnifierStyle, MagnifierTheme, MarkdownTheme, MotionProfile,
     ObsidianTheme, Oklch, PopoverTheme, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel,
     ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel,
-    SurfaceRamp, SyntaxPalette, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
-    TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface,
-    TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette, aqua_palette,
-    best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring, derive_hover,
-    derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette, frosted_palette,
-    glass_dark_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
+    SurfaceRamp, SyntaxPalette, TextColorRole, TextDensity, TextFieldVariant, TextMetrics,
+    TextTier, TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity,
+    TintedSurface, TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette,
+    aqua_palette, best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring,
+    derive_hover, derive_pressed, derive_semantic_harmonics, derive_surface_ramp, ember_palette,
+    frosted_palette, glass_dark_palette, glass_palette, high_contrast_palette, nudge_for_contrast,
     nudge_lightness_for_contrast, obsidian_palette, retint_hue, solstice_palette,
     system_font_family, system_monospace_font_family, tinted_surface, tonal_surface, vista_palette,
     win11_palette, with_dark_theme, with_light_theme, with_theme,
@@ -890,6 +890,15 @@ pub(crate) fn apply_measured_sizes_and_sync(tree: &mut lumina::ViewTree) -> bool
     dirty
 }
 
+/// Clears thread-local post-layout measurement registries (`MEASURED_SIZES` and
+/// `MEASURED_SLOTS`) when tearing down an isolated test harness.
+#[cfg(feature = "test-harness")]
+pub(crate) fn clear_measured_registries() {
+    MEASURED_SIZES.with(|cell| cell.borrow_mut().clear());
+    MEASURED_SLOTS.with(|cell| cell.borrow_mut().clear());
+    ANIMATING_SIZE_KEYS.with(|cell| cell.borrow_mut().clear());
+}
+
 fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
     let mut any_changed = false;
 
@@ -899,68 +908,74 @@ fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
         tree.collect_animating_size_keys(&mut keys);
     });
 
-    let entries: Vec<(String, Signal<Viewport>)> = MEASURED_SIZES.with(|cell| {
-        cell.borrow()
-            .iter()
-            .map(|(key, signal)| (key.clone(), signal.clone()))
-            .collect()
-    });
-    for (key, signal) in entries {
-        if let Some((_, _, rect)) = find_tree_with_key(tree, &key) {
-            let current = signal.get_untracked();
-            // Half a pixel: layout jitters below that and a set would rebuild
-            // every frame for a size nobody can see change.
-            if (current.width - rect.width).abs() > 0.5
-                || (current.height - rect.height).abs() > 0.5
-            {
-                any_changed = true;
-                signal.set(Viewport {
-                    width: rect.width,
-                    height: rect.height,
-                });
-            }
-        }
-    }
-
-    let slot_bars: Vec<(String, Vec<String>)> = MEASURED_SLOTS.with(|cell| {
-        cell.borrow()
-            .iter()
-            .map(|(k, e)| (k.clone(), e.slot_keys.clone()))
-            .collect()
-    });
-    let mut slot_bumps: Vec<Signal<u64>> = Vec::new();
-    for (bar_key, slot_keys) in slot_bars {
-        let Some((owner_tree, _, bar_rect)) = find_tree_with_key(tree, &bar_key) else {
-            continue;
-        };
-        let mut measured = Vec::with_capacity(slot_keys.len());
-        let mut complete = true;
-        for slot_key in &slot_keys {
-            if let Some((_, rect)) = owner_tree.view_by_key(slot_key) {
-                measured.push((rect.x - bar_rect.x, rect.width));
-            } else {
-                complete = false;
-                break;
-            }
-        }
-        if !complete || measured.is_empty() {
-            continue;
-        }
-        MEASURED_SLOTS.with(|cell| {
-            if let Some(entry) = cell.borrow_mut().get_mut(&bar_key) {
-                let changed = entry.bounds.len() != measured.len()
-                    || entry
-                        .bounds
-                        .iter()
-                        .zip(measured.iter())
-                        .any(|((ax, aw), (bx, bw))| (ax - bx).abs() > 0.5 || (aw - bw).abs() > 0.5);
-                if changed {
-                    entry.bounds = measured;
-                    slot_bumps.push(entry.signal.clone());
+    // Collect only entries whose laid-out size actually changed so steady-state
+    // frames allocate nothing while still releasing the registry borrow before
+    // `signal.set(...)` runs synchronous effects that may re-register keys.
+    let mut size_updates: Vec<(Signal<Viewport>, Viewport)> = Vec::new();
+    MEASURED_SIZES.with(|cell| {
+        for (key, signal) in cell.borrow().iter() {
+            if let Some((_, _, rect)) = find_tree_with_key(tree, key) {
+                let current = signal.get_untracked();
+                // Half a pixel: layout jitters below that and a set would rebuild
+                // every frame for a size nobody can see change.
+                if (current.width - rect.width).abs() > 0.5
+                    || (current.height - rect.height).abs() > 0.5
+                {
+                    size_updates.push((
+                        signal.clone(),
+                        Viewport {
+                            width: rect.width,
+                            height: rect.height,
+                        },
+                    ));
                 }
             }
-        });
+        }
+    });
+    for (signal, viewport) in size_updates {
+        any_changed = true;
+        signal.set(viewport);
     }
+
+    let mut slot_bumps: Vec<Signal<u64>> = Vec::new();
+    MEASURED_SLOTS.with(|cell| {
+        for (bar_key, entry) in cell.borrow_mut().iter_mut() {
+            let Some((owner_tree, _, bar_rect)) = find_tree_with_key(tree, bar_key) else {
+                continue;
+            };
+            if entry.slot_keys.is_empty() {
+                continue;
+            }
+            let mut complete = true;
+            let mut changed = entry.bounds.len() != entry.slot_keys.len();
+            for (i, slot_key) in entry.slot_keys.iter().enumerate() {
+                if let Some((_, rect)) = owner_tree.view_by_key(slot_key) {
+                    let rx = rect.x - bar_rect.x;
+                    let rw = rect.width;
+                    if !changed {
+                        let (ax, aw) = entry.bounds[i];
+                        if (ax - rx).abs() > 0.5 || (aw - rw).abs() > 0.5 {
+                            changed = true;
+                        }
+                    }
+                } else {
+                    complete = false;
+                    break;
+                }
+            }
+            if !complete || !changed {
+                continue;
+            }
+            entry.bounds.clear();
+            entry.bounds.reserve(entry.slot_keys.len());
+            for slot_key in &entry.slot_keys {
+                if let Some((_, rect)) = owner_tree.view_by_key(slot_key) {
+                    entry.bounds.push((rect.x - bar_rect.x, rect.width));
+                }
+            }
+            slot_bumps.push(entry.signal.clone());
+        }
+    });
     if !slot_bumps.is_empty() {
         any_changed = true;
     }
@@ -1160,9 +1175,9 @@ pub mod prelude {
         // Navigation runtime
         EntryScope,
         FieldRule,
+        FnHighlighter,
         ForeignViewport,
         FormLayout,
-        FnHighlighter,
         FrostedTheme,
         GlassTheme,
         GutterMarker,
@@ -1404,10 +1419,10 @@ pub mod prelude {
     pub use crate::dispatch_command;
     pub use lumina::StandardCommand;
 
-    #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
-    pub use crate::{AppContext, ForeignTextureUpdater};
     #[cfg(all(feature = "app-runner", feature = "overlays"))]
     pub use crate::MenuBarStyle;
+    #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
+    pub use crate::{AppContext, ForeignTextureUpdater};
     #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
     pub use crate::{AppContext, ForeignTextureUpdater, MainThreadSender, SignalSender};
 

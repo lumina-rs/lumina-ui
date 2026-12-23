@@ -1,6 +1,6 @@
 # Editor-Scale Text Buffer & Code Editor Foundation Plan
 
-**Status: PROPOSED (2026-12-23).** Targets `0.3.x` (strictly SemVer-additive across `lumina` and `lumina-ui`), with explicit alignment points for `0.4.0` (`parley` shaping and `#[non_exhaustive]` `TextEditInfo`).
+**Status: IMPLEMENTED (2026-12-23).** Landed as strictly `0.3.x` SemVer-additive across `lumina`, `lumina-ui`, and `lumina-builder`, with alignment points preserved for `0.4.0` (`parley` shaping and `#[non_exhaustive]` `TextEditInfo`).
 
 ---
 

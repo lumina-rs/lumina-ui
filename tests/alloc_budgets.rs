@@ -109,8 +109,8 @@ fn lumina_ui_steady_state_allocation_budgets() -> Result<(), TestError> {
         "alloc_budgets: virtual_list scroll(5 frames) -> 200 rows: {small_scroll_blocks} blocks ({small_scroll_bytes} B), 10,000 rows: {large_scroll_blocks} blocks ({large_scroll_bytes} B)"
     );
     // Across a 50x row-count increase (200 -> 10,000 rows), per-tick scroll
-    // allocations must remain strictly invariant (measured: 255 blocks / 33,900 B
-    // on both; ceiling: 320 blocks = measured + ~25% headroom).
+    // allocations must remain strictly invariant (measured: 245 blocks on both;
+    // ceiling: 320 blocks).
     assert_eq!(
         large_scroll_blocks, small_scroll_blocks,
         "virtual_list scroll allocations scaled with total row count: 200 rows={small_scroll_blocks}, 10,000 rows={large_scroll_blocks}"
@@ -153,7 +153,8 @@ fn lumina_ui_steady_state_allocation_budgets() -> Result<(), TestError> {
         "alloc_budgets: code_editor type('x') -> 200 lines: {small_ed_blocks} blocks ({small_ed_bytes} B), 50,000 lines: {large_ed_blocks} blocks ({large_ed_bytes} B)"
     );
     // Across a 250x line-count increase (200 -> 50,000 lines), per-keystroke
-    // allocations must remain within a tiny O(log n) delta of the small file.
+    // allocations must remain within a tiny O(log n) delta of the small file
+    // (measured: +6 blocks / +2.6 KiB for the B-tree path copy).
     assert!(
         large_ed_blocks <= small_ed_blocks + 64,
         "code_editor typing allocations scaled with document size: 200 lines={small_ed_blocks} ({small_ed_bytes} B), 50,000 lines={large_ed_blocks} ({large_ed_bytes} B)"

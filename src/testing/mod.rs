@@ -991,6 +991,7 @@ impl Drop for TestHarness {
         #[cfg(target_arch = "wasm32")]
         let _ = self.saved_env.installed_spawner;
         crate::component::sync_with_tree(|_| false);
+        crate::clear_measured_registries();
         crate::widgets::viewport::clear_viewport_registry();
         crate::viewport().set(self.saved_env.prev_viewport);
         crate::follow_preferences(self.saved_env.prev_preferences);
