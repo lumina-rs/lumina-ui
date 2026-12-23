@@ -1,5 +1,7 @@
 # DevTools Integration Plan
 
+> **Status:** COMPLETE for `lumina-ui` (`DevToolsServer` wired once in `AppRunner` behind the `devtools` feature; MCP tools, tracing, frame capture, and debug overlay live in `lumina-devtools`). Raw `lumina` examples remain standalone by design (`lumina` cannot depend on `lumina-devtools`).
+
 Integrate `lumina-devtools` MCP server with all Lumina ecosystem examples so that AI agents can launch, inspect, and interact with demos programmatically — regardless of which project (lumina, lumina-ui, or third-party) the examples live in.
 
 ## Background

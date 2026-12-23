@@ -219,7 +219,7 @@ Once the sweep lands, this becomes the contract for new interactive widgets:
 
 ## Related work
 
-- `docs/implementation_plans/POPOVER_PATTERN_PLAN.md` — `color_swatch` (shipped `f92e880` / `510f5da`) already takes its state as a constructor argument; it's the reference implementation of the state-by-construction shape Layer 3 generalizes.
+- `docs/completed/POPOVER_PATTERN_PLAN.md` — `color_swatch` (shipped `f92e880` / `510f5da`) already takes its state as a constructor argument; it's the reference implementation of the state-by-construction shape Layer 3 generalizes.
 - `docs/completed/ERGONOMICS_PLAN.md` — broader app-ergonomics plan; this doc is a single-issue sibling, not a section.
 - `feedback_widget_interactive_gate_methods.md` (auto-memory) — the field-level rule encoding the same lesson for future Claude sessions.
 - `Dropdown::build()` / `Modal::build()` / `Tooltip::build()` in `src/overlay/components.rs` — the warn-on-misuse pattern this plan generalizes.
