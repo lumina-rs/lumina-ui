@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Decoupled `SplitView` divider visual width and pointer reaction zone (`SplitView::{divider_width, divider_hit_width}`):**
+  - Decoupled `SplitView`'s draggable pointer reaction area from its visual/layout width via `lumina`'s `Style::hit_slop` (`z_index(1.0)` over sibling panes, defaulting to an ergonomic `8.0` px minimum reaction zone) and added `.divider_width(f32)` and `.divider_hit_width(f32)` builder overrides so single-pixel (`1.0` px) or invisible-seam (`0.0` px) dividers drag effortlessly without widening pane gaps.
+  - Preserved the pointer's grab offset across reactive drag rebuilds (eliminating initial cursor-snap jumps when grabbing inside the overhang), omitted the 2 px grip pill on `< 3.0` px dividers, and added a subtle 3 px centered hover/drag highlight bar via `interaction_group` / `follow_group` with zero layout shift.
 - **Animated image playback & `WaitUntil` scheduling (`Image::{playing, loop_mode}`, `IMAGE_EXTENSIONS`, `prelude::LoopMode`, `src/app.rs`):**
   - Added `"gif"` to default `IMAGE_EXTENSIONS` (matching `lumina`'s `raster-images` feature so animated GIFs, APNGs, and animated WebPs work out of the box in `image_bytes(...)`), added `Image::playing(bool)` and `Image::loop_mode(LoopMode)` builders forwarding playback overrides to `View`, and re-exported `LoopMode` in `lumina_ui::prelude`.
   - Wired `Renderer::next_animated_texture_wake()` into `RunnerState::next_external_deadline`, so idle `lumina-ui` apps sleep cleanly between animated texture frame boundaries via `ControlFlow::WaitUntil` instead of polling continuously.

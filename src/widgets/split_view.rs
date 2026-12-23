@@ -19,37 +19,82 @@
 //! ```
 
 use lumina::{
-    AlignItems, Color, CursorStyle, EventResult, JustifyContent, Radius, Signal, Space, Style,
-    StyleOverride, View,
+    AlignItems, Color, CursorStyle, EventResult, InteractionState, JustifyContent, Position,
+    Radius, Signal, Space, Style, StyleOverride, View,
 };
 
 use lumina::Role;
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::HashMap;
 
 use crate::theme::{Theme, ThemeContext};
 
-thread_local! {
-    /// Dividers being dragged, by key. A drag rebuilds the split on every
-    /// move; those builds leave the panes' size transition off, so the
-    /// divider stays under the pointer instead of the panes chasing it.
-    static DRAGGED_DIVIDERS: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
+/// Default minimum pointer reaction width (in logical pixels) along the split
+/// axis, keeping thin (e.g. `1.0` px) visual dividers comfortable to grab
+/// without widening their layout or painted bar.
+const DEFAULT_MIN_DIVIDER_HIT_WIDTH: f32 = 8.0;
+
+/// Visual divider thickness threshold below which a resizable divider omits the
+/// 2 px grip pill and displays a centered 3 px hover/drag highlight bar over
+/// the hairline without shifting layout.
+const THIN_DIVIDER_BLOOM_WIDTH: f32 = 3.0;
+
+#[derive(Clone, Copy)]
+struct DividerDragState {
+    /// Split-axis local coordinate (`local_x` or `local_y`) captured on
+    /// `pointer_down`, preserving the pointer's grab offset inside the
+    /// hit-slop overhang so dragging moves 1:1 with zero initial jump.
+    grab_offset: f32,
+    /// Becomes `true` on the first move with the primary button held; stays
+    /// `false` on a stationary double-click so collapse still springs.
+    dragging: bool,
 }
 
-fn set_dragged(divider: &str, dragged: bool) {
-    DRAGGED_DIVIDERS.with(|keys| {
-        let mut keys = keys.borrow_mut();
-        if dragged {
-            keys.insert(divider.to_owned());
-        } else {
-            keys.remove(divider);
+thread_local! {
+    /// Active divider presses/drags, keyed by divider key. A drag rebuilds the
+    /// split on every move; those builds leave the panes' size transition off,
+    /// so the divider stays under the pointer instead of the panes chasing it.
+    static DIVIDER_DRAGS: RefCell<HashMap<String, DividerDragState>> =
+        RefCell::new(HashMap::new());
+}
+
+fn begin_press(divider: &str, grab_offset: f32) {
+    DIVIDER_DRAGS.with(|drags| {
+        drags.borrow_mut().insert(
+            divider.to_owned(),
+            DividerDragState {
+                grab_offset,
+                dragging: false,
+            },
+        );
+    });
+}
+
+fn update_drag(divider: &str, primary_down: bool, fallback_offset: f32) -> Option<f32> {
+    DIVIDER_DRAGS.with(|drags| {
+        let mut drags = drags.borrow_mut();
+        if !primary_down {
+            drags.remove(divider);
+            return None;
         }
+        let state = drags.entry(divider.to_owned()).or_insert(DividerDragState {
+            grab_offset: fallback_offset,
+            dragging: true,
+        });
+        state.dragging = true;
+        Some(state.grab_offset)
+    })
+}
+
+fn end_drag(divider: &str) {
+    DIVIDER_DRAGS.with(|drags| {
+        drags.borrow_mut().remove(divider);
     });
 }
 
 fn any_dragged() -> bool {
-    DRAGGED_DIVIDERS.with(|keys| !keys.borrow().is_empty())
+    DIVIDER_DRAGS.with(|drags| drags.borrow().values().any(|s| s.dragging))
 }
 
 // =============================================================================
@@ -231,6 +276,8 @@ pub struct SplitView {
     max_second: f32,
     collapsible: bool,
     resizable: bool,
+    divider_width: Option<f32>,
+    divider_hit_width: Option<f32>,
     divider_inset: f32,
     background: Option<Color>,
     first_collapsed: Option<bool>,
@@ -252,6 +299,8 @@ impl SplitView {
             max_second: 0.0,
             collapsible: false,
             resizable: true,
+            divider_width: None,
+            divider_hit_width: None,
             divider_inset: 0.0,
             background: None,
             first_collapsed: None,
@@ -428,6 +477,40 @@ impl SplitView {
         self
     }
 
+    /// Overrides the divider's visual and layout thickness along the split axis
+    /// (in logical pixels), replacing `theme.split_view().divider_width`.
+    ///
+    /// Pass `1.0` for a crisp single-pixel hairline divider (or `0.0` for an
+    /// invisible seam). The pointer reaction zone stays ergonomic automatically
+    /// via [`Style::hit_slop`](lumina::Style::hit_slop) (at least `8.0` px by
+    /// default, or whatever [`divider_hit_width`](Self::divider_hit_width)
+    /// specifies). Negative or non-finite values clamp to `0.0`.
+    pub fn divider_width(mut self, width: f32) -> Self {
+        self.divider_width = Some(if width.is_finite() {
+            width.max(0.0)
+        } else {
+            0.0
+        });
+        self
+    }
+
+    /// Sets the pointer reaction zone width along the split axis (in logical
+    /// pixels), decoupled from the divider's visual thickness.
+    ///
+    /// Defaults to `visual_width.max(8.0)`, expanding symmetrically onto both
+    /// adjacent panes via [`Style::hit_slop`](lumina::Style::hit_slop) without
+    /// changing layout or pane spacing. Values smaller than the visual width
+    /// clamp up to the visual width; non-finite values clamp to the visual
+    /// width.
+    pub fn divider_hit_width(mut self, width: f32) -> Self {
+        self.divider_hit_width = Some(if width.is_finite() {
+            width.max(0.0)
+        } else {
+            0.0
+        });
+        self
+    }
+
     /// Insets both ends of the divider bar along its cross-axis (in logical
     /// pixels).
     ///
@@ -503,8 +586,18 @@ impl SplitView {
             CursorStyle::RowResize
         };
 
-        // Build the handle indicator (centered dots/line in divider)
-        let handle = if tc.show_handle {
+        let visual_width = self.divider_width.unwrap_or(tc.divider_width);
+        let hit_width = self
+            .divider_hit_width
+            .unwrap_or_else(|| visual_width.max(DEFAULT_MIN_DIVIDER_HIT_WIDTH))
+            .max(visual_width);
+        let use_hover_bloom =
+            self.resizable && !any_collapsed && visual_width < THIN_DIVIDER_BLOOM_WIDTH;
+
+        // Build the handle indicator (centered dots/line in divider).
+        // Omit the 2px grip pill on thin (< 3px) dividers so it never protrudes
+        // past a 1–2px hairline.
+        let handle = if tc.show_handle && visual_width >= THIN_DIVIDER_BLOOM_WIDTH {
             let handle_style = if is_horizontal {
                 Style::new()
                     .size(2.0, tc.handle_length)
@@ -528,7 +621,7 @@ impl SplitView {
         // Build divider. When either pane is programmatically collapsed, the
         // divider springs to 0px and becomes inert so it disappears cleanly
         // alongside the pane instead of snapping or lingering at the edge.
-        let divider_extent = if any_collapsed { 0.0 } else { tc.divider_width };
+        let divider_extent = if any_collapsed { 0.0 } else { visual_width };
         let divider_inset = self.divider_inset;
         let mut divider_style = if is_horizontal {
             let mut style = Style::new()
@@ -545,8 +638,10 @@ impl SplitView {
                     .align_self(AlignItems::Stretch)
                     .min_height(0.0)
                     .margin_vh(divider_inset, 0.0)
-                    .corner_radius(Radius::Full)
-                    .overflow(lumina::Overflow::Hidden);
+                    .corner_radius(Radius::Full);
+                if !use_hover_bloom {
+                    style = style.overflow(lumina::Overflow::Hidden);
+                }
             } else {
                 style = style.height_percent(100.0);
             }
@@ -563,8 +658,10 @@ impl SplitView {
                     .align_self(AlignItems::Stretch)
                     .min_width(0.0)
                     .margin_vh(0.0, divider_inset)
-                    .corner_radius(Radius::Full)
-                    .overflow(lumina::Overflow::Hidden);
+                    .corner_radius(Radius::Full);
+                if !use_hover_bloom {
+                    style = style.overflow(lumina::Overflow::Hidden);
+                }
             } else {
                 style = style.width_percent(100.0);
             }
@@ -572,13 +669,29 @@ impl SplitView {
         };
         if self.resizable {
             divider_style = divider_style.cursor(cursor);
+            if !any_collapsed {
+                let slop = ((hit_width - visual_width).max(0.0)) * 0.5;
+                if slop > 0.0 {
+                    divider_style = if is_horizontal {
+                        divider_style.hit_slop_vh(0.0, slop)
+                    } else {
+                        divider_style.hit_slop_vh(slop, 0.0)
+                    };
+                }
+                // Raise above sibling panes (z_index = 0) so hit slop and any
+                // thin-divider hover bloom beat `second_pane` in tree order.
+                if slop > 0.0 || use_hover_bloom {
+                    divider_style = divider_style.z_index(1.0);
+                }
+            }
         } else {
             divider_style = divider_style.set_inert(true);
         }
         if has_programmatic_collapse {
-            divider_style = divider_style
-                .overflow(lumina::Overflow::Hidden)
-                .set_inert(any_collapsed || !self.resizable);
+            if !use_hover_bloom {
+                divider_style = divider_style.overflow(lumina::Overflow::Hidden);
+            }
+            divider_style = divider_style.set_inert(any_collapsed || !self.resizable);
         }
 
         // Stable signal-derived keys for the divider AND both panes so nested
@@ -637,12 +750,31 @@ impl SplitView {
                 SplitSizing::FirstSize(s) => SplitSizing::FirstSize(s.clone()),
                 SplitSizing::SecondSize(s) => SplitSizing::SecondSize(s.clone()),
             };
+            if use_hover_bloom {
+                // Delegate hover/drag color to the 3px centered bloom child so
+                // translucent hover tints do not double-blend over the 1px base.
+                divider = divider
+                    .interaction_group()
+                    .hover_style(StyleOverride::new().background(Color::TRANSPARENT))
+                    .pressed_style(StyleOverride::new().background(Color::TRANSPARENT))
+                    .transition(lumina::Transition::SNAPPY);
+            } else {
+                divider = divider
+                    .hover_style(StyleOverride::new().background(tc.divider_hover_color))
+                    .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
+                    .transition(lumina::Transition::SNAPPY);
+            }
             divider = divider
-                .hover_style(StyleOverride::new().background(tc.divider_hover_color))
-                .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
-                .transition(lumina::Transition::SNAPPY)
-                // pointer_down: just capture — don't change position on click
-                .on_pointer_down(|_: &lumina::PointerEvent| EventResult::ConsumeAndCapture)
+                // pointer_down: capture and record grab offset without moving panes
+                .on_pointer_down({
+                    let horizontal = is_horizontal;
+                    let divider = divider_key.clone();
+                    move |e: &lumina::PointerEvent| {
+                        let offset = if horizontal { e.local_x } else { e.local_y };
+                        begin_press(&divider, offset);
+                        EventResult::ConsumeAndCapture
+                    }
+                })
                 // pointer_move: apply the pixel delta to the bound size or ratio.
                 // Only a move with the button held is a drag, so a double-click
                 // that never moves still collapses on a spring.
@@ -652,53 +784,59 @@ impl SplitView {
                     let divider = divider_key.clone();
                     move |e: &lumina::PointerEvent| {
                         // A release outside the window never reaches pointer_up.
-                        set_dragged(&divider, e.buttons_down & 1 != 0);
-                        if e.buttons_down & 1 != 0 {
-                            let (offset_from_center, parent_size) = if horizontal {
-                                ((e.local_x - e.view_width / 2.0) * rtl_sign, e.parent_width)
+                        let primary_down = e.buttons_down & 1 != 0;
+                        let (local_pos, fallback_center, parent_size) = if horizontal {
+                            (e.local_x, e.view_width * 0.5, e.parent_width)
+                        } else {
+                            (e.local_y, e.view_height * 0.5, e.parent_height)
+                        };
+                        if let Some(grab_offset) =
+                            update_drag(&divider, primary_down, fallback_center)
+                            && parent_size > 0.0
+                        {
+                            let offset_from_grab = if horizontal {
+                                (local_pos - grab_offset) * rtl_sign
                             } else {
-                                (e.local_y - e.view_height / 2.0, e.parent_height)
+                                local_pos - grab_offset
                             };
-                            if parent_size > 0.0 {
-                                match &drag_sizing {
-                                    SplitSizing::FirstSize(size) => {
-                                        size.update(|s| {
-                                            *s = clamp_size(
-                                                *s + offset_from_center,
-                                                parent_size,
-                                                min_first,
-                                                min_second,
-                                                max_first,
-                                                max_second,
-                                            );
-                                        });
-                                    }
-                                    SplitSizing::SecondSize(size) => {
-                                        size.update(|s| {
-                                            *s = clamp_size(
-                                                *s - offset_from_center,
-                                                parent_size,
-                                                min_second,
-                                                min_first,
-                                                max_second,
-                                                max_first,
-                                            );
-                                        });
-                                    }
-                                    SplitSizing::Ratio(ratio) => {
-                                        let delta_ratio = offset_from_center / parent_size;
-                                        ratio.update(|r| {
-                                            let new = (*r + delta_ratio).clamp(0.0, 1.0);
-                                            *r = clamp_ratio(
-                                                new,
-                                                parent_size,
-                                                min_first,
-                                                min_second,
-                                                max_first,
-                                                max_second,
-                                            );
-                                        });
-                                    }
+                            match &drag_sizing {
+                                SplitSizing::FirstSize(size) => {
+                                    size.update(|s| {
+                                        *s = clamp_size(
+                                            *s + offset_from_grab,
+                                            parent_size,
+                                            min_first,
+                                            min_second,
+                                            max_first,
+                                            max_second,
+                                        );
+                                    });
+                                }
+                                SplitSizing::SecondSize(size) => {
+                                    size.update(|s| {
+                                        *s = clamp_size(
+                                            *s - offset_from_grab,
+                                            parent_size,
+                                            min_second,
+                                            min_first,
+                                            max_second,
+                                            max_first,
+                                        );
+                                    });
+                                }
+                                SplitSizing::Ratio(ratio) => {
+                                    let delta_ratio = offset_from_grab / parent_size;
+                                    ratio.update(|r| {
+                                        let new = (*r + delta_ratio).clamp(0.0, 1.0);
+                                        *r = clamp_ratio(
+                                            new,
+                                            parent_size,
+                                            min_first,
+                                            min_second,
+                                            max_first,
+                                            max_second,
+                                        );
+                                    });
                                 }
                             }
                         }
@@ -708,13 +846,45 @@ impl SplitView {
                 .on_pointer_up({
                     let divider = divider_key.clone();
                     move |_: &lumina::PointerEvent| {
-                        set_dragged(&divider, false);
+                        end_drag(&divider);
                         EventResult::Release
                     }
                 });
         }
 
-        if let Some(h) = handle {
+        if use_hover_bloom {
+            let bloom_offset = -(THIN_DIVIDER_BLOOM_WIDTH - visual_width) * 0.5;
+            let mut bloom_style = if is_horizontal {
+                Style::new()
+                    .position(Position::Absolute)
+                    .top(0.0)
+                    .bottom(0.0)
+                    .left(bloom_offset)
+                    .width(THIN_DIVIDER_BLOOM_WIDTH)
+            } else {
+                Style::new()
+                    .position(Position::Absolute)
+                    .left(0.0)
+                    .right(0.0)
+                    .top(bloom_offset)
+                    .height(THIN_DIVIDER_BLOOM_WIDTH)
+            }
+            .background(Color::TRANSPARENT)
+            .pointer_events(false);
+            if divider_inset > 0.0 {
+                bloom_style = bloom_style.corner_radius(Radius::Full);
+            }
+            let bloom = View::new()
+                .key(format!("{divider_key}_highlight"))
+                .style(bloom_style)
+                .hover_style(StyleOverride::new().background(tc.divider_hover_color))
+                .pressed_style(StyleOverride::new().background(tc.divider_drag_color))
+                .follow_group(InteractionState::Hover)
+                .follow_group(InteractionState::Pressed)
+                .transition(lumina::Transition::SNAPPY)
+                .a11y_hidden(true);
+            divider = divider.child(bloom);
+        } else if let Some(h) = handle {
             divider = divider.child(h);
         }
 
@@ -1488,13 +1658,13 @@ mod tests {
         let open = first_width(&mut ctx, &mut tree);
 
         // A drag rebuilds on every move; the pane is where the ratio says.
-        set_dragged(&divider, true);
+        update_drag(&divider, true, 0.0);
         ratio.set(0.25);
         tree.set_root(split(&ratio)).expect("rebuild");
         let dragged = first_width(&mut ctx, &mut tree);
         assert!(!tree.has_animating_sizes());
         assert!(dragged < open);
-        set_dragged(&divider, false);
+        end_drag(&divider);
 
         // Collapsing is a change of state: the pane narrows over frames.
         ratio.set(0.0);
@@ -2092,5 +2262,148 @@ mod tests {
                 .background,
             custom
         );
+    }
+
+    #[test]
+    fn single_pixel_divider_keeps_1px_layout_with_8px_reaction_zone_and_zero_grab_jump() {
+        let size = Signal::new(200.0);
+        let divider_key = format!("__split_divider_px_{:?}", size.id());
+
+        let build = || {
+            View::new()
+                .style(Style::new().width(600.0).height(300.0))
+                .child(
+                    split_view(
+                        View::new()
+                            .key("left")
+                            .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                        View::new()
+                            .key("right")
+                            .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    )
+                    .first_size(&size)
+                    .divider_width(1.0)
+                    .build(),
+                )
+        };
+
+        let mut tree = lumina::ViewTree::new(build()).expect("tree");
+        tree.compute_layout(600.0, 300.0).expect("layout");
+
+        let divider_id = tree.find_view_by_key(&divider_key).expect("divider");
+        let d = tree.get_bounds(divider_id).expect("divider bounds");
+        let left = tree
+            .get_bounds(tree.find_view_by_key("left").expect("left"))
+            .expect("left bounds");
+        let right = tree
+            .get_bounds(tree.find_view_by_key("right").expect("right"))
+            .expect("right bounds");
+
+        // Layout stays a flush 1px line: left [0..200], divider [200..201], right [201..600].
+        assert!(
+            (d.width - 1.0).abs() < 0.01,
+            "expected 1px divider, got {d:?}"
+        );
+        assert!((left.width - 200.0).abs() < 0.5);
+        assert!((right.x - 201.0).abs() < 0.5);
+
+        // Reaction zone spans 8px centered on [200..201] => [196.5 .. 204.5).
+        assert_eq!(tree.node_at(197.0, 150.0), Some(divider_id));
+        assert_eq!(tree.node_at(200.5, 150.0), Some(divider_id));
+        assert_eq!(tree.node_at(204.0, 150.0), Some(divider_id));
+        assert_ne!(tree.node_at(196.0, 150.0), Some(divider_id));
+        assert_ne!(tree.node_at(205.0, 150.0), Some(divider_id));
+
+        // Hover inside the left overhang activates ColResize cursor and hover bloom.
+        let mut ctx = lumina::InteractionContext::new();
+        tree.handle_pointer_event(
+            &mut ctx,
+            lumina::PointerEvent::new(197.0, 150.0),
+            lumina::PointerEventKind::Move,
+        );
+        assert_eq!(tree.hovered_cursor(&ctx), CursorStyle::ColResize);
+        assert!(ctx.is_hovered(&divider_key));
+
+        // Grabbing 3px left of the hairline and dragging +10px right moves the
+        // pane by +10px (200 -> 210), never snapping left to the cursor first.
+        let mut down = lumina::PointerEvent::new(197.0, 150.0);
+        down.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, down, lumina::PointerEventKind::Down);
+        assert!((size.get() - 200.0).abs() < 0.01);
+
+        let mut drag = lumina::PointerEvent::new(207.0, 150.0);
+        drag.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag, lumina::PointerEventKind::Move);
+        assert!(
+            (size.get() - 210.0).abs() < 0.5,
+            "dragging from overhang +10px should grow first pane from 200 to ~210, got {}",
+            size.get()
+        );
+
+        tree.handle_pointer_event(
+            &mut ctx,
+            lumina::PointerEvent::new(207.0, 150.0),
+            lumina::PointerEventKind::Up,
+        );
+    }
+
+    #[test]
+    fn custom_divider_hit_width_and_vertical_orientation_and_non_resizable() {
+        let ratio = Signal::new(0.5);
+        let divider_key = format!("__split_divider_{:?}", ratio.id());
+
+        // Vertical 1px divider with custom 12px hit width (±5.5px).
+        let root = View::new()
+            .style(Style::new().width(300.0).height(401.0))
+            .child(
+                split_view(
+                    View::new()
+                        .key("top")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    View::new()
+                        .key("bottom")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                )
+                .vertical()
+                .ratio(&ratio)
+                .divider_width(1.0)
+                .divider_hit_width(12.0)
+                .build(),
+            );
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(300.0, 401.0).expect("layout");
+
+        let divider_id = tree.find_view_by_key(&divider_key).expect("divider");
+        let d = tree.get_bounds(divider_id).expect("divider bounds");
+        assert!((d.height - 1.0).abs() < 0.01);
+        assert_eq!(tree.node_at(150.0, d.y - 5.0), Some(divider_id));
+        assert_eq!(tree.node_at(150.0, d.y + 6.0), Some(divider_id));
+        assert_ne!(tree.node_at(150.0, d.y - 6.0), Some(divider_id));
+
+        // Non-resizable 1px divider has no hit slop and never captures hits.
+        let static_ratio = Signal::new(0.5);
+        let static_key = format!("__split_divider_{:?}", static_ratio.id());
+        let static_root = View::new()
+            .style(Style::new().width(401.0).height(200.0))
+            .child(
+                split_view(
+                    View::new()
+                        .key("a")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    View::new()
+                        .key("b")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                )
+                .ratio(&static_ratio)
+                .divider_width(1.0)
+                .resizable(false)
+                .build(),
+            );
+        let mut static_tree = lumina::ViewTree::new(static_root).expect("static tree");
+        static_tree.compute_layout(401.0, 200.0).expect("layout");
+        let static_id = static_tree.find_view_by_key(&static_key).expect("div");
+        let sd = static_tree.get_bounds(static_id).expect("bounds");
+        assert_ne!(static_tree.node_at(sd.x + 0.5, 100.0), Some(static_id));
+        assert_ne!(static_tree.node_at(sd.x - 2.0, 100.0), Some(static_id));
     }
 }

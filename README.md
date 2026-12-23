@@ -221,7 +221,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `canvas` | Layout-managed `GpuCanvas` drawing surface with optional interactive `ViewportEvent` input and resize forwarding |
 | `foreign_viewport` | Interactive viewport for caller-owned `ForeignTextureId` GPU surfaces (`SetupContext::register_foreign_texture`, `on_pre_render`, and same-frame `ForeignTextureUpdater` resize swaps) |
 | `scroll_view` | Momentum scrolling, rubber-band overscroll, auto-hiding scrollbar |
-| `split_view` | Two panes with a draggable divider |
+| `split_view` | Two panes with a draggable divider (decoupled visual width and ergonomic hit zone via `divider_width` / `divider_hit_width`, inset bars, spring collapse) |
 | `tabs` | Horizontal tab bar with arrow-key navigation and active indicator |
 | `collapsible` / `widgets::disclosure_group` | Collapsible section behind a header |
 | `breadcrumb` | Clickable path trail |

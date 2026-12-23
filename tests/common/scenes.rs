@@ -1366,6 +1366,29 @@ pub fn split_inset_rounded() -> View {
         )
 }
 
+/// Split view with a crisp 1px visual divider and decoupled 8px hit-slop zone.
+pub fn split_single_pixel() -> View {
+    let left = View::new().text("Left").style(
+        Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::hex(0xF8FAFC))
+            .padding(Space::Px(20.0)),
+    );
+    let right = View::new().text("Right").style(
+        Style::new()
+            .width_percent(100.0)
+            .height_percent(100.0)
+            .background(Color::hex(0xF1F5F9))
+            .padding(Space::Px(20.0)),
+    );
+
+    split_view(left, right)
+        .initial_ratio(0.4)
+        .divider_width(1.0)
+        .build()
+}
+
 // =============================================================================
 // Table Scenes
 // =============================================================================

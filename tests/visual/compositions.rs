@@ -238,6 +238,93 @@ fn split_inset_rounded() {
     );
 }
 
+/// `.divider_width(1.0)` draws a crisp 1px hairline at rest while its
+/// decoupled 8px hit-slop zone triggers the 3px centered hover highlight when
+/// the pointer sits 3px off the line.
+#[test]
+fn split_single_pixel() {
+    let mut harness = harness(SPLIT_WIDTH, SPLIT_HEIGHT);
+    let rest = harness
+        .render("split_single_pixel", scenes::split_single_pixel())
+        .expect("render rest");
+    let tree = &rest.tree;
+    let [first, divider, second] = split_parts(tree, text_view(tree, "Left"));
+
+    let b = bounds(tree, divider);
+    assert!(
+        (b.width - 1.0).abs() <= ROUNDING,
+        "1px visual divider width, got {b:?}"
+    );
+    assert!(
+        (bounds(tree, first).right() - b.x).abs() <= ROUNDING,
+        "first pane sits flush against 1px divider"
+    );
+    assert!(
+        (bounds(tree, second).x - b.right()).abs() <= ROUNDING,
+        "second pane sits flush against 1px divider"
+    );
+
+    // At rest, pixels 1px to the left and right of the hairline show pane fills.
+    let left_bg = lumina::Color::hex(0xF8FAFC);
+    let right_bg = lumina::Color::hex(0xF1F5F9);
+    let dx = b.x.round() as u32;
+    assert_reads(
+        rest.pixel(dx.saturating_sub(1), 60),
+        srgb(left_bg),
+        1.0,
+        "pixel immediately left of 1px hairline is untouched at rest",
+    );
+    assert_reads(
+        rest.pixel(dx + 1, 60),
+        srgb(right_bg),
+        1.0,
+        "pixel immediately right of 1px hairline is untouched at rest",
+    );
+
+    // Hovering 3px left of the 1px hairline (inside the 8px hit-slop zone)
+    // must hit the divider and trigger the 3px centered hover highlight.
+    let mut tree = rest.tree;
+    let probe_x = b.x - 3.0;
+    harness.pointer(
+        &mut tree,
+        lumina::PointerEventKind::Move,
+        lumina::PointerEvent::new(probe_x, 60.0),
+    );
+    let hovered = harness
+        .render_tree("split_single_pixel_hover", tree)
+        .expect("render hovered");
+
+    let t = theme();
+    let hover_color = t
+        .split_view()
+        .divider_hover_color
+        .unwrap_or(t.colors().primary.with_alpha(0.3));
+    assert_reads(
+        hovered.pixel(dx.saturating_sub(1), 60),
+        over(hover_color, left_bg),
+        2.0,
+        "1px left of hairline shows the 3px hover bloom when hovered inside hit slop",
+    );
+    assert_reads(
+        hovered.pixel(dx + 1, 60),
+        over(hover_color, right_bg),
+        2.0,
+        "1px right of hairline shows the 3px hover bloom when hovered inside hit slop",
+    );
+    assert_reads(
+        hovered.pixel(dx.saturating_sub(2), 60),
+        srgb(left_bg),
+        1.0,
+        "2px left of hairline stays untouched pane background",
+    );
+    assert_reads(
+        hovered.pixel(dx + 2, 60),
+        srgb(right_bg),
+        1.0,
+        "2px right of hairline stays untouched pane background",
+    );
+}
+
 // =============================================================================
 // Content states
 // =============================================================================
