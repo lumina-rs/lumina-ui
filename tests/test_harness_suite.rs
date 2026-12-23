@@ -5,6 +5,8 @@
 //! per file. `alloc_budgets` stays standalone because it installs a
 //! `#[global_allocator]`.
 
+#[path = "test_harness_suite/code_editor.rs"]
+mod code_editor;
 #[path = "test_harness_suite/complexity_budgets.rs"]
 mod complexity_budgets;
 #[path = "test_harness_suite/interactive_viewport.rs"]

@@ -539,6 +539,7 @@ mod breadcrumb;
 mod button;
 mod canvas;
 mod checkbox;
+mod code_editor;
 mod collapsible;
 mod color_picker;
 #[cfg(feature = "overlays")]
@@ -610,6 +611,11 @@ pub use breadcrumb::{Breadcrumb, breadcrumb};
 pub use button::{Button, ButtonVariant, button};
 pub use canvas::{Canvas, canvas};
 pub use checkbox::{Checkbox, checkbox};
+pub use code_editor::{
+    CodeEditor, CodeEditorState, DiagnosticSeverity, EditorDiagnostic, FnHighlighter, GutterMarker,
+    GutterMarkerKind, ResolvedSyntaxPalette, ScrollAlign, SyntaxHighlighter, code_editor,
+    fn_highlighter,
+};
 pub use collapsible::{Collapsible, collapsible};
 pub use color_picker::{ColorPicker, Hsl, Hsv, color_picker, color_picker_static};
 #[cfg(feature = "overlays")]

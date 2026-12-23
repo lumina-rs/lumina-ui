@@ -11,8 +11,11 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lumina::Space;
-use lumina_ui::testing::{TestError, TestHarness};
-use lumina_ui::widgets::{ListItem, RowExtent, VirtualListState, badge, button, virtual_list};
+use lumina_ui::testing::{TestError, TestHarness, by_key};
+use lumina_ui::widgets::{
+    CodeEditorState, ListItem, RowExtent, VirtualListState, badge, button, code_editor,
+    virtual_list,
+};
 use lumina_ui::{label, vstack};
 
 #[global_allocator]
@@ -115,6 +118,49 @@ fn lumina_ui_steady_state_allocation_budgets() -> Result<(), TestError> {
     assert!(
         large_scroll_blocks <= 320,
         "virtual_list scroll(5 frames) exceeded O(1) allocation ceiling (320 blocks): got {large_scroll_blocks} ({large_scroll_bytes} B)"
+    );
+
+    // -------------------------------------------------------------------------
+    // 3. Typing a character into a 200-line vs. 50,000-line `code_editor` must
+    //    stay O(visible lines + log n), never scaling with total document size.
+    // -------------------------------------------------------------------------
+    let build_editor = |lines: usize| -> Result<TestHarness, TestError> {
+        let mut src = String::with_capacity(lines * 24);
+        for i in 0..lines {
+            use std::fmt::Write;
+            let _ = writeln!(src, "let row_{i:05} = {i};");
+        }
+        let state = CodeEditorState::new(&src);
+        let mut h = TestHarness::new(700, 500, move || {
+            code_editor(&state).key("alloc-ed").height(480.0).build()
+        })?;
+        h.click(&by_key("alloc-ed"))?;
+        h.step_frames(1)?;
+        Ok(h)
+    };
+
+    let mut small_ed = build_editor(200)?;
+    let (small_ed_blocks, small_ed_bytes) = measure_allocs(|| small_ed.type_text("x"))?;
+    black_box(&small_ed);
+    drop(small_ed);
+
+    let mut large_ed = build_editor(50_000)?;
+    let (large_ed_blocks, large_ed_bytes) = measure_allocs(|| large_ed.type_text("x"))?;
+    black_box(&large_ed);
+    drop(large_ed);
+
+    eprintln!(
+        "alloc_budgets: code_editor type('x') -> 200 lines: {small_ed_blocks} blocks ({small_ed_bytes} B), 50,000 lines: {large_ed_blocks} blocks ({large_ed_bytes} B)"
+    );
+    // Across a 250x line-count increase (200 -> 50,000 lines), per-keystroke
+    // allocations must remain within a tiny O(log n) delta of the small file.
+    assert!(
+        large_ed_blocks <= small_ed_blocks + 64,
+        "code_editor typing allocations scaled with document size: 200 lines={small_ed_blocks} ({small_ed_bytes} B), 50,000 lines={large_ed_blocks} ({large_ed_bytes} B)"
+    );
+    assert!(
+        large_ed_bytes <= small_ed_bytes + 32_768,
+        "code_editor typing bytes scaled with document size: 200 lines={small_ed_bytes} B, 50,000 lines={large_ed_bytes} B"
     );
 
     Ok(())

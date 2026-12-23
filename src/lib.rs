@@ -85,13 +85,13 @@ pub use lumina::{
 pub mod theme;
 pub use theme::{
     AdwaitaTheme, AquaTheme, BreezeTheme, ButtonOrder, ButtonSurface, CalendarRangeStyle,
-    CalendarTheme, ContextMenuTheme, ContrastGrade, ControlPlacement, ControlShape, Density,
+    CalendarTheme, CodeEditorTheme, ContextMenuTheme, ContrastGrade, ControlPlacement, ControlShape, Density,
     DialogTheme, DragTheme, ElevationStyle, EmberTheme, FocusIndicatorStyle, FrostedTheme,
     GlassTheme, Gloss, HandleStyle, HandleTheme, HighContrastTheme, HighlightAnchor,
     InteractionFeedback, MagnifierStyle, MagnifierTheme, MarkdownTheme, MotionProfile,
     ObsidianTheme, Oklch, PopoverTheme, Radius, ScrollOverscroll, SeparatorStyle, ShadowLevel,
     ShadowPreset, SolsticeTheme, Space, SpinnerStyle, StyledText, SurfaceHighlight, SurfaceLabel,
-    SurfaceRamp, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
+    SurfaceRamp, SyntaxPalette, TextColorRole, TextDensity, TextFieldVariant, TextMetrics, TextTier,
     TextTierStyle, TextWeightRole, ThemeColorRole, ThemeContext, ThemePolarity, TintedSurface,
     TypeRamp, TypeScale, VistaTheme, Win11Theme, accessible_ink, adwaita_palette, aqua_palette,
     best_ink, breeze_palette, composite_over, contrast_ratio, derive_focus_ring, derive_hover,
@@ -197,6 +197,11 @@ pub use widgets::{
 };
 pub use widgets::{Canvas, canvas};
 pub use widgets::{Checkbox, checkbox};
+pub use widgets::{
+    CodeEditor, CodeEditorState, DiagnosticSeverity, EditorDiagnostic, FnHighlighter, GutterMarker,
+    GutterMarkerKind, ResolvedSyntaxPalette, ScrollAlign, SyntaxHighlighter, code_editor,
+    fn_highlighter,
+};
 pub use widgets::{Collapsible, collapsible};
 pub use widgets::{ColorPicker, Hsl, Hsv, color_picker};
 #[cfg(feature = "overlays")]
@@ -1135,25 +1140,33 @@ pub mod prelude {
         Checkbox,
         Chip,
         CivilDate,
+        CodeEditor,
+        CodeEditorState,
+        CodeEditorTheme,
         ColorPicker,
         ContextMenuTheme,
         ControlSize,
         ControlSizeMetrics,
         DateRange,
+        DiagnosticSeverity,
         Dialog,
         DialogShell,
         Divider,
         DragPreview,
         Draggable,
         DropZone,
+        EditorDiagnostic,
         Email,
         // Navigation runtime
         EntryScope,
         FieldRule,
         ForeignViewport,
         FormLayout,
+        FnHighlighter,
         FrostedTheme,
         GlassTheme,
+        GutterMarker,
+        GutterMarkerKind,
         HStack,
         HighContrastTheme,
         Hsl,
@@ -1191,8 +1204,10 @@ pub mod prelude {
         RadioGroup,
         Radius,
         Required,
+        ResolvedSyntaxPalette,
         RichLabel,
         RowExtent,
+        ScrollAlign,
         ScrollAxis,
         ScrollController,
         ScrollState,
@@ -1217,6 +1232,8 @@ pub mod prelude {
         SplitView,
         StateStore,
         StatusBar,
+        SyntaxHighlighter,
+        SyntaxPalette,
         Table,
         TableColumn,
         Tabs,
@@ -1259,6 +1276,7 @@ pub mod prelude {
         canvas,
         checkbox,
         chip,
+        code_editor,
         collapsible,
         color_picker,
         columns,
@@ -1272,6 +1290,7 @@ pub mod prelude {
         drag_preview,
         draggable,
         drop_zone,
+        fn_highlighter,
         foreign_viewport,
         form,
         // Theming

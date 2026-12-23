@@ -2502,6 +2502,373 @@ impl Default for TextInputTheme {
     }
 }
 
+/// Semantic syntax-highlighting token overrides for [`CodeEditorTheme`].
+///
+/// Unset (`None`) slots derive polarity- and contrast-aware colors from the
+/// active theme's semantic palette (`primary`, `success`, `warning`, `error`,
+/// `text_tertiary`) via OKLCH hue rotation and contrast nudging.
+#[derive(Debug, Clone, Default, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
+pub struct SyntaxPalette {
+    /// Language keywords (`fn`, `let`, `if`, `match`, `pub`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub keyword: Option<Color>,
+    /// String and character literals.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub string: Option<Color>,
+    /// Numeric literals.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub number: Option<Color>,
+    /// Line and block comments.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub comment: Option<Color>,
+    /// Type, struct, enum, and trait names.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub type_name: Option<Color>,
+    /// Function and method identifiers.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub function: Option<Color>,
+    /// Operators (`+`, `->`, `::`, `=>`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub operator: Option<Color>,
+    /// Constants, booleans, and enum variants.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub constant: Option<Color>,
+    /// Attributes, macros, and annotations (`#[derive]`, `println!`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub attribute: Option<Color>,
+    /// Punctuation and delimiters.
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub punctuation: Option<Color>,
+}
+
+/// Theme tokens for the virtualized [`code_editor`](crate::widgets::code_editor) widget.
+///
+/// Every `Option<Color>` field falls back to the active theme's semantic
+/// palette when `None`, so editors look intentional across every built-in and
+/// custom theme with zero configuration.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
+pub struct CodeEditorTheme {
+    /// Editor surface background (`None` → `colors.background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub background: Option<Color>,
+    /// Gutter column background (`None` → `colors.surface`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub gutter_background: Option<Color>,
+    /// Inactive gutter line-number color (`None` → `colors.text_tertiary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub gutter_text: Option<Color>,
+    /// Active line-number color (`None` → `colors.text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub gutter_active_text: Option<Color>,
+    /// Divider separating the gutter from code content (`None` → `colors.divider`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub gutter_border: Option<Color>,
+    /// Highlight tint on the primary caret's line (`None` → subtle primary/hover tint).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub active_line_background: Option<Color>,
+    /// Unfocused outer border (`None` → `colors.border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub border_color: Option<Color>,
+    /// Focused outer border (`None` → `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub focus_border_color: Option<Color>,
+    /// Primary selection fill (`None` → `colors.selection`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub selection_color: Option<Color>,
+    /// Secondary multi-cursor selection fill (`None` → softer `colors.selection`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub secondary_selection_color: Option<Color>,
+    /// Caret color (`None` → `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub caret_color: Option<Color>,
+    /// Caret width in logical pixels.
+    pub caret_width: f32,
+    /// Caret blink interval in milliseconds (`0` disables blinking).
+    pub caret_blink_ms: u64,
+    /// Matching bracket pair highlight (`None` → subtle `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub matching_bracket_background: Option<Color>,
+    /// Background highlight for inactive search matches (`None` → subtle `colors.warning`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub search_match_background: Option<Color>,
+    /// Background highlight for the active search match (`None` → stronger `colors.warning`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub active_search_match_background: Option<Color>,
+    /// Diagnostic underline/marker color for errors (`None` → `colors.error`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub diagnostic_error: Option<Color>,
+    /// Diagnostic underline/marker color for warnings (`None` → `colors.warning`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub diagnostic_warning: Option<Color>,
+    /// Diagnostic underline/marker color for info (`None` → `colors.primary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub diagnostic_info: Option<Color>,
+    /// Diagnostic underline/marker color for hints (`None` → `colors.text_tertiary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub diagnostic_hint: Option<Color>,
+    /// Outer border width in logical pixels.
+    pub border_width: f32,
+    /// Outer corner radius (`None` → `theme.radii().md`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub corner_radius: Option<f32>,
+    /// Typography tier for editor code text.
+    pub text: TextTier,
+    /// Optional line-height multiplier override (`None` → `1.45`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub line_height_multiplier: Option<f32>,
+    /// Horizontal padding inside the gutter column (logical pixels).
+    pub gutter_padding_h: f32,
+    /// Horizontal padding inside the code viewport (logical pixels).
+    pub content_padding_h: f32,
+    /// Vertical padding at the top/bottom of the code viewport (logical pixels).
+    pub content_padding_v: f32,
+    /// Syntax-highlighting token overrides.
+    pub syntax: SyntaxPalette,
+}
+
+impl Default for CodeEditorTheme {
+    fn default() -> Self {
+        Self {
+            background: None,
+            gutter_background: None,
+            gutter_text: None,
+            gutter_active_text: None,
+            gutter_border: None,
+            active_line_background: None,
+            border_color: None,
+            focus_border_color: None,
+            selection_color: None,
+            secondary_selection_color: None,
+            caret_color: None,
+            caret_width: 2.0,
+            caret_blink_ms: 530,
+            matching_bracket_background: None,
+            search_match_background: None,
+            active_search_match_background: None,
+            diagnostic_error: None,
+            diagnostic_warning: None,
+            diagnostic_info: None,
+            diagnostic_hint: None,
+            border_width: 1.0,
+            corner_radius: None,
+            text: TextTier::Control,
+            line_height_multiplier: Some(1.45),
+            gutter_padding_h: 10.0,
+            content_padding_h: 12.0,
+            content_padding_v: 6.0,
+            syntax: SyntaxPalette::default(),
+        }
+    }
+}
+
 /// Visual geometry and interaction style for touch text-selection handles.
 ///
 /// The handle style controls both how handles are drawn and the default
@@ -6504,6 +6871,11 @@ pub trait Theme {
     /// Get calendar and date-picker styling configuration.
     fn calendar(&self) -> CalendarTheme {
         CalendarTheme::default()
+    }
+
+    /// Get virtualized code editor styling configuration.
+    fn code_editor(&self) -> CodeEditorTheme {
+        CodeEditorTheme::default()
     }
 
     /// Get icon button metrics (close, clear, disclosure glyphs).

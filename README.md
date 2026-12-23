@@ -206,6 +206,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 |--------|-------------|
 | `text_input` | Single-line editing with IME, selection, clipboard, undo/redo, password masking |
 | `text_area` | Multi-line editing with the same IME and clipboard support |
+| `code_editor` | Virtualized rope-backed editor (`DocumentBuffer`) with `f64` scrolling, pinned gutter, soft-wrap, multi-cursor, diagnostics, and pluggable syntax highlighting |
 | `label` | Text with theme typography; `.scalable()` takes the SDF path and `.selectable(true)` enables read-only drag/keyboard selection & clipboard copy |
 | `rich_label` | Mixed-style runs via Lumina's `RichText` with opt-in `.selectable(true)` selection & copy |
 | `markdown` *(opt-in `markdown` feature)* | Pure-Rust CommonMark + GFM (`pulldown-cmark`): headings, inline `RichText` + clickable links, opt-in `.selectable(true)` text selection & copy, lists/tasks, blockquotes & alert callouts, fenced code blocks with Copy button, rules, and tables |

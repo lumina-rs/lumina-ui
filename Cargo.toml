@@ -384,6 +384,10 @@ required-features = ["app-runner", "default-fonts"]
 name = "interactive_viewport_demo"
 required-features = ["app-runner", "default-fonts"]
 
+[[example]]
+name = "code_editor_demo"
+required-features = ["app-runner", "default-fonts"]
+
 [[test]]
 name = "widget_tree"
 required-features = ["testing"]
