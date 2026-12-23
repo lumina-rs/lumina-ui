@@ -465,6 +465,15 @@ mod native_diff {
 
         fn remove_top_level_at(&mut self, position: usize);
 
+        /// Returns `false` if the backend cannot clear an existing accelerator
+        /// in place (for example, `muda 0.17` on macOS skips
+        /// `setKeyEquivalent("")` when `set_accelerator(None)` is called).
+        /// When `false`, transitioning an entry's accelerator from `Some(_)` to
+        /// `None` replaces that entry in place instead.
+        fn can_clear_accelerator_in_place(&self) -> bool {
+            true
+        }
+
         fn set_as_windows_menu(&mut self, submenu: &Self::SubmenuHandle);
         fn set_as_help_menu(&mut self, submenu: &Self::SubmenuHandle);
     }
@@ -611,6 +620,15 @@ mod native_diff {
                     key.as_deref()
                 }
                 Self::Separator { .. } | Self::Section { .. } => None,
+            }
+        }
+
+        fn has_accelerator(&self) -> bool {
+            match self {
+                Self::Plain { accelerator, .. } | Self::Check { accelerator, .. } => {
+                    accelerator.is_some()
+                }
+                Self::Submenu { .. } | Self::Separator { .. } | Self::Section { .. } => false,
             }
         }
     }
@@ -823,8 +841,16 @@ mod native_diff {
                     None => create_and_insert_entry(backend, parent, j, target, next_id, actions)?,
                 };
                 next_anchored = remaining.next();
-                patch_entry_in_place(backend, &mut existing, target, next_id, actions)?;
-                existing
+                if !backend.can_clear_accelerator_in_place()
+                    && existing.has_accelerator()
+                    && target.accelerator.is_none()
+                {
+                    backend.remove_at(parent, j);
+                    create_and_insert_entry(backend, parent, j, target, next_id, actions)?
+                } else {
+                    patch_entry_in_place(backend, &mut existing, target, next_id, actions)?;
+                    existing
+                }
             } else {
                 create_and_insert_entry(backend, parent, j, target, next_id, actions)?
             };
@@ -1163,10 +1189,20 @@ mod tests {
         SetHelpMenu,
     }
 
-    #[derive(Default)]
     struct RecordingBackend {
         ops: Vec<Op>,
         next_handle: usize,
+        can_clear_accel: bool,
+    }
+
+    impl Default for RecordingBackend {
+        fn default() -> Self {
+            Self {
+                ops: Vec::new(),
+                next_handle: 0,
+                can_clear_accel: true,
+            }
+        }
     }
 
     impl RecordingBackend {
@@ -1181,6 +1217,10 @@ mod tests {
         type CheckHandle = usize;
         type SeparatorHandle = usize;
         type Error = &'static str;
+
+        fn can_clear_accelerator_in_place(&self) -> bool {
+            self.can_clear_accel
+        }
 
         fn create_plain(
             &mut self,
@@ -1546,5 +1586,55 @@ mod tests {
             Key::G
         )));
         assert!(!is_command_shortcut(&Shortcut::new(Modifier::Alt, Key::S)));
+    }
+
+    #[test]
+    fn clearing_accelerator_replaces_item_when_backend_cannot_clear_in_place() {
+        let mut backend = RecordingBackend {
+            can_clear_accel: false,
+            ..Default::default()
+        };
+        let mut state = MenuBarDiffState::new();
+
+        let make = |sc: Option<Shortcut>| {
+            vec![menu_bar_item(
+                "View",
+                vec![
+                    menu_item("Before").into(),
+                    menu_item("Design Lint").shortcut_opt(sc).into(),
+                    menu_item("After").into(),
+                ],
+            )]
+        };
+
+        // Initial sync with Cmd+Shift+L.
+        let orig = Shortcut::with_modifiers(vec![Modifier::Primary, Modifier::Shift], Key::L);
+        state.sync(&mut backend, &make(Some(orig))).unwrap();
+        backend.clear();
+
+        // Rebind to Shift+8 (non-command shortcut -> native accelerator becomes None).
+        // Because `can_clear_accel` is false (macOS muda 0.17), the diff must remove
+        // and re-insert index 1 without touching sibling items 0 or 2.
+        let shift_8 = Shortcut::new(Modifier::Shift, Key::Num8);
+        state.sync(&mut backend, &make(Some(shift_8))).unwrap();
+        assert_eq!(
+            backend.ops,
+            vec![
+                Op::RemoveAt(1),
+                Op::CreatePlain("Design Lint".to_string()),
+                Op::InsertPlain(1),
+            ]
+        );
+        backend.clear();
+
+        // Subsequent rebind to a command shortcut (Cmd+8) patches in place.
+        let cmd_8 = Shortcut::new(Modifier::Primary, Key::Num8);
+        state
+            .sync(&mut backend, &make(Some(cmd_8.clone())))
+            .unwrap();
+        assert_eq!(
+            backend.ops,
+            vec![Op::SetPlainAccelerator(Some(cmd_8.normalized()))]
+        );
     }
 }

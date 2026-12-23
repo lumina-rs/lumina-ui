@@ -313,6 +313,14 @@ impl NativeMenuBackend for MudaMenuBackend {
         let _ = self.root.remove_at(position);
     }
 
+    fn can_clear_accelerator_in_place(&self) -> bool {
+        // `muda 0.17`'s macOS `MenuChild::set_accelerator(None)` skips
+        // `setKeyEquivalent("")`, leaving the previous shortcut stuck on the
+        // `NSMenuItem`. Replacing the item in place creates a fresh `NSMenuItem`
+        // with an empty key equivalent and no `unsafe`.
+        false
+    }
+
     fn set_as_windows_menu(&mut self, submenu: &Submenu) {
         submenu.set_as_windows_menu_for_nsapp();
     }
