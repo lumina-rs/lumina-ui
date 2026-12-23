@@ -1451,6 +1451,7 @@ pub mod prelude {
         Key,
         KeyEvent,
         LinkedSignal,
+        LoopMode,
         Modifier,
         OptionField,
         Owner,

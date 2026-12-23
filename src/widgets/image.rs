@@ -37,7 +37,7 @@
 #[cfg(feature = "raster-images")]
 use std::sync::Arc;
 
-use lumina::{Color, ImageFit, Radius, Style, TextureId, View};
+use lumina::{Color, ImageFit, LoopMode, Radius, Style, TextureId, View};
 
 /// File extensions [`image_bytes`] can decode: the decoders the engine
 /// enables.
@@ -52,10 +52,10 @@ pub const IMAGE_EXTENSIONS: &[&str] = &[
 ];
 
 /// File extensions [`image_bytes`] can decode: the decoders the engine
-/// enables (`png`, `jpeg`, `webp`). Enable `raster-images-extra` for GIF,
+/// enables (`png`, `jpeg`, `webp`, `gif`). Enable `raster-images-extra` for
 /// BMP, TIFF, ICO, TGA, QOI, PNM, DDS, and Farbfeld.
 #[cfg(all(feature = "raster-images", not(feature = "raster-images-extra")))]
-pub const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
+pub const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
 
 // Theme integration reserved for future tint/opacity theme defaults.
 
@@ -85,6 +85,10 @@ pub struct Image {
     height: Option<f32>,
     corner_radius: Radius,
     tint: Option<Color>,
+    #[cfg_attr(not(feature = "raster-images"), allow(dead_code))]
+    playing: bool,
+    #[cfg_attr(not(feature = "raster-images"), allow(dead_code))]
+    loop_mode: Option<LoopMode>,
 }
 
 /// Creates an image widget builder.
@@ -147,6 +151,8 @@ impl Image {
             height: None,
             corner_radius: Radius::None,
             tint: None,
+            playing: true,
+            loop_mode: None,
         }
     }
 
@@ -204,6 +210,25 @@ impl Image {
         self
     }
 
+    /// Controls whether an animated [`image_bytes`] source (GIF, APNG,
+    /// animated WebP) plays or stays paused (default: `true`).
+    ///
+    /// Has no effect on static images or [`image()`] texture handles. Under
+    /// `prefers-reduced-motion`, animated images automatically pause on frame 0.
+    pub fn playing(mut self, playing: bool) -> Self {
+        self.playing = playing;
+        self
+    }
+
+    /// Overrides the container repeat mode of an animated [`image_bytes`]
+    /// source (GIF, APNG, animated WebP).
+    ///
+    /// When omitted, the container's embedded repeat count is honored.
+    pub fn loop_mode(mut self, mode: LoopMode) -> Self {
+        self.loop_mode = Some(mode);
+        self
+    }
+
     /// Builds the image into a [`View`].
     pub fn build(self) -> View {
         let mut style = Style::new()
@@ -228,7 +253,16 @@ impl Image {
                 View::new().style(style)
             }
             #[cfg(feature = "raster-images")]
-            Source::Bytes(data) => View::new().style(style).raster_image(data),
+            Source::Bytes(data) => {
+                let mut v = View::new()
+                    .style(style)
+                    .raster_image(data)
+                    .image_playing(self.playing);
+                if let Some(mode) = self.loop_mode {
+                    v = v.image_loop_mode(mode);
+                }
+                v
+            }
         };
 
         view = view.role(lumina::Role::Image);
@@ -387,5 +421,28 @@ mod tests {
             3,
             "the source is shared, not copied"
         );
+    }
+
+    #[cfg(feature = "raster-images")]
+    #[test]
+    fn image_extensions_include_gif_by_default() {
+        assert!(
+            IMAGE_EXTENSIONS.contains(&"gif"),
+            "animated GIFs should be accepted under default raster-images"
+        );
+    }
+
+    #[cfg(feature = "raster-images")]
+    #[test]
+    fn image_bytes_forwards_animation_playback_controls() {
+        let img = image_bytes(PIXEL_PNG)
+            .playing(false)
+            .loop_mode(LoopMode::OnceAndHold);
+        assert!(!img.playing);
+        assert_eq!(img.loop_mode, Some(LoopMode::OnceAndHold));
+
+        let view = img.build();
+        assert_eq!(view.a11y().role, lumina::Role::Image);
+        assert!(view.child_views().is_empty());
     }
 }

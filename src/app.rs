@@ -4219,6 +4219,15 @@ impl RunnerState {
             .next_timer_deadline()
             .map(|remaining| now + remaining)
     }
+
+    /// When the soonest playing animated texture (GIF, APNG, animated WebP, or
+    /// procedural frame sequence) needs its next frame uploaded.
+    fn animated_texture_next_wake(&self, now: Instant) -> Option<Instant> {
+        self.renderer
+            .as_ref()?
+            .next_animated_texture_wake()
+            .map(|remaining| now + remaining)
+    }
 }
 
 impl winit::application::ApplicationHandler for RunnerState {
@@ -5305,6 +5314,7 @@ impl RunnerState {
             self.cursor_blink_next_wake(now),
             self.tooltip_next_wake(),
             self.widget_timer_next_wake(now),
+            self.animated_texture_next_wake(now),
             next_interval_wake(&self.intervals),
             profiler_wake,
         ];
