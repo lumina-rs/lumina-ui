@@ -373,13 +373,8 @@ fn tree_specimen(state: &WidgetsDemoState) -> View {
     let mut builder = tree_view(&nodes, {
         let text = colors.text;
         move |data: &String, _depth, _selected| {
-            let glyph = if data.ends_with(".rs") {
-                '\u{1F4C4}'
-            } else {
-                '\u{1F4C1}'
-            };
             View::new()
-                .text(format!("{glyph} {data}"))
+                .text(data.clone())
                 .truncate()
                 .text_tier(TextTier::Body)
                 .text_color(text)
