@@ -4580,13 +4580,25 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::Resized(size) => {
-                // handle_window_event above has already configured the
-                // surface and cleared the size-dependent caches (the content
-                // layer's scroll RTTs); compute_layout invalidates the scene
-                // cache when the dimensions change. The viewport follows at
-                // the next redraw.
                 if size.width > 0 && size.height > 0 {
                     self.pending_resize = Some((size.width, size.height));
+                    #[cfg(not(target_arch = "wasm32"))]
+                    if !self.rendering
+                        && self.window.is_some()
+                        && self.renderer.is_some()
+                        && self.view_tree.is_some()
+                    {
+                        // Render synchronously on resize so macOS live-resize
+                        // frames commit inside AppKit's CoreAnimation
+                        // transaction and Wayland configure/ack cycles present
+                        // a matching-sized buffer on the same display refresh.
+                        if let Some(renderer) = &mut self.renderer {
+                            renderer.sync_live_resize();
+                        }
+                        self.pacer.activity().clear_pending();
+                        self.render_frame(event_loop, now);
+                        return;
+                    }
                 }
                 if let Some(window) = &self.window {
                     window.request_redraw();
@@ -4594,544 +4606,7 @@ impl winit::application::ApplicationHandler for RunnerState {
             }
 
             WindowEvent::RedrawRequested => {
-                // On web, pick up async-initialized renderer
-                #[cfg(target_arch = "wasm32")]
-                {
-                    if self.renderer.is_none() {
-                        let pending = self.web_pending_init.borrow_mut().take();
-                        if let Some(renderer) = pending {
-                            self.finish_init(renderer);
-                            // Force the renderer to match the actual canvas size
-                            if let (Some(window), Some(renderer)) =
-                                (&self.window, &mut self.renderer)
-                            {
-                                let size = window.inner_size();
-                                renderer.resize(size.width, size.height);
-                            }
-                        }
-                        if self.renderer.is_none() {
-                            // Still waiting for GPU init — request another frame
-                            if let Some(window) = &self.window {
-                                window.request_redraw();
-                            }
-                            return;
-                        }
-                    }
-                }
-
-                // Skip redraws while suspended with no active window/surface.
-                if self.window.is_none() {
-                    return;
-                }
-
-                // Drain main-thread callback channel (background task results)
-                // and completed async `lumina::Resource` tasks before rebuild.
-                #[cfg(not(target_arch = "wasm32"))]
-                while let Ok(f) = self.main_thread_rx.try_recv() {
-                    f();
-                }
-                lumina::drain_async_tasks();
-                self.drain_pending_commands();
-
-                // Replay input a devtools client (the MCP server) injected,
-                // before this frame's rebuild and layout. Pointer events go
-                // through `window_event` so they take exactly the path a
-                // real mouse does; key events enter at the renderer, since
-                // winit's key events cannot be constructed outside winit.
-                #[cfg(all(
-                    feature = "devtools",
-                    not(any(target_os = "android", target_os = "ios"))
-                ))]
-                if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
-                    let injected = match &self.devtools {
-                        Some(dt) => dt.drain_input(self.renderer.as_mut()),
-                        None => Vec::new(),
-                    };
-                    for input in injected {
-                        match input {
-                            lumina_devtools::InjectedInput::Window(event) => {
-                                self.window_event(event_loop, window_id, event);
-                            }
-                            lumina_devtools::InjectedInput::Text(event) => {
-                                let key_info =
-                                    match &event {
-                                        lumina::api::TextInputEvent::Key(
-                                            lumina::KeyEvent::Down { key, modifiers },
-                                        ) => Some((*key, true, *modifiers)),
-                                        lumina::api::TextInputEvent::Key(
-                                            lumina::KeyEvent::Up { key, modifiers },
-                                        ) => Some((*key, false, *modifiers)),
-                                        _ => None,
-                                    };
-                                let tree_consumed = if let (Some(renderer), Some(tree)) =
-                                    (&mut self.renderer, &mut self.view_tree)
-                                {
-                                    renderer.dispatch_text_input(tree, event)
-                                } else {
-                                    false
-                                };
-                                if let Some((key, pressed, mods)) = key_info {
-                                    self.dispatch_app_key(key, pressed, mods, tree_consumed);
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-
-                // Drain remote inspector commands, apply live-editing overrides,
-                // and clear stale remote highlights & live overrides once all
-                // tools disconnect.
-                #[cfg(all(
-                    feature = "devtools",
-                    not(any(target_os = "android", target_os = "ios"))
-                ))]
-                if let Some(dt) = &self.devtools {
-                    for cmd in dt.drain_inspector_commands() {
-                        let selection_change = self.devtools_highlight.apply_command(&cmd);
-                        if let Some(tree) = &mut self.view_tree {
-                            devtools_highlight::handle_live_edit_command(
-                                &cmd,
-                                tree,
-                                dt,
-                                self.devtools_highlight.selected(),
-                            );
-                        }
-                        #[cfg(feature = "inspector")]
-                        if let Some(new_sel) = selection_change {
-                            self.last_broadcast_selection = new_sel;
-                            match new_sel {
-                                Some(id) => self.inspector_panel.select(id),
-                                None => self.inspector_panel.clear_selection(),
-                            }
-                        }
-                        #[cfg(not(feature = "inspector"))]
-                        let _ = selection_change;
-                    }
-                    if dt.connected_clients() == 0
-                        && let Some(tree) = &mut self.view_tree
-                    {
-                        if self.devtools_highlight.has_active_target() {
-                            self.devtools_highlight.clear_all(tree);
-                        }
-                        tree.clear_all_live_properties();
-                    }
-                }
-
-                // Open the canonical root `lumina.frame` tracing span covering
-                // rebuild, tick, layout, and render so flight-recorder dumps
-                // correlate every engine/UI/user span under one frame boundary.
-                let _trace_frame_span = self.renderer.as_ref().map(|r| {
-                    let (rw, rh) = r.size();
-                    lumina::trace_frame_span(
-                        r.compositor().frame_number(),
-                        rw.max(0.0) as u32,
-                        rh.max(0.0) as u32,
-                    )
-                    .entered()
-                });
-
-                // Start profiler wall-clock timing before rebuild/tick/layout so
-                // FrameProfile::wall_time_us and budget percentages cover the
-                // full frame (Renderer::frame excludes passive vsync wait).
-                #[cfg(feature = "profiler")]
-                if let Some(renderer) = &mut self.renderer {
-                    renderer.begin_profiler_frame();
-                }
-
-                // Before the rebuild check: an override the app just set, or
-                // a system change the renderer read on a window event, re-runs
-                // the build here and is installed in this frame.
-                if let Some(renderer) = &mut self.renderer {
-                    crate::follow_renderer(renderer);
-                }
-
-                #[cfg(feature = "profiler")]
-                let rebuild_start = Instant::now();
-                #[cfg(feature = "profiler")]
-                let did_rebuild = self.needs_rebuild.get();
-
-                if self.needs_rebuild.get() {
-                    self.needs_rebuild.set(false);
-                    self.apply_pending_view();
-                }
-
-                #[cfg(feature = "profiler")]
-                let rebuild_dur = rebuild_start.elapsed();
-
-                #[cfg(feature = "inspector")]
-                if let Some(tree) = &mut self.view_tree {
-                    self.inspector_panel.update(tree, &mut self.inspector);
-                    #[cfg(feature = "devtools")]
-                    {
-                        let sel = self.inspector_panel.selected();
-                        if sel != self.last_broadcast_selection {
-                            self.last_broadcast_selection = sel;
-                            self.devtools_highlight.set_local_selection(sel);
-                            if let Some(dt) = &self.devtools {
-                                dt.broadcast_selection(sel);
-                            }
-                        }
-                    }
-                }
-
-                #[cfg(feature = "profiler")]
-                if let (Some(renderer), Some(tree)) = (&self.renderer, &mut self.view_tree) {
-                    self.profiler_panel
-                        .update(tree, renderer.compositor().profiler());
-                }
-
-                #[cfg(feature = "trace-viewer")]
-                if let Some(tree) = &mut self.view_tree {
-                    self.trace_scope_panel.update(tree);
-                }
-
-                // Reset engine timing after an idle period — or after the
-                // window was revealed from hidden — to avoid a burst of
-                // catch-up ticks from accumulated time. take_resume_pending
-                // is called unconditionally so the reveal flag is always
-                // cleared, even when we were also idle.
-                let resumed = self.pacer.take_resume_pending();
-                if self.pacer.activity().was_idle() || resumed {
-                    self.engine.reset_after_idle();
-                }
-
-                // Tick animations and user callbacks
-                #[cfg(feature = "profiler")]
-                let tick_start = Instant::now();
-
-                // Simulated time consumed by this frame's tick loop. Size
-                // springs and presence advance by the same amount, but inside
-                // and after layout: both read the bounds it produces.
-                let mut frame_dt = 0.0_f32;
-
-                if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-                    self.engine.update_timing();
-                    let dt = self.engine.tick_rate().as_secs_f32();
-
-                    // Widget timers run on real elapsed time, outside the
-                    // fixed-timestep loop below. That loop's clock is reset
-                    // after an idle period so springs do not replay a burst of
-                    // catch-up ticks, and a timer sharing it would lose the
-                    // very seconds it was waiting on: the loop would wake at
-                    // the deadline, reset, advance nothing, and sleep again.
-                    // A hover-delayed submenu would then open only while the
-                    // pointer kept moving.
-                    let timer_now = Instant::now();
-                    let timer_dt = self
-                        .last_timer_tick
-                        .replace(timer_now)
-                        .map_or(dt, |prev| (timer_now - prev).as_secs_f32());
-                    // The return (timers still pending) deliberately does not
-                    // feed `animations_active`: a pending timer is a deadline
-                    // the pacer already wakes for, not a reason to render every
-                    // frame until it fires.
-                    renderer.interaction_state_mut().tick_timers(timer_dt);
-
-                    // Snapshot scroll offsets as "prev" for interpolation
-                    tree.tick_scroll_offsets();
-
-                    let mut animations_active = false;
-                    while self.engine.consume_tick() {
-                        animations_active |= step_fixed_tick(
-                            dt,
-                            renderer.interaction_state_mut(),
-                            tree,
-                            &mut self.tick_fns,
-                        );
-                        frame_dt += dt;
-                    }
-                    // A scroll container mid-motion — momentum, an animated
-                    // target, a bounce back from the edge, a bar due to fade
-                    // — needs the next tick, which a wake-for-work loop would
-                    // otherwise never schedule after a lone input event.
-                    self.animations_active =
-                        animations_active || crate::scroll_registry::any_animating();
-                    self.has_continuous_animations = tree.has_continuous_animations();
-
-                    // Fire any periodic callbacks whose deadlines have
-                    // been reached. Reschedules each fired entry from
-                    // `now` (drops missed intervals) — see the doc on
-                    // `fire_due_intervals` for the rationale.
-                    fire_due_intervals(&mut self.intervals, Instant::now());
-
-                    run_post_tick(tree, &mut self.after_tick_fns, &mut self.frame_fns);
-                }
-
-                #[cfg(feature = "profiler")]
-                let tick_dur = tick_start.elapsed();
-
-                // Guard against re-entrancy: macOS can fire frame_did_change
-                // during a render, causing a nested RedrawRequested. Skip if
-                // a SurfaceTexture is already alive from an in-flight render.
-                if self.rendering {
-                    return;
-                }
-
-                // Apply pending resize: publish the new logical size to the
-                // ambient viewport signal. Builds that read viewport() are
-                // re-run synchronously by set() through normal dependency
-                // tracking; builds that don't are left alone — the per-frame
-                // layout pass below adapts pure flex layouts to the new
-                // dimensions on its own. Surface was already configured in
-                // the Resized handler; scene cache is auto-invalidated by
-                // compute_layout.
-                if let Some((w, h)) = self.pending_resize.take() {
-                    if let Some(window) = &self.window {
-                        let scale = window.scale_factor() as f32;
-                        crate::viewport().set(crate::layout::Viewport {
-                            width: w as f32 / scale,
-                            height: h as f32 / scale,
-                        });
-                    }
-                    // If the viewport write re-ran the build, install the
-                    // fresh view now so this frame lays out the adapted tree.
-                    if self.needs_rebuild.get() {
-                        self.needs_rebuild.set(false);
-                        self.apply_pending_view();
-                    }
-                }
-
-                // Sync safe-area insets before layout so keyboard appearance/
-                // dismissal or rotation updates layouts that read
-                // `safe_area_insets()` on this exact frame with zero lag.
-                if let Some(renderer) = &self.renderer {
-                    crate::set_safe_area_insets(renderer.safe_area_insets());
-                    if self.needs_rebuild.get() {
-                        self.needs_rebuild.set(false);
-                        self.apply_pending_view();
-                    }
-                }
-
-                let Some(renderer) = &mut self.renderer else {
-                    return;
-                };
-                let Some(tree) = &mut self.view_tree else {
-                    return;
-                };
-
-                // Layout (resolves overlays, measures text)
-                #[cfg(feature = "profiler")]
-                let layout_start = Instant::now();
-
-                // The theme's tokens are what views resolve against, and its
-                // motion profile is the ambient spring for every interactive
-                // view that doesn't set its own; reading them per frame keeps
-                // a theme switch in step without an extra effect.
-                renderer.set_design_tokens(ThemeContext::current_theme_untracked().tokens());
-                let (w, h) = renderer.size();
-                #[cfg(feature = "profiler")]
-                let view_tree_layout_start = Instant::now();
-                if let Err(e) = renderer.layout_view_tree(tree, w, h, frame_dt) {
-                    eprintln!("Layout error: {e}");
-                }
-                #[cfg(feature = "profiler")]
-                let view_tree_layout_dur = view_tree_layout_start.elapsed();
-                // Image sources (raster bytes, SVGs at their laid-out size)
-                // become textures here, so this must run after layout and
-                // before quads are generated.
-                #[cfg(feature = "profiler")]
-                let resolve_images_start = Instant::now();
-                renderer.resolve_images(tree);
-                #[cfg(feature = "profiler")]
-                let resolve_images_dur = resolve_images_start.elapsed();
-
-                #[cfg(feature = "profiler")]
-                let post_layout_start = Instant::now();
-                let scale_factor = renderer.scale_factor();
-                self.animations_active |= run_post_layout(
-                    tree,
-                    renderer.interaction_state_mut(),
-                    frame_dt,
-                    scale_factor,
-                    &mut self.shared_on_complete,
-                    &mut self.after_layout_fns,
-                );
-                #[cfg(feature = "profiler")]
-                let post_layout_dur = post_layout_start.elapsed();
-                #[cfg(feature = "devtools")]
-                self.devtools_highlight.sync_overlay(tree, (w, h));
-                // Any manual overlay installed inside an `after_layout` hook
-                // (e.g. canvas selection frames/badges) or remote devtools
-                // highlight still needs layout and image resolution before this
-                // frame renders.
-                #[cfg(feature = "profiler")]
-                let pending_overlays_start = Instant::now();
-                match renderer.layout_pending_overlays(tree, w, h) {
-                    Ok(true) => renderer.resolve_images(tree),
-                    Ok(false) => {}
-                    Err(e) => eprintln!("Overlay layout error: {e}"),
-                }
-                #[cfg(feature = "profiler")]
-                let pending_overlays_dur = pending_overlays_start.elapsed();
-
-                #[cfg(feature = "profiler")]
-                let layout_dur = layout_start.elapsed();
-
-                #[cfg(feature = "trace-capture")]
-                if let Some(ref recorder) = self.trace_recorder
-                    && recorder.is_armed()
-                    && (self.needs_rebuild.get() || renderer.compositor().frame_number() % 15 == 0)
-                {
-                    recorder.record_wireframe(tree);
-                }
-
-                // Record app-level phase timings into the profiler's span
-                // collector. These are drained alongside compositor spans
-                // when end_frame() runs inside present().
-                #[cfg(feature = "profiler")]
-                {
-                    let profiler = renderer.compositor().profiler();
-                    profiler.record_phase("app:rebuild", rebuild_dur);
-                    profiler.record_phase("app:tick", tick_dur);
-                    profiler.record_phase("app:layout", layout_dur);
-                    profiler.record_phase("layout:view_tree", view_tree_layout_dur);
-                    profiler.record_phase("layout:resolve_images", resolve_images_dur);
-                    profiler.record_phase("layout:post_layout", post_layout_dur);
-                    profiler.record_phase("layout:pending_overlays", pending_overlays_dur);
-
-                    // Drain sub-phase measurements recorded by build closures
-                    // via the thread-local accumulator.
-                    let build_phases = crate::drain_build_phases();
-                    for &(label, dur) in &build_phases {
-                        profiler.record_phase(label, dur);
-                    }
-
-                    // Log all phases on rebuild frames.
-                    if did_rebuild {
-                        tracing::debug!(
-                            rebuild_us = rebuild_dur.as_micros() as u64,
-                            tick_us = tick_dur.as_micros() as u64,
-                            layout_us = layout_dur.as_micros() as u64,
-                            "rebuild frame"
-                        );
-                        for (label, dur) in &build_phases {
-                            tracing::debug!(
-                                phase = label,
-                                us = dur.as_micros() as u64,
-                                "  build phase"
-                            );
-                        }
-                    }
-                }
-
-                // Flush any foreign texture updates queued during layout/resize
-                // callbacks before pre-render hooks and compositing run.
-                self.foreign_textures.flush_renderer(renderer);
-
-                // Render
-
-                let clear_color = resolve_clear_color(self.background.as_ref(), self.transparent);
-
-                // Paced animation time: frozen across any interval the window
-                // was hidden, so continuous animations resume in place rather
-                // than jumping forward on reveal.
-                let time = self.pacer.time(now);
-                let alpha = self.engine.interpolation_alpha();
-                self.rendering = true;
-                let frame_result = renderer.frame(clear_color, time);
-                // Observe the acquire outcome for occlusion inference: a
-                // SurfaceOccluded/timeout here is how a hidden window is
-                // detected on platforms without an Occluded event.
-                self.pacer.observe_frame_result(&frame_result, now);
-                let result = frame_result.map(|frame| {
-                    frame
-                        .interpolation_alpha(alpha)
-                        .animated_view_tree(tree)
-                        .present()
-                });
-                self.rendering = false;
-
-                // The renderer reads the system again as a frame starts, so
-                // this frame may have drawn under preferences the build has
-                // not seen. Following them now re-runs the build, which asks
-                // for the frame that shows it.
-                crate::follow_renderer(renderer);
-
-                match result {
-                    Ok(Ok(output)) => {
-                        // Update text hit-test cache for click-to-position
-                        crate::sync_text_hit_cache_from(renderer.text_hit_caches());
-
-                        // Publish keyboard-occlusion insets to build closures
-                        crate::set_safe_area_insets(renderer.safe_area_insets());
-
-                        // Keep the focused widget clear of the on-screen
-                        // keyboard (and reveal it when focus moves offscreen)
-                        reveal_focused_widget(
-                            renderer,
-                            tree,
-                            &mut self.reveal_insets,
-                            &mut self.reveal_focused,
-                        );
-
-                        // A screen reader asked for a view to be brought into
-                        // sight. The engine recorded the request during the
-                        // frame rather than scrolling, because scroll position
-                        // is ours — the registered containers' signals — so it
-                        // is performed here, the same way as above.
-                        if let Some(key) = tree.take_reveal_request()
-                            && let Some(visible) = unobscured_region(renderer, tree)
-                        {
-                            reveal_in_tree(tree, &key, visible);
-                        }
-
-                        // Track IME state for cursor blink scheduling
-                        self.ime_active = output.ime_allowed;
-
-                        // When a text field is focused, check if the cursor blink
-                        // phase changed. Incrementing blink_tick triggers the build
-                        // Effect to re-run, producing a view with the updated
-                        // cursor visibility.
-                        if output.ime_allowed {
-                            let elapsed = self.start_time.elapsed().as_millis() as u64;
-                            let phase = (elapsed / 500).is_multiple_of(2);
-                            if phase != self.last_blink_phase {
-                                self.last_blink_phase = phase;
-                                self.blink_tick.update(|t| *t = t.wrapping_add(1));
-                            }
-                        }
-                    }
-                    // Transient surface states (hidden window, reconfiguring
-                    // surface) are not real errors — the pacer has already
-                    // recorded any occlusion and the renderer recovers next
-                    // frame. Only genuine failures are worth logging.
-                    Ok(Err(e)) if !is_transient_surface_error(&e) => {
-                        eprintln!("Render error: {e}")
-                    }
-                    Err(e) if !is_transient_surface_error(&e) => {
-                        eprintln!("Frame error: {e}")
-                    }
-                    Ok(Err(_)) | Err(_) => {}
-                }
-
-                // If a re-entrant Resized arrived during rendering (from
-                // surface.configure() triggering frame_did_change), request
-                // another frame so it gets applied in the next Phase 1.
-                if self.pending_resize.is_some()
-                    && let Some(window) = &self.window
-                {
-                    window.request_redraw();
-                }
-
-                #[cfg(feature = "devtools")]
-                if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
-                    if let Ok(mut slot) = self.pending_frame_capture.lock()
-                        && let Some(capture) = slot.take()
-                    {
-                        #[cfg(feature = "profiler")]
-                        let profile = self
-                            .renderer
-                            .as_ref()
-                            .and_then(|r| r.compositor().profiler().latest());
-                        #[cfg(not(feature = "profiler"))]
-                        let profile: Option<&lumina::FrameProfile> = None;
-                        dt.broadcast_frame_capture_with_profile(&capture, profile);
-                    }
-                    dt.tick(tree, self.renderer.as_mut());
-                }
-
-                // Frame request is handled by about_to_wait() via ActivityState
+                self.render_frame(event_loop, now);
             }
 
             WindowEvent::ModifiersChanged(mods) => {
@@ -5206,6 +4681,12 @@ impl winit::application::ApplicationHandler for RunnerState {
             return;
         }
 
+        // Restore pipelined presentation as soon as an interactive live-resize
+        // modal loop exits (AppKit emits no `Resized` event on mouse release).
+        if let Some(renderer) = &mut self.renderer {
+            renderer.sync_live_resize();
+        }
+
         let now = Instant::now();
 
         // Signal-driven rebuilds (e.g. cursor moved via arrow key) need an
@@ -5263,6 +4744,553 @@ impl winit::application::ApplicationHandler for RunnerState {
 }
 
 impl RunnerState {
+    /// Executes the full frame pipeline (ingest, rebuild, tick, layout, render,
+    /// and post-present bookkeeping). Invoked from `WindowEvent::RedrawRequested`
+    /// and synchronously from `WindowEvent::Resized` on native targets so
+    /// live-resize frames commit inside the platform's resize transaction.
+    #[cfg_attr(
+        any(not(feature = "devtools"), target_os = "android", target_os = "ios"),
+        allow(unused_variables)
+    )]
+    fn render_frame(&mut self, event_loop: &ActiveEventLoop, now: Instant) {
+        // On web, pick up async-initialized renderer
+        #[cfg(target_arch = "wasm32")]
+        {
+            if self.renderer.is_none() {
+                let pending = self.web_pending_init.borrow_mut().take();
+                if let Some(renderer) = pending {
+                    self.finish_init(renderer);
+                    // Force the renderer to match the actual canvas size
+                    if let (Some(window), Some(renderer)) = (&self.window, &mut self.renderer) {
+                        let size = window.inner_size();
+                        renderer.resize(size.width, size.height);
+                    }
+                }
+                if self.renderer.is_none() {
+                    // Still waiting for GPU init — request another frame
+                    if let Some(window) = &self.window {
+                        window.request_redraw();
+                    }
+                    return;
+                }
+            }
+        }
+
+        // Skip redraws while suspended with no active window/surface.
+        if self.window.is_none() {
+            return;
+        }
+
+        if let Some(renderer) = &mut self.renderer {
+            renderer.sync_live_resize();
+        }
+
+        // Drain main-thread callback channel (background task results)
+        // and completed async `lumina::Resource` tasks before rebuild.
+        #[cfg(not(target_arch = "wasm32"))]
+        while let Ok(f) = self.main_thread_rx.try_recv() {
+            f();
+        }
+        lumina::drain_async_tasks();
+        self.drain_pending_commands();
+
+        // Replay input a devtools client (the MCP server) injected,
+        // before this frame's rebuild and layout. Pointer events go
+        // through `window_event` so they take exactly the path a
+        // real mouse does; key events enter at the renderer, since
+        // winit's key events cannot be constructed outside winit.
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        ))]
+        if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
+            let injected = match &self.devtools {
+                Some(dt) => dt.drain_input(self.renderer.as_mut()),
+                None => Vec::new(),
+            };
+            for input in injected {
+                match input {
+                    lumina_devtools::InjectedInput::Window(event) => {
+                        winit::application::ApplicationHandler::window_event(
+                            self, event_loop, window_id, event,
+                        );
+                    }
+                    lumina_devtools::InjectedInput::Text(event) => {
+                        let key_info = match &event {
+                            lumina::api::TextInputEvent::Key(lumina::KeyEvent::Down {
+                                key,
+                                modifiers,
+                            }) => Some((*key, true, *modifiers)),
+                            lumina::api::TextInputEvent::Key(lumina::KeyEvent::Up {
+                                key,
+                                modifiers,
+                            }) => Some((*key, false, *modifiers)),
+                            _ => None,
+                        };
+                        let tree_consumed = if let (Some(renderer), Some(tree)) =
+                            (&mut self.renderer, &mut self.view_tree)
+                        {
+                            renderer.dispatch_text_input(tree, event)
+                        } else {
+                            false
+                        };
+                        if let Some((key, pressed, mods)) = key_info {
+                            self.dispatch_app_key(key, pressed, mods, tree_consumed);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        // Drain remote inspector commands, apply live-editing overrides,
+        // and clear stale remote highlights & live overrides once all
+        // tools disconnect.
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        ))]
+        if let Some(dt) = &self.devtools {
+            for cmd in dt.drain_inspector_commands() {
+                let selection_change = self.devtools_highlight.apply_command(&cmd);
+                if let Some(tree) = &mut self.view_tree {
+                    devtools_highlight::handle_live_edit_command(
+                        &cmd,
+                        tree,
+                        dt,
+                        self.devtools_highlight.selected(),
+                    );
+                }
+                #[cfg(feature = "inspector")]
+                if let Some(new_sel) = selection_change {
+                    self.last_broadcast_selection = new_sel;
+                    match new_sel {
+                        Some(id) => self.inspector_panel.select(id),
+                        None => self.inspector_panel.clear_selection(),
+                    }
+                }
+                #[cfg(not(feature = "inspector"))]
+                let _ = selection_change;
+            }
+            if dt.connected_clients() == 0
+                && let Some(tree) = &mut self.view_tree
+            {
+                if self.devtools_highlight.has_active_target() {
+                    self.devtools_highlight.clear_all(tree);
+                }
+                tree.clear_all_live_properties();
+            }
+        }
+
+        // Open the canonical root `lumina.frame` tracing span covering
+        // rebuild, tick, layout, and render so flight-recorder dumps
+        // correlate every engine/UI/user span under one frame boundary.
+        let _trace_frame_span = self.renderer.as_ref().map(|r| {
+            let (rw, rh) = r.size();
+            lumina::trace_frame_span(
+                r.compositor().frame_number(),
+                rw.max(0.0) as u32,
+                rh.max(0.0) as u32,
+            )
+            .entered()
+        });
+
+        // Start profiler wall-clock timing before rebuild/tick/layout so
+        // FrameProfile::wall_time_us and budget percentages cover the
+        // full frame (Renderer::frame excludes passive vsync wait).
+        #[cfg(feature = "profiler")]
+        if let Some(renderer) = &mut self.renderer {
+            renderer.begin_profiler_frame();
+        }
+
+        // Before the rebuild check: an override the app just set, or
+        // a system change the renderer read on a window event, re-runs
+        // the build here and is installed in this frame.
+        if let Some(renderer) = &mut self.renderer {
+            crate::follow_renderer(renderer);
+        }
+
+        #[cfg(feature = "profiler")]
+        let rebuild_start = Instant::now();
+        #[cfg(feature = "profiler")]
+        let did_rebuild = self.needs_rebuild.get();
+
+        if self.needs_rebuild.get() {
+            self.needs_rebuild.set(false);
+            self.apply_pending_view();
+        }
+
+        #[cfg(feature = "profiler")]
+        let rebuild_dur = rebuild_start.elapsed();
+
+        #[cfg(feature = "inspector")]
+        if let Some(tree) = &mut self.view_tree {
+            self.inspector_panel.update(tree, &mut self.inspector);
+            #[cfg(feature = "devtools")]
+            {
+                let sel = self.inspector_panel.selected();
+                if sel != self.last_broadcast_selection {
+                    self.last_broadcast_selection = sel;
+                    self.devtools_highlight.set_local_selection(sel);
+                    if let Some(dt) = &self.devtools {
+                        dt.broadcast_selection(sel);
+                    }
+                }
+            }
+        }
+
+        #[cfg(feature = "profiler")]
+        if let (Some(renderer), Some(tree)) = (&self.renderer, &mut self.view_tree) {
+            self.profiler_panel
+                .update(tree, renderer.compositor().profiler());
+        }
+
+        #[cfg(feature = "trace-viewer")]
+        if let Some(tree) = &mut self.view_tree {
+            self.trace_scope_panel.update(tree);
+        }
+
+        // Reset engine timing after an idle period — or after the
+        // window was revealed from hidden — to avoid a burst of
+        // catch-up ticks from accumulated time. take_resume_pending
+        // is called unconditionally so the reveal flag is always
+        // cleared, even when we were also idle.
+        let resumed = self.pacer.take_resume_pending();
+        if self.pacer.activity().was_idle() || resumed {
+            self.engine.reset_after_idle();
+        }
+
+        // Tick animations and user callbacks
+        #[cfg(feature = "profiler")]
+        let tick_start = Instant::now();
+
+        // Simulated time consumed by this frame's tick loop. Size
+        // springs and presence advance by the same amount, but inside
+        // and after layout: both read the bounds it produces.
+        let mut frame_dt = 0.0_f32;
+
+        if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
+            self.engine.update_timing();
+            let dt = self.engine.tick_rate().as_secs_f32();
+
+            // Widget timers run on real elapsed time, outside the
+            // fixed-timestep loop below. That loop's clock is reset
+            // after an idle period so springs do not replay a burst of
+            // catch-up ticks, and a timer sharing it would lose the
+            // very seconds it was waiting on: the loop would wake at
+            // the deadline, reset, advance nothing, and sleep again.
+            // A hover-delayed submenu would then open only while the
+            // pointer kept moving.
+            let timer_now = Instant::now();
+            let timer_dt = self
+                .last_timer_tick
+                .replace(timer_now)
+                .map_or(dt, |prev| (timer_now - prev).as_secs_f32());
+            // The return (timers still pending) deliberately does not
+            // feed `animations_active`: a pending timer is a deadline
+            // the pacer already wakes for, not a reason to render every
+            // frame until it fires.
+            renderer.interaction_state_mut().tick_timers(timer_dt);
+
+            // Snapshot scroll offsets as "prev" for interpolation
+            tree.tick_scroll_offsets();
+
+            let mut animations_active = false;
+            while self.engine.consume_tick() {
+                animations_active |= step_fixed_tick(
+                    dt,
+                    renderer.interaction_state_mut(),
+                    tree,
+                    &mut self.tick_fns,
+                );
+                frame_dt += dt;
+            }
+            // A scroll container mid-motion — momentum, an animated
+            // target, a bounce back from the edge, a bar due to fade
+            // — needs the next tick, which a wake-for-work loop would
+            // otherwise never schedule after a lone input event.
+            self.animations_active = animations_active || crate::scroll_registry::any_animating();
+            self.has_continuous_animations = tree.has_continuous_animations();
+
+            // Fire any periodic callbacks whose deadlines have
+            // been reached. Reschedules each fired entry from
+            // `now` (drops missed intervals) — see the doc on
+            // `fire_due_intervals` for the rationale.
+            fire_due_intervals(&mut self.intervals, Instant::now());
+
+            run_post_tick(tree, &mut self.after_tick_fns, &mut self.frame_fns);
+        }
+
+        #[cfg(feature = "profiler")]
+        let tick_dur = tick_start.elapsed();
+
+        // Guard against re-entrancy: macOS can fire frame_did_change
+        // during a render, causing a nested RedrawRequested. Skip if
+        // a SurfaceTexture is already alive from an in-flight render.
+        if self.rendering {
+            return;
+        }
+
+        // Apply pending resize: publish the new logical size to the
+        // ambient viewport signal. Builds that read viewport() are
+        // re-run synchronously by set() through normal dependency
+        // tracking; builds that don't are left alone — the per-frame
+        // layout pass below adapts pure flex layouts to the new
+        // dimensions on its own. Surface was already configured in
+        // the Resized handler; scene cache is auto-invalidated by
+        // compute_layout.
+        if let Some((w, h)) = self.pending_resize.take() {
+            if let Some(window) = &self.window {
+                let scale = window.scale_factor() as f32;
+                crate::viewport().set(crate::layout::Viewport {
+                    width: w as f32 / scale,
+                    height: h as f32 / scale,
+                });
+            }
+            // If the viewport write re-ran the build, install the
+            // fresh view now so this frame lays out the adapted tree.
+            if self.needs_rebuild.get() {
+                self.needs_rebuild.set(false);
+                self.apply_pending_view();
+            }
+        }
+
+        // Sync safe-area insets before layout so keyboard appearance/
+        // dismissal or rotation updates layouts that read
+        // `safe_area_insets()` on this exact frame with zero lag.
+        if let Some(renderer) = &self.renderer {
+            crate::set_safe_area_insets(renderer.safe_area_insets());
+            if self.needs_rebuild.get() {
+                self.needs_rebuild.set(false);
+                self.apply_pending_view();
+            }
+        }
+
+        let Some(renderer) = &mut self.renderer else {
+            return;
+        };
+        let Some(tree) = &mut self.view_tree else {
+            return;
+        };
+
+        // Layout (resolves overlays, measures text)
+        #[cfg(feature = "profiler")]
+        let layout_start = Instant::now();
+
+        // The theme's tokens are what views resolve against, and its
+        // motion profile is the ambient spring for every interactive
+        // view that doesn't set its own; reading them per frame keeps
+        // a theme switch in step without an extra effect.
+        renderer.set_design_tokens(ThemeContext::current_theme_untracked().tokens());
+        let (w, h) = renderer.size();
+        #[cfg(feature = "profiler")]
+        let view_tree_layout_start = Instant::now();
+        if let Err(e) = renderer.layout_view_tree(tree, w, h, frame_dt) {
+            eprintln!("Layout error: {e}");
+        }
+        #[cfg(feature = "profiler")]
+        let view_tree_layout_dur = view_tree_layout_start.elapsed();
+        // Image sources (raster bytes, SVGs at their laid-out size)
+        // become textures here, so this must run after layout and
+        // before quads are generated.
+        #[cfg(feature = "profiler")]
+        let resolve_images_start = Instant::now();
+        renderer.resolve_images(tree);
+        #[cfg(feature = "profiler")]
+        let resolve_images_dur = resolve_images_start.elapsed();
+
+        #[cfg(feature = "profiler")]
+        let post_layout_start = Instant::now();
+        let scale_factor = renderer.scale_factor();
+        self.animations_active |= run_post_layout(
+            tree,
+            renderer.interaction_state_mut(),
+            frame_dt,
+            scale_factor,
+            &mut self.shared_on_complete,
+            &mut self.after_layout_fns,
+        );
+        #[cfg(feature = "profiler")]
+        let post_layout_dur = post_layout_start.elapsed();
+        #[cfg(feature = "devtools")]
+        self.devtools_highlight.sync_overlay(tree, (w, h));
+        // Any manual overlay installed inside an `after_layout` hook
+        // (e.g. canvas selection frames/badges) or remote devtools
+        // highlight still needs layout and image resolution before this
+        // frame renders.
+        #[cfg(feature = "profiler")]
+        let pending_overlays_start = Instant::now();
+        match renderer.layout_pending_overlays(tree, w, h) {
+            Ok(true) => renderer.resolve_images(tree),
+            Ok(false) => {}
+            Err(e) => eprintln!("Overlay layout error: {e}"),
+        }
+        #[cfg(feature = "profiler")]
+        let pending_overlays_dur = pending_overlays_start.elapsed();
+
+        #[cfg(feature = "profiler")]
+        let layout_dur = layout_start.elapsed();
+
+        #[cfg(feature = "trace-capture")]
+        if let Some(ref recorder) = self.trace_recorder
+            && recorder.is_armed()
+            && (self.needs_rebuild.get() || renderer.compositor().frame_number() % 15 == 0)
+        {
+            recorder.record_wireframe(tree);
+        }
+
+        // Record app-level phase timings into the profiler's span
+        // collector. These are drained alongside compositor spans
+        // when end_frame() runs inside present().
+        #[cfg(feature = "profiler")]
+        {
+            let profiler = renderer.compositor().profiler();
+            profiler.record_phase("app:rebuild", rebuild_dur);
+            profiler.record_phase("app:tick", tick_dur);
+            profiler.record_phase("app:layout", layout_dur);
+            profiler.record_phase("layout:view_tree", view_tree_layout_dur);
+            profiler.record_phase("layout:resolve_images", resolve_images_dur);
+            profiler.record_phase("layout:post_layout", post_layout_dur);
+            profiler.record_phase("layout:pending_overlays", pending_overlays_dur);
+
+            // Drain sub-phase measurements recorded by build closures
+            // via the thread-local accumulator.
+            let build_phases = crate::drain_build_phases();
+            for &(label, dur) in &build_phases {
+                profiler.record_phase(label, dur);
+            }
+
+            // Log all phases on rebuild frames.
+            if did_rebuild {
+                tracing::debug!(
+                    rebuild_us = rebuild_dur.as_micros() as u64,
+                    tick_us = tick_dur.as_micros() as u64,
+                    layout_us = layout_dur.as_micros() as u64,
+                    "rebuild frame"
+                );
+                for (label, dur) in &build_phases {
+                    tracing::debug!(phase = label, us = dur.as_micros() as u64, "  build phase");
+                }
+            }
+        }
+
+        // Flush any foreign texture updates queued during layout/resize
+        // callbacks before pre-render hooks and compositing run.
+        self.foreign_textures.flush_renderer(renderer);
+
+        // Render
+
+        let clear_color = resolve_clear_color(self.background.as_ref(), self.transparent);
+
+        // Paced animation time: frozen across any interval the window
+        // was hidden, so continuous animations resume in place rather
+        // than jumping forward on reveal.
+        let time = self.pacer.time(now);
+        let alpha = self.engine.interpolation_alpha();
+        self.rendering = true;
+        let frame_result = renderer.frame(clear_color, time);
+        // Observe the acquire outcome for occlusion inference: a
+        // SurfaceOccluded/timeout here is how a hidden window is
+        // detected on platforms without an Occluded event.
+        self.pacer.observe_frame_result(&frame_result, now);
+        let result = frame_result.map(|frame| {
+            frame
+                .interpolation_alpha(alpha)
+                .animated_view_tree(tree)
+                .present()
+        });
+        self.rendering = false;
+
+        // The renderer reads the system again as a frame starts, so
+        // this frame may have drawn under preferences the build has
+        // not seen. Following them now re-runs the build, which asks
+        // for the frame that shows it.
+        crate::follow_renderer(renderer);
+
+        match result {
+            Ok(Ok(output)) => {
+                // Update text hit-test cache for click-to-position
+                crate::sync_text_hit_cache_from(renderer.text_hit_caches());
+
+                // Publish keyboard-occlusion insets to build closures
+                crate::set_safe_area_insets(renderer.safe_area_insets());
+
+                // Keep the focused widget clear of the on-screen
+                // keyboard (and reveal it when focus moves offscreen)
+                reveal_focused_widget(
+                    renderer,
+                    tree,
+                    &mut self.reveal_insets,
+                    &mut self.reveal_focused,
+                );
+
+                // A screen reader asked for a view to be brought into
+                // sight. The engine recorded the request during the
+                // frame rather than scrolling, because scroll position
+                // is ours — the registered containers' signals — so it
+                // is performed here, the same way as above.
+                if let Some(key) = tree.take_reveal_request()
+                    && let Some(visible) = unobscured_region(renderer, tree)
+                {
+                    reveal_in_tree(tree, &key, visible);
+                }
+
+                // Track IME state for cursor blink scheduling
+                self.ime_active = output.ime_allowed;
+
+                // When a text field is focused, check if the cursor blink
+                // phase changed. Incrementing blink_tick triggers the build
+                // Effect to re-run, producing a view with the updated
+                // cursor visibility.
+                if output.ime_allowed {
+                    let elapsed = self.start_time.elapsed().as_millis() as u64;
+                    let phase = (elapsed / 500).is_multiple_of(2);
+                    if phase != self.last_blink_phase {
+                        self.last_blink_phase = phase;
+                        self.blink_tick.update(|t| *t = t.wrapping_add(1));
+                    }
+                }
+            }
+            // Transient surface states (hidden window, reconfiguring
+            // surface) are not real errors — the pacer has already
+            // recorded any occlusion and the renderer recovers next
+            // frame. Only genuine failures are worth logging.
+            Ok(Err(e)) if !is_transient_surface_error(&e) => {
+                eprintln!("Render error: {e}")
+            }
+            Err(e) if !is_transient_surface_error(&e) => {
+                eprintln!("Frame error: {e}")
+            }
+            Ok(Err(_)) | Err(_) => {}
+        }
+
+        // If a re-entrant Resized arrived during rendering (from
+        // surface.configure() triggering frame_did_change), request
+        // another frame so it gets applied in the next Phase 1.
+        if self.pending_resize.is_some()
+            && let Some(window) = &self.window
+        {
+            window.request_redraw();
+        }
+
+        #[cfg(feature = "devtools")]
+        if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
+            if let Ok(mut slot) = self.pending_frame_capture.lock()
+                && let Some(capture) = slot.take()
+            {
+                #[cfg(feature = "profiler")]
+                let profile = self
+                    .renderer
+                    .as_ref()
+                    .and_then(|r| r.compositor().profiler().latest());
+                #[cfg(not(feature = "profiler"))]
+                let profile: Option<&lumina::FrameProfile> = None;
+                dt.broadcast_frame_capture_with_profile(&capture, profile);
+            }
+            dt.tick(tree, self.renderer.as_mut());
+        }
+    }
+
     /// The earliest wall-clock instant a timing subsystem needs the loop to
     /// wake at — cursor blink, tooltip delay, a widget timer, or a periodic
     /// interval — regardless of input or animation. `None` when nothing is
