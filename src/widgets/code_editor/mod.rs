@@ -413,9 +413,14 @@ fn build_editor_body(
         || !state.inner.borrow().diagnostics.is_empty();
     let show_gutter = line_numbers || has_markers;
     let digits = line_count.max(1).ilog10() as usize + 1;
+    let number_w = if line_numbers {
+        digits.max(2) as f32 * est_char_w
+    } else {
+        0.0
+    };
     let marker_strip_w = if has_markers { 10.0 } else { 0.0 };
     let gutter_w = if show_gutter {
-        (digits.max(2) as f32 * est_char_w + td.gutter_padding_h * 2.0 + marker_strip_w).ceil()
+        (number_w + td.gutter_padding_h * 2.0 + marker_strip_w).ceil()
     } else {
         0.0
     };
@@ -1484,5 +1489,49 @@ mod tests {
         );
         assert_eq!(res, EventResult::Consume);
         assert_eq!(state.cursor_position().col_utf8, 1);
+    }
+
+    #[test]
+    fn markers_only_gutter_collapses_line_number_width() {
+        let mut src = String::new();
+        for i in 0..10_000 {
+            use std::fmt::Write;
+            let _ = writeln!(src, "line {i}");
+        }
+        let state = CodeEditorState::new(&src);
+        state.set_gutter_markers(vec![GutterMarker::new(0, GutterMarkerKind::Breakpoint)]);
+
+        let mut with_nums = lumina::ViewTree::new(
+            code_editor(&state)
+                .key("ed-nums")
+                .line_numbers(true)
+                .height(200.0)
+                .build(),
+        )
+        .expect("tree with numbers");
+        with_nums.compute_layout(600.0, 200.0).expect("layout");
+        let (_, nums_gutter) = with_nums
+            .view_by_key("ed-nums-gutter-clip")
+            .expect("gutter with numbers");
+
+        let mut markers_only = lumina::ViewTree::new(
+            code_editor(&state)
+                .key("ed-markers")
+                .line_numbers(false)
+                .height(200.0)
+                .build(),
+        )
+        .expect("tree markers only");
+        markers_only.compute_layout(600.0, 200.0).expect("layout");
+        let (_, compact_gutter) = markers_only
+            .view_by_key("ed-markers-gutter-clip")
+            .expect("markers-only gutter");
+
+        assert!(
+            compact_gutter.width > 0.0 && compact_gutter.width + 20.0 < nums_gutter.width,
+            "markers-only gutter ({}) should be compact compared to numbered gutter ({})",
+            compact_gutter.width,
+            nums_gutter.width
+        );
     }
 }
