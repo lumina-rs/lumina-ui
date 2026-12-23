@@ -572,9 +572,24 @@ fn aqua_button_truncated() {
         "with an ellipsis"
     );
     let padding = button.padding_horizontal * theme.density().scale;
+    let right_limit = narrow.x + narrow.width - padding;
+    if let Some(clip) = saves[1].clip_bounds {
+        assert!(
+            clip[0] + clip[2] <= right_limit,
+            "the label clip ends inside the button's padding: clip={clip:?} limit={right_limit}"
+        );
+    }
+    // `breaking_width` adds 0.5 px of shaping slack so an exact-fit line does
+    // not wrap by rounding; native letter-spacing shaping puts that width
+    // directly in `PositionedText::width` while `clip_bounds` stays exact.
     assert!(
-        saves[1].x + saves[1].width <= narrow.x + narrow.width - padding,
-        "the label ends inside the button's padding"
+        saves[1].x + saves[1].width <= right_limit + 0.5,
+        "the label ends inside the button's padding (+0.5px shaping slack): save=({}, w={}) narrow=({}, w={}) padding={}",
+        saves[1].x,
+        saves[1].width,
+        narrow.x,
+        narrow.width,
+        padding,
     );
     for (run, b) in saves.iter().zip([wide, narrow]) {
         let text = button.primary_text.expect("Aqua names it");
