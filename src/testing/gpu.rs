@@ -132,6 +132,21 @@ impl TestHarness {
         };
 
         ctx.resolve_images(tree, scale);
+        #[cfg(feature = "app-runner")]
+        if let Some(hooks) = self.app_hooks.as_mut() {
+            hooks.foreign_textures.flush_headless(ctx);
+            if !hooks.pre_render_fns.is_empty() {
+                let mut cmds = Vec::new();
+                for cb in &mut hooks.pre_render_fns {
+                    if let Some(cmd) = cb(ctx.device(), ctx.queue()) {
+                        cmds.push(cmd);
+                    }
+                }
+                if !cmds.is_empty() {
+                    ctx.queue().submit(cmds);
+                }
+            }
+        }
         let pixels = ctx
             .frame(clear)
             .time(time)

@@ -341,6 +341,7 @@ impl TestHarness {
             }
         }
         active |= crate::apply_measured_sizes_and_sync(tree);
+        active |= crate::widgets::viewport::sync_viewports(tree, self.scale);
         Ok(active)
     }
 

@@ -7,6 +7,8 @@
 
 #[path = "test_harness_suite/complexity_budgets.rs"]
 mod complexity_budgets;
+#[path = "test_harness_suite/interactive_viewport.rs"]
+mod interactive_viewport;
 #[path = "test_harness_suite/motion_continuity.rs"]
 mod motion_continuity;
 #[cfg(not(target_arch = "wasm32"))]

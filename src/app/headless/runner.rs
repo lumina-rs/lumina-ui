@@ -91,6 +91,8 @@ struct HeadlessSession {
     background: Option<BackgroundSource>,
     shortcuts: Vec<ShortcutEntry>,
     actions: super::super::ActionRegistry,
+    foreign_textures: super::super::ForeignTextureUpdater,
+    pre_render_fns: Vec<super::super::PreRenderFn>,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
     tick_fns: Vec<Box<dyn FnMut(f32)>>,
@@ -176,8 +178,11 @@ impl HeadlessSession {
             height: vp_h,
         });
 
+        let foreign_textures = super::super::ForeignTextureUpdater::default();
+        let mut pre_render_fns: Vec<super::super::PreRenderFn> = Vec::new();
         if let Some(setup) = builder.setup_fn.take() {
-            let mut setup_cx = SetupContext::headless(&mut ctx);
+            let mut setup_cx =
+                SetupContext::headless(&mut ctx, &mut pre_render_fns, foreign_textures.clone());
             setup(&mut setup_cx);
         }
 
@@ -206,6 +211,7 @@ impl HeadlessSession {
             let needs_rebuild = needs_rebuild.clone();
             let shortcut_registry = shortcut_registry.clone();
             let actions = builder.actions.clone();
+            let foreign_textures = foreign_textures.clone();
             let main_thread_sender = main_thread_sender.clone();
             let scroll_signal = scroll_signal.clone();
             let direction = builder.direction;
@@ -218,6 +224,7 @@ impl HeadlessSession {
                     clock: clock.clone(),
                     shortcut_registry: shortcut_registry.clone(),
                     actions: actions.clone(),
+                    foreign_textures: foreign_textures.clone(),
                     main_thread_sender: main_thread_sender.clone(),
                     #[cfg(feature = "trace-capture")]
                     trace_recorder: None,
@@ -257,6 +264,8 @@ impl HeadlessSession {
             background: builder.background,
             shortcuts: builder.shortcuts,
             actions: builder.actions,
+            foreign_textures,
+            pre_render_fns,
             shortcut_interceptors: builder.shortcut_interceptors,
             key_event_fns: builder.key_event_fns,
             tick_fns: builder.tick_fns,
@@ -646,10 +655,12 @@ impl HeadlessSession {
         self.ctx
             .layout_view_tree(tree, w, h, frame_dt)
             .map_err(SnapError::from)?;
+        let scale_factor = self.ctx.scale_factor();
         let active = run_post_layout(
             tree,
             self.ctx.interaction_state_mut(),
             frame_dt,
+            scale_factor,
             &mut self.shared_on_complete,
             &mut self.after_layout_fns,
         );
@@ -734,6 +745,18 @@ impl HeadlessSession {
         };
         let scale = self.ctx.scale_factor();
         self.ctx.resolve_images(tree, scale);
+        self.foreign_textures.flush_headless(&mut self.ctx);
+        if !self.pre_render_fns.is_empty() {
+            let mut cmds = Vec::new();
+            for cb in &mut self.pre_render_fns {
+                if let Some(cmd) = cb(self.ctx.device(), self.ctx.queue()) {
+                    cmds.push(cmd);
+                }
+            }
+            if !cmds.is_empty() {
+                self.ctx.queue().submit(cmds);
+            }
+        }
 
         let clear_color = resolve_clear_color(self.background.as_ref(), self.transparent);
         let alpha = ((self.tick_accumulator * FIXED_TICK_HZ) as f32).clamp(0.0, 1.0);

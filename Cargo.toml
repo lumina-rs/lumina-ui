@@ -380,6 +380,10 @@ required-features = ["markdown"]
 name = "transparent_hud_demo"
 required-features = ["app-runner", "default-fonts"]
 
+[[example]]
+name = "interactive_viewport_demo"
+required-features = ["app-runner", "default-fonts"]
+
 [[test]]
 name = "widget_tree"
 required-features = ["testing"]

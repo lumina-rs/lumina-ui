@@ -1,7 +1,8 @@
 //! Layout-managed GPU canvas widget.
 //!
 //! Wraps a [`GpuCanvas`](lumina::GpuCanvas) in a [`View`] with ergonomic
-//! sizing, corner rounding, flex growth, and accessibility attributes.
+//! sizing, corner rounding, accessibility attributes, and optional interactive
+//! input and resize forwarding via [`ViewportEvent`](crate::ViewportEvent).
 //!
 //! Construct the [`GpuCanvas`] once (outside your `build` closure, beside your
 //! signals) and pass `&canvas` to [`canvas()`] on each rebuild. Lumina
@@ -34,24 +35,28 @@
 //!     .label("Revenue chart")
 //!     .flex_grow(1.0)
 //!     .corner_radius(Radius::Md)
+//!     .on_input(|event| match event {
+//!         ViewportEvent::PointerDown(_) => EventResult::ConsumeAndCapture,
+//!         ViewportEvent::PointerUp(_) => EventResult::Release,
+//!         _ => EventResult::Propagate,
+//!     })
 //!     .build();
 //! ```
 
-use lumina::{GpuCanvas, Radius, Role, Style, View};
+use std::rc::Rc;
+
+use lumina::{CursorStyle, EventResult, GpuCanvas, Radius, Role, View};
+
+use super::viewport::{ViewportConfig, ViewportEvent};
 
 /// Builder for a layout-managed GPU canvas widget.
 ///
-/// Created via [`canvas()`]. Configure sizing, corner rounding, and
-/// accessibility label, then call [`.build()`](Self::build) (or `.into()`)
-/// to produce a [`View`].
+/// Created via [`canvas()`]. Configure sizing, corner rounding, accessibility
+/// metadata, and optional [`on_input`](Self::on_input) forwarding, then call
+/// [`.build()`](Self::build) (or `.into()`) to produce a [`View`].
 pub struct Canvas {
     canvas: GpuCanvas,
-    key: Option<String>,
-    label: Option<String>,
-    width: Option<f32>,
-    height: Option<f32>,
-    flex_grow: Option<f32>,
-    corner_radius: Radius,
+    config: ViewportConfig,
 }
 
 /// Creates a layout-managed GPU canvas widget wrapping `canvas`.
@@ -61,51 +66,74 @@ pub struct Canvas {
 pub fn canvas(canvas: &GpuCanvas) -> Canvas {
     Canvas {
         canvas: canvas.clone(),
-        key: None,
-        label: None,
-        width: None,
-        height: None,
-        flex_grow: None,
-        corner_radius: Radius::None,
+        config: ViewportConfig::default(),
     }
 }
 
 impl Canvas {
     /// Sets a stable key on the canvas view (useful for querying bounds or
-    /// preserving pointer/hover state across rebuilds).
+    /// preserving pointer/hover/focus state across rebuilds).
     pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = Some(key.into());
+        self.config.key = Some(key.into());
         self
     }
 
     /// Sets the accessibility label announced by screen readers.
     pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
+        self.config.label = Some(label.into());
         self
     }
 
     /// Alias for [`label`](Self::label), matching [`Image::alt`](crate::Image::alt).
     pub fn alt(mut self, alt: impl Into<String>) -> Self {
-        self.label = Some(alt.into());
+        self.config.label = Some(alt.into());
+        self
+    }
+
+    /// Overrides the accessibility role.
+    ///
+    /// Defaults to [`Role::Group`] when [`on_input`](Self::on_input) is set
+    /// and [`Role::Image`] when non-interactive.
+    pub fn role(mut self, role: Role) -> Self {
+        self.config.role = Some(role);
         self
     }
 
     /// Sets the width in logical pixels.
     pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+        self.config.width = Some(width);
         self
     }
 
     /// Sets the height in logical pixels.
     pub fn height(mut self, height: f32) -> Self {
-        self.height = Some(height);
+        self.config.height = Some(height);
         self
     }
 
     /// Sets both width and height in logical pixels.
     pub fn size(mut self, width: f32, height: f32) -> Self {
-        self.width = Some(width);
-        self.height = Some(height);
+        self.config.width = Some(width);
+        self.config.height = Some(height);
+        self
+    }
+
+    /// Sets the minimum width in logical pixels.
+    pub fn min_width(mut self, min_width: f32) -> Self {
+        self.config.min_width = Some(min_width);
+        self
+    }
+
+    /// Sets the minimum height in logical pixels.
+    pub fn min_height(mut self, min_height: f32) -> Self {
+        self.config.min_height = Some(min_height);
+        self
+    }
+
+    /// Sets both minimum width and minimum height in logical pixels.
+    pub fn min_size(mut self, min_width: f32, min_height: f32) -> Self {
+        self.config.min_width = Some(min_width);
+        self.config.min_height = Some(min_height);
         self
     }
 
@@ -113,40 +141,61 @@ impl Canvas {
     /// inside a flex container (and automatically resizes its GPU backing
     /// texture as the layout changes).
     pub fn flex_grow(mut self, grow: f32) -> Self {
-        self.flex_grow = Some(grow);
+        self.config.flex_grow = Some(grow);
         self
     }
 
     /// Sets the corner radius for rounded canvas presentation.
     pub fn corner_radius(mut self, radius: Radius) -> Self {
-        self.corner_radius = radius;
+        self.config.corner_radius = radius;
+        self
+    }
+
+    /// Sets the pointer cursor shown while hovering this canvas.
+    pub fn cursor(mut self, cursor: CursorStyle) -> Self {
+        self.config.cursor = Some(cursor);
+        self
+    }
+
+    /// Controls whether the canvas participates in keyboard focus and Tab
+    /// navigation.
+    ///
+    /// Defaults to `true` when [`on_input`](Self::on_input) is set, and
+    /// `false` otherwise.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.config.focusable = Some(focusable);
+        self
+    }
+
+    /// Controls whether the theme's focus ring is drawn when this canvas is
+    /// keyboard-focused (defaults to `true`).
+    pub fn show_focus_ring(mut self, show: bool) -> Self {
+        self.config.show_focus_ring = show;
+        self
+    }
+
+    /// Enables IME composition and commit forwarding
+    /// ([`ViewportEvent::Ime`]) for text-editing GPU canvases (terminals,
+    /// custom text editors).
+    ///
+    /// Defaults to `false` so charts, 3D viewports, and visualizers are not
+    /// marked editable for screen readers or mobile soft keyboards.
+    pub fn accepts_ime(mut self, accepts: bool) -> Self {
+        self.config.accepts_ime = accepts;
+        self
+    }
+
+    /// Registers a unified handler receiving pointer, scroll, magnify,
+    /// keyboard, focus, optional IME, and layout-resize events for this canvas.
+    pub fn on_input(mut self, handler: impl Fn(&ViewportEvent) -> EventResult + 'static) -> Self {
+        self.config.on_input = Some(Rc::new(handler));
         self
     }
 
     /// Builds the canvas into a [`View`].
     pub fn build(self) -> View {
-        let mut style = Style::new().corner_radius(self.corner_radius);
-        if let Some(w) = self.width {
-            style = style.width(w);
-        }
-        if let Some(h) = self.height {
-            style = style.height(h);
-        }
-        if let Some(grow) = self.flex_grow {
-            style = style.flex_grow(grow);
-        }
-
-        let mut view = View::new()
-            .style(style)
-            .gpu_canvas(self.canvas)
-            .role(Role::Image);
-        if let Some(key) = self.key {
-            view = view.key(key);
-        }
-        if let Some(label) = self.label {
-            view = view.label(label);
-        }
-        view
+        let view = View::new().gpu_canvas(self.canvas);
+        self.config.apply_to_view(view, "canvas", Role::Image)
     }
 }
 
@@ -193,5 +242,25 @@ mod tests {
         let tree = ViewTree::new(view).expect("tree");
         assert!(tree.has_continuous_animations());
         assert!(tree.has_foreign_textures());
+    }
+
+    #[test]
+    fn interactive_canvas_becomes_focusable_and_assigns_group_role() {
+        let handle = GpuCanvas::new(|_| {});
+        let view = canvas(&handle)
+            .label("Orbit viewport")
+            .cursor(CursorStyle::Grab)
+            .on_input(|_| EventResult::Consume)
+            .build();
+
+        assert_eq!(view.a11y().role, Role::Group);
+        assert!(!view.a11y().editable);
+        assert!(view.get_key().is_some());
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(320.0, 200.0).expect("layout");
+        assert!(
+            tree.focus_next(&lumina::InteractionContext::new(), false)
+                .is_some()
+        );
     }
 }

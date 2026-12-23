@@ -135,7 +135,7 @@ mod app;
 #[cfg(feature = "app-runner")]
 pub use app::{
     ACTION_TRACE_SCOPE, ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder,
-    AppContext, AppRunError, SetupContext, UnloadDecision, app,
+    AppContext, AppRunError, ForeignTextureUpdater, SetupContext, UnloadDecision, app,
 };
 #[cfg(any(feature = "app-runner", feature = "test-harness"))]
 mod app_root;
@@ -217,6 +217,10 @@ pub use widgets::{Dialog, DialogShell, alert_dialog, confirm_dialog, dialog_shel
 pub use widgets::{DragPreview, Draggable, DropZone, drag_preview, draggable, drop_zone};
 pub use widgets::{EmptyState, empty_state};
 pub use widgets::{ErrorState, error_state};
+pub use widgets::{
+    ForeignViewport, ViewportEvent, ViewportMagnifyEvent, ViewportResizeEvent, ViewportScrollEvent,
+    foreign_viewport, sync_viewports,
+};
 pub use widgets::{Icon, IconButton, IconSet, IconSource, icon, icon_button};
 pub use widgets::{Image, image};
 pub use widgets::{InteractiveSurface, interactive_surface};
@@ -1115,6 +1119,7 @@ pub mod prelude {
         // Navigation runtime
         EntryScope,
         FieldRule,
+        ForeignViewport,
         FormLayout,
         FrostedTheme,
         GlassTheme,
@@ -1202,6 +1207,10 @@ pub mod prelude {
         ValidationState,
         ValidationTrigger,
         Viewport,
+        ViewportEvent,
+        ViewportMagnifyEvent,
+        ViewportResizeEvent,
+        ViewportScrollEvent,
         VirtualListState,
         Weekday,
         WidgetIcons,
@@ -1232,6 +1241,7 @@ pub mod prelude {
         drag_preview,
         draggable,
         drop_zone,
+        foreign_viewport,
         form,
         // Theming
         frosted_palette,
@@ -1340,9 +1350,9 @@ pub mod prelude {
     };
 
     #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
-    pub use crate::AppContext;
+    pub use crate::{AppContext, ForeignTextureUpdater};
     #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-    pub use crate::{AppContext, MainThreadSender, SignalSender};
+    pub use crate::{AppContext, ForeignTextureUpdater, MainThreadSender, SignalSender};
 
     // Re-export commonly used lumina types
     pub use lumina::{
@@ -1357,7 +1367,9 @@ pub mod prelude {
         DragState,
         Effect,
         EventResult,
-        Filter,        // Box-shadow stacks & layer filters (ButtonSurface)
+        Filter, // Box-shadow stacks & layer filters (ButtonSurface)
+        ForeignTextureError,
+        ForeignTextureId,
         GlyphContrast, // Platform contrast and gamma curve on text coverage (see AppBuilder::glyph_contrast)
         GlyphDilation, // Whether text is drawn heavier than its outlines (see AppBuilder::glyph_dilation)
         GlyphHinting,  // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)

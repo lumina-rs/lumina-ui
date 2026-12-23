@@ -610,6 +610,7 @@ mod toolbar_overflow;
 pub(crate) mod touch_selection;
 mod tree_view;
 pub mod validation;
+pub(crate) mod viewport;
 mod virtual_list;
 mod xy_pad;
 
@@ -707,6 +708,10 @@ pub use toolbar::{Toolbar, ToolbarItem, toolbar};
 #[cfg(feature = "overlays")]
 pub use toolbar_overflow::{ToolbarOverflow, ToolbarPriority};
 pub use tree_view::{TreeNode, TreeView, tree_view};
+pub use viewport::{
+    ForeignViewport, ViewportEvent, ViewportMagnifyEvent, ViewportResizeEvent, ViewportScrollEvent,
+    foreign_viewport, sync_viewports,
+};
 pub(crate) use virtual_list::apply_measured_row_heights;
 pub use virtual_list::{RowExtent, RowLayout, VirtualList, VirtualListState, virtual_list};
 pub use xy_pad::{XyPad, xy_pad};

@@ -942,12 +942,144 @@ impl AppClock {
 /// runtime via [`ActionRegistry::set_shortcut`].
 pub const ACTION_TRACE_SCOPE: ActionId = ActionId("lumina.trace_scope");
 
+/// Pre-render callback producing an optional GPU command buffer submitted
+/// before Lumina's frame pass.
+#[cfg(all(
+    any(feature = "headless", feature = "test-harness-gpu"),
+    not(target_arch = "wasm32")
+))]
+pub(crate) type PreRenderFn =
+    Box<dyn FnMut(&wgpu::Device, &wgpu::Queue) -> Option<wgpu::CommandBuffer>>;
+
+enum ForeignTextureOp {
+    Update(lumina::ForeignTextureId, Arc<wgpu::TextureView>),
+    Unregister(lumina::ForeignTextureId),
+}
+
+/// Runtime handle for swapping or releasing registered
+/// [`ForeignTextureId`](lumina::ForeignTextureId) views from UI callbacks.
+///
+/// Obtain a cheap clone via [`AppContext::foreign_textures`] (or
+/// [`SetupContext::foreign_textures`]) and call [`update`](Self::update)
+/// whenever a [`foreign_viewport`](crate::foreign_viewport) receives
+/// [`ViewportEvent::Resize`](crate::ViewportEvent::Resize). Queued updates are
+/// flushed right before the frame's pre-render callbacks and compositor pass,
+/// so a texture recreated inside `ViewportEvent::Resize` renders at the new
+/// size on the very same frame.
+#[derive(Clone, Default)]
+pub struct ForeignTextureUpdater {
+    pending: Rc<RefCell<Vec<ForeignTextureOp>>>,
+    wake: Rc<RefCell<Option<Rc<dyn Fn()>>>>,
+}
+
+impl ForeignTextureUpdater {
+    /// Queues a replacement [`wgpu::TextureView`] for an already-registered
+    /// foreign texture `id`.
+    ///
+    /// Consecutive updates for the same `id` before the next flush coalesce to
+    /// the latest view so intermediate resizes never allocate throwaway bind
+    /// groups.
+    pub fn update(&self, id: lumina::ForeignTextureId, view: Arc<wgpu::TextureView>) {
+        let mut queue = self.pending.borrow_mut();
+        if let Some(ForeignTextureOp::Update(existing_id, existing_view)) = queue.last_mut()
+            && *existing_id == id
+        {
+            *existing_view = view;
+        } else {
+            // Coalesce an earlier pending update for `id` unless an unregister
+            // for `id` follows it.
+            let mut replaced = false;
+            for op in queue.iter_mut().rev() {
+                match op {
+                    ForeignTextureOp::Update(existing_id, existing_view) if *existing_id == id => {
+                        *existing_view = view.clone();
+                        replaced = true;
+                        break;
+                    }
+                    ForeignTextureOp::Unregister(existing_id) if *existing_id == id => break,
+                    _ => {}
+                }
+            }
+            if !replaced {
+                queue.push(ForeignTextureOp::Update(id, view));
+            }
+        }
+        drop(queue);
+        self.request_wake();
+    }
+
+    /// Queues unregistration of `id`, releasing its bind group and texture
+    /// view reference before the next frame.
+    pub fn unregister(&self, id: lumina::ForeignTextureId) {
+        let mut queue = self.pending.borrow_mut();
+        queue.retain(
+            |op| !matches!(op, ForeignTextureOp::Update(existing_id, _) if *existing_id == id),
+        );
+        queue.push(ForeignTextureOp::Unregister(id));
+        drop(queue);
+        self.request_wake();
+    }
+
+    fn set_wake(&self, waker: Rc<dyn Fn()>) {
+        *self.wake.borrow_mut() = Some(waker);
+    }
+
+    fn request_wake(&self) {
+        let waker = self.wake.borrow().clone();
+        if let Some(wake) = waker {
+            wake();
+        }
+    }
+
+    pub(crate) fn flush_renderer(&self, renderer: &mut Renderer<'static>) {
+        let ops: Vec<ForeignTextureOp> = self.pending.borrow_mut().drain(..).collect();
+        for op in ops {
+            match op {
+                ForeignTextureOp::Update(id, view) => {
+                    if let Err(err) = renderer.update_foreign_texture(id, view) {
+                        tracing::warn!(id = ?id, error = %err, "failed to update foreign texture");
+                    }
+                }
+                ForeignTextureOp::Unregister(id) => {
+                    if let Err(err) = renderer.unregister_foreign_texture(id) {
+                        tracing::warn!(id = ?id, error = %err, "failed to unregister foreign texture");
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(all(
+        any(feature = "headless", feature = "test-harness-gpu"),
+        not(target_arch = "wasm32")
+    ))]
+    pub(crate) fn flush_headless(&self, ctx: &mut lumina::HeadlessContext) {
+        let ops: Vec<ForeignTextureOp> = self.pending.borrow_mut().drain(..).collect();
+        for op in ops {
+            match op {
+                ForeignTextureOp::Update(id, view) => {
+                    if let Err(err) = ctx.update_foreign_texture(id, view) {
+                        tracing::warn!(id = ?id, error = %err, "failed to update headless foreign texture");
+                    }
+                }
+                ForeignTextureOp::Unregister(id) => {
+                    tracing::debug!(
+                        id = ?id,
+                        "headless context releases foreign textures on drop; skipping explicit unregister"
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// Context passed to the build function each frame.
 pub struct AppContext {
     window: Option<Arc<Window>>,
     clock: AppClock,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
     actions: ActionRegistry,
+    foreign_textures: ForeignTextureUpdater,
     #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
     #[cfg(feature = "trace-capture")]
@@ -983,6 +1115,14 @@ impl AppContext {
     /// Returns the live remappable action registry configured on this app.
     pub fn actions(&self) -> &ActionRegistry {
         &self.actions
+    }
+
+    /// Returns a cloneable handle for updating or unregistering
+    /// [`ForeignTextureId`](lumina::ForeignTextureId) views at runtime (for
+    /// example inside a [`foreign_viewport`](crate::foreign_viewport)
+    /// [`ViewportEvent::Resize`](crate::ViewportEvent::Resize) callback).
+    pub fn foreign_textures(&self) -> ForeignTextureUpdater {
+        self.foreign_textures.clone()
     }
 
     /// Returns a sender for posting closures or signal updates to the main thread.
@@ -1025,6 +1165,7 @@ impl AppContext {
         clock: AppClock,
         shortcut_registry: Rc<ShortcutRegistry<String>>,
         actions: ActionRegistry,
+        foreign_textures: ForeignTextureUpdater,
         main_thread_sender: MainThreadSender,
     ) -> Self {
         Self {
@@ -1032,6 +1173,7 @@ impl AppContext {
             clock,
             shortcut_registry,
             actions,
+            foreign_textures,
             main_thread_sender,
             #[cfg(feature = "trace-capture")]
             trace_recorder: None,
@@ -1048,13 +1190,17 @@ enum SetupBackend<'a> {
         any(feature = "headless", feature = "test-harness-gpu"),
         not(target_arch = "wasm32")
     ))]
-    Headless(&'a mut lumina::HeadlessContext),
+    Headless {
+        ctx: &'a mut lumina::HeadlessContext,
+        pre_render: &'a mut Vec<PreRenderFn>,
+    },
 }
 
 /// Context passed to the setup function (runs once after GPU initialization,
 /// before the first build — in both windowed and headless PNG runs).
 pub struct SetupContext<'a> {
     backend: SetupBackend<'a>,
+    foreign_textures: ForeignTextureUpdater,
     #[cfg(feature = "trace-capture")]
     trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
 }
@@ -1063,12 +1209,14 @@ impl<'a> SetupContext<'a> {
     fn windowed(
         renderer: &'a mut Renderer<'static>,
         window: &'a Arc<Window>,
+        foreign_textures: ForeignTextureUpdater,
         #[cfg(feature = "trace-capture")] trace_recorder: Option<
             lumina_devtools::trace::TraceRecorderHandle,
         >,
     ) -> Self {
         Self {
             backend: SetupBackend::Windowed { renderer, window },
+            foreign_textures,
             #[cfg(feature = "trace-capture")]
             trace_recorder,
         }
@@ -1078,9 +1226,14 @@ impl<'a> SetupContext<'a> {
         any(feature = "headless", feature = "test-harness-gpu"),
         not(target_arch = "wasm32")
     ))]
-    pub(crate) fn headless(context: &'a mut lumina::HeadlessContext) -> Self {
+    pub(crate) fn headless(
+        ctx: &'a mut lumina::HeadlessContext,
+        pre_render: &'a mut Vec<PreRenderFn>,
+        foreign_textures: ForeignTextureUpdater,
+    ) -> Self {
         Self {
-            backend: SetupBackend::Headless(context),
+            backend: SetupBackend::Headless { ctx, pre_render },
+            foreign_textures,
             #[cfg(feature = "trace-capture")]
             trace_recorder: None,
         }
@@ -1105,7 +1258,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.logical_size(),
+            SetupBackend::Headless { ctx, .. } => ctx.logical_size(),
         }
     }
 
@@ -1117,7 +1270,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.scale_factor(),
+            SetupBackend::Headless { ctx, .. } => ctx.scale_factor(),
         }
     }
 
@@ -1129,7 +1282,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(_) => true,
+            SetupBackend::Headless { .. } => true,
         }
     }
 
@@ -1141,7 +1294,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.compositor(),
+            SetupBackend::Headless { ctx, .. } => ctx.compositor(),
         }
     }
 
@@ -1155,7 +1308,21 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.device(),
+            SetupBackend::Headless { ctx, .. } => ctx.device(),
+        }
+    }
+
+    /// Cloned `Arc` handle to the underlying GPU [`wgpu::Device`], available
+    /// in both windowed and headless runs so external renderers can retain
+    /// device ownership across frames and resize textures on demand.
+    pub fn device_arc(&self) -> Arc<wgpu::Device> {
+        match &self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.device_arc(),
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
+            SetupBackend::Headless { ctx, .. } => ctx.device_arc(),
         }
     }
 
@@ -1168,7 +1335,107 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.queue(),
+            SetupBackend::Headless { ctx, .. } => ctx.queue(),
+        }
+    }
+
+    /// Cloned `Arc` handle to the underlying GPU [`wgpu::Queue`], available in
+    /// both windowed and headless runs.
+    pub fn queue_arc(&self) -> Arc<wgpu::Queue> {
+        match &self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.queue_arc(),
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
+            SetupBackend::Headless { ctx, .. } => ctx.queue_arc(),
+        }
+    }
+
+    /// Returns a cloneable [`ForeignTextureUpdater`] handle for swapping or
+    /// releasing foreign texture views at runtime.
+    pub fn foreign_textures(&self) -> ForeignTextureUpdater {
+        self.foreign_textures.clone()
+    }
+
+    /// Registers a caller-owned `wgpu::TextureView` as a foreign texture for
+    /// display inside [`foreign_viewport`](crate::foreign_viewport).
+    ///
+    /// Works in both windowed and headless runs. The texture must be
+    /// single-sampled 2D with `TEXTURE_BINDING` usage and a linear-sampled
+    /// format (`Rgba8UnormSrgb`, `Bgra8UnormSrgb`, or `Rgba16Float`).
+    pub fn register_foreign_texture(
+        &mut self,
+        view: Arc<wgpu::TextureView>,
+    ) -> Result<lumina::ForeignTextureId, lumina::ForeignTextureError> {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.register_foreign_texture(view),
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
+            SetupBackend::Headless { ctx, .. } => ctx.register_foreign_texture(view),
+        }
+    }
+
+    /// Replaces the `wgpu::TextureView` bound to an existing
+    /// [`ForeignTextureId`](lumina::ForeignTextureId).
+    pub fn update_foreign_texture(
+        &mut self,
+        id: lumina::ForeignTextureId,
+        view: Arc<wgpu::TextureView>,
+    ) -> Result<(), lumina::ForeignTextureError> {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.update_foreign_texture(id, view),
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
+            SetupBackend::Headless { ctx, .. } => ctx.update_foreign_texture(id, view),
+        }
+    }
+
+    /// Unregisters a previously registered foreign texture.
+    ///
+    /// In headless runs the underlying context releases foreign textures when
+    /// dropped, so this is a no-op returning `Ok(())`.
+    pub fn unregister_foreign_texture(
+        &mut self,
+        id: lumina::ForeignTextureId,
+    ) -> Result<(), lumina::ForeignTextureError> {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.unregister_foreign_texture(id),
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
+            SetupBackend::Headless { .. } => {
+                tracing::debug!(
+                    id = ?id,
+                    "headless context releases foreign textures on drop; skipping explicit unregister"
+                );
+                Ok(())
+            }
+        }
+    }
+
+    /// Registers a pre-render callback invoked right before each frame
+    /// composites, in both windowed and headless runs.
+    ///
+    /// Any [`wgpu::CommandBuffer`] returned is submitted ahead of Lumina's own
+    /// render pass so foreign textures rendered by `callback` are visible on
+    /// the same frame with automatic barrier ordering.
+    pub fn on_pre_render<F>(&mut self, callback: F)
+    where
+        F: FnMut(&wgpu::Device, &wgpu::Queue) -> Option<wgpu::CommandBuffer> + 'static,
+    {
+        match &mut self.backend {
+            SetupBackend::Windowed { renderer, .. } => renderer.on_pre_render(callback),
+            #[cfg(all(
+                any(feature = "headless", feature = "test-harness-gpu"),
+                not(target_arch = "wasm32")
+            ))]
+            SetupBackend::Headless { pre_render, .. } => pre_render.push(Box::new(callback)),
         }
     }
 
@@ -1180,7 +1447,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.compositor_mut(),
+            SetupBackend::Headless { ctx, .. } => ctx.compositor_mut(),
         }
     }
 
@@ -1199,7 +1466,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.set_family_default_features(family, features),
+            SetupBackend::Headless { ctx, .. } => ctx.set_family_default_features(family, features),
         }
     }
 
@@ -1211,7 +1478,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(ctx) => ctx.set_preference_overrides(overrides),
+            SetupBackend::Headless { ctx, .. } => ctx.set_preference_overrides(overrides),
         }
     }
 
@@ -1223,7 +1490,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(_) => None,
+            SetupBackend::Headless { .. } => None,
         }
     }
 
@@ -1235,7 +1502,7 @@ impl<'a> SetupContext<'a> {
                 any(feature = "headless", feature = "test-harness-gpu"),
                 not(target_arch = "wasm32")
             ))]
-            SetupBackend::Headless(_) => None,
+            SetupBackend::Headless { .. } => None,
         }
     }
 }
@@ -2492,6 +2759,7 @@ impl AppBuilder {
             actions: self.actions,
             shortcut_interceptors: self.shortcut_interceptors,
             shortcut_registry,
+            foreign_textures: ForeignTextureUpdater::default(),
             #[cfg(not(target_arch = "wasm32"))]
             close_fn: self.close_fn,
             #[cfg(not(target_arch = "wasm32"))]
@@ -2713,6 +2981,7 @@ struct RunnerState {
     actions: ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
+    foreign_textures: ForeignTextureUpdater,
     #[cfg(not(target_arch = "wasm32"))]
     close_fn: Option<Box<dyn FnMut() -> bool>>,
     #[cfg(not(target_arch = "wasm32"))]
@@ -2940,17 +3209,20 @@ impl RunnerState {
         // `component()` effects can wake the event loop when they
         // fire outside of the normal build cycle. Reads through the
         // shared slot so suspend/resume swaps windows cleanly.
-        crate::component::set_redraw_requester(Rc::new({
+        let redraw_waker: Rc<dyn Fn()> = Rc::new({
             let active_window = active_window.clone();
             move || {
                 if let Some(window) = active_window.borrow().as_ref() {
                     window.request_redraw();
                 }
             }
-        }));
+        });
+        crate::component::set_redraw_requester(Rc::clone(&redraw_waker));
+        self.foreign_textures.set_wake(redraw_waker);
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
         let actions = self.actions.clone();
+        let foreign_textures = self.foreign_textures.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
         #[cfg(feature = "trace-capture")]
@@ -2972,6 +3244,7 @@ impl RunnerState {
                 clock: AppClock::Real(start_time),
                 shortcut_registry: shortcut_registry.clone(),
                 actions: actions.clone(),
+                foreign_textures: foreign_textures.clone(),
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
                 #[cfg(feature = "trace-capture")]
@@ -3368,6 +3641,7 @@ pub(crate) fn run_post_layout(
     tree: &mut ViewTree,
     interaction_state: &mut lumina::InteractionContext,
     frame_dt: f32,
+    scale_factor: f32,
     shared_on_complete: &mut Option<crate::shared_transition::OnComplete>,
     after_layout_fns: &mut [Box<dyn FnMut(&mut ViewTree)>],
 ) -> bool {
@@ -3408,6 +3682,7 @@ pub(crate) fn run_post_layout(
         f(tree);
     }
     active |= crate::apply_measured_sizes_and_sync(tree);
+    active |= crate::widgets::viewport::sync_viewports(tree, scale_factor);
     active
 }
 
@@ -3475,6 +3750,7 @@ impl RunnerState {
             let mut ctx = SetupContext::windowed(
                 &mut renderer,
                 &window,
+                self.foreign_textures.clone(),
                 #[cfg(feature = "trace-capture")]
                 self.trace_recorder.clone(),
             );
@@ -4392,10 +4668,12 @@ impl winit::application::ApplicationHandler for RunnerState {
 
                 #[cfg(feature = "profiler")]
                 let post_layout_start = Instant::now();
+                let scale_factor = renderer.scale_factor();
                 self.animations_active |= run_post_layout(
                     tree,
                     renderer.interaction_state_mut(),
                     frame_dt,
+                    scale_factor,
                     &mut self.shared_on_complete,
                     &mut self.after_layout_fns,
                 );
@@ -4466,6 +4744,10 @@ impl winit::application::ApplicationHandler for RunnerState {
                         }
                     }
                 }
+
+                // Flush any foreign texture updates queued during layout/resize
+                // callbacks before pre-render hooks and compositing run.
+                self.foreign_textures.flush_renderer(renderer);
 
                 // Render
 
@@ -5783,6 +6065,7 @@ mod tests {
             &mut tree,
             &mut interaction,
             1.0 / 60.0,
+            1.0,
             &mut on_complete,
             &mut after_layout,
         ));
@@ -5798,6 +6081,7 @@ mod tests {
                 &mut tree,
                 &mut interaction,
                 1.0 / 60.0,
+                1.0,
                 &mut on_complete,
                 &mut after_layout,
             ),
@@ -5810,6 +6094,7 @@ mod tests {
             &mut tree,
             &mut interaction,
             1.0 / 60.0,
+            1.0,
             &mut on_complete,
             &mut after_layout,
         ));

@@ -409,6 +409,10 @@ pub(crate) struct VirtualInterval {
 pub(crate) struct AppHooks {
     pub(crate) shortcuts: Vec<crate::app::ShortcutEntry>,
     pub(crate) actions: crate::ActionRegistry,
+    #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+    pub(crate) foreign_textures: crate::app::ForeignTextureUpdater,
+    #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+    pub(crate) pre_render_fns: Vec<crate::app::PreRenderFn>,
     pub(crate) shortcut_interceptors: Vec<Box<dyn FnMut(lumina::Key, lumina::Modifiers) -> bool>>,
     pub(crate) key_event_fns: Vec<Box<dyn FnMut(lumina::Key, bool, lumina::Modifiers)>>,
     pub(crate) tick_fns: Vec<Box<dyn FnMut(f32)>>,
@@ -563,6 +567,7 @@ impl TestHarness {
         let direction = cfg.direction.or(parts.direction);
         let shortcut_registry = crate::app::build_shortcut_registry(&parts.shortcuts);
         let actions = parts.actions.clone();
+        let foreign_textures = crate::app::ForeignTextureUpdater::default();
         let (main_tx, main_rx) = std::sync::mpsc::channel();
         let main_thread_sender = crate::app::MainThreadSender::headless(main_tx);
         let virtual_elapsed = Rc::new(Cell::new(Duration::ZERO));
@@ -585,6 +590,10 @@ impl TestHarness {
         let hooks = AppHooks {
             shortcuts: parts.shortcuts,
             actions: parts.actions,
+            #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+            foreign_textures: foreign_textures.clone(),
+            #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
+            pre_render_fns: Vec::new(),
             shortcut_interceptors: parts.shortcut_interceptors,
             key_event_fns: parts.key_event_fns,
             tick_fns: parts.tick_fns,
@@ -609,6 +618,7 @@ impl TestHarness {
                     clock.clone(),
                     shortcut_registry.clone(),
                     actions.clone(),
+                    foreign_textures.clone(),
                     main_thread_sender.clone(),
                 );
                 let raw = (build_fn.borrow_mut())(&cx);
@@ -771,6 +781,13 @@ impl TestHarness {
         )]
         let mut backend = build_backend(&config)?;
 
+        #[cfg(feature = "app-runner")]
+        #[cfg_attr(
+            not(all(feature = "test-harness-gpu", not(target_arch = "wasm32"))),
+            allow(unused_mut)
+        )]
+        let mut app_hooks = app_hooks;
+
         #[cfg(all(
             feature = "app-runner",
             feature = "test-harness-gpu",
@@ -779,8 +796,22 @@ impl TestHarness {
         if let Some(setup) = setup_fn
             && let RenderBackend::Gpu { ctx } = &mut backend
         {
-            let mut setup_cx = crate::SetupContext::headless(ctx);
-            setup(&mut setup_cx);
+            if let Some(hooks) = app_hooks.as_mut() {
+                let mut setup_cx = crate::SetupContext::headless(
+                    ctx,
+                    &mut hooks.pre_render_fns,
+                    hooks.foreign_textures.clone(),
+                );
+                setup(&mut setup_cx);
+            } else {
+                let mut scratch_pre_render = Vec::new();
+                let mut setup_cx = crate::SetupContext::headless(
+                    ctx,
+                    &mut scratch_pre_render,
+                    crate::app::ForeignTextureUpdater::default(),
+                );
+                setup(&mut setup_cx);
+            }
         }
 
         crate::follow_preferences(config.preferences);
@@ -888,6 +919,7 @@ impl Drop for TestHarness {
         #[cfg(target_arch = "wasm32")]
         let _ = self.saved_env.installed_spawner;
         crate::component::sync_with_tree(|_| false);
+        crate::widgets::viewport::clear_viewport_registry();
         crate::viewport().set(self.saved_env.prev_viewport);
         crate::follow_preferences(self.saved_env.prev_preferences);
         let prev_theme = self.saved_env.prev_theme.take();
