@@ -214,6 +214,45 @@ This isn't built yet because — until §4d's `examples/component_os_shell.rs` �
 
 ---
 
+## Fitted stages & zoomable canvases: `Style::content_fit`
+
+> **Pattern:** scaling and centering a fixed-size scene, artboard, diagram, or live preview inside a flexible pane (with optional zoom levels and drag-to-move elements) without a 1-frame-late `after_layout` measurement loop.
+
+```rust
+use lumina::{ContentFit, Overflow, PointerEvent, Space, Style, View};
+
+let stage = View::new()
+    .style(
+        Style::new()
+            .fill()
+            // Reserve breathing room and a bottom chrome strip inside the fit box.
+            .padding_edges(
+                Space::Px(24.0),
+                Space::Px(24.0),
+                Space::Px(56.0 + 24.0),
+                Space::Px(24.0),
+            )
+            .content_fit(ContentFit::Contain) // or Cover / ScaleDown / Scale(zoom)
+            .content_fit_scale_bounds(0.25, 4.0),
+    )
+    .child(scene_view_400x300);
+
+// Put Overflow::Hidden on the outer pane so fixed zooms > fit fill all the way
+// to the pane edge instead of clipping inside the stage's padding.
+let pane = View::new()
+    .style(Style::new().fill().overflow(Overflow::Hidden))
+    .child(stage)
+    .child(bottom_chrome_overlay);
+```
+
+### The non-obvious requirements
+
+1. **Use `Style::content_fit(...)` instead of `register_measured_size` + `subtree_scale`.** Reading the pane size in `after_layout` and feeding it back into a signal always paints one frame behind every window resize or `animate_size()` spring frame. `ContentFit` resolves each direct child's scale and centering offset inside the same layout pass that sizes the container.
+2. **Convert window drag deltas with `PointerEvent::scale`.** `e.local_x`/`e.local_y` and `e.view_width`/`e.view_height` are in painted pixels (so ratio-based widgets like sliders and `rotatable` work automatically), while `e.x`/`e.y` are window pixels. To move a child in its own scene coordinates during a drag, divide window deltas by `e.scale` (`(e.x - start_x) / e.scale`) instead of threading a captured zoom factor into every handler.
+3. **Padding defines the fit box; `Overflow::Hidden` goes where you want clipping.** `Contain`, `Cover`, `ScaleDown`, and `Scale(z)` fit inside the container's content box (inside borders and padding). When zoomed past the pane (`Cover` or `Scale(2.0)`), placing `Overflow::Hidden` on an outer pane clips at the pane edge while keeping the margin padding for `Contain`.
+
+---
+
 ## Adding to this document
 
 This doc is the home for layout patterns whose surface area is wider than a single widget but narrower than the full architecture. If you discover a layout interaction that's non-obvious from the type signatures and that you had to figure out by experiment, add a section here. Each section should cover:

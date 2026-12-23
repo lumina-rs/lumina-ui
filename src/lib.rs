@@ -1399,6 +1399,7 @@ pub mod prelude {
         CanvasFormat,
         Color,
         Computed,
+        ContentFit,
         CursorStyle,
         Direction,
         DragData,

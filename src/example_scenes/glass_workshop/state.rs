@@ -355,11 +355,6 @@ pub struct WorkshopState {
     /// [`Self::split_ratio`] is never written, so expanding restores the
     /// exact previous layout.
     pub inspector_minified: Signal<bool>,
-    /// Measured size of the canvas pane in logical px, populated by
-    /// `register_measured_size("workshop-canvas", ...)` after layout. Seeded
-    /// with the default-window estimate so the first frame fits approximately
-    /// instead of flashing at 1:1.
-    pub canvas_pane: Signal<crate::Viewport>,
     /// Split view ratio between canvas and inspector panes.
     pub split_ratio: Signal<f32>,
     /// Open/closed state for the inspector's shape `select` dropdown.
@@ -508,12 +503,6 @@ impl WorkshopState {
             zoom: Signal::new(Zoom::Fit),
             inspector_minified: Signal::new(false),
             zoom_select_open: Signal::new(false),
-            // Default 1100×720 window at the 0.58 split → ~638×720 canvas
-            // pane. Updated by `register_measured_size` after the first layout.
-            canvas_pane: Signal::new(crate::Viewport {
-                width: 638.0,
-                height: 720.0,
-            }),
             // 0.58 gives the inspector ~460px at the default 1100px window
             // width — enough headroom for the four tab labels (through
             // Lighting) to fit without truncation, while the canvas pane

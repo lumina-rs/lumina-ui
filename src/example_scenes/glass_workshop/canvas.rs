@@ -17,7 +17,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use lumina::{
-    Color, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius, Signal, Space, Style, View,
+    Color, ContentFit, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius, Signal, Space,
+    Style, View,
 };
 
 use crate::layout::{hstack, label, spacer, vstack};
@@ -42,37 +43,12 @@ const ZOOM_MIN: f32 = 0.25;
 /// Upper zoom clamp; pairs with [`ZOOM_MIN`].
 const ZOOM_MAX: f32 = 4.0;
 
-/// Resolves the zoom mode against the measured pane to a concrete factor.
-fn zoom_factor(zoom: Zoom, pane: [f32; 2]) -> f32 {
-    let k = match zoom {
-        Zoom::Percent(p) => p,
-        Zoom::Fit => {
-            let avail_w = pane[0] - 2.0 * FIT_MARGIN;
-            let avail_h = pane[1] - CHROME_STRIP - 2.0 * FIT_MARGIN;
-            if avail_w <= 0.0 || avail_h <= 0.0 {
-                1.0
-            } else {
-                (avail_w / SCENE_W).min(avail_h / SCENE_H)
-            }
-        }
-    };
-    k.clamp(ZOOM_MIN, ZOOM_MAX)
-}
-
 /// Builds the 400×300 scene frame alone: the backdrop plus each element as
 /// an absolutely-positioned child (later children render on top). This is
 /// the exact view the canvas scales into its pane — exported so visual
 /// tests render it at scene-frame size, chrome-free and at 1:1, and check
 /// what the user actually sees.
 pub fn scene_frame(state: &WorkshopState) -> View {
-    scene_frame_at_zoom(state, 1.0)
-}
-
-/// [`scene_frame`] with the canvas zoom factor threaded into the element
-/// gesture handlers. Zoom is paint-phase (`subtree_scale` on the canvas
-/// wrapper — layout stays in scene coordinates), but drag deltas arrive in
-/// screen px and must divide by the factor to become scene units.
-fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
     let backdrop = state.backdrop.get();
     // While the inspector is minified the selection ring (and the rotation
     // handle below) are suppressed for a clean look at the glass; the
@@ -95,40 +71,45 @@ fn scene_frame_at_zoom(state: &WorkshopState, zoom: f32) -> View {
     let mut scene_children: Vec<View> = Vec::with_capacity(elements.len() + 1);
     scene_children.push(backdrop_view(backdrop, SCENE_W, SCENE_H));
     for el in &elements {
-        scene_children.push(element_view(el, selected, state, zoom));
+        scene_children.push(element_view(el, selected, state));
     }
 
     View::new()
+        .key("workshop-scene")
         .style(Style::new().size(SCENE_W, SCENE_H))
         .children(scene_children)
 }
 
-/// Builds the canvas pane: the scene frame scaled to the pane (zoom-to-fit
-/// by default, fixed percentages via the zoom selector) with the
-/// backdrop/zoom chrome pinned to the pane's bottom-left corner.
+/// Builds the canvas pane: the scene frame fitted to the pane in the same
+/// layout pass via [`Style::content_fit`] (`Contain` for zoom-to-fit,
+/// `Scale(p)` for fixed percentages) with the backdrop/zoom chrome pinned
+/// to the pane's bottom-left corner.
 ///
-/// Scaling rides `subtree_scale` on an absolutely-positioned wrapper —
-/// paint-phase only, so element coordinates, the inspector, and the visual
-/// tests all keep working in scene units. The wrapper is centered in the
-/// pane area above the chrome strip; at fixed zooms larger than the pane
-/// the overflow clips at the pane edge instead of bleeding into the
-/// inspector.
+/// Padding on the fit stage reserves [`FIT_MARGIN`] around the scene and
+/// [`CHROME_STRIP`] at the bottom so fitted scenes never sit under the
+/// controls; `Overflow::Hidden` on the outer pane clips zoomed scenes cleanly
+/// at the pane edge without cropping inside `FIT_MARGIN`.
 pub fn canvas(state: &WorkshopState) -> View {
-    crate::register_measured_size("workshop-canvas", &state.canvas_pane);
-    let measured = state.canvas_pane.get();
-    let pane = [measured.width, measured.height];
-    let zoom = zoom_factor(state.zoom.get(), pane);
+    let fit = match state.zoom.get() {
+        Zoom::Fit => ContentFit::Contain,
+        Zoom::Percent(p) => ContentFit::Scale(p),
+    };
 
-    let scene_wrapper = View::new()
+    let stage = View::new()
+        .key("workshop-stage")
         .style(
             Style::new()
-                .absolute()
-                .left(((pane[0] - SCENE_W * zoom) / 2.0).round())
-                .top(((pane[1] - CHROME_STRIP - SCENE_H * zoom) / 2.0).round())
-                .size(SCENE_W, SCENE_H)
-                .subtree_scale(zoom),
+                .fill()
+                .padding_edges(
+                    Space::Px(FIT_MARGIN),
+                    Space::Px(FIT_MARGIN),
+                    Space::Px(CHROME_STRIP + FIT_MARGIN),
+                    Space::Px(FIT_MARGIN),
+                )
+                .content_fit(fit)
+                .content_fit_scale_bounds(ZOOM_MIN, ZOOM_MAX),
         )
-        .child(scene_frame_at_zoom(state, zoom));
+        .child(scene_frame(state));
 
     let bg = ThemeContext::current_theme().colors().background;
     // Clicks on the empty canvas clear selection. Element on_clicks consume
@@ -142,7 +123,7 @@ pub fn canvas(state: &WorkshopState) -> View {
                 .background(bg)
                 .overflow(Overflow::Hidden),
         )
-        .child(scene_wrapper)
+        .child(stage)
         .child(canvas_chrome(state))
         .on_click(move || {
             clear_selected.set(None);
@@ -354,39 +335,24 @@ fn image_button(state: &WorkshopState) -> View {
         })
 }
 
-fn element_view(
-    element: &Element,
-    selected_id: Option<ElementId>,
-    state: &WorkshopState,
-    zoom: f32,
-) -> View {
+fn element_view(element: &Element, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
     match element {
-        Element::Lens(spec) => lens_view(spec, selected_id, state, zoom),
-        Element::Decoration(spec) => deco_view(spec, selected_id, state, zoom),
+        Element::Lens(spec) => lens_view(spec, selected_id, state),
+        Element::Decoration(spec) => deco_view(spec, selected_id, state),
     }
 }
 
-fn lens_view(
-    spec: &LensSpec,
-    selected_id: Option<ElementId>,
-    state: &WorkshopState,
-    zoom: f32,
-) -> View {
+fn lens_view(spec: &LensSpec, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
     let style = shape_style(&spec.transform, z, is_selected).with_material(spec.material.get());
     let base = View::new()
         .key(format!("workshop-el-{}", spec.id.0))
         .style(style);
-    wrap_interactive(base, spec.id, &spec.transform, is_selected, state, zoom)
+    wrap_interactive(base, spec.id, &spec.transform, is_selected, state)
 }
 
-fn deco_view(
-    spec: &DecoSpec,
-    selected_id: Option<ElementId>,
-    state: &WorkshopState,
-    zoom: f32,
-) -> View {
+fn deco_view(spec: &DecoSpec, selected_id: Option<ElementId>, state: &WorkshopState) -> View {
     let is_selected = selected_id == Some(spec.id);
     let z = spec.z.get();
     let style = shape_style(&spec.transform, z, is_selected);
@@ -401,7 +367,7 @@ fn deco_view(
     let base = View::new()
         .key(format!("workshop-el-{}", spec.id.0))
         .style(style);
-    wrap_interactive(base, spec.id, &spec.transform, is_selected, state, zoom)
+    wrap_interactive(base, spec.id, &spec.transform, is_selected, state)
 }
 
 /// Absolutely-positioned shape sized and radius'd to spec. Shape choice maps
@@ -469,9 +435,8 @@ fn wrap_interactive(
     transform: &Transform,
     is_selected: bool,
     state: &WorkshopState,
-    zoom: f32,
 ) -> View {
-    let movable = install_move_handlers(content, transform, &state.drag, zoom);
+    let movable = install_move_handlers(content, transform, &state.drag);
 
     // Selection fires on click (pointer-up-without-drag). A drag doesn't
     // generate a click, so dragging won't reselect.
@@ -537,16 +502,9 @@ fn wrap_interactive(
 /// pointer_move writes x/y signals, which the canvas subscribes to, which
 /// rebuilds the whole pane — a rebuild-local Rc would be reset mid-drag.
 ///
-/// `zoom` converts screen-px pointer deltas into scene units (the canvas
-/// paints the scene at `subtree_scale(zoom)` but element coordinates stay
-/// in scene space). Captured by value: a zoom change rebuilds the canvas
-/// and reinstalls these handlers, and it can't change mid-drag.
-fn install_move_handlers(
-    view: View,
-    transform: &Transform,
-    drag: &Rc<Cell<MoveGesture>>,
-    zoom: f32,
-) -> View {
+/// `PointerEvent::scale` converts window-px pointer deltas into scene units
+/// regardless of whether the stage is in [`Zoom::Fit`] or a fixed zoom step.
+fn install_move_handlers(view: View, transform: &Transform, drag: &Rc<Cell<MoveGesture>>) -> View {
     let x = transform.x.clone();
     let y = transform.y.clone();
 
@@ -580,14 +538,15 @@ fn install_move_handlers(
         let dx = e.x - g.pointer_start[0];
         let dy = e.y - g.pointer_start[1];
         // Slop is a screen-space feel threshold; the applied delta is in
-        // scene units, so it divides by the zoom factor.
+        // scene units, so it divides by the view's painted scale.
         if g.pending && dx.hypot(dy) >= DRAG_SLOP_PX {
             g.pending = false;
             g.active = true;
         }
         if g.active {
-            x_move.set(g.element_start[0] + dx / zoom);
-            y_move.set(g.element_start[1] + dy / zoom);
+            let scale = if e.scale > 0.0 { e.scale } else { 1.0 };
+            x_move.set(g.element_start[0] + dx / scale);
+            y_move.set(g.element_start[1] + dy / scale);
             g_move.set(g);
             return EventResult::Consume;
         }
@@ -633,5 +592,72 @@ mod tests {
         // the lower panel underneath takes the click.
         click(&mut tree, &mut cx, 62.0, 32.0);
         assert_eq!(state.selected.get_untracked(), Some(ElementId(1)));
+    }
+
+    /// `canvas()` fits the scene in the same layout pass when resized and
+    /// divides pointer drag deltas by `PointerEvent::scale` so elements track
+    /// the cursor 1:1 under `Zoom::Fit` without any `after_layout` loop.
+    #[test]
+    fn canvas_fits_in_same_layout_pass_and_drags_at_fitted_scale() {
+        let state = WorkshopState::default_scene();
+        let mut tree = ViewTree::new(canvas(&state)).expect("tree");
+
+        // Pane 848×704 => content box (848 - 48) × (704 - 56 - 48) = 800×600 => exact 2.0× fit.
+        tree.compute_layout(848.0, 704.0).expect("layout");
+        let scene_id = tree.find_view_by_key("workshop-scene").expect("scene");
+        let scale = tree.get_rendered_scale(scene_id).expect("scale");
+        assert!((scale - 2.0).abs() < 1e-3, "expected 2.0× fit, got {scale}");
+        let sb = tree.get_rendered_bounds(scene_id).expect("scene bounds");
+        assert!((sb.x - 24.0).abs() < 1e-3 && (sb.y - 24.0).abs() < 1e-3);
+        assert!((sb.width - 800.0).abs() < 1e-3 && (sb.height - 600.0).abs() < 1e-3);
+
+        // Resize pane without rebuilding: fit updates in the same pass to 1.0×.
+        tree.compute_layout(448.0, 404.0).expect("resize layout");
+        let scale2 = tree.get_rendered_scale(scene_id).expect("scale2");
+        assert!(
+            (scale2 - 1.0).abs() < 1e-3,
+            "expected immediate 1.0× fit after resize, got {scale2}"
+        );
+
+        // Back at 2.0×: drag the lower panel (ElementId(1)) by (+40, +20) window px.
+        // Its scene coordinates should advance by (+20, +10) scene units.
+        tree.compute_layout(848.0, 704.0).expect("2x layout");
+        let el1_id = tree.find_view_by_key("workshop-el-1").expect("el 1");
+        let el1_bounds = tree.get_rendered_bounds(el1_id).expect("el 1 bounds");
+        let pos_of = |id: ElementId| -> (f32, f32) {
+            let els = state.elements.get_untracked();
+            let el = els.iter().find(|e| e.id() == id).expect("element");
+            let t = el.transform();
+            (t.x.get_untracked(), t.y.get_untracked())
+        };
+        let el1_before = pos_of(ElementId(1));
+        let mut cx = InteractionContext::new();
+        let start_x = el1_bounds.x + 12.0;
+        let start_y = el1_bounds.y + 12.0;
+        tree.handle_pointer_event(
+            &mut cx,
+            PointerEvent::new(start_x, start_y),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut cx,
+            PointerEvent::new(start_x + 40.0, start_y + 20.0),
+            PointerEventKind::Move,
+        );
+        tree.handle_pointer_event(
+            &mut cx,
+            PointerEvent::new(start_x + 40.0, start_y + 20.0),
+            PointerEventKind::Up,
+        );
+        let el1_after = pos_of(ElementId(1));
+        assert!(
+            (el1_after.0 - (el1_before.0 + 20.0)).abs() < 1e-3
+                && (el1_after.1 - (el1_before.1 + 10.0)).abs() < 1e-3,
+            "expected (+20, +10) scene delta under 2× fit, got ({}, {}) -> ({}, {})",
+            el1_before.0,
+            el1_before.1,
+            el1_after.0,
+            el1_after.1
+        );
     }
 }

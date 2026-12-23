@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Re-exported `ContentFit` in `lumina_ui::prelude` and migrated `glass_workshop` canvas to `Style::content_fit` + `PointerEvent::scale`:** replaced the 1-frame-late `register_measured_size` / `canvas_pane` feedback loop and manual `left`/`top`/`subtree_scale` centering in `example_scenes::glass_workshop` with a padded `ContentFit::Contain` / `ContentFit::Scale(p)` stage clamped via `Style::content_fit_scale_bounds(0.25, 4.0)` and `PointerEvent::scale`-normalized drag deltas.
 - **Structural & signal-anchored widget/overlay keys (`Tabs::key`, `PageContainer::key`, `StandardResolver`):**
   - Migrated all built-in overlays (`Modal`, `Tooltip`, `Dropdown`, `Popover`, `Presented`, `PresentExt::present`, `Floating`, `ToastLayerExt::toasts`, `MenuBar`, `ContextMenu`) and stateless widgets (`Toolbar`, `Collapsible`, `Chip`, unlabelled `InteractiveSurface`) off per-build call-order counters (`tooltip-2`, `dropdown-0`, `collapsible-0`, `chip-0`), letting `ViewTree::assign_auto_keys` assign anchored structural keys while preserving existing keys on wrapped triggers (e.g., `dropdown(button("File").key(...))`).
   - Updated `StandardResolver` to construct overlay `ViewTree`s with `ViewTree::new_in_scope(content, format!("overlay:{overlay_key}"))` so unkeyed widgets and nested tooltips/overlays inside modals or popovers never collide with the main tree or sibling overlays.
