@@ -148,8 +148,8 @@ fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
             &mut cache.borrow_mut(),
             (menu_id.to_owned(), item_index),
             || SubmenuState {
-                key: generate_menu_id("submenu"),
-                menu_id: generate_menu_id("menu"),
+                key: format!("{menu_id}__submenu_{item_index}"),
+                menu_id: format!("{menu_id}__sub_{item_index}"),
                 visible: Signal::new(false),
                 highlighted: Signal::new(None),
             },
@@ -161,6 +161,7 @@ fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
 ///
 /// Counted per build cycle (reset via [`reset_menu_ids`]) and prefixed with
 /// the enclosing component or overlay scope, like every generated key.
+#[cfg(test)]
 pub(crate) fn generate_menu_id(prefix: &str) -> String {
     super::generate_scoped_key(super::KeySpace::Menu, prefix)
 }
@@ -772,9 +773,10 @@ impl MenuItem {
     /// The submenu appears to the right of this item.
     pub fn submenu(mut self, items: Vec<MenuEntry>) -> Self {
         self.submenu = Some(items);
+        let base = super::claim_scoped_key(&format!("__submenu_{}", self.label), None);
         self.submenu_state = Some(SubmenuState {
-            key: generate_menu_id("submenu"),
-            menu_id: generate_menu_id("menu"),
+            key: format!("{base}__trigger"),
+            menu_id: format!("{base}__menu"),
             visible: Signal::new(false),
             highlighted: Signal::new(None),
         });
@@ -1003,7 +1005,7 @@ impl Menu {
     fn new(items: Vec<MenuEntry>) -> Self {
         Self {
             items,
-            id: generate_menu_id("menu"),
+            id: super::claim_scoped_key("__menu", None),
             selected: None,
             selected_signal: None,
             on_select: None,
@@ -1020,7 +1022,7 @@ impl Menu {
     pub(crate) fn with_colors(items: Vec<MenuEntry>, colors: MenuThemeColors) -> Self {
         Self {
             items,
-            id: generate_menu_id("menu"),
+            id: super::claim_scoped_key("__menu", None),
             selected: None,
             selected_signal: None,
             on_select: None,
@@ -2066,9 +2068,7 @@ impl MenuBar {
 
     /// Builds the menu bar `View`.
     pub fn build(self) -> View {
-        use crate::overlay::{
-            Alignment, DropdownRegistration, OverlayRegistration, generate_overlay_key,
-        };
+        use crate::overlay::{Alignment, DropdownRegistration, OverlayRegistration};
 
         let Self {
             items,
@@ -2108,10 +2108,13 @@ impl MenuBar {
             Alignment::BottomStart
         };
 
-        // Generate stable menu IDs first so each title's open and highlight
-        // signals survive reactive rebuilds (including the rebuild triggered
-        // by reading `close_visible.get()` for `a11y_expanded`).
-        let stable_ids: Vec<String> = (0..n).map(|_| generate_menu_id("menu")).collect();
+        // Anchor each top-level menu on its label so adding or hiding a
+        // conditional menu bar item never shifts open/highlight state onto
+        // neighboring menus.
+        let stable_ids: Vec<String> = items
+            .iter()
+            .map(|item| super::claim_scoped_key(&format!("__menu_bar_{}", item.label), None))
+            .collect();
         let signals: Rc<Vec<Signal<bool>>> =
             Rc::new(stable_ids.iter().map(|id| cached_open(id)).collect());
 
@@ -2355,8 +2358,7 @@ impl MenuBar {
                 theme_scope: crate::theme::current_scoped_theme(),
             });
 
-            let key = generate_overlay_key("menu_bar");
-            title_view = title_view.key(key).user_data(registration);
+            title_view = title_view.user_data(registration);
 
             title_views.push(title_view);
         }
@@ -2614,7 +2616,7 @@ impl ContextMenu {
     /// If no trigger was set, returns an empty `View`.
     /// If no content was set (or items is empty), returns the trigger unchanged.
     pub fn build(self) -> View {
-        use crate::overlay::{ContextMenuRegistration, OverlayRegistration, generate_overlay_key};
+        use crate::overlay::{ContextMenuRegistration, OverlayRegistration};
 
         let Some(trigger) = self.trigger else {
             tracing::warn!(
@@ -2645,9 +2647,11 @@ impl ContextMenu {
                 let menu_timer = self.timer.or_else(crate::current_timer);
                 let on_select: Option<Rc<dyn Fn(usize, &str)>> =
                     self.on_select.map(|f| Rc::from(f));
-                // Stable IDs and signals so hover_style keys and keyboard
-                // navigation state persist across overlay content rebuilds.
-                let stable_id = generate_menu_id("menu");
+                // Stable ID anchored on the context menu's open signal so
+                // hover_style keys and keyboard navigation state persist
+                // across overlay content rebuilds regardless of siblings.
+                let stable_id =
+                    super::claim_scoped_key(&format!("__context_menu_{:?}", visible.id()), None);
                 let stable_highlighted = Signal::new(None);
                 Rc::new(move || {
                     let mut m = match colors {
@@ -2667,10 +2671,6 @@ impl ContextMenu {
             ContextMenuContent::Custom(f) => f,
         };
 
-        let stable_key = self
-            .key
-            .unwrap_or_else(|| generate_overlay_key("context-menu"));
-
         let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
             visible: visible.clone(),
             position: position.clone(),
@@ -2684,17 +2684,18 @@ impl ContextMenu {
 
         let on_open: Option<Rc<dyn Fn()>> = self.on_open.map(Rc::from);
 
-        trigger
-            .key(stable_key)
-            .user_data(registration)
-            .on_context_menu(move |e| {
-                if let Some(ref cb) = on_open {
-                    cb();
-                }
-                position.set((e.x, e.y));
-                visible.set(true);
-                EventResult::Consume
-            })
+        let trigger = match self.key {
+            Some(k) => trigger.key(k),
+            None => trigger,
+        };
+        trigger.user_data(registration).on_context_menu(move |e| {
+            if let Some(ref cb) = on_open {
+                cb();
+            }
+            position.set((e.x, e.y));
+            visible.set(true);
+            EventResult::Consume
+        })
     }
 }
 

@@ -198,14 +198,14 @@ impl InteractiveSurface {
             InteractiveSurfaceTheme::from_theme(&*ThemeContext::current_theme())
         });
 
-        let key = self.key.take().unwrap_or_else(|| {
-            if let Some(ref lbl) = self.label {
-                let slug = lbl.to_lowercase().replace(' ', "-");
-                if !slug.is_empty() {
-                    return super::claim_scoped_key(&format!("surface-{slug}"), None);
-                }
+        let key = self.key.take().or_else(|| {
+            let lbl = self.label.as_ref()?;
+            let slug = lbl.to_lowercase().replace(' ', "-");
+            if slug.is_empty() {
+                None
+            } else {
+                Some(super::claim_scoped_key(&format!("surface-{slug}"), None))
             }
-            super::generate_widget_key("interactive-surface")
         });
 
         let is_tinted = (self.active || self.selected) && !self.disabled;
@@ -239,7 +239,10 @@ impl InteractiveSurface {
             style = style.cursor(CursorStyle::Pointer);
         }
 
-        let mut view = View::new().key(key).style(style).child(self.child);
+        let mut view = View::new().style(style).child(self.child);
+        if let Some(key) = key {
+            view = view.key(key);
+        }
 
         if !self.disabled {
             let hover_bg = tc.colors.hover_on(base_bg);

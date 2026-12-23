@@ -41,7 +41,7 @@ use crate::theme::{
     Theme, ThemeContext,
 };
 use crate::theme::{ControlSize, ControlSizeSet, current_control_size};
-use crate::widgets::generate_widget_key;
+use crate::widgets::claim_scoped_key;
 use crate::widgets::icon::icon;
 use crate::widgets::text_edit_common::{
     EditMode, apply_edit_action, apply_text_field_variant, resolve_field_gloss, types_character,
@@ -583,7 +583,7 @@ pub struct NumberInput {
     validation_override: Option<ValidationResult>,
     theme_data: Option<NumberInputThemeData>,
     widget_icons: Option<crate::icons::WidgetIcons>,
-    key: String,
+    key: Option<String>,
     size: Option<ControlSize>,
 }
 
@@ -612,7 +612,7 @@ impl NumberInput {
             validation_override: None,
             theme_data: None,
             widget_icons: default_theme.widget_icons(),
-            key: generate_widget_key("number-input"),
+            key: None,
             size: None,
         }
     }
@@ -625,7 +625,7 @@ impl NumberInput {
 
     /// Sets the stable key for this widget.
     pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = key.into();
+        self.key = Some(key.into());
         self
     }
 
@@ -751,7 +751,9 @@ impl NumberInput {
         let max = self.max;
         let step = self.step;
         let disabled = self.disabled;
-        let key = self.key;
+        let key = self.key.unwrap_or_else(|| {
+            claim_scoped_key(&format!("number-input-{:?}", state.value.id()), None)
+        });
         let placeholder = self.placeholder;
 
         let editing = state.editing.get();

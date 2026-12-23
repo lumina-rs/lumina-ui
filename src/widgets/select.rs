@@ -921,7 +921,8 @@ impl Select {
             // and a highlight that persists with them: a select hosted in an
             // overlay is rebuilt every resolve, and a fresh signal each time
             // would drop the hovered row before it rendered.
-            let stable_menu_id = super::menu::generate_menu_id("menu");
+            let stable_menu_id =
+                super::claim_scoped_key(&format!("__select_menu_{:?}", open_sig.id()), None);
             let menu_highlighted = super::menu::cached_highlight(&stable_menu_id);
 
             // Build NavState so the trigger can drive menu keyboard nav

@@ -40,7 +40,7 @@ use lumina::Role;
 
 use crate::theme::{FocusIndicatorStyle, StyledText, TextMetrics, TextTier, Theme, ThemeContext};
 
-use super::generate_widget_key;
+use super::claim_scoped_key;
 
 // =============================================================================
 // Constants
@@ -426,7 +426,7 @@ pub struct ColorPicker {
     show_alpha: bool,
     swatch_size: f32,
     colors: Option<ColorPickerThemeColors>,
-    key: String,
+    key: Option<String>,
 }
 
 impl ColorPicker {
@@ -439,14 +439,14 @@ impl ColorPicker {
             show_alpha: false,
             swatch_size: 32.0,
             colors: None,
-            key: generate_widget_key("color-picker"),
+            key: None,
         }
     }
 
     /// Sets a stable key for this color picker so pointer capture on the SV
     /// area, hue bar, and alpha bar survives view tree rebuilds during drag.
     pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = key.into();
+        self.key = Some(key.into());
         self
     }
 
@@ -502,6 +502,10 @@ impl ColorPicker {
             colors,
             key,
         } = self;
+        let key = key.unwrap_or_else(|| match &hsv_signal {
+            Some(sig) => claim_scoped_key(&format!("color-picker-{:?}", sig.id()), None),
+            None => claim_scoped_key("color-picker", None),
+        });
         if on_change.is_some() && hsv_signal.is_none() {
             crate::diagnostics::warn_once!(
                 "color_picker_static(...).on_change(...) — a static picker renders \

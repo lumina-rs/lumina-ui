@@ -219,7 +219,12 @@ impl SegmentedControl {
         let bar_key = self
             .key
             .clone()
-            .unwrap_or_else(|| super::generate_widget_key("segmented"));
+            .unwrap_or_else(|| match &self.selected_signal {
+                Some(sig) => super::claim_scoped_key(&format!("segmented-{:?}", sig.id()), None),
+                None => {
+                    super::claim_scoped_key(&format!("segmented-{}", self.options.join("|")), None)
+                }
+            });
         let seg_keys: Vec<String> = (0..count).map(|i| format!("{bar_key}-{i}")).collect();
         let measured_slots = crate::register_slot_bounds(&bar_key, seg_keys.clone());
         let use_sliding_pill = !self.disabled && active_idx.is_some() && measured_slots.is_some();

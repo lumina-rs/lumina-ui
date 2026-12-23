@@ -89,22 +89,15 @@ use lumina::Signal;
 
 /// A family of generated keys with its own counter.
 #[derive(Clone, Copy)]
-#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+#[allow(dead_code)]
 pub(crate) enum KeySpace {
-    /// Stateful widgets: `slider-0`, `text-input-1`.
+    /// Legacy positional widget keys (retained for scope-isolation unit tests).
     Widget,
     /// Overlay anchors and layers: `dropdown-0`, `modal-1`.
     Overlay,
     /// Menus and submenus: `menu-0`, `submenu-1`.
     Menu,
-    /// Captions a control is named by: `field-caption-0`.
-    ///
-    /// Apart from [`Widget`](Self::Widget) so that giving a field a caption
-    /// never renumbers the widgets built after it: a widget's key is its
-    /// identity to focus and the scroll registry, and an accessible name is
-    /// no reason to move it.
-    Caption,
-    /// Check marks for unlabelled checkboxes: `checkbox-mark-0`.
+    /// Check marks for unlabelled checkboxes/radios: `checkbox-mark-0`.
     CheckMark,
     /// Uncontrolled layout/widget state slots (`split-view`, `list-detail`,
     /// `sidebar-layout`): isolated from general widget keys so conditional
@@ -112,7 +105,7 @@ pub(crate) enum KeySpace {
     Uncontrolled,
 }
 
-const KEY_SPACES: usize = 6;
+const KEY_SPACES: usize = 5;
 
 thread_local! {
     /// Counters for keys generated at the root (outside any scope).
@@ -159,15 +152,11 @@ pub(crate) fn generate_scoped_key(space: KeySpace, prefix: &str) -> String {
 }
 
 /// Generates a unique default key for a widget within the current scope.
-/// Each widget type passes its own prefix (e.g. `"slider"`, `"text-input"`).
+/// Retained for scope-isolation unit tests; built-in widgets use structural
+/// auto-keys or signal/label-anchored keys via [`claim_scoped_key`].
+#[cfg(test)]
 pub(crate) fn generate_widget_key(prefix: &str) -> String {
     generate_scoped_key(KeySpace::Widget, prefix)
-}
-
-/// Generates the key of a caption that names a control, for
-/// [`View::a11y_labelled_by`](lumina::View::a11y_labelled_by) to point at.
-pub(crate) fn generate_caption_key() -> String {
-    generate_scoped_key(KeySpace::Caption, "field-caption")
 }
 
 /// Resets the root counter of one key family for a new build cycle.

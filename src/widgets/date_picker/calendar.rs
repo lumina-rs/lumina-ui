@@ -13,8 +13,8 @@ use crate::theme::{
     CalendarRangeStyle, CalendarTheme, ControlShape, ControlSize, FocusIndicatorStyle, StyledText,
     TextMetrics, Theme, ThemeContext, best_ink, current_control_size,
 };
+use crate::widgets::claim_scoped_key;
 use crate::widgets::focus::focus_on_itself;
-use crate::widgets::generate_widget_key;
 use crate::widgets::icon::icon;
 
 use super::{CalendarLocale, CivilDate, DateRange, Weekday, YearMonth};
@@ -649,10 +649,9 @@ impl Calendar {
             CalendarStyle::from_theme(&*theme, control_size)
         });
 
-        let cal_key = self
-            .key
-            .take()
-            .unwrap_or_else(|| generate_widget_key("calendar"));
+        let cal_key = self.key.take().unwrap_or_else(|| {
+            claim_scoped_key(&format!("calendar-{:?}", self.state.selected.id()), None)
+        });
         let today = self.today.unwrap_or_else(CivilDate::today_utc);
         let is_rtl = crate::current_direction().is_rtl();
 

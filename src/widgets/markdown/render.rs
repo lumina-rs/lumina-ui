@@ -21,12 +21,12 @@ use crate::icons::WidgetIcons;
 use crate::theme::{
     FocusRingTheme, MarkdownTheme, StyledText, TextMetrics, Theme, best_ink, font_weight_from_u16,
 };
+use crate::widgets::claim_scoped_key;
 use crate::widgets::focus::focus_on_itself;
 use crate::widgets::icon::icon;
 use crate::widgets::selectable_text::{
     SelectableLinkHooks, SelectableTextConfig, build_selectable_text_view, copy_text_to_clipboard,
 };
-use crate::widgets::{KeySpace, generate_scoped_key};
 
 use super::parser::{
     Block, CalloutKind, Document, InlineRun, LinkTarget, ListItem, TableAlignment, TableBlock,
@@ -241,7 +241,7 @@ impl RenderContext {
         self.next_local_id.set(id + 1);
         match &self.key_prefix {
             Some(prefix) => format!("{prefix}::{role}-{id}"),
-            None => generate_scoped_key(KeySpace::Widget, &format!("md-{role}")),
+            None => claim_scoped_key(&format!("__md_{role}_{id}"), None),
         }
     }
 }

@@ -483,7 +483,7 @@ fn rtl_tabs_and_segmented_control_flip_left_right_stepping() {
                     .height(200.0)
                     .direction(Direction::Rtl),
             )
-            .child(tabs(&["A", "B", "C"], &active_tab).build())
+            .child(tabs(&["A", "B", "C"], &active_tab).key("rtl-tabs").build())
             .child(
                 segmented_control(&["X", "Y", "Z"], &active_seg)
                     .key("rtl-seg")
@@ -498,7 +498,7 @@ fn rtl_tabs_and_segmented_control_flip_left_right_stepping() {
 
     let mut ctx = InteractionContext::new();
     // Tab 0 focused: Key::Left advances to tab 1 in RTL.
-    ctx.set_focused(Some("tabs-0-0"));
+    ctx.set_focused(Some("rtl-tabs-0"));
     tree.handle_key_event(&mut ctx, KeyEvent::down(Key::Left, Modifiers::default()));
     assert_eq!(active_tab.get_untracked(), 1);
 

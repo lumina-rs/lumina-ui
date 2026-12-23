@@ -47,8 +47,8 @@ use lumina::{
 };
 
 use crate::theme::ThemeContext;
+use crate::widgets::claim_scoped_key;
 use crate::widgets::focus::focus_on_itself;
-use crate::widgets::generate_widget_key;
 
 /// Scroll event translated into a viewport's local coordinate space.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -435,7 +435,7 @@ impl ViewportConfig {
         let resolved_key = if let Some(key) = self.key {
             Some(key)
         } else if is_interactive || is_focusable {
-            Some(generate_widget_key(default_key_prefix))
+            Some(claim_scoped_key(default_key_prefix, None))
         } else {
             None
         };
@@ -718,8 +718,8 @@ impl ForeignViewport {
     /// Builds the viewport into a [`View`].
     pub fn build(self) -> View {
         let view = View::new().foreign_texture(self.texture);
-        self.config
-            .apply_to_view(view, "foreign-viewport", Role::Image)
+        let default_key = format!("foreign-viewport-{:?}", self.texture);
+        self.config.apply_to_view(view, &default_key, Role::Image)
     }
 }
 

@@ -38,7 +38,7 @@ use lumina::Role;
 
 use crate::theme::ThemeContext;
 
-use super::generate_widget_key;
+use super::claim_scoped_key;
 
 /// Default pad edge length. Sized to sit in a property-inspector pane
 /// while leaving enough travel for precise adjustment.
@@ -70,7 +70,7 @@ pub struct XyPad {
     disabled: bool,
     on_change: Option<Rc<dyn Fn(f32, f32)>>,
     label: Option<String>,
-    key: String,
+    key: Option<String>,
 }
 
 impl XyPad {
@@ -86,7 +86,7 @@ impl XyPad {
             disabled: false,
             on_change: None,
             label: None,
-            key: generate_widget_key("xy_pad"),
+            key: None,
         }
     }
 
@@ -134,7 +134,7 @@ impl XyPad {
     /// Each pad should have a unique, stable key so drags survive the view
     /// tree rebuilds its own signal writes trigger.
     pub fn key(mut self, key: &str) -> Self {
-        self.key = key.to_owned();
+        self.key = Some(key.to_owned());
         self
     }
 
@@ -176,6 +176,9 @@ impl XyPad {
             label,
             key,
         } = self;
+        let key = key.unwrap_or_else(|| {
+            claim_scoped_key(&format!("xy_pad-{:?}-{:?}", x.id(), y.id()), None)
+        });
 
         // `.get()` subscribes the enclosing build scope so external writes
         // (preset buttons, reseeds) move the dot.

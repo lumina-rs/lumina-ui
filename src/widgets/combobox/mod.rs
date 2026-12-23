@@ -62,11 +62,11 @@ use lumina::{EventResult, Key, KeyEvent, Role, Signal, Space, Style, View};
 
 use crate::overlay::{Alignment, OverlayRegistration, PopoverRegistration, PopoverSurface};
 use crate::theme::{ControlSize, Theme, ThemeContext, current_control_size};
+use crate::widgets::claim_scoped_key;
 use crate::widgets::icon::IconSource;
 use crate::widgets::scroll_controller::ScrollController;
 use crate::widgets::text_input::{TextFieldState, text_input};
 use crate::widgets::validation::{ValidationResult, validation_message_drawer};
-use crate::widgets::{KeySpace, claim_scoped_key, generate_scoped_key};
 
 use popup::{ComboboxThemeData, PopupBuildSpec, PopupRuntime, build_popup, option_row_height};
 
@@ -722,10 +722,9 @@ impl Combobox {
             }
         }
 
-        let base_key = self
-            .key
-            .take()
-            .unwrap_or_else(|| generate_scoped_key(KeySpace::Overlay, "combobox"));
+        let base_key = self.key.take().unwrap_or_else(|| {
+            claim_scoped_key(&format!("combobox-{:?}", self.state.selected.id()), None)
+        });
         let input_key = format!("{base_key}-input");
         let is_disabled = self.disabled || self.static_mode;
         let validation = std::mem::replace(&mut self.validation, ValidationResult::Valid);

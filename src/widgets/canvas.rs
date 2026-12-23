@@ -194,8 +194,9 @@ impl Canvas {
 
     /// Builds the canvas into a [`View`].
     pub fn build(self) -> View {
+        let default_key = format!("canvas-{}", self.canvas.id().raw());
         let view = View::new().gpu_canvas(self.canvas);
-        self.config.apply_to_view(view, "canvas", Role::Image)
+        self.config.apply_to_view(view, &default_key, Role::Image)
     }
 }
 

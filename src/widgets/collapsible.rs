@@ -107,16 +107,15 @@ impl Collapsible {
             )
             .child(self.body);
 
-        let key = self
-            .key
-            .unwrap_or_else(|| super::generate_widget_key("collapsible"));
-
-        View::new()
-            .key(key)
+        let mut outer = View::new()
             .style(outer_style)
             .height_transition(transition)
             .a11y_hidden(!self.open)
-            .child(inner)
+            .child(inner);
+        if let Some(key) = self.key {
+            outer = outer.key(key);
+        }
+        outer
     }
 }
 

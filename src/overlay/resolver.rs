@@ -299,8 +299,11 @@ impl StandardResolver {
     /// A tree for overlay content whose text resolves against the tokens of
     /// the tree the overlay sits over, so the resolver sizes and places the
     /// overlay from the same metrics it will render with. Its root is seeded
-    /// with the theme's text colour and font family, as the app's is.
-    fn overlay_tree(&self, content: View) -> Option<ViewTree> {
+    /// with the theme's text colour and font family, as the app's is, and its
+    /// unanchored auto-keys are scoped under `overlay:<overlay_key>` so unkeyed
+    /// views inside overlays cannot alias the main tree or sibling overlays in
+    /// the shared `InteractionContext`.
+    fn overlay_tree(&self, overlay_key: &str, content: View) -> Option<ViewTree> {
         let theme = ThemeContext::current_theme();
         let mut content = seed_theme_defaults(content, &*theme);
         if crate::current_direction().is_rtl() {
@@ -312,7 +315,7 @@ impl StandardResolver {
                 }
             });
         }
-        let mut tree = ViewTree::new(content).ok()?;
+        let mut tree = ViewTree::new_in_scope(content, format!("overlay:{overlay_key}")).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
         Some(tree)
     }
@@ -581,7 +584,7 @@ impl StandardResolver {
                 // Lay out within the optional caps, measure, then center.
                 let avail_w = max_width.map(|m| m.min(vw)).unwrap_or(vw);
                 let avail_h = max_height.map(|m| m.min(vh)).unwrap_or(vh);
-                let mut tree = self.overlay_tree(content)?;
+                let mut tree = self.overlay_tree(key, content)?;
                 tree.compute_layout_with_text(avail_w, avail_h, measurer)
                     .ok()?;
                 let b = tree.cached_bounds()?;
@@ -620,7 +623,7 @@ impl StandardResolver {
                     Some((axis, _)) => attach_dismiss_pan(body, axis, reg),
                     None => body,
                 };
-                let mut tree = self.overlay_tree(body)?;
+                let mut tree = self.overlay_tree(key, body)?;
                 tree.compute_layout_with_text(vw, sheet_h, measurer).ok()?;
                 // Bottom-anchored; slides up from below its own height.
                 (
@@ -645,13 +648,13 @@ impl StandardResolver {
                     Some((axis, _)) => attach_dismiss_pan(content, axis, reg),
                     None => content,
                 };
-                let mut tree = self.overlay_tree(content)?;
+                let mut tree = self.overlay_tree(key, content)?;
                 tree.compute_layout_with_text(w, h, measurer).ok()?;
                 (tree, ox, oy, entry, surface_spring(), (w, h))
             }
 
             Presentation::Fullscreen => {
-                let mut tree = self.overlay_tree(content)?;
+                let mut tree = self.overlay_tree(key, content)?;
                 tree.compute_layout_with_text(vw, vh, measurer).ok()?;
                 (
                     tree,
@@ -902,7 +905,7 @@ impl StandardResolver {
             // Pass 1: Measure body without callout to get content size
             let shortcut = reg.shortcut.as_deref().filter(|s| !s.is_empty());
             let measure_view = create_tooltip_text_view(text, shortcut, None);
-            let mut measure_tree = self.overlay_tree(measure_view)?;
+            let mut measure_tree = self.overlay_tree(key, measure_view)?;
             measure_tree
                 .compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
@@ -940,7 +943,7 @@ impl StandardResolver {
 
             // Pass 2: Build final content with correct callout
             let content = create_tooltip_text_view(text, shortcut, Some((edge, arrow_pos)));
-            let mut tree = self.overlay_tree(content)?;
+            let mut tree = self.overlay_tree(key, content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
             // Layout rounds the pointer's height into the box, so the box
@@ -965,7 +968,7 @@ impl StandardResolver {
                 TooltipContent::Text(s) => create_tooltip_text_view(s, shortcut, None),
                 TooltipContent::Custom(f) => imply_role(build_in_scope(key, || f()), Role::Tooltip),
             };
-            let mut tree = self.overlay_tree(content)?;
+            let mut tree = self.overlay_tree(key, content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
             let bounds = tree.cached_bounds()?;
@@ -1017,7 +1020,7 @@ impl StandardResolver {
             .as_ref()
             .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || (reg.content)());
-        let mut overlay_tree = self.overlay_tree(content)?;
+        let mut overlay_tree = self.overlay_tree(key, content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -1068,7 +1071,7 @@ impl StandardResolver {
             .as_ref()
             .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || (reg.content)());
-        let mut overlay_tree = self.overlay_tree(content)?;
+        let mut overlay_tree = self.overlay_tree(key, content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -1108,7 +1111,7 @@ impl StandardResolver {
     ) -> Option<OverlayLayer> {
         let (vw, vh) = viewport;
         let content = crate::widgets::toast_host::build_stack(&reg.host);
-        let mut overlay_tree = self.overlay_tree(content)?;
+        let mut overlay_tree = self.overlay_tree(key, content)?;
         overlay_tree
             .compute_layout_with_text(vw, vh, measurer)
             .ok()?;
@@ -1148,7 +1151,7 @@ impl StandardResolver {
             .as_ref()
             .map(|t| crate::theme::enter_theme_scope(std::rc::Rc::clone(t)));
         let content = build_in_scope(key, || (reg.content)());
-        let mut overlay_tree = self.overlay_tree(content)?;
+        let mut overlay_tree = self.overlay_tree(key, content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -1340,7 +1343,7 @@ impl StandardResolver {
             content = content.with_style(move |s| s.width(anchor_w));
         }
 
-        let mut overlay_tree = self.overlay_tree(content)?;
+        let mut overlay_tree = self.overlay_tree(key, content)?;
         overlay_tree
             .compute_layout_with_text(viewport.0, viewport.1, measurer)
             .ok()?;
@@ -1569,9 +1572,9 @@ impl OverlayResolver for StandardResolver {
                     .iter()
                     .filter_map(|&id| tree.view_at(id).and_then(View::get_key))
                     .collect();
-                self.tooltip_states
-                    .borrow_mut()
-                    .retain(|k, _| active_keys.contains(k.as_str()));
+                self.tooltip_states.borrow_mut().retain(|k, _| {
+                    k.starts_with("__@overlay:") || active_keys.contains(k.as_str())
+                });
             }
         }
 
@@ -1757,9 +1760,9 @@ impl OverlayResolver for StandardResolver {
                     .iter()
                     .filter_map(|&id| tree.view_at(id).and_then(View::get_key))
                     .collect();
-                self.tooltip_states
-                    .borrow_mut()
-                    .retain(|k, _| active_keys.contains(k.as_str()));
+                self.tooltip_states.borrow_mut().retain(|k, _| {
+                    k.starts_with("__@overlay:") || active_keys.contains(k.as_str())
+                });
             }
         }
 
@@ -2804,20 +2807,28 @@ mod tests {
         let mut m = MockMeasurer;
         tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
 
-        assert!(
-            tree.find_view_by_key("dropdown-0").is_some(),
-            "main-tree trigger"
-        );
+        let outer_key = tree.root().child_views()[0]
+            .get_key()
+            .expect("main-tree trigger has structural key")
+            .to_owned();
         let layer = tree.overlays().next().expect("open dropdown layer");
+        assert_eq!(layer.key, outer_key);
+        let inner_key = layer
+            .tree
+            .query_user_data_views::<OverlayRegistration>()
+            .next()
+            .and_then(|(_, k, _)| k)
+            .expect("inner dropdown registration in overlay tree");
         assert!(
-            layer
-                .tree
-                .find_view_by_key("dropdown-0::dropdown-0")
-                .is_some(),
-            "the inner trigger is scoped by the overlay that built it"
+            inner_key.contains(&format!("overlay:{outer_key}")),
+            "inner trigger ({inner_key}) must be scoped under the overlay ({outer_key})"
+        );
+        assert_ne!(
+            inner_key, outer_key,
+            "the inner trigger must not alias the main tree's key"
         );
         assert!(
-            layer.tree.find_view_by_key("dropdown-0").is_none(),
+            layer.tree.find_view_by_key(&outer_key).is_none(),
             "the inner trigger must not alias the main tree's key"
         );
     }
@@ -2846,7 +2857,7 @@ mod tests {
         tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
 
         let layer = tree.overlays().next().expect("modal layer");
-        let key = "modal-0::hi";
+        let key = format!("{}::hi", layer.key);
         let mut keys = Vec::new();
         layer.tree.for_each_view(|v| {
             if let Some(k) = v.get_key() {
@@ -2855,7 +2866,7 @@ mod tests {
         });
         let (_, local) = layer
             .tree
-            .view_by_key(key)
+            .view_by_key(&key)
             .unwrap_or_else(|| panic!("button in the overlay tree; keys: {keys:?}"));
         let (ox, oy) = layer
             .tree
@@ -2871,7 +2882,7 @@ mod tests {
         tree.handle_pointer_event(&mut state, PointerEvent::new(x, y), PointerEventKind::Move);
         assert_eq!(
             state.hovered(),
-            Some(key),
+            Some(key.as_str()),
             "pointer at ({x}, {y}) over button bounds {local:?} with overlay offset ({ox}, {oy})"
         );
     }
@@ -2908,9 +2919,15 @@ mod tests {
         tree.compute_layout_with_text(800.0, 600.0, &mut m).unwrap();
 
         // Click the title to open the File menu.
-        let (_, title) = tree
-            .view_by_key("menu_bar-0")
-            .expect("menu bar title carries the dropdown key");
+        let mut title_id = None;
+        tree.for_each_view(|v| {
+            if title_id.is_none() && v.get_user_data::<OverlayRegistration>().is_some() {
+                title_id = Some(v.id());
+            }
+        });
+        let title = tree
+            .get_bounds(title_id.expect("menu bar title carries the dropdown registration"))
+            .expect("title bounds");
         let (tx, ty) = (title.x + title.width / 2.0, title.y + title.height / 2.0);
         tree.handle_pointer_event(&mut ctx, PointerEvent::new(tx, ty), PointerEventKind::Down);
         tree.handle_pointer_event(&mut ctx, PointerEvent::new(tx, ty), PointerEventKind::Up);
@@ -2919,10 +2936,16 @@ mod tests {
 
         // Rest the pointer on the submenu item.
         let layer = tree.overlays().next().unwrap();
-        let (_, item) = layer
+        let mut item_id = None;
+        layer.tree.for_each_view(|v| {
+            if item_id.is_none() && v.get_user_data::<OverlayRegistration>().is_some() {
+                item_id = Some(v.id());
+            }
+        });
+        let item = layer
             .tree
-            .view_by_key("menu_bar-0::submenu-1")
-            .expect("submenu trigger in the menu layer");
+            .get_bounds(item_id.expect("submenu trigger in the menu layer"))
+            .expect("submenu item bounds");
         let (ox, oy) = layer
             .tree
             .transform()
@@ -3050,13 +3073,17 @@ mod tests {
         // overlays are hoisted into the main tree's layer list, positioned
         // in window coordinates.
         let row = |tree: &ViewTree| {
+            let modal = tree
+                .overlays()
+                .find(|o| o.parent.is_none())
+                .expect("modal layer");
             let dropdown = tree
                 .overlays()
-                .find(|o| o.key.contains("dropdown"))
+                .find(|o| o.parent.is_some())
                 .expect("dropdown layer");
             assert_eq!(
                 dropdown.parent.as_deref(),
-                Some("modal-0"),
+                Some(modal.key.as_str()),
                 "a hoisted layer keeps the link to the layer it was opened from"
             );
             let mut key = None;
@@ -5710,6 +5737,381 @@ mod tests {
                     .text_content()
                     .map(|t| t.text.as_str()),
                 Some("count=2")
+            );
+        }
+
+        #[test]
+        fn conditional_swapped_tooltips_in_keyed_subtrees_do_not_alias_or_steal_hover() {
+            use crate::overlay::Tooltip;
+            use lumina::{InteractionContext, PointerEvent, PointerEventKind, Signal};
+
+            let minimized = Signal::new(false);
+            let build = |is_min: bool| {
+                crate::reset_build_ids();
+                let body = if is_min {
+                    View::new()
+                        .key("pill")
+                        .style(Style::new().width(100.0).height(40.0))
+                        .child(
+                            Tooltip::new("Expand")
+                                .trigger(View::new().style(Style::new().width(40.0).height(40.0)))
+                                .delay(std::time::Duration::from_millis(500))
+                                .build(),
+                        )
+                } else {
+                    View::new()
+                        .key("inspector")
+                        .style(Style::new().width(100.0).height(40.0))
+                        .child(
+                            Tooltip::new("Minimize")
+                                .trigger(View::new().style(Style::new().width(40.0).height(40.0)))
+                                .delay(std::time::Duration::ZERO)
+                                .build(),
+                        )
+                };
+                View::new()
+                    .style(Style::new().width(400.0).height(200.0))
+                    .child(body)
+            };
+
+            let find_tooltip_key = |tree: &ViewTree| -> String {
+                let mut found = None;
+                tree.for_each_view(|v| {
+                    if matches!(
+                        v.get_user_data::<OverlayRegistration>(),
+                        Some(OverlayRegistration::Tooltip(_))
+                    ) {
+                        found = v.get_key().map(str::to_owned);
+                    }
+                });
+                found.expect("tooltip trigger view")
+            };
+
+            let mut tree = ViewTree::new(build(minimized.get_untracked())).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+
+            let inspector_tip_key = find_tooltip_key(&tree);
+            assert!(
+                inspector_tip_key.starts_with("__@inspector/"),
+                "expected inspector-anchored key, got {inspector_tip_key:?}"
+            );
+
+            // Hover the minimize button (mirroring app_runner's CursorMoved hook):
+            // frame 1 arms hover_start, frame 2 shows tooltip.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(20.0, 20.0),
+                PointerEventKind::Move,
+            );
+            let hovered = tree.node_at(20.0, 20.0);
+            tree.overlay_resolver().unwrap().set_hovered(hovered);
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+            assert_eq!(tree.overlays().count(), 1, "inspector tooltip opened");
+
+            // Swap to the minimized pill occupying the exact same coordinates.
+            minimized.set(true);
+            tree.set_root(build(true)).unwrap();
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+
+            let pill_tip_key = find_tooltip_key(&tree);
+            assert!(
+                pill_tip_key.starts_with("__@pill/"),
+                "expected pill-anchored key, got {pill_tip_key:?}"
+            );
+            assert_ne!(
+                inspector_tip_key, pill_tip_key,
+                "swapped tooltips in distinct keyed subtrees must never collide"
+            );
+            // The unmounted inspector tooltip may still be fading out, so advance
+            // past its exit animation and assert no active or pill-keyed overlay exists.
+            assert!(
+                tree.overlay(&pill_tip_key).is_none(),
+                "pill tooltip must not open immediately on swap"
+            );
+            for _ in 0..60 {
+                if !tree.update_overlay_animations(0.016) {
+                    break;
+                }
+            }
+            assert_eq!(
+                tree.overlays().count(),
+                0,
+                "unmounted inspector tooltip must exit cleanly and not alias onto the pill"
+            );
+
+            // Even after hovering the pill at the same position, its 500ms delay starts fresh.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(20.0, 20.0),
+                PointerEventKind::Move,
+            );
+            let hovered = tree.node_at(20.0, 20.0);
+            tree.overlay_resolver().unwrap().set_hovered(hovered);
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+            assert_eq!(
+                tree.overlays().count(),
+                0,
+                "pill tooltip must not inherit inspector tooltip's showing state"
+            );
+        }
+
+        #[test]
+        fn dropdown_preserves_trigger_key_and_survives_conditional_sibling_overlay() {
+            use crate::overlay::Dropdown;
+            use crate::widgets::button;
+            use lumina::{InteractionContext, Signal};
+
+            let show_first = Signal::new(false);
+            let open_first = Signal::new(false);
+            let open_second = Signal::new(true);
+
+            let build = |include_first: bool| {
+                crate::reset_build_ids();
+                let mut root = View::new().style(Style::new().column().width(400.0).height(300.0));
+                if include_first {
+                    root = root.child(
+                        View::new().key("first-bar").child(
+                            Dropdown::new(&open_first)
+                                .trigger(button("Temp").build())
+                                .content(|| View::new().style(Style::new().size(80.0, 40.0)))
+                                .build(),
+                        ),
+                    );
+                }
+                root.child(
+                    View::new().key("second-bar").child(
+                        Dropdown::new(&open_second)
+                            .trigger(button("File").key("file-trigger").build())
+                            .content(|| View::new().style(Style::new().size(120.0, 60.0)))
+                            .build(),
+                    ),
+                )
+            };
+
+            let mut tree = ViewTree::new(build(false)).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 400.0, 300.0, 0.016, &mut m)
+                .unwrap();
+
+            assert!(
+                tree.id_for_key("file-trigger").is_some(),
+                "Dropdown must preserve the trigger's existing key instead of overwriting it"
+            );
+            assert!(tree.overlay("file-trigger").is_some());
+
+            // Insert a conditional Dropdown ahead of the second bar.
+            show_first.set(true);
+            tree.set_root(build(true)).unwrap();
+            ctx.layout_frame(&mut tree, 400.0, 300.0, 0.016, &mut m)
+                .unwrap();
+
+            assert!(tree.id_for_key("file-trigger").is_some());
+            assert!(
+                tree.overlay("file-trigger").is_some(),
+                "second Dropdown's overlay must stay open under the same key when a conditional sibling appears"
+            );
+        }
+
+        #[test]
+        fn conditional_sibling_widgets_do_not_renumber_or_drop_focus() {
+            use crate::widgets::{TextFieldState, collapsible, slider, tabs, text_input};
+            use lumina::{InteractionContext, Signal};
+
+            let s1 = Signal::new(10.0f32);
+            let s2 = Signal::new(50.0f32);
+            let t1 = TextFieldState::new("first");
+            let t2 = TextFieldState::new("second");
+            let tab1 = Signal::new(0usize);
+            let tab2 = Signal::new(1usize);
+
+            let build = |include_first: bool| {
+                crate::reset_build_ids();
+                let mut root = View::new().style(Style::new().column().width(500.0).height(400.0));
+                if include_first {
+                    root = root.child(
+                        View::new()
+                            .key("panel-a")
+                            .child(slider(&s1).build())
+                            .child(text_input(&t1).build())
+                            .child(tabs(&["X", "Y"], &tab1).build())
+                            .child(collapsible(true, View::new().text("a")).build()),
+                    );
+                }
+                root.child(
+                    View::new()
+                        .key("panel-b")
+                        .child(slider(&s2).build())
+                        .child(text_input(&t2).build())
+                        .child(tabs(&["A", "B"], &tab2).build())
+                        .child(collapsible(true, View::new().text("b")).build()),
+                )
+            };
+
+            let child_keys_in = |tree: &ViewTree, parent_key: &str| -> Vec<String> {
+                let parent_id = tree.id_for_key(parent_key).expect(parent_key);
+                let mut keys = Vec::new();
+                tree.for_each_view(|v| {
+                    if tree.find_parent(v.id()) == Some(parent_id) {
+                        keys.push(v.get_key().expect("child key").to_owned());
+                    }
+                });
+                keys
+            };
+
+            let mut tree = ViewTree::new(build(false)).unwrap();
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 500.0, 400.0, 0.016, &mut m)
+                .unwrap();
+
+            let keys_before = child_keys_in(&tree, "panel-b");
+            let input_key = keys_before[1].clone();
+            ctx.set_focused(Some(input_key.clone()));
+
+            // Mount conditional sibling panel-a before panel-b.
+            tree.set_root(build(true)).unwrap();
+            ctx.layout_frame(&mut tree, 500.0, 400.0, 0.016, &mut m)
+                .unwrap();
+
+            let keys_after = child_keys_in(&tree, "panel-b");
+            assert_eq!(
+                keys_before, keys_after,
+                "inserting conditional sibling widgets must not change any widget keys in panel-b"
+            );
+            assert_eq!(
+                ctx.focused(),
+                Some(input_key.as_str()),
+                "focus on panel-b's TextInput must survive conditional sibling insertion"
+            );
+        }
+
+        #[test]
+        fn unkeyed_nested_tooltip_inside_overlay_is_scoped_and_does_not_collide_with_main_tree() {
+            use crate::overlay::{Modal, Tooltip};
+            use lumina::{InteractionContext, PointerEvent, PointerEventKind, Signal};
+
+            let open = Signal::new(true);
+            let build = || {
+                crate::reset_build_ids();
+                View::new()
+                    .style(Style::new().width(600.0).height(400.0))
+                    .child(
+                        Tooltip::new("Main tip")
+                            .trigger(View::new().style(Style::new().width(60.0).height(30.0)))
+                            .delay(std::time::Duration::ZERO)
+                            .build(),
+                    )
+                    .child(
+                        Modal::new(&open)
+                            .key("info-modal")
+                            .content(|| {
+                                View::new()
+                                    .style(Style::new().width(200.0).height(120.0))
+                                    .child(
+                                        Tooltip::new("Modal tip")
+                                            .trigger(
+                                                View::new()
+                                                    .style(Style::new().width(80.0).height(30.0)),
+                                            )
+                                            .delay(std::time::Duration::ZERO)
+                                            .build(),
+                                    )
+                            })
+                            .build(),
+                    )
+            };
+
+            let mut tree = ViewTree::new(build()).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 600.0, 400.0, 0.016, &mut m)
+                .unwrap();
+
+            let mut main_tip_key = None;
+            tree.for_each_view(|v| {
+                if matches!(
+                    v.get_user_data::<OverlayRegistration>(),
+                    Some(OverlayRegistration::Tooltip(_))
+                ) {
+                    main_tip_key = v.get_key().map(str::to_owned);
+                }
+            });
+            let main_tip_key = main_tip_key.expect("main tooltip key");
+
+            let modal_layer = tree.overlay("info-modal").expect("modal overlay");
+            let mut modal_tip_id = None;
+            let mut modal_tip_key = None;
+            modal_layer.tree.for_each_view(|v| {
+                if matches!(
+                    v.get_user_data::<OverlayRegistration>(),
+                    Some(OverlayRegistration::Tooltip(_))
+                ) {
+                    modal_tip_id = Some(v.id());
+                    modal_tip_key = v.get_key().map(str::to_owned);
+                }
+            });
+            let modal_tip_key = modal_tip_key.expect("modal tooltip key");
+            let modal_tip_bounds = modal_layer
+                .tree
+                .get_bounds(modal_tip_id.unwrap())
+                .expect("modal tooltip bounds");
+            let (ox, oy) = modal_layer
+                .tree
+                .transform()
+                .map(|t| t.offset)
+                .unwrap_or((0.0, 0.0));
+
+            assert_ne!(
+                main_tip_key, modal_tip_key,
+                "unkeyed overlay tooltip must never alias unkeyed main-tree tooltip"
+            );
+            assert!(
+                modal_tip_key.starts_with("__@overlay:info-modal"),
+                "expected overlay-scoped auto-key, got {modal_tip_key:?}"
+            );
+
+            // Hover the nested tooltip inside the modal: frame 1 arms hover_start, frame 2 shows it.
+            let (px, py) = (
+                ox + modal_tip_bounds.x + modal_tip_bounds.width / 2.0,
+                oy + modal_tip_bounds.y + modal_tip_bounds.height / 2.0,
+            );
+            let hovered_in_modal = tree
+                .overlay("info-modal")
+                .and_then(|layer| layer.tree.node_at(px, py));
+            assert_eq!(hovered_in_modal, modal_tip_id);
+            tree.handle_pointer_event(&mut ctx, PointerEvent::new(px, py), PointerEventKind::Move);
+            tree.overlay_resolver()
+                .unwrap()
+                .set_hovered(hovered_in_modal);
+            ctx.layout_frame(&mut tree, 600.0, 400.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 600.0, 400.0, 0.016, &mut m)
+                .unwrap();
+            assert_eq!(
+                tree.overlays().count(),
+                2,
+                "modal + nested tooltip overlay must both be active"
+            );
+            ctx.layout_frame(&mut tree, 600.0, 400.0, 0.016, &mut m)
+                .unwrap();
+            assert_eq!(
+                tree.overlays().count(),
+                2,
+                "nested tooltip state must not be pruned on subsequent main-tree resolves"
             );
         }
     }

@@ -45,7 +45,6 @@ use super::registration::ToastStackRegistration;
 use super::registration::{
     DropdownRegistration, FloatingRegistration, OverlayRegistration, PopoverRegistration,
     PresentationRegistration, TooltipContent, TooltipRegistration, UserDismissReason,
-    generate_overlay_key,
 };
 use super::types::{Alignment, DrawerEdge, ModalBackdrop, PopoverSurface, Presentation};
 use crate::theme::{Theme, ThemeContext};
@@ -190,8 +189,6 @@ impl Modal {
             return self.trigger.unwrap_or_else(headless_carrier);
         };
 
-        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("modal"));
-
         // A modal is a centered Presentation — one presentation code path.
         let reg = PresentationRegistration {
             visible: self.visible.clone(),
@@ -211,14 +208,17 @@ impl Modal {
         match self.trigger {
             Some(trigger) => {
                 let visible = self.visible;
+                let trigger = match self.key {
+                    Some(k) => trigger.key(k),
+                    None => trigger,
+                };
                 trigger
-                    .key(stable_key)
                     .user_data(OverlayRegistration::Presentation(reg))
                     .on_click(move || {
                         visible.set(true);
                     })
             }
-            None => presentation_carrier(stable_key, reg),
+            None => presentation_carrier(self.key, reg),
         }
     }
 }
@@ -425,22 +425,20 @@ impl Tooltip {
         // Dropdown or MenuButton) cannot share the same View slot without
         // clobbering their own overlay; wrap them so both registrations survive.
         if trigger.get_user_data::<OverlayRegistration>().is_some() {
-            let wrapper_key = self.key.unwrap_or_else(|| {
-                trigger
-                    .get_key()
-                    .map(|k| format!("{k}__tooltip"))
-                    .unwrap_or_else(|| generate_overlay_key("tooltip"))
-            });
-            View::new()
-                .key(wrapper_key)
-                .user_data(registration)
-                .child(trigger)
-        } else {
-            let stable_key = self
+            let wrapper_key = self
                 .key
-                .or_else(|| trigger.get_key().map(str::to_string))
-                .unwrap_or_else(|| generate_overlay_key("tooltip"));
-            trigger.key(stable_key).user_data(registration)
+                .or_else(|| trigger.get_key().map(|k| format!("{k}__tooltip")));
+            let mut wrapper = View::new().user_data(registration).child(trigger);
+            if let Some(k) = wrapper_key {
+                wrapper = wrapper.key(k);
+            }
+            wrapper
+        } else {
+            let trigger = match self.key {
+                Some(k) => trigger.key(k),
+                None => trigger,
+            };
+            trigger.user_data(registration)
         }
     }
 }
@@ -590,8 +588,6 @@ impl Dropdown {
             return trigger;
         };
 
-        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("dropdown"));
-
         let registration = OverlayRegistration::Dropdown(DropdownRegistration {
             visible: self.visible.clone(),
             content,
@@ -605,12 +601,13 @@ impl Dropdown {
         });
 
         let visible = self.visible;
-        trigger
-            .key(stable_key)
-            .user_data(registration)
-            .on_click(move || {
-                visible.set(!visible.get());
-            })
+        let trigger = match self.key {
+            Some(k) => trigger.key(k),
+            None => trigger,
+        };
+        trigger.user_data(registration).on_click(move || {
+            visible.set(!visible.get());
+        })
     }
 }
 
@@ -797,8 +794,6 @@ impl Popover {
             return trigger;
         };
 
-        let stable_key = self.key.unwrap_or_else(|| generate_overlay_key("popover"));
-
         let registration = OverlayRegistration::Popover(PopoverRegistration {
             visible: self.visible.clone(),
             content,
@@ -816,12 +811,13 @@ impl Popover {
         });
 
         let visible = self.visible;
-        trigger
-            .key(stable_key)
-            .user_data(registration)
-            .on_click(move || {
-                visible.set(!visible.get());
-            })
+        let trigger = match self.key {
+            Some(k) => trigger.key(k),
+            None => trigger,
+        };
+        trigger.user_data(registration).on_click(move || {
+            visible.set(!visible.get());
+        })
     }
 }
 
@@ -893,10 +889,12 @@ fn headless_carrier() -> View {
     View::new().style(Style::new().absolute().width(0.0).height(0.0))
 }
 
-fn presentation_carrier(key: String, reg: PresentationRegistration) -> View {
-    headless_carrier()
-        .key(key)
-        .user_data(OverlayRegistration::Presentation(reg))
+fn presentation_carrier(key: Option<String>, reg: PresentationRegistration) -> View {
+    let mut carrier = headless_carrier().user_data(OverlayRegistration::Presentation(reg));
+    if let Some(k) = key {
+        carrier = carrier.key(k);
+    }
+    carrier
 }
 
 /// Builds a registration with the per-style defaults (backdrop, dismiss
@@ -961,7 +959,7 @@ fn drawer_open_gesture(edge: DrawerEdge) -> (PanAxis, PanEdge) {
 ///
 /// The pan is armed only while the drawer is closed: once open, its blocking
 /// backdrop intercepts presses, so the open- and dismiss-pans never contend.
-fn attach_drawer_open_pan(host: View, reg: &PresentationRegistration, key: &str) -> View {
+fn attach_drawer_open_pan(host: View, reg: &PresentationRegistration) -> View {
     let Presentation::Drawer { edge, .. } = reg.presentation else {
         return host;
     };
@@ -992,48 +990,44 @@ fn attach_drawer_open_pan(host: View, reg: &PresentationRegistration, key: &str)
     }
 
     // The wrapper fills its parent so the edge strip sits on the real screen
-    // edge, and carries a stable key so the engine can migrate an in-flight
-    // pan across a rebuild (overlay keys are counter-reset per build cycle, so
-    // this pairs with the carrier's).
-    View::new()
-        .key(format!("{key}__edge-open"))
-        .style(wrapper_style)
-        .child(host)
-        .on_pan(
-            PanGesture::new(axis).from_edge(pan_edge),
-            move |phase| match phase {
-                PanPhase::Begin { .. } => {
-                    // Present now, and seed the drag at 0 so this same frame's
-                    // resolve pins the drawer closed at the finger rather than
-                    // letting the entry spring flash it open before the first
-                    // Update arrives.
-                    drag.set(Some(0.0));
-                    visible.set(true);
-                    EventResult::Consume
-                }
-                PanPhase::Update {
-                    translation_x,
-                    translation_y,
-                } => {
-                    drag.set(Some(along(translation_x, translation_y)));
-                    EventResult::Consume
-                }
-                PanPhase::End {
-                    translation_x,
-                    translation_y,
-                    velocity_x,
-                    velocity_y,
-                } => {
-                    drag.set(Some(along(translation_x, translation_y)));
-                    release.set(Some(along(velocity_x, velocity_y)));
-                    EventResult::Release
-                }
-                PanPhase::Cancel => {
-                    release.set(Some(0.0));
-                    EventResult::Release
-                }
-            },
-        )
+    // edge; leaving it unkeyed lets `ViewTree::assign_auto_keys` give it a
+    // structural key anchored to the nearest declared ancestor so an in-flight
+    // pan migrates cleanly across rebuilds.
+    View::new().style(wrapper_style).child(host).on_pan(
+        PanGesture::new(axis).from_edge(pan_edge),
+        move |phase| match phase {
+            PanPhase::Begin { .. } => {
+                // Present now, and seed the drag at 0 so this same frame's
+                // resolve pins the drawer closed at the finger rather than
+                // letting the entry spring flash it open before the first
+                // Update arrives.
+                drag.set(Some(0.0));
+                visible.set(true);
+                EventResult::Consume
+            }
+            PanPhase::Update {
+                translation_x,
+                translation_y,
+            } => {
+                drag.set(Some(along(translation_x, translation_y)));
+                EventResult::Consume
+            }
+            PanPhase::End {
+                translation_x,
+                translation_y,
+                velocity_x,
+                velocity_y,
+            } => {
+                drag.set(Some(along(translation_x, translation_y)));
+                release.set(Some(along(velocity_x, velocity_y)));
+                EventResult::Release
+            }
+            PanPhase::Cancel => {
+                release.set(Some(0.0));
+                EventResult::Release
+            }
+        },
+    )
 }
 
 /// Headless builder for a presented view (sheet, drawer, fullscreen, or modal).
@@ -1157,10 +1151,6 @@ impl Presented {
             return View::new();
         };
 
-        let stable_key = self
-            .key
-            .unwrap_or_else(|| generate_overlay_key("presentation"));
-
         let presentation = self.presentation;
         let registration = PresentationRegistration {
             visible: self.visible.clone(),
@@ -1185,7 +1175,7 @@ impl Presented {
             theme_scope: crate::theme::current_scoped_theme(),
         };
 
-        presentation_carrier(stable_key, registration)
+        presentation_carrier(self.key, registration)
     }
 }
 
@@ -1264,13 +1254,12 @@ impl PresentExt for View {
         content: impl Fn() -> View + 'static,
     ) -> View {
         let reg = registration_with_defaults(visible, presentation, Rc::new(content));
-        let key = generate_overlay_key("presentation");
         // A swipe-dismissable drawer also opens by edge swipe. The pan needs a
         // real edge to filter against, so it cannot ride the zero-size carrier;
         // it wraps the host instead (see `attach_drawer_open_pan` for why a
         // wrapper and not the host itself).
-        let host = attach_drawer_open_pan(self, &reg, &key);
-        let carrier = presentation_carrier(key, reg);
+        let host = attach_drawer_open_pan(self, &reg);
+        let carrier = presentation_carrier(None, reg);
         host.child(carrier)
     }
 
@@ -1373,9 +1362,7 @@ impl Floating {
         let Some(content) = self.content else {
             return View::new();
         };
-        let key = self.key.unwrap_or_else(|| generate_overlay_key("floating"));
-        View::new()
-            .key(key)
+        let mut view = View::new()
             .style(
                 Style::new()
                     .absolute()
@@ -1391,7 +1378,11 @@ impl Floating {
                 z_index: self.z_index,
                 instant: self.instant,
                 theme_scope: crate::theme::current_scoped_theme(),
-            }))
+            }));
+        if let Some(key) = self.key {
+            view = view.key(key);
+        }
+        view
     }
 }
 
@@ -1420,7 +1411,6 @@ impl ToastLayerExt for View {
     fn toasts(self, host: &ToastHost) -> View {
         let carrier = View::new()
             .style(Style::new().absolute().width(0.0).height(0.0))
-            .key(generate_overlay_key("toast-stack"))
             .user_data(OverlayRegistration::ToastStack(ToastStackRegistration {
                 host: host.clone(),
             }));

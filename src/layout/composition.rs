@@ -43,6 +43,7 @@ pub struct PageContainer {
     content: View,
     max_width: f32,
     scrolls: bool,
+    key: Option<String>,
 }
 
 /// Wraps `content` in a [`PageContainer`] with the default content cap.
@@ -51,10 +52,16 @@ pub fn page(content: impl Into<View>) -> PageContainer {
         content: content.into(),
         max_width: DEFAULT_MAX_WIDTH,
         scrolls: true,
+        key: None,
     }
 }
 
 impl PageContainer {
+    /// Sets a stable key prefix for the page's scrolling viewport.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
     /// Sets the width the content caps at. Above this the content centers with
     /// growing side margins; below it the content fills. Default: 960.
     pub fn max_width(mut self, px: f32) -> Self {
@@ -128,7 +135,9 @@ impl PageContainer {
         // while tall content grows past the window and scrolls. The scroll
         // state lives in the scroll registry under the viewport's key, so a
         // rebuild finds the offset it left.
-        let prefix = crate::widgets::generate_widget_key("page");
+        let prefix = self
+            .key
+            .unwrap_or_else(|| crate::widgets::claim_scoped_key("page", None));
         let scroll = crate::scroll_container_signal(&format!("{prefix}-scroll-viewport"))
             .unwrap_or_else(|| Signal::new(crate::ScrollState::new()));
         let centered_style = Style::new()

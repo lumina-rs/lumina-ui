@@ -1292,9 +1292,13 @@ mod tests {
         ctx.layout_frame(&mut tree, 900.0, 600.0, 1.0 / 60.0, &mut FixedText)
             .expect("overlay layout 1");
         ctx.update_presence_animations(&mut tree, 1.0 / 60.0);
+        let indicator_key = format!(
+            "inspector_panel::tabs-{:?}::indicator",
+            panel.active_tab.id()
+        );
         let overlay = tree.overlay_mut(OVERLAY_KEY).expect("inspector overlay");
         let (_, ind_tab0) = overlay
-            .view_by_key("inspector_panel::tabs-0::indicator")
+            .view_by_key(&indicator_key)
             .expect("sliding tab indicator must mount inside inspector overlay");
 
         // Switching to the Style tab starts a FLIP glide on the same keyed indicator.
@@ -1308,7 +1312,7 @@ mod tests {
         );
         let overlay = tree.overlay_mut(OVERLAY_KEY).expect("inspector overlay");
         let (_, ind_tab1) = overlay
-            .view_by_key("inspector_panel::tabs-0::indicator")
+            .view_by_key(&indicator_key)
             .expect("sliding tab indicator must remain keyed on tab switch");
         assert!(
             ind_tab1.x > ind_tab0.x,

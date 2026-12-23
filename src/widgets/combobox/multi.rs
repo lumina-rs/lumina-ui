@@ -18,11 +18,11 @@ use lumina::{
 
 use crate::overlay::{Alignment, OverlayRegistration, PopoverRegistration, PopoverSurface};
 use crate::theme::{ControlSize, StyledText, Theme, ThemeContext, current_control_size};
+use crate::widgets::claim_scoped_key;
 use crate::widgets::icon::icon;
 use crate::widgets::scroll_controller::ScrollController;
 use crate::widgets::text_input::{InlineTokensLayout, TextFieldState, text_input};
 use crate::widgets::validation::{ValidationResult, validation_message_drawer};
-use crate::widgets::{KeySpace, claim_scoped_key, generate_scoped_key};
 
 use super::popup::{
     ComboboxThemeData, PopupBuildSpec, PopupRuntime, build_popup, option_row_height,
@@ -613,9 +613,12 @@ impl MultiCombobox {
             }
         };
 
-        let base_key = self
-            .key
-            .unwrap_or_else(|| generate_scoped_key(KeySpace::Widget, "multi-combobox"));
+        let base_key = self.key.unwrap_or_else(|| {
+            claim_scoped_key(
+                &format!("multi-combobox-{:?}", self.state.entries.id()),
+                None,
+            )
+        });
 
         let options: Rc<[ComboboxOption]> = Rc::from(self.options);
         self.state.sync_with_options(&options);

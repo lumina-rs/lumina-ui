@@ -34,7 +34,7 @@ use crate::theme::{
     ControlShape, FocusIndicatorStyle, StyledText, TextFieldVariant, TextMetrics, TextTier, Theme,
     ThemeContext,
 };
-use crate::widgets::generate_widget_key;
+use crate::widgets::claim_scoped_key;
 use crate::widgets::text_edit_common::{
     EditMode, apply_edit_action, apply_text_field_variant, handle_text_ime, types_character,
     validation_border_color, validation_focus_colors,
@@ -254,7 +254,7 @@ pub struct TextArea {
     rules: Vec<Box<dyn ValidationRule>>,
     validation_override: Option<ValidationResult>,
     theme_data: Option<TextAreaThemeData>,
-    key: String,
+    key: Option<String>,
     spans: Vec<StyledSpan>,
     use_monospace: bool,
     font_features: Option<lumina::FontFeatures>,
@@ -275,7 +275,7 @@ impl TextArea {
             rules: Vec::new(),
             validation_override: None,
             theme_data: None,
-            key: generate_widget_key("text-area"),
+            key: None,
             spans: Vec::new(),
             use_monospace: false,
             font_features: None,
@@ -301,7 +301,7 @@ impl TextArea {
 
     /// Sets the stable key for this widget (required for focus/animation tracking).
     pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = key.into();
+        self.key = Some(key.into());
         self
     }
 
@@ -408,7 +408,9 @@ impl TextArea {
             .unwrap_or_else(|| TextAreaThemeData::from_theme(&*ThemeContext::current_theme()));
         let state = self.state;
         let disabled = self.disabled;
-        let key = self.key;
+        let key = self.key.unwrap_or_else(|| {
+            claim_scoped_key(&format!("text-area-{:?}", state.signal_id()), None)
+        });
         let placeholder = self.placeholder;
         let rows = self.rows;
         let max_rows = self.max_rows;

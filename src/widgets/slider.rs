@@ -41,8 +41,8 @@ use crate::theme::{
     ThumbMaterial, ThumbVisuals, current_control_size,
 };
 
+use super::claim_scoped_key;
 use super::focus::focus_with_row;
-use super::generate_widget_key;
 
 // =============================================================================
 // Theme Data (deferred resolution)
@@ -237,7 +237,7 @@ pub struct Slider {
     size: Option<ControlSize>,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
     theme_data: Option<SliderThemeData>,
-    key: String,
+    key: Option<String>,
 }
 
 impl Slider {
@@ -252,7 +252,7 @@ impl Slider {
             size: None,
             on_change: None,
             theme_data: None,
-            key: generate_widget_key("slider"),
+            key: None,
         }
     }
 
@@ -289,7 +289,7 @@ impl Slider {
     /// Each slider in the UI should have a unique, stable key so that
     /// pointer capture is preserved when the view tree is rebuilt during drag.
     pub fn key(mut self, key: &str) -> Self {
-        self.key = key.to_owned();
+        self.key = Some(key.to_owned());
         self
     }
 
@@ -344,7 +344,9 @@ impl Slider {
         let step = self.step;
         let disabled = self.disabled;
         let focused = self.focused;
-        let key = self.key;
+        let key = self
+            .key
+            .unwrap_or_else(|| claim_scoped_key(&format!("slider-{:?}", value_signal.id()), None));
         let thumb_key = format!("{}__thumb", key);
 
         let current_value = value_signal.get_untracked();

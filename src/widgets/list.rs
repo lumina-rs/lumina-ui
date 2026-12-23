@@ -418,9 +418,9 @@ where
         let colors = self
             .colors
             .unwrap_or_else(|| ListThemeColors::from_theme(&*ThemeContext::current_theme()));
-        let key = self
-            .key
-            .unwrap_or_else(|| crate::widgets::generate_widget_key("list"));
+        let key = self.key.unwrap_or_else(|| {
+            crate::widgets::claim_scoped_key(&format!("list-{:?}", self.state.selection.id()), None)
+        });
 
         let state = self.state;
         let items = self.items;

@@ -43,7 +43,7 @@ use crate::theme::{
     Theme, ThemeContext,
 };
 use crate::theme::{ControlSize, ControlSizeSet, current_control_size};
-use crate::widgets::generate_widget_key;
+use crate::widgets::claim_scoped_key;
 use crate::widgets::icon::{IconSource, icon};
 use crate::widgets::masked_text::MaskedText;
 use crate::widgets::text_edit_common::{
@@ -175,6 +175,11 @@ impl TextFieldState {
                 pointer_drag: Cell::new(PointerDragMode::None),
             })),
         }
+    }
+
+    /// Returns the stable `SignalId` backing this text field's value.
+    pub(crate) fn signal_id(&self) -> lumina::SignalId {
+        self.inner.borrow().value.id()
     }
 
     /// Returns the current text value.
@@ -675,7 +680,7 @@ pub struct TextInput {
     on_submit: Option<Box<dyn Fn(&str) + 'static>>,
     on_blur: Option<Box<dyn Fn() + 'static>>,
     theme_data: Option<TextInputThemeData>,
-    key: String,
+    key: Option<String>,
     rules: Vec<Box<dyn ValidationRule>>,
     validation_override: Option<ValidationResult>,
     leading_icon: Option<IconSource>,
@@ -713,7 +718,7 @@ impl TextInput {
             on_submit: None,
             on_blur: None,
             theme_data: None,
-            key: generate_widget_key("text-input"),
+            key: None,
             rules: Vec::new(),
             validation_override: None,
             leading_icon: None,
@@ -763,7 +768,7 @@ impl TextInput {
 
     /// Sets the stable key for this widget (required for focus/animation tracking).
     pub fn key(mut self, key: impl Into<String>) -> Self {
-        self.key = key.into();
+        self.key = Some(key.into());
         self
     }
 
@@ -1052,7 +1057,9 @@ impl TextInput {
             .unwrap_or_else(|| TextInputThemeData::from_theme(&*ThemeContext::current_theme()));
         let state = self.state;
         let disabled = self.disabled;
-        let key = self.key;
+        let key = self.key.unwrap_or_else(|| {
+            claim_scoped_key(&format!("text-input-{:?}", state.signal_id()), None)
+        });
         let placeholder = self.placeholder;
 
         // Track focus and edit revision so all state changes trigger rebuilds.

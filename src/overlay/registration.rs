@@ -12,13 +12,15 @@ use super::types::{Alignment, ModalBackdrop, PopoverSurface, Presentation};
 
 use crate::widgets::{KeySpace, generate_scoped_key, reset_scoped_keys};
 
-/// Generates a deterministic key for overlay registrations.
+/// Generates a deterministic key for custom overlay registrations.
 ///
-/// Keys are counted per build cycle (reset via `reset_overlay_keys`) so
-/// the same `build()` call sequence produces the same keys and overlays
-/// survive `set_root()`. Inside a component build or an overlay's content
-/// build the key carries that scope's prefix (`modal-0::dropdown-0`), so
-/// an overlay's content never shares a key with the main tree.
+/// Built-in overlay builders ([`Modal`](super::Modal), [`Tooltip`](super::Tooltip),
+/// [`Dropdown`](super::Dropdown), [`Popover`](super::Popover), [`Presented`](super::Presented),
+/// [`Floating`](super::Floating)) no longer rely on this counter — they preserve
+/// explicit trigger keys or inherit structural auto-keys anchored to the nearest
+/// declared ancestor key so conditional siblings never renumber them. This helper
+/// remains available for custom overlay integrations that still want a scoped
+/// build-cycle key.
 pub fn generate_overlay_key(prefix: &str) -> String {
     generate_scoped_key(KeySpace::Overlay, prefix)
 }

@@ -1207,7 +1207,8 @@ pub fn field(label_text: impl Into<String>, content: impl Into<View>) -> View {
 /// generated one because two fields may read the same — a key shared between
 /// them would be two nodes with one id, which is an update AccessKit rejects.
 pub(crate) fn captioned(text: impl Into<String>, content: View) -> (View, View) {
-    let key = crate::widgets::generate_caption_key();
+    let text = text.into();
+    let key = crate::widgets::claim_scoped_key(&format!("__field_caption_{text}"), None);
     let caption = label(text).caption().build().key(key.clone());
     (caption, content.a11y_labelled_by(key))
 }

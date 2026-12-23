@@ -1068,9 +1068,12 @@ where
 
     /// Builds the list.
     pub fn build(self) -> View {
-        let key = self
-            .key
-            .unwrap_or_else(|| crate::widgets::generate_widget_key("virtual-list"));
+        let key = self.key.unwrap_or_else(|| {
+            crate::widgets::claim_scoped_key(
+                &format!("virtual-list-{:?}", self.state.viewport_size.id()),
+                None,
+            )
+        });
         let viewport_key = format!("{key}-scroll-viewport");
 
         // The size signal persists in the state. Layout resolves the real size

@@ -19,9 +19,7 @@ use crate::theme::{
 };
 use crate::widgets::icon::{IconSource, icon};
 
-use super::menu::{
-    Menu, MenuEntry, MenuThemeColors, NavState, cached_highlight, cached_open, generate_menu_id,
-};
+use super::menu::{Menu, MenuEntry, MenuThemeColors, NavState, cached_highlight, cached_open};
 
 /// The icon size an `icon_button` draws at, and so the one a standalone menu
 /// button matches.
@@ -260,7 +258,11 @@ impl MenuButton {
             .menu_colors
             .unwrap_or_else(|| MenuThemeColors::from_theme(&*theme));
 
-        let menu_id = generate_menu_id("menu");
+        let menu_id = if self.label.is_empty() {
+            super::claim_scoped_key("__menu_btn", None)
+        } else {
+            super::claim_scoped_key(&format!("__menu_btn_{}", self.label), None)
+        };
         let open_signal = cached_open(&menu_id);
         let open = open_signal.get();
         let disabled = self.disabled;

@@ -374,12 +374,10 @@ impl Chip {
             .corner_radius(Radius::Px(corner_radius))
             .cursor(CursorStyle::Pointer);
 
-        let chip_key = super::generate_widget_key("chip");
         let font = self
             .font_size_override
             .map_or(resolved.font, |size| resolved.font.with_size(size));
         let mut label_view = View::new()
-            .key(format!("{chip_key}-label"))
             .text(&self.label)
             .truncate()
             .typography(font)
@@ -413,7 +411,6 @@ impl Chip {
         }
 
         let mut view = View::new()
-            .key(chip_key)
             .style(base_style)
             .animate_style_changes()
             .pressed_style(lumina::StyleOverride::new().scale(0.97).brightness(-0.08))

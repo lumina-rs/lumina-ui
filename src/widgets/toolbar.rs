@@ -710,9 +710,7 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 btn_style.cursor(CursorStyle::Pointer)
             };
 
-            let btn_key = super::generate_widget_key("toolbar-btn");
             let mut btn = View::new()
-                .key(btn_key)
                 .style(btn_style)
                 .animate_style_changes()
                 .child(icon_view);
@@ -763,9 +761,7 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 btn_style.cursor(CursorStyle::Pointer)
             };
 
-            let btn_key = super::generate_widget_key("toolbar-btn");
             let mut btn = View::new()
-                .key(btn_key)
                 .style(btn_style)
                 .text(&label)
                 .truncate()
@@ -820,8 +816,9 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
             ..
         } => {
             let axis_label = bar_label(&axis, tc);
-            let open = crate::widgets::menu::cached_open(&crate::widgets::menu::generate_menu_id(
-                "toolbar-select",
+            let open = crate::widgets::menu::cached_open(&super::claim_scoped_key(
+                &format!("__toolbar_select_{axis}"),
+                None,
             ));
             let options: Vec<&str> = options.iter().map(String::as_str).collect();
             View::new()

@@ -18,11 +18,11 @@ use crate::theme::{
     ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, ShadowPreset, StyledText, TextMetrics,
     TextTier, Theme, ThemeContext, current_control_size,
 };
+use crate::widgets::claim_scoped_key;
 use crate::widgets::focus::focus_on_itself_with;
 use crate::widgets::icon::icon;
 use crate::widgets::text_input::{TextFieldState, TextInputThemeData, text_input};
 use crate::widgets::validation::{ValidationResult, validation_message_drawer};
-use crate::widgets::{KeySpace, claim_scoped_key, generate_scoped_key};
 
 use super::calendar::{CalendarState, CalendarStyle, CalendarView, DateConstraints, calendar};
 use super::{CalendarLocale, CivilDate, Weekday};
@@ -492,10 +492,9 @@ impl DatePicker {
             None => std::mem::replace(&mut self.validation, ValidationResult::Valid),
         };
 
-        let base_key = self
-            .key
-            .take()
-            .unwrap_or_else(|| generate_scoped_key(KeySpace::Overlay, "date-picker"));
+        let base_key = self.key.take().unwrap_or_else(|| {
+            claim_scoped_key(&format!("date-picker-{:?}", self.state.open.id()), None)
+        });
         let explicit_cal_style = explicit_theme.then(|| td.calendar_style(control_size));
         let explicit_popover_shadow =
             (explicit_theme && td.popover_shadow.softness > 0.0).then_some(td.popover_shadow);

@@ -126,6 +126,7 @@ pub struct Tabs {
     disabled: bool,
     focused_tab: Option<usize>,
     size: Option<ControlSize>,
+    key: Option<String>,
     colors: Option<TabsThemeColors>,
 }
 
@@ -140,8 +141,15 @@ impl Tabs {
             disabled: false,
             focused_tab: None,
             size: None,
+            key: None,
             colors: None,
         }
+    }
+
+    /// Sets a stable key prefix for the tab bar, its tabs, and its sliding indicator.
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
     }
 
     /// Overrides the ambient [`ControlSize`] for this tab bar.
@@ -214,7 +222,13 @@ impl Tabs {
         let on_change: Option<std::rc::Rc<dyn Fn(usize)>> =
             self.on_tab_change.map(std::rc::Rc::from);
         let tab_count = self.labels.len();
-        let bar_key = super::generate_widget_key("tabs");
+        let bar_key = self
+            .key
+            .take()
+            .unwrap_or_else(|| match &self.active_signal {
+                Some(sig) => super::claim_scoped_key(&format!("tabs-{:?}", sig.id()), None),
+                None => super::claim_scoped_key(&format!("tabs-{}", self.labels.join("|")), None),
+            });
         let tab_keys: Vec<String> = (0..tab_count).map(|i| format!("{bar_key}-{i}")).collect();
         let measured_slots = crate::register_slot_bounds(&bar_key, tab_keys.clone());
         let use_sliding_indicator = !self.disabled
@@ -755,11 +769,14 @@ mod tests {
         super::super::reset_widget_keys();
 
         let active = Signal::new(0usize);
-        let _bar = tabs(&["A", "B"], &active).build();
-        state.set_focused(Some("tabs-0-0"));
+        let bar = tabs(&["A", "B"], &active).build();
+        let bar_key = bar.get_key().expect("tabs bar key").to_owned();
+        let tab0_key = format!("{bar_key}-0");
+        let tab1_key = format!("{bar_key}-1");
+        state.set_focused(Some(tab0_key));
         active.set(1);
         crate::run_post_build(&mut state);
-        assert_eq!(state.focused(), Some("tabs-0-1"));
+        assert_eq!(state.focused(), Some(tab1_key.as_str()));
 
         // Focus outside the bar is left alone.
         let _bar = tabs(&["A", "B"], &active).build();
@@ -793,6 +810,7 @@ mod tests {
         let build_scene = || {
             super::super::reset_widget_keys();
             tabs(&["Go", "Configuration"], &active)
+                .key("slide-tabs")
                 .theme(&theme)
                 .build()
         };
@@ -815,13 +833,13 @@ mod tests {
             ctx.update_presence_animations(&mut tree, DT);
         }
 
-        let tab0 = bounds(&tree, "tabs-0-0");
-        let tab1 = bounds(&tree, "tabs-0-1");
+        let tab0 = bounds(&tree, "slide-tabs-0");
+        let tab1 = bounds(&tree, "slide-tabs-1");
         assert!(
             tab1.width > tab0.width + 20.0,
             "tabs must have distinct widths to exercise width spring"
         );
-        let ind0 = bounds(&tree, "tabs-0::indicator");
+        let ind0 = bounds(&tree, "slide-tabs::indicator");
         assert!((ind0.x - tab0.x).abs() < 1.0);
         assert!((ind0.width - tab0.width).abs() < 1.0);
 
@@ -836,7 +854,7 @@ mod tests {
             tree.has_animating_sizes(),
             "indicator width should spring toward wider tab"
         );
-        let mid_w = bounds(&tree, "tabs-0::indicator").width;
+        let mid_w = bounds(&tree, "slide-tabs::indicator").width;
         assert!(
             mid_w > tab0.width && mid_w < tab1.width,
             "expected mid-flight indicator width between {} and {}, got {mid_w}",
@@ -849,7 +867,7 @@ mod tests {
                 .expect("settle 2");
             ctx.update_presence_animations(&mut tree, DT);
         }
-        let ind1 = bounds(&tree, "tabs-0::indicator");
+        let ind1 = bounds(&tree, "slide-tabs::indicator");
         assert!((ind1.x - tab1.x).abs() < 1.0);
         assert!((ind1.width - tab1.width).abs() < 1.0);
     }
