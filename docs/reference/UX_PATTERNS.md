@@ -530,6 +530,7 @@ Tooltips are not optional polish — they carry discoverability in dense UIs. At
 ### Microcopy, formatting & terminology
 
 - **One canonical term per concept:** Pick a single user-facing term across the whole app (e.g. `"Per Side"` everywhere rather than mixing `"Individual"` and `"Per Edge"`; `"Customize in Project"` rather than Git jargon `"Fork"`).
+- **Selectable static copy:** Error messages, IDs, digests, file paths, and rendered documentation that users may need to copy should opt into `.selectable(true)` on `label(...)`, `rich_label(...)`, or `markdown(...)` instead of misusing a `text_input` — selectable static text keeps `Role::StaticText` (never summoning a soft keyboard on mobile), draws the active theme's selection fill, and supports drag, word/line multi-click, and `Cmd/Ctrl+A` / `Cmd/Ctrl+C` with zero state boilerplate.
 - **No implementation leaks in UI copy:** Never surface raw Rust `{e:?}` debug output, internal struct field paths, internal jargon (`pole`, `slot`, `leaf text`), or literal Markdown backticks inside plain `label(...)` views.
 - **Local time + relative age:** Format user-facing timestamps in the user's local timezone paired with concise relative age (`"5m ago"`, `"2h ago"`), never raw UTC unless the domain specifically requires UTC.
 - **Units, ranges & truthful readouts:** Label numeric inputs with their unit or range (`px`, `%`, `ms`, `0.0–1.0`), pluralize counts accurately, and never render hardcoded placeholder metrics or summary KPIs that contradict their own detail lists.

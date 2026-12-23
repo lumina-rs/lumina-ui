@@ -48,6 +48,8 @@ mod markdown;
 mod menus;
 #[path = "visual/profiler.rs"]
 mod profiler;
+#[path = "visual/selectable_text.rs"]
+mod selectable_text;
 #[path = "visual/starter.rs"]
 mod starter;
 #[path = "visual/styled_spans.rs"]

@@ -588,6 +588,7 @@ mod scrollbar;
 mod segmented_control;
 #[cfg(feature = "overlays")]
 mod select;
+pub(crate) mod selectable_text;
 mod shortcut_label;
 mod skeleton;
 mod slider;
@@ -685,6 +686,7 @@ pub use select::{
     Select, SelectOption, SelectState, select, select_items, select_items_with_state,
     select_option, select_static, select_with_state,
 };
+pub use selectable_text::{SelectableText, SelectableTextState};
 pub use shortcut_label::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
 pub use skeleton::{
     Skeleton, SkeletonLine, skeleton, skeleton_block, skeleton_circle, skeleton_line,

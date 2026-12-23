@@ -46,7 +46,8 @@ use lumina::Color;
 use lumina::Signal;
 
 use crate::widgets::{
-    CalendarState, CivilDate, DateRange, Hsv, NumberInputState, ScrollController, TextFieldState,
+    CalendarState, CivilDate, DateRange, Hsv, NumberInputState, ScrollController,
+    SelectableTextState, TextFieldState,
 };
 #[cfg(feature = "overlays")]
 use crate::widgets::{
@@ -72,6 +73,7 @@ struct StateStoreInner {
     owner_key: Option<String>,
     texts: HashMap<String, TextFieldState>,
     text_synced: HashMap<String, String>,
+    selectable_texts: HashMap<String, SelectableTextState>,
     numbers: HashMap<String, NumberInputState>,
     #[cfg(feature = "overlays")]
     selects: HashMap<String, SelectState>,
@@ -97,6 +99,7 @@ impl StateStoreInner {
     fn clear_slots(&mut self) {
         self.texts.clear();
         self.text_synced.clear();
+        self.selectable_texts.clear();
         self.numbers.clear();
         #[cfg(feature = "overlays")]
         {
@@ -206,6 +209,18 @@ impl StateStore {
             state.sync(value);
         }
         state
+    }
+
+    /// Returns a cached [`SelectableTextState`] for `key`, creating it on first
+    /// access and preserving selection across rebuilds until cleared or scoped
+    /// out.
+    pub fn selectable_text(&self, key: &str) -> SelectableTextState {
+        let mut inner = self.inner.borrow_mut();
+        inner
+            .selectable_texts
+            .entry(key.to_string())
+            .or_default()
+            .clone()
     }
 
     /// Returns the cached [`NumberInputState`] for `key`, creating it on first

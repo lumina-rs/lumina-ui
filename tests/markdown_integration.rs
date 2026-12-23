@@ -113,3 +113,40 @@ fn markdown_theme_round_trips_through_theme_config_json() {
         Some("JetBrains Mono")
     );
 }
+
+#[test]
+fn selectable_text_external_api_and_reexports_work() {
+    let state: SelectableTextState = SelectableTextState::new();
+    let store = StateStore::new();
+    let stored_state = store.selectable_text("copyable");
+    stored_state.select_all(5);
+    assert_eq!(stored_state.selection_untracked(), Some((0, 5)));
+
+    let root = vstack([
+        label("Static label")
+            .selectable(true)
+            .key("ext-lbl")
+            .build(),
+        label("Controlled label")
+            .selection_state(&state)
+            .key("ext-ctrl")
+            .build(),
+        rich_label(lumina::RichText::new().text("Rich ").bold("copy"))
+            .selectable(true)
+            .key("ext-rich")
+            .build(),
+        markdown("# Title\n\nSelectable **markdown** paragraph.")
+            .selectable(true)
+            .key("ext-md")
+            .build(),
+    ])
+    .build();
+
+    let mut tree = ViewTree::new(root).expect("view tree");
+    sync_components(&tree);
+    tree.compute_layout(500.0, 400.0).expect("layout");
+    assert!(tree.view_by_key("ext-lbl").is_some());
+    assert!(tree.view_by_key("ext-ctrl").is_some());
+    assert!(tree.view_by_key("ext-rich").is_some());
+    assert!(tree.view_by_key("ext-md").is_some());
+}

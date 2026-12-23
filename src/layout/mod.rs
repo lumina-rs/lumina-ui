@@ -23,14 +23,19 @@
 //! ]).padding(Space::Lg).gap(Space::Lg);
 //! ```
 
+use std::rc::Rc;
+
 use lumina::{
-    AlignItems, Color, FlexDirection, FontWeight, GridTrack, JustifyContent, RepeatCount, Style,
-    TextOverflow, TrackBound, View,
+    AlignItems, Color, FlexDirection, FontWeight, GridTrack, JustifyContent, RepeatCount, Role,
+    Style, TextOverflow, TrackBound, View,
 };
 
 use crate::theme::{
-    DesignTokens, Space, StyledText, TextColorRole as LayoutTextColorRole, TextMetrics, TextTier,
-    Theme, ThemeColors, ThemeContext,
+    DesignTokens, FocusRingTheme, Space, StyledText, TextColorRole as LayoutTextColorRole,
+    TextMetrics, TextTier, Theme, ThemeColors, ThemeContext,
+};
+use crate::widgets::selectable_text::{
+    SelectableText, SelectableTextConfig, SelectableTextState, build_selectable_text_view,
 };
 
 pub use crate::theme::TextColorRole;
@@ -530,6 +535,9 @@ struct LabelThemeData {
     colors: ThemeColors,
     label_primary: Option<Color>,
     label_secondary: Option<Color>,
+    selection_color: Color,
+    focus_ring: FocusRingTheme,
+    focus_ring_color: Color,
     tokens: DesignTokens,
     font_family: String,
 }
@@ -537,10 +545,17 @@ struct LabelThemeData {
 impl LabelThemeData {
     fn from_theme(theme: &dyn Theme) -> Self {
         let lbl = theme.label();
+        let colors = theme.colors();
         Self {
-            colors: theme.colors().clone(),
+            colors: colors.clone(),
             label_primary: lbl.color,
             label_secondary: lbl.secondary_color,
+            selection_color: theme
+                .text_input()
+                .selection_color
+                .unwrap_or(colors.selection),
+            focus_ring: theme.focus_ring().clone(),
+            focus_ring_color: colors.focus_ring,
             tokens: theme.tokens(),
             font_family: theme.font_family().to_string(),
         }
@@ -607,6 +622,8 @@ pub struct Label {
     font_family: Option<String>,
     weight: Option<FontWeight>,
     scalable: bool,
+    selectable: bool,
+    key: Option<String>,
 }
 
 impl Label {
@@ -629,6 +646,8 @@ impl Label {
             font_family: None,
             weight: None,
             scalable: false,
+            selectable: false,
+            key: None,
         }
     }
 
@@ -799,61 +818,62 @@ impl Label {
         self.tier(TextTier::Caption).secondary()
     }
 
+    /// Makes this label's text selectable and copyable without requiring
+    /// callers to allocate or manage a state object.
+    ///
+    /// When enabled, hovering displays an I-beam cursor (`CursorStyle::Text`),
+    /// click-drag selects characters, double-click selects words, triple-click
+    /// selects lines/paragraphs, `Shift+Click` and `Shift+Arrow`/`Home`/`End`
+    /// extend the selection, `Cmd/Ctrl+A` selects all, `Cmd/Ctrl+C` copies the
+    /// selected substring to the clipboard, `Escape` clears the selection, and
+    /// clicking elsewhere clears selection on blur. The view remains
+    /// read-only (`Role::StaticText`) and never opens a soft keyboard.
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    /// Assigns an explicit stable key to this label (used for selection
+    /// persistence across sibling reorders and for test queries).
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Binds an explicit [`SelectableTextState`] handle for programmatic
+    /// selection reads/updates and implicitly enables [`selectable(true)`](Self::selectable).
+    ///
+    /// Returns a [`SelectableText<Label>`] wrapper so [`Label`] itself remains
+    /// `Send + Sync + UnwindSafe + RefUnwindSafe`.
+    pub fn selection_state(self, state: &SelectableTextState) -> SelectableText<Self> {
+        SelectableText::with_state(self, state.clone())
+    }
+
+    /// Registers a callback invoked whenever the selected text changes
+    /// (`Some(slice)` when non-empty, `None` when cleared) and implicitly
+    /// enables [`selectable(true)`](Self::selectable).
+    ///
+    /// Returns a [`SelectableText<Label>`] wrapper so [`Label`] itself remains
+    /// `Send + Sync + UnwindSafe + RefUnwindSafe`.
+    pub fn on_selection_change(self, f: impl Fn(Option<&str>) + 'static) -> SelectableText<Self> {
+        SelectableText::with_callback(self, Rc::new(f))
+    }
+
     /// Builds the label as a View.
     pub fn build(self) -> View {
-        let mut view = View::new().text(&self.text).text_overflow(self.overflow);
+        self.build_with_selection(None, None)
+    }
 
-        if let Some(ref td) = self.theme {
-            let metrics = td.tokens.text(self.tier);
-            view = view.typography(metrics);
-            // Size before leading: if the caller overrode size without setting
-            // an explicit leading, keep the theme tier's leading ratio.
-            if let Some(size) = self.font_size {
-                view = view.font_size(size);
-                if self.line_height.is_none() {
-                    let ratio = td.tokens.type_scale.ramp[self.tier].line_height;
-                    view = view.line_height(size * ratio);
-                }
-            }
-            if let Some(line_height) = self.line_height {
-                view = view.line_height(line_height);
-            }
-            if let Some(weight) = self.weight {
-                view = view.text_weight(weight);
-            }
-            if let Some(spacing) = self.letter_spacing {
-                view = view.letter_spacing(spacing);
-            }
+    pub(crate) fn build_with_selection(
+        self,
+        selection_state: Option<SelectableTextState>,
+        on_selection_change: Option<Rc<dyn Fn(Option<&str>)>>,
+    ) -> View {
+        let scoped_family = if self.font_family.is_none() && self.theme.is_none() {
+            crate::theme::scoped_font_family_override()
         } else {
-            view = view.text_tier(self.tier);
-            // Size before leading: the engine's `font_size` drops a leading set
-            // before it, and an explicit label leading wins in either order.
-            if let Some(size) = self.font_size {
-                view = view.font_size(size);
-            }
-            if let Some(line_height) = self.line_height {
-                view = view.line_height(line_height);
-            }
-            if let Some(weight) = self.weight {
-                view = view.text_weight(weight);
-            }
-            if let Some(spacing) = self.letter_spacing {
-                view = view.letter_spacing(spacing);
-            }
-        }
-
-        if let Some(family) = &self.font_family {
-            view = view.font_family(family);
-        } else if let Some(ref td) = self.theme {
-            view = view.font_family(&td.font_family);
-        } else if let Some(family) = crate::theme::scoped_font_family_override() {
-            view = view.with_style(|mut s| {
-                if s.font_family.is_none() {
-                    s.font_family = Some(family);
-                }
-                s
-            });
-        }
+            None
+        };
 
         let resolved_color = if let Some(color) = self.color {
             Some(color)
@@ -889,19 +909,129 @@ impl Label {
                 })
         };
 
-        if let Some(color) = resolved_color {
-            view = view.text_color(color);
+        let tier = self.tier;
+        let font_size = self.font_size;
+        let line_height = self.line_height;
+        let letter_spacing = self.letter_spacing;
+        let centered = self.centered;
+        let overflow = self.overflow;
+        let font_family = self.font_family;
+        let weight = self.weight;
+        let scalable = self.scalable;
+        let theme = self.theme;
+        let plain_text: Rc<str> = Rc::from(self.text);
+
+        let build_base = {
+            let plain_text = Rc::clone(&plain_text);
+            let theme = theme.clone();
+            move |explicit_a11y: bool| {
+                let mut view = View::new()
+                    .text(plain_text.as_ref())
+                    .text_overflow(overflow);
+
+                if let Some(ref td) = theme {
+                    let metrics = td.tokens.text(tier);
+                    view = view.typography(metrics);
+                    // Size before leading: if the caller overrode size without setting
+                    // an explicit leading, keep the theme tier's leading ratio.
+                    if let Some(size) = font_size {
+                        view = view.font_size(size);
+                        if line_height.is_none() {
+                            let ratio = td.tokens.type_scale.ramp[tier].line_height;
+                            view = view.line_height(size * ratio);
+                        }
+                    }
+                    if let Some(lh) = line_height {
+                        view = view.line_height(lh);
+                    }
+                    if let Some(w) = weight {
+                        view = view.text_weight(w);
+                    }
+                    if let Some(spacing) = letter_spacing {
+                        view = view.letter_spacing(spacing);
+                    }
+                } else {
+                    view = view.text_tier(tier);
+                    // Size before leading: the engine's `font_size` drops a leading set
+                    // before it, and an explicit label leading wins in either order.
+                    if let Some(size) = font_size {
+                        view = view.font_size(size);
+                    }
+                    if let Some(lh) = line_height {
+                        view = view.line_height(lh);
+                    }
+                    if let Some(w) = weight {
+                        view = view.text_weight(w);
+                    }
+                    if let Some(spacing) = letter_spacing {
+                        view = view.letter_spacing(spacing);
+                    }
+                }
+
+                if let Some(ref family) = font_family {
+                    view = view.font_family(family);
+                } else if let Some(ref td) = theme {
+                    view = view.font_family(&td.font_family);
+                } else if let Some(ref family) = scoped_family {
+                    let fam = family.clone();
+                    view = view.with_style(|mut s| {
+                        if s.font_family.is_none() {
+                            s.font_family = Some(fam);
+                        }
+                        s
+                    });
+                }
+
+                if let Some(color) = resolved_color {
+                    view = view.text_color(color);
+                }
+
+                if centered {
+                    view = view.text_centered();
+                }
+
+                if scalable {
+                    view = view.text_scalable();
+                }
+
+                if explicit_a11y {
+                    view = view.role(Role::StaticText).label(plain_text.as_ref());
+                }
+
+                view
+            }
+        };
+
+        if !self.selectable || plain_text.is_empty() {
+            let mut view = build_base(false);
+            if let Some(key) = self.key {
+                view = view.key(key);
+            }
+            return view;
         }
 
-        if self.centered {
-            view = view.text_centered();
-        }
+        let key = self
+            .key
+            .unwrap_or_else(|| crate::widgets::uncontrolled_slot_key("selectable-text", None));
+        let selection_color = theme.as_ref().map(|td| td.selection_color);
+        let focus_ring = theme
+            .as_ref()
+            .map(|td| (td.focus_ring.clone(), td.focus_ring_color));
 
-        if self.scalable {
-            view = view.text_scalable();
-        }
-
-        view
+        build_selectable_text_view(
+            SelectableTextConfig {
+                key,
+                plain_text,
+                external_state: selection_state,
+                selection_color,
+                focus_ring,
+                on_selection_change,
+                wrap_outer: true,
+                #[cfg(feature = "markdown")]
+                link_hooks: None,
+            },
+            move || build_base(true),
+        )
     }
 }
 

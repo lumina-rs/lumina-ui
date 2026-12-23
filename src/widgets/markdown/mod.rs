@@ -50,7 +50,9 @@ pub struct Markdown {
     on_link: Option<LinkCallback>,
     on_copy: Option<CopyCallback>,
     on_task_toggle: Option<TaskToggleCallback>,
+    on_selection_change: Option<Rc<dyn Fn(Option<&str>)>>,
     show_copy_button: bool,
+    selectable: bool,
     key_prefix: Option<String>,
     theme_data: Option<MarkdownThemeData>,
     markdown_theme: Option<MarkdownTheme>,
@@ -63,7 +65,9 @@ impl Markdown {
             on_link: None,
             on_copy: None,
             on_task_toggle: None,
+            on_selection_change: None,
             show_copy_button: true,
+            selectable: false,
             key_prefix: None,
             theme_data: None,
             markdown_theme: None,
@@ -98,6 +102,28 @@ impl Markdown {
     /// Defaults to `true`.
     pub fn copy_button(mut self, show: bool) -> Self {
         self.show_copy_button = show;
+        self
+    }
+
+    /// Makes text blocks throughout the rendered Markdown document (headings,
+    /// paragraphs, blockquotes, lists, code blocks, and table cells)
+    /// selectable and copyable via mouse drag, double/triple-click, and
+    /// `Cmd/Ctrl+A` / `Cmd/Ctrl+C`.
+    ///
+    /// Inline links continue to show a pointer cursor on hover and activate
+    /// [`on_link`](Self::on_link) on clean clicks without dragging, while
+    /// dragging across text (including over links) selects text instead of
+    /// opening the link.
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    /// Registers a callback invoked whenever the selected text in any
+    /// selectable block changes (`Some(slice)` when non-empty, `None` when
+    /// cleared).
+    pub fn on_selection_change(mut self, callback: impl Fn(Option<&str>) + 'static) -> Self {
+        self.on_selection_change = Some(Rc::new(callback));
         self
     }
 
@@ -140,7 +166,9 @@ impl Markdown {
             on_link: self.on_link,
             on_copy: self.on_copy,
             on_task_toggle: self.on_task_toggle,
+            on_selection_change: self.on_selection_change,
             show_copy_button: self.show_copy_button,
+            selectable: self.selectable,
             key_prefix: self.key_prefix,
             next_local_id: Cell::new(0),
         };
@@ -621,5 +649,162 @@ mod tests {
             header_cells[1].x >= header_cells[0].x + header_cells[0].width - 1.0,
             "header cells must not overlap: {header_cells:?}"
         );
+    }
+
+    #[test]
+    fn selectable_markdown_drag_vs_link_click_cursor_and_code_block() {
+        use lumina::{CursorStyle, PointerEvent, PointerEventKind};
+
+        crate::component::clear_for_test();
+        let clicked: Rc<RefCell<Vec<String>>> = Rc::new(RefCell::new(Vec::new()));
+        let clicked_cb = Rc::clone(&clicked);
+        let selected_log: Rc<RefCell<Vec<Option<String>>>> = Rc::new(RefCell::new(Vec::new()));
+        let selected_cb = Rc::clone(&selected_log);
+
+        let src = "# Heading One\n\nVisit [One](https://one.test) and plain prose.\n\n```rust\nlet x = 7;\n```";
+        let view = markdown(src)
+            .key("md-sel")
+            .selectable(true)
+            .on_link(move |url| clicked_cb.borrow_mut().push(url.to_string()))
+            .on_selection_change(move |s| selected_cb.borrow_mut().push(s.map(str::to_owned)))
+            .build();
+
+        let mut tree = ViewTree::new(view).expect("view tree");
+        crate::sync_components(&tree);
+        tree.compute_layout_with_text(500.0, 400.0, &mut MockMeasurer)
+            .expect("layout");
+
+        let link_key = "md-sel::link-text-1";
+        let (_, lb) = tree.view_by_key(link_key).expect("link paragraph");
+        // "Visit One and plain prose." (26 bytes): "One" = 6..9
+        let plain = "Visit One and plain prose.";
+        let boundaries: Vec<(f32, usize)> =
+            (0..=plain.len()).map(|i| (i as f32 * 10.0, i)).collect();
+        let mut link_cache = TextHitCache::default();
+        link_cache.text_origin = [lb.x, lb.y];
+        link_cache.rows = vec![boundaries];
+        link_cache.row_bounds = vec![(0.0, 20.0)];
+        link_cache.line_height = 20.0;
+
+        let code_key = "md-sel::code-text-3";
+        let (code_id, cb) = tree.view_by_key(code_key).expect("code block text");
+        let code_str = "let x = 7;";
+        let code_bounds: Vec<(f32, usize)> =
+            (0..=code_str.len()).map(|i| (i as f32 * 10.0, i)).collect();
+        let mut code_cache = TextHitCache::default();
+        code_cache.text_origin = [cb.x, cb.y];
+        code_cache.rows = vec![code_bounds];
+        code_cache.row_bounds = vec![(0.0, 20.0)];
+        code_cache.line_height = 20.0;
+
+        crate::set_text_hit_cache(HashMap::from([
+            (link_key.to_string(), link_cache),
+            (code_key.to_string(), code_cache),
+        ]));
+
+        let mut ctx = InteractionContext::new();
+        let y = lb.y + 8.0;
+
+        // Hover over prose -> Text cursor.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 15.0, y),
+            PointerEventKind::Move,
+        );
+        assert_eq!(tree.hovered_cursor(&ctx), CursorStyle::Text);
+
+        // Hover over link span "One" -> switches to Pointer cursor after patch.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 75.0, y),
+            PointerEventKind::Move,
+        );
+        crate::process_partial_updates(&mut tree, |_, _| {});
+        tree.compute_layout_with_text(500.0, 400.0, &mut MockMeasurer)
+            .expect("relayout");
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 75.0, y),
+            PointerEventKind::Move,
+        );
+        assert_eq!(tree.hovered_cursor(&ctx), CursorStyle::Pointer);
+
+        // Clean single click on "One" activates on_link.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 75.0, y),
+            PointerEventKind::Down,
+        );
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 75.0, y),
+            PointerEventKind::Up,
+        );
+        assert_eq!(clicked.borrow().as_slice(), &["https://one.test"]);
+
+        // Dragging from "One" into " and plain" selects text and does NOT re-trigger on_link.
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 60.0, y),
+            PointerEventKind::Down,
+        );
+        let mut drag_move = PointerEvent::new(lb.x + 190.0, y);
+        drag_move.buttons_down = 1;
+        tree.handle_pointer_event(&mut ctx, drag_move, PointerEventKind::Move);
+        tree.handle_pointer_event(
+            &mut ctx,
+            PointerEvent::new(lb.x + 190.0, y),
+            PointerEventKind::Up,
+        );
+        assert_eq!(
+            clicked.borrow().len(),
+            1,
+            "dragging over a link must select text instead of firing on_link"
+        );
+        assert_eq!(
+            selected_log.borrow().last().and_then(|s| s.as_deref()),
+            Some("One and plain")
+        );
+
+        let primary = if cfg!(target_os = "macos") {
+            Modifiers {
+                meta: true,
+                ..Modifiers::default()
+            }
+        } else {
+            Modifiers {
+                ctrl: true,
+                ..Modifiers::default()
+            }
+        };
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::C, primary)));
+        assert_eq!(
+            crate::widgets::touch_selection::read_clipboard().as_deref(),
+            Some("One and plain")
+        );
+        assert!(tree.focused_ime(&ctx).is_none());
+
+        // Code block text is also selectable with Role::StaticText.
+        let code_view = tree.view_at(code_id).expect("code view");
+        assert_eq!(code_view.a11y().role, Role::StaticText);
+        ctx.set_focused(Some(code_key.to_string()));
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::A, primary)));
+        assert!(tree.handle_key_event(&mut ctx, KeyEvent::down(Key::C, primary)));
+        assert_eq!(
+            crate::widgets::touch_selection::read_clipboard().as_deref(),
+            Some("let x = 7;")
+        );
+
+        // Heading preserves Role::Heading { level: 1 } even when selectable.
+        let mut all = Vec::new();
+        collect_views(tree.root(), &mut all);
+        assert!(
+            all.iter()
+                .any(|v| v.a11y().role == Role::Heading { level: 1 }
+                    && v.a11y().label.as_deref() == Some("Heading One")),
+            "selectable Markdown heading must keep Role::Heading"
+        );
+
+        crate::set_text_hit_cache(HashMap::new());
     }
 }

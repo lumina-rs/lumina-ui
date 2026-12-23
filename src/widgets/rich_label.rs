@@ -18,9 +18,14 @@
 //! let view = rich_label(text).build();
 //! ```
 
-use lumina::{Color, RichText, Style, TextOverflow, View};
+use std::rc::Rc;
 
-use crate::theme::{TextMetrics, TextTier, Theme, ThemeContext};
+use lumina::{Color, RichText, Role, Style, TextOverflow, View};
+
+use crate::theme::{FocusRingTheme, TextMetrics, TextTier, Theme, ThemeContext};
+use crate::widgets::selectable_text::{
+    SelectableText, SelectableTextConfig, SelectableTextState, build_selectable_text_view,
+};
 
 // =============================================================================
 // Theme data
@@ -32,6 +37,9 @@ struct RichLabelThemeData {
     font: TextMetrics,
     text_color: Color,
     secondary_color: Color,
+    selection_color: Color,
+    focus_ring: FocusRingTheme,
+    focus_ring_color: Color,
 }
 
 impl RichLabelThemeData {
@@ -42,6 +50,12 @@ impl RichLabelThemeData {
             font: theme.text_style(TextTier::Body),
             text_color: label.color.unwrap_or(colors.text),
             secondary_color: label.secondary_color.unwrap_or(colors.text_secondary),
+            selection_color: theme
+                .text_input()
+                .selection_color
+                .unwrap_or(colors.selection),
+            focus_ring: theme.focus_ring().clone(),
+            focus_ring_color: colors.focus_ring,
         }
     }
 }
@@ -68,6 +82,7 @@ pub struct RichLabel {
     line_height: Option<f32>,
     overflow: TextOverflow,
     selectable: bool,
+    key: Option<String>,
     theme_data: Option<RichLabelThemeData>,
 }
 
@@ -81,6 +96,7 @@ impl RichLabel {
             line_height: None,
             overflow: TextOverflow::Wrap { max_lines: None },
             selectable: false,
+            key: None,
             theme_data: None,
         }
     }
@@ -169,10 +185,45 @@ impl RichLabel {
         })
     }
 
-    /// Makes the text selectable (pointer events enabled).
+    /// Makes the rich text selectable and copyable without requiring callers
+    /// to allocate or manage a state object.
+    ///
+    /// When enabled, hovering displays an I-beam cursor (`CursorStyle::Text`),
+    /// click-drag selects characters, double-click selects words, triple-click
+    /// selects lines/paragraphs, `Shift+Click` and `Shift+Arrow`/`Home`/`End`
+    /// extend the selection, `Cmd/Ctrl+A` selects all, `Cmd/Ctrl+C` copies the
+    /// selected plain text to the clipboard, `Escape` clears the selection,
+    /// and clicking elsewhere clears selection on blur. The view remains
+    /// read-only (`Role::StaticText`) and never opens a soft keyboard.
     pub fn selectable(mut self, selectable: bool) -> Self {
         self.selectable = selectable;
         self
+    }
+
+    /// Assigns an explicit stable key to this rich label (used for selection
+    /// persistence across sibling reorders and for test queries).
+    pub fn key(mut self, key: impl Into<String>) -> Self {
+        self.key = Some(key.into());
+        self
+    }
+
+    /// Binds an explicit [`SelectableTextState`] handle for programmatic
+    /// selection reads/updates and implicitly enables [`selectable(true)`](Self::selectable).
+    ///
+    /// Returns a [`SelectableText<RichLabel>`] wrapper so [`RichLabel`] itself
+    /// remains `Send + Sync + UnwindSafe + RefUnwindSafe`.
+    pub fn selection_state(self, state: &SelectableTextState) -> SelectableText<Self> {
+        SelectableText::with_state(self, state.clone())
+    }
+
+    /// Registers a callback invoked whenever the selected plain text changes
+    /// (`Some(slice)` when non-empty, `None` when cleared) and implicitly
+    /// enables [`selectable(true)`](Self::selectable).
+    ///
+    /// Returns a [`SelectableText<RichLabel>`] wrapper so [`RichLabel`] itself
+    /// remains `Send + Sync + UnwindSafe + RefUnwindSafe`.
+    pub fn on_selection_change(self, f: impl Fn(Option<&str>) + 'static) -> SelectableText<Self> {
+        SelectableText::with_callback(self, Rc::new(f))
     }
 
     /// Applies theme styling.
@@ -181,8 +232,18 @@ impl RichLabel {
         self
     }
 
-    /// Builds the rich label into a single [`View`] carrying styled spans.
+    /// Builds the rich label into a single [`View`] carrying styled spans
+    /// (or a selectable static-text wrapper when [`selectable(true)`](Self::selectable)
+    /// is enabled).
     pub fn build(self) -> View {
+        self.build_with_selection(None, None)
+    }
+
+    pub(crate) fn build_with_selection(
+        self,
+        selection_state: Option<SelectableTextState>,
+        on_selection_change: Option<Rc<dyn Fn(Option<&str>)>>,
+    ) -> View {
         let has_visible = self.content.spans.iter().any(|span| !span.text.is_empty());
         if !has_visible {
             return View::new();
@@ -207,23 +268,74 @@ impl RichLabel {
             }
         };
 
-        let mut view = View::new()
-            .rich_text(self.content)
-            .text_color(base_color)
-            .text_overflow(self.overflow)
-            .style(Style::new().pointer_events(self.selectable));
+        let explicit_metrics =
+            if explicit_theme || self.font_size.is_some() || self.line_height.is_some() {
+                let base_size = self.font_size.unwrap_or(td.font.size);
+                let line_height = self
+                    .line_height
+                    .unwrap_or_else(|| td.font.with_size(base_size).line_height);
+                Some((base_size, line_height))
+            } else {
+                None
+            };
 
-        if explicit_theme || self.font_size.is_some() || self.line_height.is_some() {
-            let base_size = self.font_size.unwrap_or(td.font.size);
-            let line_height = self
-                .line_height
-                .unwrap_or_else(|| td.font.with_size(base_size).line_height);
-            view = view.font_size(base_size).line_height(line_height);
-        } else {
-            view = view.text_tier(TextTier::Body);
+        if !self.selectable {
+            let mut view = View::new()
+                .rich_text(self.content)
+                .text_color(base_color)
+                .text_overflow(self.overflow)
+                .style(Style::new().pointer_events(false));
+
+            if let Some((base_size, line_height)) = explicit_metrics {
+                view = view.font_size(base_size).line_height(line_height);
+            } else {
+                view = view.text_tier(TextTier::Body);
+            }
+            if let Some(key) = self.key {
+                view = view.key(key);
+            }
+            return view;
         }
 
-        view
+        let plain_text: Rc<str> = Rc::from(self.content.plain_text());
+        let content = self.content;
+        let overflow = self.overflow;
+        let key = self
+            .key
+            .unwrap_or_else(|| crate::widgets::uncontrolled_slot_key("selectable-text", None));
+        let selection_color = explicit_theme.then_some(theme_data.selection_color);
+        let focus_ring =
+            explicit_theme.then(|| (theme_data.focus_ring.clone(), theme_data.focus_ring_color));
+
+        let plain_for_base = Rc::clone(&plain_text);
+        build_selectable_text_view(
+            SelectableTextConfig {
+                key,
+                plain_text,
+                external_state: selection_state,
+                selection_color,
+                focus_ring,
+                on_selection_change,
+                wrap_outer: true,
+                #[cfg(feature = "markdown")]
+                link_hooks: None,
+            },
+            move || {
+                let mut view = View::new()
+                    .rich_text(content.clone())
+                    .text_color(base_color)
+                    .text_overflow(overflow)
+                    .role(Role::StaticText)
+                    .label(plain_for_base.as_ref());
+
+                if let Some((base_size, line_height)) = explicit_metrics {
+                    view = view.font_size(base_size).line_height(line_height);
+                } else {
+                    view = view.text_tier(TextTier::Body);
+                }
+                view
+            },
+        )
     }
 }
 

@@ -169,7 +169,7 @@ thread_local! {
 ))]
 static SYSTEM_CLIPBOARD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn write_clipboard(text: &str) {
+pub(crate) fn write_clipboard(text: &str) {
     FALLBACK_CLIPBOARD.with(|cell| *cell.borrow_mut() = text.to_string());
     #[cfg(all(
         feature = "clipboard",
@@ -183,9 +183,16 @@ fn write_clipboard(text: &str) {
             let _ = clip.set_text(text);
         }
     }
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(clip) = lumina::web::WebClipboard::new() {
+        let owned = text.to_string();
+        wasm_bindgen_futures::spawn_local(async move {
+            let _ = clip.set_text(&owned).await;
+        });
+    }
 }
 
-fn read_clipboard() -> Option<String> {
+pub(crate) fn read_clipboard() -> Option<String> {
     #[cfg(all(
         feature = "clipboard",
         not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))

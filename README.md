@@ -206,9 +206,9 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 |--------|-------------|
 | `text_input` | Single-line editing with IME, selection, clipboard, undo/redo, password masking |
 | `text_area` | Multi-line editing with the same IME and clipboard support |
-| `label` | Text with theme typography; `.scalable()` takes the SDF path |
-| `rich_label` | Mixed-style runs via Lumina's `RichText` |
-| `markdown` *(opt-in `markdown` feature)* | Pure-Rust CommonMark + GFM (`pulldown-cmark`): headings, inline `RichText` + clickable links, lists/tasks, blockquotes & alert callouts, fenced code blocks with Copy button, rules, and tables |
+| `label` | Text with theme typography; `.scalable()` takes the SDF path and `.selectable(true)` enables read-only drag/keyboard selection & clipboard copy |
+| `rich_label` | Mixed-style runs via Lumina's `RichText` with opt-in `.selectable(true)` selection & copy |
+| `markdown` *(opt-in `markdown` feature)* | Pure-Rust CommonMark + GFM (`pulldown-cmark`): headings, inline `RichText` + clickable links, opt-in `.selectable(true)` text selection & copy, lists/tasks, blockquotes & alert callouts, fenced code blocks with Copy button, rules, and tables |
 | `shortcut_label` / `shortcut_overlay` | Platform-aware keyboard shortcut glyphs |
 | `validation` | `ValidationRule` trait and built-in rules for form fields |
 

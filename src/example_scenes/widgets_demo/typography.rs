@@ -1,14 +1,15 @@
 //! Typography section: the theme's type ramp, tier by tier.
 
-use lumina::View;
+use lumina::{RichText, View};
 
 use super::WidgetsDemoState;
 use super::chrome::{colors, note, specimen, specimens};
 use crate::layout::{hstack, label, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
+use crate::widgets::rich_label;
 
 pub(super) fn typography(_state: &WidgetsDemoState) -> View {
-    specimens([ramp_specimen(), presets_specimen()])
+    specimens([ramp_specimen(), presets_specimen(), selectable_specimen()])
 }
 
 /// Every tier in the ambient theme's ramp, largest first, with the resolved
@@ -81,5 +82,36 @@ fn presets_specimen() -> View {
         ])
         .gap(Space::Lg)
         .build(),
+    )
+}
+
+/// Selectable & copyable static text (`Label` and `RichLabel`).
+fn selectable_specimen() -> View {
+    let c = colors();
+    let content = vstack([
+        label(
+            "Drag across this paragraph, double-click a word, or triple-click \
+             to select the entire line — then press Cmd/Ctrl+C to copy.",
+        )
+        .selectable(true)
+        .build(),
+        rich_label(
+            RichText::new()
+                .text("Build digest: ")
+                .bold("sha256:9f86d081884c7d65")
+                .text(" · status ")
+                .colored("verified", c.success),
+        )
+        .selectable(true)
+        .build(),
+    ])
+    .gap(Space::Sm)
+    .build();
+
+    specimen(
+        "Selectable static text",
+        "Opt-in .selectable(true) on Label, RichLabel, and Markdown with zero \
+         state plumbing. Keeps Role::StaticText so mobile taps never summon a keyboard.",
+        content,
     )
 }

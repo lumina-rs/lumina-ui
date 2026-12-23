@@ -519,6 +519,12 @@ pub(crate) fn live_count() -> usize {
     REGISTRY.with(|reg| reg.borrow().components.len())
 }
 
+/// Returns the number of live per-component state stores. Test-only.
+#[cfg(test)]
+pub(crate) fn live_store_count() -> usize {
+    REGISTRY.with(|reg| reg.borrow().stores.len())
+}
+
 /// Clears the registry. Test-only — thread-locals are per-thread but
 /// serial tests reuse the same thread.
 #[cfg(test)]

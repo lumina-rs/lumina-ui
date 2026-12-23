@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Selectable & copyable static text (`Label::selectable`, `RichLabel::selectable`, `Markdown::selectable`, `SelectableTextState`):**
+  - Added zero-boilerplate `.selectable(true)` on `label(...)`, `rich_label(...)` (upgrading its previous pointer-events-only toggle), and `markdown(...)` (headings, paragraphs, blockquotes, lists, code blocks, and table cells), backed by isolated per-view `component()` updates so drag selection patches only the active text leaf without parent rebuilds, survives parent rebuilds with unchanged text, and evicts cleanly on unmount.
+  - Supports I-beam hover cursor (`CursorStyle::Text`, dynamically switching to `CursorStyle::Pointer` over Markdown link spans without breaking link activation on clean clicks), mouse press-drag across single- and wrapped multi-line text via `TextHitCache`, double-click word selection, triple-click line/paragraph selection, `Shift+Click` and `Shift+Arrow`/`Home`/`End` extension, `Cmd/Ctrl+A` select all, `Cmd/Ctrl+C` clipboard copy (desktop via `arboard` and browser via `WebClipboard`), `Escape` to clear selection, blur-to-clear on outside clicks, touch long-press word selection without hijacking touch scrolling or link taps, theme-derived selection highlight color across all themes, and non-editable `Role::StaticText` / `Role::Heading` / `Role::Link` accessibility that never summons a soft keyboard.
+  - Added optional `SelectableTextState` (also available via `StateStore::selectable_text`), `SelectableText<B>` wrapper (preserving `Send + Sync + UnwindSafe + RefUnwindSafe` on `Label` and `RichLabel`), `.key(...)` / `.selection_state(&state)` on `Label` and `RichLabel`, and `.on_selection_change(...)` on `Label`, `RichLabel`, and `Markdown`.
+
 ## [0.3.0] - 2026-12-22
 
 ### Breaking

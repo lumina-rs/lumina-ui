@@ -141,9 +141,19 @@ fn main() {
 
             let md_view = markdown(current_source)
                 .key("showcase-md")
+                .selectable(true)
                 .on_link({
                     let status = status.clone();
                     move |url| status.set(format!("Link clicked: {url}"))
+                })
+                .on_selection_change({
+                    let status = status.clone();
+                    move |sel| {
+                        if let Some(text) = sel {
+                            let chars = text.chars().count();
+                            status.set(format!("Selected {chars} chars — Cmd/Ctrl+C to copy"));
+                        }
+                    }
                 })
                 .on_copy({
                     let status = status.clone();

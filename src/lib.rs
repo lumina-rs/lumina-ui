@@ -245,6 +245,7 @@ pub use widgets::{
     Select, SelectOption, SelectState, select, select_items, select_items_with_state,
     select_option, select_with_state,
 };
+pub use widgets::{SelectableText, SelectableTextState};
 pub use widgets::{ShortcutLabel, ShortcutOverlay, shortcut_label, shortcut_overlay};
 pub use widgets::{
     Skeleton, SkeletonLine, skeleton, skeleton_block, skeleton_circle, skeleton_line,
@@ -660,7 +661,6 @@ pub fn with_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> O
 /// Non-reactive snapshot read of the text geometry cached for `key` on the
 /// last presented frame. Safe to call inside pointer/click handlers without
 /// subscribing to or allocating a reactive revision signal.
-#[cfg(feature = "markdown")]
 pub(crate) fn read_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> Option<R> {
     TEXT_HIT_CACHE.with(|cell| cell.borrow().get(key).map(f))
 }
@@ -1166,6 +1166,8 @@ pub mod prelude {
         ScrollbarGutter,
         ScrollbarState,
         SegmentedControl,
+        SelectableText,
+        SelectableTextState,
         SelectionState,
         SharedTransition,
         ShortcutLabel,

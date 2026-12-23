@@ -24,6 +24,9 @@ use crate::theme::{
 };
 use crate::widgets::focus::focus_on_itself;
 use crate::widgets::icon::icon;
+use crate::widgets::selectable_text::{
+    SelectableLinkHooks, SelectableTextConfig, build_selectable_text_view, copy_text_to_clipboard,
+};
 use crate::widgets::{KeySpace, generate_scoped_key};
 
 use super::parser::{
@@ -90,6 +93,7 @@ pub(crate) struct MarkdownThemeData {
     pub task_unchecked_border: Color,
     pub hover_overlay: Color,
     pub press_overlay: Color,
+    pub selection_color: Color,
     pub focus_ring: FocusRingTheme,
     pub focus_ring_color: Color,
     pub icons: WidgetIcons,
@@ -183,6 +187,10 @@ impl MarkdownThemeData {
             task_unchecked_border: cb.unchecked_border.unwrap_or(colors.border),
             hover_overlay: colors.hover_overlay,
             press_overlay: colors.press_overlay,
+            selection_color: theme
+                .text_input()
+                .selection_color
+                .unwrap_or(colors.selection),
             focus_ring: theme.focus_ring().clone(),
             focus_ring_color: colors.focus_ring,
             icons: theme.widget_icons().unwrap_or_default(),
@@ -221,7 +229,9 @@ pub(crate) struct RenderContext {
     pub on_link: Option<LinkCallback>,
     pub on_copy: Option<CopyCallback>,
     pub on_task_toggle: Option<TaskToggleCallback>,
+    pub on_selection_change: Option<Rc<dyn Fn(Option<&str>)>>,
     pub show_copy_button: bool,
+    pub selectable: bool,
     pub key_prefix: Option<String>,
     pub next_local_id: Cell<usize>,
 }
@@ -452,19 +462,56 @@ fn render_code_block(language: Option<&str>, code: &str, ctx: &RenderContext) ->
         children.push(View::new().style(header_style).children(header_children));
     }
 
-    let code_view = View::new()
-        .text(code)
-        .typography(td.code_metrics)
-        .font_family(&td.code_font_family)
-        .text_color(td.text)
-        .text_overflow(TextOverflow::Wrap { max_lines: None })
-        .style(
-            Style::new()
-                .width_percent(100.0)
-                .padding(Space::Px(td.code_block_padding)),
+    let code_view = if ctx.selectable && !code.is_empty() {
+        let code_key = ctx.next_key("code-text");
+        let code_rc: Rc<str> = Rc::from(code);
+        let code_for_base = Rc::clone(&code_rc);
+        let code_metrics = td.code_metrics;
+        let code_font = td.code_font_family.clone();
+        let text_color = td.text;
+        let code_padding = td.code_block_padding;
+        build_selectable_text_view(
+            SelectableTextConfig {
+                key: code_key,
+                plain_text: code_rc,
+                external_state: None,
+                selection_color: Some(td.selection_color),
+                focus_ring: Some((td.focus_ring.clone(), td.focus_ring_color)),
+                on_selection_change: ctx.on_selection_change.clone(),
+                wrap_outer: false,
+                link_hooks: None,
+            },
+            move || {
+                View::new()
+                    .text(code_for_base.as_ref())
+                    .typography(code_metrics)
+                    .font_family(&code_font)
+                    .text_color(text_color)
+                    .text_overflow(TextOverflow::Wrap { max_lines: None })
+                    .style(
+                        Style::new()
+                            .width_percent(100.0)
+                            .padding(Space::Px(code_padding)),
+                    )
+                    .role(Role::StaticText)
+                    .label(code_for_base.as_ref())
+            },
         )
-        .role(Role::StaticText)
-        .label(code);
+    } else {
+        View::new()
+            .text(code)
+            .typography(td.code_metrics)
+            .font_family(&td.code_font_family)
+            .text_color(td.text)
+            .text_overflow(TextOverflow::Wrap { max_lines: None })
+            .style(
+                Style::new()
+                    .width_percent(100.0)
+                    .padding(Space::Px(td.code_block_padding)),
+            )
+            .role(Role::StaticText)
+            .label(code)
+    };
     children.push(code_view);
 
     let block_label = match language {
@@ -567,18 +614,7 @@ fn render_copy_button(code: &str, ctx: &RenderContext) -> View {
 }
 
 fn copy_code_to_clipboard(text: &str) {
-    #[cfg(all(
-        feature = "clipboard",
-        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-    ))]
-    if let Ok(mut clip) = lumina::Clipboard::new() {
-        let _ = clip.set_text(text);
-    }
-    #[cfg(not(all(
-        feature = "clipboard",
-        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-    )))]
-    let _ = text;
+    copy_text_to_clipboard(text);
 }
 
 fn render_list(
@@ -928,6 +964,152 @@ fn render_inline_view(
         && run.links[0].range.start == 0
         && run.links[0].range.end == run.plain_text.len();
 
+    let effective_role = if whole_run_is_single_link && matches!(role, Role::StaticText) {
+        Role::Link
+    } else {
+        role
+    };
+
+    if ctx.selectable {
+        let text_key = if has_interactive_links {
+            ctx.next_key("link-text")
+        } else {
+            ctx.next_key("sel-text")
+        };
+        let plain_text: Rc<str> = Rc::from(run.plain_text.as_str());
+        let plain_len = plain_text.len();
+
+        let link_hooks = if has_interactive_links && let Some(on_link) = ctx.on_link.clone() {
+            let links: Rc<[LinkTarget]> = Rc::from(run.links.as_slice());
+            let active_link = Rc::new(Cell::new(0usize));
+
+            let hit_test_link: Rc<dyn Fn(&TextHitCache, f32, f32) -> Option<usize>> = {
+                let links = Rc::clone(&links);
+                Rc::new(move |cache, x, y| hit_test_link_in_cache(cache, &links, x, y))
+            };
+
+            let on_click_link: Rc<dyn Fn(&lumina::PointerEvent) -> EventResult> = {
+                let text_key = text_key.clone();
+                let links = Rc::clone(&links);
+                let on_link = Rc::clone(&on_link);
+                Rc::new(move |event| {
+                    let hit = crate::read_text_geometry(&text_key, |cache| {
+                        hit_test_link_in_cache(cache, &links, event.x, event.y)
+                    })
+                    .flatten();
+
+                    if let Some(idx) = hit
+                        && let Some(target) = links.get(idx)
+                    {
+                        on_link(&target.url);
+                        return EventResult::Consume;
+                    }
+
+                    let has_cache = crate::read_text_geometry(&text_key, |_| ()).is_some();
+                    if !has_cache
+                        && links.len() == 1
+                        && links[0].range.start == 0
+                        && links[0].range.end == plain_len
+                    {
+                        on_link(&links[0].url);
+                        return EventResult::Consume;
+                    }
+
+                    EventResult::Propagate
+                })
+            };
+
+            let on_key_link: Rc<dyn Fn(&lumina::KeyEvent) -> EventResult> = {
+                let links = Rc::clone(&links);
+                let on_link = Rc::clone(&on_link);
+                let active_link = Rc::clone(&active_link);
+                Rc::new(move |event| {
+                    if links.is_empty() {
+                        return EventResult::Propagate;
+                    }
+                    let is_rtl = crate::current_direction().is_rtl();
+                    match event.key() {
+                        Some(Key::Enter | Key::Space) => {
+                            let idx = active_link.get().min(links.len().saturating_sub(1));
+                            if let Some(target) = links.get(idx) {
+                                on_link(&target.url);
+                                return EventResult::Consume;
+                            }
+                            EventResult::Propagate
+                        }
+                        Some(Key::Right) if links.len() > 1 => {
+                            let cur = active_link.get();
+                            let next = if is_rtl {
+                                cur.checked_sub(1).unwrap_or(links.len() - 1)
+                            } else {
+                                (cur + 1) % links.len()
+                            };
+                            active_link.set(next);
+                            EventResult::Consume
+                        }
+                        Some(Key::Left) if links.len() > 1 => {
+                            let cur = active_link.get();
+                            let next = if is_rtl {
+                                (cur + 1) % links.len()
+                            } else {
+                                cur.checked_sub(1).unwrap_or(links.len() - 1)
+                            };
+                            active_link.set(next);
+                            EventResult::Consume
+                        }
+                        _ => EventResult::Propagate,
+                    }
+                })
+            };
+
+            Some(SelectableLinkHooks {
+                whole_run_is_link: whole_run_is_single_link,
+                hit_test_link,
+                on_click_link,
+                on_key_link,
+            })
+        } else {
+            None
+        };
+
+        let single_link_url = if has_interactive_links && run.links.len() == 1 {
+            Some(run.links[0].url.clone())
+        } else {
+            None
+        };
+        let plain_for_base = Rc::clone(&plain_text);
+
+        return build_selectable_text_view(
+            SelectableTextConfig {
+                key: text_key,
+                plain_text,
+                external_state: None,
+                selection_color: Some(td.selection_color),
+                focus_ring: Some((td.focus_ring.clone(), td.focus_ring_color)),
+                on_selection_change: ctx.on_selection_change.clone(),
+                wrap_outer: false,
+                link_hooks,
+            },
+            move || {
+                let mut view = View::new()
+                    .rich_text(rich.clone())
+                    .typography(metrics)
+                    .text_color(base_color)
+                    .text_overflow(TextOverflow::Wrap { max_lines: None })
+                    .style(Style::new().width_percent(100.0).min_width(0.0))
+                    .role(effective_role)
+                    .label(plain_for_base.as_ref());
+                if let Some(a) = align {
+                    view = view.text_align(a);
+                }
+                if let Some(ref url) = single_link_url {
+                    view = view.a11y_description(url.clone());
+                }
+                view
+            },
+        );
+    }
+
     let mut style = Style::new().width_percent(100.0).min_width(0.0);
     if has_interactive_links {
         style = style.pointer_events(true);
@@ -937,12 +1119,6 @@ fn render_inline_view(
     } else {
         style = style.pointer_events(false);
     }
-
-    let effective_role = if whole_run_is_single_link && matches!(role, Role::StaticText) {
-        Role::Link
-    } else {
-        role
-    };
 
     let mut view = View::new()
         .rich_text(rich)

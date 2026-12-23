@@ -699,7 +699,7 @@ pub(crate) fn handle_text_ime(
 
 /// Computes the combined selection range when extending a line-anchored drag
 /// (`anchor_line`) to the line under `current_offset`.
-fn extend_line_drag(
+pub(crate) fn extend_line_drag(
     text: &str,
     anchor_line: (usize, usize),
     current_offset: usize,
