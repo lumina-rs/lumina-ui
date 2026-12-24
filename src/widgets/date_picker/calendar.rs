@@ -20,7 +20,7 @@ use crate::widgets::icon::icon;
 use super::{CalendarLocale, CivilDate, DateRange, Weekday, YearMonth};
 
 /// Number of years shown per page in [`CalendarView::Years`].
-const YEARS_PER_PAGE: i32 = 12;
+pub(super) const YEARS_PER_PAGE: i32 = 12;
 
 /// Active navigation view inside a [`Calendar`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,6 +57,10 @@ pub struct CalendarState {
     hovered: Signal<Option<CivilDate>>,
     /// Currently displayed month and year.
     viewing: Signal<YearMonth>,
+    /// Exact civil date inside the currently viewed month (supports
+    /// non-Gregorian month boundaries that do not align with Gregorian months).
+    #[cfg(feature = "i18n")]
+    viewing_anchor: Signal<CivilDate>,
     /// Date holding roving keyboard focus (`tab_index == 0`) inside the grid.
     focused_date: Signal<CivilDate>,
     /// Active drill-down view (`Days` / `Months` / `Years`).
@@ -76,6 +80,8 @@ impl CalendarState {
             range_end: Signal::new(None),
             hovered: Signal::new(None),
             viewing: Signal::new(anchor.year_month()),
+            #[cfg(feature = "i18n")]
+            viewing_anchor: Signal::new(anchor),
             focused_date: Signal::new(anchor),
             view: Signal::new(CalendarView::Days),
         }
@@ -90,6 +96,8 @@ impl CalendarState {
             range_end: Signal::new(None),
             hovered: Signal::new(None),
             viewing: Signal::new(month),
+            #[cfg(feature = "i18n")]
+            viewing_anchor: Signal::new(anchor),
             focused_date: Signal::new(anchor),
             view: Signal::new(CalendarView::Days),
         }
@@ -113,6 +121,8 @@ impl CalendarState {
             range_end: Signal::new(norm_end),
             hovered: Signal::new(None),
             viewing: Signal::new(anchor.year_month()),
+            #[cfg(feature = "i18n")]
+            viewing_anchor: Signal::new(anchor),
             focused_date: Signal::new(anchor),
             view: Signal::new(CalendarView::Days),
         }
@@ -149,6 +159,8 @@ impl CalendarState {
         }
         if let Some(d) = date {
             self.viewing.set(d.year_month());
+            #[cfg(feature = "i18n")]
+            self.viewing_anchor.set(d);
             self.focused_date.set(d);
         }
     }
@@ -201,6 +213,8 @@ impl CalendarState {
                 self.range_end.set(Some(r.end()));
                 self.hovered.set(None);
                 self.viewing.set(r.start().year_month());
+                #[cfg(feature = "i18n")]
+                self.viewing_anchor.set(r.start());
                 self.focused_date.set(r.start());
             }
             None => {
@@ -236,12 +250,33 @@ impl CalendarState {
     /// Sets the displayed [`YearMonth`] and clamps roving focus into it.
     pub fn set_viewing(&self, month: YearMonth) {
         self.viewing.set(month);
+        #[cfg(feature = "i18n")]
+        self.viewing_anchor.set(month.first_day());
         let current_focus = self.focused_date.get_untracked();
         if current_focus.year_month() != month {
             let clamped_day = current_focus.day().min(month.days_in_month());
             if let Some(d) = CivilDate::new(month.year(), month.month(), clamped_day) {
                 self.focused_date.set(d);
             }
+        }
+    }
+
+    #[cfg(feature = "i18n")]
+    pub(crate) fn viewing_anchor_untracked(&self) -> CivilDate {
+        self.viewing_anchor.get_untracked()
+    }
+
+    #[cfg(feature = "i18n")]
+    pub(crate) fn set_viewing_anchor(
+        &self,
+        anchor: CivilDate,
+        calendar: crate::i18n::CalendarSystem,
+    ) {
+        self.viewing_anchor.set(anchor);
+        self.viewing.set(anchor.year_month());
+        let current_focus = self.focused_date.get_untracked();
+        if !crate::i18n::calendar_ops::same_calendar_month(current_focus, anchor, calendar) {
+            self.focused_date.set(anchor);
         }
     }
 
@@ -264,6 +299,8 @@ impl CalendarState {
     /// `date` lies outside it.
     pub fn set_focused_date(&self, date: CivilDate) {
         self.focused_date.set(date);
+        #[cfg(feature = "i18n")]
+        self.viewing_anchor.set(date);
         if self.viewing.get_untracked() != date.year_month() {
             self.viewing.set(date.year_month());
         }
@@ -273,6 +310,8 @@ impl CalendarState {
     /// the selection.
     pub fn jump_to(&self, date: CivilDate) {
         self.viewing.set(date.year_month());
+        #[cfg(feature = "i18n")]
+        self.viewing_anchor.set(date);
         self.focused_date.set(date);
         self.view.set(CalendarView::Days);
     }
@@ -281,6 +320,8 @@ impl CalendarState {
     /// resulting single-date or completed range change for callbacks.
     pub(crate) fn activate_date(&self, date: CivilDate) -> (Option<CivilDate>, Option<DateRange>) {
         self.focused_date.set(date);
+        #[cfg(feature = "i18n")]
+        self.viewing_anchor.set(date);
         if self.viewing.get_untracked() != date.year_month() {
             self.viewing.set(date.year_month());
         }
@@ -315,36 +356,36 @@ impl CalendarState {
 /// Resolved theme snapshot for a [`Calendar`] build.
 #[derive(Clone)]
 pub(crate) struct CalendarStyle {
-    header_font: TextMetrics,
-    weekday_font: TextMetrics,
-    day_font: TextMetrics,
-    cell_size: f32,
-    cell_gap: f32,
-    cell_radius: f32,
-    container_padding: f32,
-    container_radius: f32,
-    section_gap: f32,
-    background: Color,
-    border_color: Color,
-    border_width: f32,
-    text: Color,
-    weekday_color: Color,
-    outside_month_text: Color,
-    selected_bg: Color,
-    selected_text: Color,
-    range_bg: Color,
-    range_text: Color,
-    today_border: Color,
-    hover_bg: Color,
-    divider_color: Color,
-    accent: Color,
-    disabled_opacity: f32,
-    range_style: CalendarRangeStyle,
-    focus_style: FocusIndicatorStyle,
-    focus_width: f32,
-    focus_offset: f32,
-    focus_color: Color,
-    icons: WidgetIcons,
+    pub(super) header_font: TextMetrics,
+    pub(super) weekday_font: TextMetrics,
+    pub(super) day_font: TextMetrics,
+    pub(super) cell_size: f32,
+    pub(super) cell_gap: f32,
+    pub(super) cell_radius: f32,
+    pub(super) container_padding: f32,
+    pub(super) container_radius: f32,
+    pub(super) section_gap: f32,
+    pub(super) background: Color,
+    pub(super) border_color: Color,
+    pub(super) border_width: f32,
+    pub(super) text: Color,
+    pub(super) weekday_color: Color,
+    pub(super) outside_month_text: Color,
+    pub(super) selected_bg: Color,
+    pub(super) selected_text: Color,
+    pub(super) range_bg: Color,
+    pub(super) range_text: Color,
+    pub(super) today_border: Color,
+    pub(super) hover_bg: Color,
+    pub(super) divider_color: Color,
+    pub(super) accent: Color,
+    pub(super) disabled_opacity: f32,
+    pub(super) range_style: CalendarRangeStyle,
+    pub(super) focus_style: FocusIndicatorStyle,
+    pub(super) focus_width: f32,
+    pub(super) focus_offset: f32,
+    pub(super) focus_color: Color,
+    pub(super) icons: WidgetIcons,
 }
 
 impl CalendarStyle {
@@ -415,7 +456,7 @@ impl CalendarStyle {
         }
     }
 
-    fn grid_width(&self) -> f32 {
+    pub(super) fn grid_width(&self) -> f32 {
         self.cell_size * 7.0 + self.cell_gap * 6.0
     }
 }
@@ -475,6 +516,21 @@ impl DateConstraints {
         }
         false
     }
+
+    #[cfg(feature = "i18n")]
+    pub(crate) fn is_span_out_of_bounds(&self, first_day: CivilDate, last_day: CivilDate) -> bool {
+        if let Some(min) = self.min_date
+            && last_day < min
+        {
+            return true;
+        }
+        if let Some(max) = self.max_date
+            && first_day > max
+        {
+            return true;
+        }
+        false
+    }
 }
 
 /// Creates an inline calendar widget bound to persistent [`CalendarState`].
@@ -490,6 +546,9 @@ pub struct Calendar {
     constraints: DateConstraints,
     today: Option<CivilDate>,
     locale: CalendarLocale,
+    locale_explicit: bool,
+    #[cfg(feature = "i18n")]
+    calendar_system: Option<crate::i18n::CalendarSystem>,
     show_today: bool,
     show_clear: bool,
     framed: bool,
@@ -513,6 +572,9 @@ impl Calendar {
             },
             today: None,
             locale: CalendarLocale::default(),
+            locale_explicit: false,
+            #[cfg(feature = "i18n")]
+            calendar_system: None,
             show_today: false,
             show_clear: false,
             framed: true,
@@ -565,6 +627,7 @@ impl Calendar {
     /// Sets custom month/weekday names, button labels, and week start.
     pub fn locale(mut self, locale: CalendarLocale) -> Self {
         self.locale = locale;
+        self.locale_explicit = true;
         self
     }
 
@@ -572,6 +635,18 @@ impl Calendar {
     /// `locale.week_start`).
     pub fn week_start(mut self, weekday: Weekday) -> Self {
         self.locale.week_start = weekday;
+        self
+    }
+
+    /// Sets the [`CalendarSystem`](crate::i18n::CalendarSystem) rendered by
+    /// this calendar (for example Japanese, Hebrew, Persian, Hijri, Buddhist,
+    /// Chinese, or Ethiopian).
+    ///
+    /// The selected date always stays a [`CivilDate`], so switching calendars
+    /// at runtime preserves the exact selected day without data loss.
+    #[cfg(feature = "i18n")]
+    pub fn calendar_system(mut self, calendar: crate::i18n::CalendarSystem) -> Self {
+        self.calendar_system = Some(calendar);
         self
     }
 
@@ -655,10 +730,30 @@ impl Calendar {
         let today = self.today.unwrap_or_else(CivilDate::today_utc);
         let is_rtl = crate::current_direction().is_rtl();
 
+        #[cfg(feature = "i18n")]
+        {
+            if !self.locale_explicit {
+                if let Some(amb) = crate::i18n::active_locale_opt() {
+                    self.locale = crate::i18n::calendar_ops::build_calendar_locale(
+                        &amb,
+                        self.calendar_system,
+                    );
+                } else if let Some(cal_sys) = self.calendar_system {
+                    let loc = crate::i18n::current_locale();
+                    self.locale =
+                        crate::i18n::calendar_ops::build_calendar_locale(&loc, Some(cal_sys));
+                }
+            } else if let Some(cal_sys) = self.calendar_system {
+                self.locale = self.locale.with_calendar(cal_sys);
+            }
+        }
+
         // Reactive reads so view switches, month steps, selection, and roving
         // focus rebuild the calendar subtree automatically.
         let view_mode = self.state.view.get();
         let viewing = self.state.viewing.get();
+        #[cfg(feature = "i18n")]
+        let viewing_anchor = self.state.viewing_anchor.get();
         let selected = self.state.selected.get();
         let range_end = self.state.range_end.get();
         let hovered = if self.state.is_range_mode() {
@@ -669,6 +764,20 @@ impl Calendar {
         let focused_date = self.state.focused_date.get();
 
         let grid_width = cs.grid_width();
+        #[cfg(feature = "i18n")]
+        let header = if let Some(ref i18n_loc) = self.locale.i18n_locale {
+            self.build_localized_header(
+                &cal_key,
+                &cs,
+                view_mode,
+                viewing_anchor,
+                i18n_loc,
+                self.locale.calendar_system,
+            )
+        } else {
+            self.build_header(&cal_key, &cs, view_mode, viewing)
+        };
+        #[cfg(not(feature = "i18n"))]
         let header = self.build_header(&cal_key, &cs, view_mode, viewing);
 
         let (body, active_cell_key) = match view_mode {
@@ -676,6 +785,8 @@ impl Calendar {
                 &cal_key,
                 &cs,
                 viewing,
+                #[cfg(feature = "i18n")]
+                viewing_anchor,
                 selected,
                 range_end,
                 hovered,
@@ -684,9 +795,43 @@ impl Calendar {
                 is_rtl,
             ),
             CalendarView::Months => {
+                #[cfg(feature = "i18n")]
+                if let Some(ref i18n_loc) = self.locale.i18n_locale {
+                    super::localized_calendar::build_localized_months_view(
+                        &self.state,
+                        &self.constraints,
+                        self.disabled,
+                        &cal_key,
+                        &cs,
+                        viewing_anchor,
+                        i18n_loc,
+                        self.locale.calendar_system,
+                        is_rtl,
+                    )
+                } else {
+                    self.build_months_view(&cal_key, &cs, viewing, focused_date, is_rtl)
+                }
+                #[cfg(not(feature = "i18n"))]
                 self.build_months_view(&cal_key, &cs, viewing, focused_date, is_rtl)
             }
             CalendarView::Years => {
+                #[cfg(feature = "i18n")]
+                if let Some(ref i18n_loc) = self.locale.i18n_locale {
+                    super::localized_calendar::build_localized_years_view(
+                        &self.state,
+                        &self.constraints,
+                        self.disabled,
+                        &cal_key,
+                        &cs,
+                        viewing_anchor,
+                        i18n_loc,
+                        self.locale.calendar_system,
+                        is_rtl,
+                    )
+                } else {
+                    self.build_years_view(&cal_key, &cs, viewing, focused_date, is_rtl)
+                }
+                #[cfg(not(feature = "i18n"))]
                 self.build_years_view(&cal_key, &cs, viewing, focused_date, is_rtl)
             }
         };
@@ -738,6 +883,221 @@ impl Calendar {
             .label(self.label.as_deref().unwrap_or("Calendar"))
             .a11y_disabled(self.disabled)
             .children(sections)
+    }
+
+    #[cfg(feature = "i18n")]
+    fn build_localized_header(
+        &self,
+        cal_key: &str,
+        cs: &CalendarStyle,
+        view_mode: CalendarView,
+        anchor: CivilDate,
+        locale: &crate::i18n::LocaleTag,
+        calendar: crate::i18n::CalendarSystem,
+    ) -> View {
+        use crate::i18n::calendar_ops::{
+            last_day_of_month, localized_year_slots, step_calendar_month, step_calendar_year,
+            year_bounds,
+        };
+        let formatter = crate::i18n::formatter_for_locale(locale);
+
+        let (title_text, prev_label, next_label, prev_disabled, next_disabled) = match view_mode {
+            CalendarView::Days => {
+                let prev = step_calendar_month(anchor, calendar, -1);
+                let next = step_calendar_month(anchor, calendar, 1);
+                (
+                    formatter.format_month_year(anchor, calendar),
+                    self.locale.prev_month_label.clone(),
+                    self.locale.next_month_label.clone(),
+                    self.disabled
+                        || prev.is_none_or(|d| {
+                            self.constraints
+                                .is_span_out_of_bounds(d, last_day_of_month(d, calendar))
+                        }),
+                    self.disabled
+                        || next.is_none_or(|d| {
+                            self.constraints
+                                .is_span_out_of_bounds(d, last_day_of_month(d, calendar))
+                        }),
+                )
+            }
+            CalendarView::Months => {
+                let prev = step_calendar_year(anchor, calendar, -1);
+                let next = step_calendar_year(anchor, calendar, 1);
+                (
+                    formatter.format_year(anchor, calendar),
+                    self.locale.prev_year_label.clone(),
+                    self.locale.next_year_label.clone(),
+                    self.disabled
+                        || prev.is_none_or(|d| {
+                            let (first, last) = year_bounds(d, calendar);
+                            self.constraints.is_span_out_of_bounds(first, last)
+                        }),
+                    self.disabled
+                        || next.is_none_or(|d| {
+                            let (first, last) = year_bounds(d, calendar);
+                            self.constraints.is_span_out_of_bounds(first, last)
+                        }),
+                )
+            }
+            CalendarView::Years => {
+                let (slots, range_header) =
+                    localized_year_slots(anchor, locale, calendar, YEARS_PER_PAGE);
+                let prev_blocked = slots.first().is_some_and(|first| {
+                    self.constraints
+                        .min_date
+                        .is_some_and(|m| first.first_day <= m)
+                });
+                let next_blocked = slots.last().is_some_and(|last| {
+                    self.constraints
+                        .max_date
+                        .is_some_and(|m| last.last_day >= m)
+                });
+                (
+                    range_header,
+                    self.locale.prev_years_label.clone(),
+                    self.locale.next_years_label.clone(),
+                    self.disabled || prev_blocked,
+                    self.disabled || next_blocked,
+                )
+            }
+        };
+
+        let nav_size = cs.cell_size;
+        let icon_size = (cs.day_font.size * 1.05).round();
+
+        let prev_btn = self.nav_button(
+            format!("{cal_key}-prev"),
+            cs,
+            nav_size,
+            icon_size,
+            cs.icons.chevron_left,
+            &prev_label,
+            prev_disabled,
+            {
+                let state = self.state.clone();
+                move || match view_mode {
+                    CalendarView::Days => {
+                        if let Some(prev) = step_calendar_month(anchor, calendar, -1) {
+                            state.set_viewing_anchor(prev, calendar);
+                        }
+                    }
+                    CalendarView::Months => {
+                        if let Some(prev) = step_calendar_year(anchor, calendar, -1) {
+                            state.set_viewing_anchor(prev, calendar);
+                        }
+                    }
+                    CalendarView::Years => {
+                        if let Some(prev) = step_calendar_year(anchor, calendar, -YEARS_PER_PAGE) {
+                            state.set_viewing_anchor(prev, calendar);
+                        }
+                    }
+                }
+            },
+        );
+
+        let next_btn = self.nav_button(
+            format!("{cal_key}-next"),
+            cs,
+            nav_size,
+            icon_size,
+            cs.icons.chevron_right,
+            &next_label,
+            next_disabled,
+            {
+                let state = self.state.clone();
+                move || match view_mode {
+                    CalendarView::Days => {
+                        if let Some(next) = step_calendar_month(anchor, calendar, 1) {
+                            state.set_viewing_anchor(next, calendar);
+                        }
+                    }
+                    CalendarView::Months => {
+                        if let Some(next) = step_calendar_year(anchor, calendar, 1) {
+                            state.set_viewing_anchor(next, calendar);
+                        }
+                    }
+                    CalendarView::Years => {
+                        if let Some(next) = step_calendar_year(anchor, calendar, YEARS_PER_PAGE) {
+                            state.set_viewing_anchor(next, calendar);
+                        }
+                    }
+                }
+            },
+        );
+
+        let title_style = Style::new()
+            .height(nav_size)
+            .flex_grow(1.0)
+            .min_width(0.0)
+            .center()
+            .padding_inline_start(Space::Px(cs.section_gap))
+            .padding_inline_end(Space::Px(cs.section_gap))
+            .corner_radius(Radius::Px(cs.cell_radius))
+            .cursor(if self.disabled {
+                CursorStyle::Default
+            } else {
+                CursorStyle::Pointer
+            });
+
+        let title_label = View::new()
+            .text(&title_text)
+            .typography(cs.header_font)
+            .text_weight(FontWeight::SemiBold)
+            .text_color(cs.text)
+            .text_align(TextAlign::Center)
+            .style(Style::new().pointer_events(false))
+            .a11y_hidden(true);
+
+        let mut title_btn = View::new()
+            .key(format!("{cal_key}-title"))
+            .style(title_style)
+            .role(Role::Button)
+            .label(&title_text)
+            .live(Live::Polite)
+            .a11y_disabled(self.disabled)
+            .child(title_label);
+
+        if !self.disabled {
+            let state = self.state.clone();
+            let toggle_view = move || {
+                let next = match state.view.get_untracked() {
+                    CalendarView::Days => CalendarView::Months,
+                    CalendarView::Months => CalendarView::Years,
+                    CalendarView::Years => CalendarView::Days,
+                };
+                state.view.set(next);
+            };
+            let toggle_key = toggle_view.clone();
+            title_btn = focus_on_itself(
+                title_btn
+                    .focusable(true)
+                    .tab_index(0)
+                    .hover_style(StyleOverride::new().background(cs.hover_bg)),
+                cs.focus_style,
+                cs.focus_width,
+                cs.focus_color,
+                cs.focus_offset,
+            )
+            .on_click(toggle_view)
+            .on_key_down(move |e: &KeyEvent| match e.key() {
+                Some(Key::Enter) | Some(Key::Space) => {
+                    toggle_key();
+                    EventResult::Consume
+                }
+                _ => EventResult::Propagate,
+            });
+        }
+
+        View::new()
+            .style(
+                Style::new()
+                    .row()
+                    .align(AlignItems::Center)
+                    .justify(JustifyContent::SpaceBetween)
+                    .gap(Space::Px(cs.cell_gap)),
+            )
+            .children(vec![prev_btn, title_btn, next_btn])
     }
 
     fn build_header(
@@ -1018,6 +1378,7 @@ impl Calendar {
         cal_key: &str,
         cs: &CalendarStyle,
         viewing: YearMonth,
+        #[cfg(feature = "i18n")] viewing_anchor: CivilDate,
         selected: Option<CivilDate>,
         range_end: Option<CivilDate>,
         hovered: Option<CivilDate>,
@@ -1025,7 +1386,40 @@ impl Calendar {
         today: CivilDate,
         is_rtl: bool,
     ) -> (View, String) {
-        let days = viewing.month_grid(self.locale.week_start);
+        let grid_days: [(CivilDate, bool, String); 42] = {
+            #[cfg(feature = "i18n")]
+            if let Some(ref i18n_loc) = self.locale.i18n_locale {
+                let cal_sys = self.locale.calendar_system;
+                let cells = crate::i18n::calendar_ops::localized_month_grid(
+                    viewing_anchor,
+                    cal_sys,
+                    self.locale.week_start,
+                );
+                let fmt = crate::i18n::formatter_for_locale(i18n_loc);
+                std::array::from_fn(|i| {
+                    let c = cells[i];
+                    (
+                        c.date,
+                        c.in_current_month,
+                        fmt.format_day_number(c.local_day),
+                    )
+                })
+            } else {
+                let raw = viewing.month_grid(self.locale.week_start);
+                std::array::from_fn(|i| {
+                    let d = raw[i];
+                    (d, d.year_month() == viewing, format!("{}", d.day()))
+                })
+            }
+            #[cfg(not(feature = "i18n"))]
+            {
+                let raw = viewing.month_grid(self.locale.week_start);
+                std::array::from_fn(|i| {
+                    let d = raw[i];
+                    (d, d.year_month() == viewing, format!("{}", d.day()))
+                })
+            }
+        };
 
         // Compute active highlight span in range mode (either completed range
         // or live hover preview between anchor and hovered date).
@@ -1040,10 +1434,10 @@ impl Calendar {
         };
 
         // Determine which grid index holds roving tab_index(0).
-        let roving_idx = days
+        let roving_idx = grid_days
             .iter()
-            .position(|&d| d == focused_date)
-            .or_else(|| days.iter().position(|&d| d.year_month() == viewing))
+            .position(|(d, _, _)| *d == focused_date)
+            .or_else(|| grid_days.iter().position(|(_, in_m, _)| *in_m))
             .unwrap_or(0);
         let active_cell_key = format!("{cal_key}-cell-day-{roving_idx}");
 
@@ -1093,8 +1487,7 @@ impl Calendar {
             let mut week_cells = Vec::with_capacity(7);
             for col in 0..7usize {
                 let idx = week * 7 + col;
-                let date = days[idx];
-                let in_month = date.year_month() == viewing;
+                let (date, in_month, ref day_label) = grid_days[idx];
                 let is_today = date == today;
                 let cell_disabled = self.disabled || self.constraints.is_disabled(date);
 
@@ -1164,7 +1557,7 @@ impl Calendar {
                 };
 
                 let day_text = View::new()
-                    .text(format!("{}", date.day()))
+                    .text(day_label)
                     .typography(cs.day_font)
                     .text_weight(weight)
                     .font_features(lumina::FontFeatures::new().tabular_figures())
@@ -1241,6 +1634,12 @@ impl Calendar {
                     let on_range_change = self.on_range_change.clone();
                     let constraints = self.constraints.clone();
                     let week_start = self.locale.week_start;
+                    #[cfg(feature = "i18n")]
+                    let i18n_cal = self
+                        .locale
+                        .i18n_locale
+                        .as_ref()
+                        .map(|_| self.locale.calendar_system);
                     cell = cell.on_key_down(move |event: &KeyEvent| {
                         let KeyEvent::Down { key, modifiers, .. } = event else {
                             return EventResult::Propagate;
@@ -1260,6 +1659,23 @@ impl Calendar {
                                 cur.add_days(forward)
                             }
                             Key::PageUp => {
+                                #[cfg(feature = "i18n")]
+                                if let Some(cal_sys) = i18n_cal {
+                                    if modifiers.shift {
+                                        crate::i18n::calendar_ops::step_calendar_year(
+                                            cur, cal_sys, -1,
+                                        )
+                                    } else {
+                                        crate::i18n::calendar_ops::step_calendar_month(
+                                            cur, cal_sys, -1,
+                                        )
+                                    }
+                                } else if modifiers.shift {
+                                    cur.add_years(-1)
+                                } else {
+                                    cur.add_months(-1)
+                                }
+                                #[cfg(not(feature = "i18n"))]
                                 if modifiers.shift {
                                     cur.add_years(-1)
                                 } else {
@@ -1267,6 +1683,23 @@ impl Calendar {
                                 }
                             }
                             Key::PageDown => {
+                                #[cfg(feature = "i18n")]
+                                if let Some(cal_sys) = i18n_cal {
+                                    if modifiers.shift {
+                                        crate::i18n::calendar_ops::step_calendar_year(
+                                            cur, cal_sys, 1,
+                                        )
+                                    } else {
+                                        crate::i18n::calendar_ops::step_calendar_month(
+                                            cur, cal_sys, 1,
+                                        )
+                                    }
+                                } else if modifiers.shift {
+                                    cur.add_years(1)
+                                } else {
+                                    cur.add_months(1)
+                                }
+                                #[cfg(not(feature = "i18n"))]
                                 if modifiers.shift {
                                     cur.add_years(1)
                                 } else {
@@ -1398,14 +1831,28 @@ impl Calendar {
             );
         }
 
-        let grid = View::new()
-            .style(Style::new().column().gap(Space::Px(cs.cell_gap)))
-            .role(Role::Table)
-            .label(format!(
+        #[cfg(feature = "i18n")]
+        let table_label = if let Some(ref i18n_loc) = self.locale.i18n_locale {
+            crate::i18n::formatter_for_locale(i18n_loc)
+                .format_month_year(viewing_anchor, self.locale.calendar_system)
+        } else {
+            format!(
                 "{} {}",
                 self.locale.month_name(viewing.month()),
                 viewing.year()
-            ))
+            )
+        };
+        #[cfg(not(feature = "i18n"))]
+        let table_label = format!(
+            "{} {}",
+            self.locale.month_name(viewing.month()),
+            viewing.year()
+        );
+
+        let grid = View::new()
+            .style(Style::new().column().gap(Space::Px(cs.cell_gap)))
+            .role(Role::Table)
+            .label(table_label)
             .children(rows);
 
         (grid, active_cell_key)

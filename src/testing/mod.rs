@@ -79,6 +79,10 @@ pub struct TestConfig {
     preferences: SystemPreferences,
     scroll: bool,
     direction: Option<Direction>,
+    #[cfg(feature = "i18n")]
+    locale: Option<crate::i18n::LocaleTag>,
+    #[cfg(feature = "i18n")]
+    catalog: Option<std::sync::Arc<dyn crate::i18n::MessageCatalog>>,
     install_task_spawner: bool,
     #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
     gpu: bool,
@@ -117,6 +121,10 @@ impl TestConfig {
             preferences: SystemPreferences::default(),
             scroll: false,
             direction: None,
+            #[cfg(feature = "i18n")]
+            locale: None,
+            #[cfg(feature = "i18n")]
+            catalog: None,
             install_task_spawner: true,
             #[cfg(all(feature = "test-harness-gpu", not(target_arch = "wasm32")))]
             gpu: false,
@@ -160,6 +168,34 @@ impl TestConfig {
     /// Sets the root layout [`Direction`] (`Ltr` or `Rtl`).
     pub fn direction(mut self, direction: Direction) -> Self {
         self.direction = Some(direction);
+        self
+    }
+
+    /// Sets the initial BCP-47 locale for this test harness.
+    ///
+    /// Restored automatically when the [`TestHarness`] is dropped so parallel
+    /// tests never leak ambient locale state.
+    #[cfg(feature = "i18n")]
+    pub fn locale(mut self, tag: impl AsRef<str>) -> Self {
+        if let Ok(parsed) = crate::i18n::LocaleTag::parse(tag.as_ref()) {
+            self.locale = Some(parsed);
+        }
+        self
+    }
+
+    /// Sets the initial validated [`LocaleTag`](crate::i18n::LocaleTag) for
+    /// this test harness.
+    #[cfg(feature = "i18n")]
+    pub fn locale_tag(mut self, locale: crate::i18n::LocaleTag) -> Self {
+        self.locale = Some(locale);
+        self
+    }
+
+    /// Installs a [`MessageCatalog`](crate::i18n::MessageCatalog) for this
+    /// test harness (restored on drop).
+    #[cfg(feature = "i18n")]
+    pub fn catalog(mut self, catalog: std::sync::Arc<dyn crate::i18n::MessageCatalog>) -> Self {
+        self.catalog = Some(catalog);
         self
     }
 
@@ -436,6 +472,11 @@ struct SavedThreadState {
     prev_theme: Option<ThemeContext>,
     prev_viewport: crate::Viewport,
     prev_preferences: SystemPreferences,
+    #[cfg(feature = "i18n")]
+    prev_i18n: (
+        Option<crate::i18n::LocaleTag>,
+        Option<std::sync::Arc<dyn crate::i18n::MessageCatalog>>,
+    ),
     installed_spawner: bool,
 }
 
@@ -527,8 +568,11 @@ impl TestHarness {
             #[cfg(feature = "app-runner")]
             None,
             move || {
-                let raw = (build_fn.borrow_mut())();
-                wrap_root_view(raw, scroll_signal.as_ref(), direction)
+                wrap_root_build(
+                    || (build_fn.borrow_mut())(),
+                    scroll_signal.as_ref(),
+                    direction,
+                )
             },
         )
     }
@@ -567,7 +611,16 @@ impl TestHarness {
         config: Option<TestConfig>,
     ) -> Result<Self, TestError> {
         let parts = builder.into_test_parts().ok_or(TestError::NotBuilt)?;
-        let cfg = config.unwrap_or_else(|| TestConfig::new(parts.width, parts.height));
+        let mut cfg = config.unwrap_or_else(|| TestConfig::new(parts.width, parts.height));
+        #[cfg(feature = "i18n")]
+        {
+            if cfg.locale.is_none() {
+                cfg.locale = parts.locale;
+            }
+            if cfg.catalog.is_none() {
+                cfg.catalog = parts.catalog;
+            }
+        }
         let scroll_signal = register_root_scroller(parts.scrollable || cfg.scroll);
         let direction = cfg.direction.or(parts.direction);
         let shortcut_registry = crate::app::build_shortcut_registry(&parts.shortcuts);
@@ -684,8 +737,11 @@ impl TestHarness {
                     foreign_textures.clone(),
                     main_thread_sender.clone(),
                 );
-                let raw = (build_fn.borrow_mut())(&cx);
-                let wrapped = wrap_root_view(raw, scroll_signal.as_ref(), direction);
+                let wrapped = wrap_root_build(
+                    || (build_fn.borrow_mut())(&cx),
+                    scroll_signal.as_ref(),
+                    direction,
+                );
                 #[cfg(feature = "overlays")]
                 if draw_menu_bar {
                     return crate::app::menu_bar::wrap_with_drawn_menu_bar(
@@ -735,7 +791,7 @@ impl TestHarness {
     /// and converging reactive/overlay state without recreating the text
     /// renderer or GPU context.
     pub fn set_view(&mut self, view: View) -> Result<(), TestError> {
-        let wrapped = wrap_root_view(view, None, None);
+        let wrapped = wrap_root_build(move || view, None, None);
         *self.pending_view.borrow_mut() = Some(wrapped);
         self.needs_rebuild.set(false);
         self.install_pending_view()?;
@@ -840,6 +896,17 @@ impl TestHarness {
     ) -> Result<Self, TestError> {
         let prev_viewport = crate::viewport().get_untracked();
         let prev_preferences = crate::preferences::preferences_untracked();
+        #[cfg(feature = "i18n")]
+        let prev_i18n = crate::i18n::snapshot_ambient_i18n();
+        #[cfg(feature = "i18n")]
+        {
+            if let Some(locale) = config.locale.take() {
+                crate::i18n::set_locale_tag(locale);
+            }
+            if let Some(catalog) = config.catalog.take() {
+                crate::i18n::set_catalog(catalog);
+            }
+        }
         let theme = config.theme.take().unwrap_or_else(default_test_theme);
         let prev_theme = ThemeContext::swap_current(Some(theme));
 
@@ -946,6 +1013,8 @@ impl TestHarness {
                 prev_theme,
                 prev_viewport,
                 prev_preferences,
+                #[cfg(feature = "i18n")]
+                prev_i18n,
                 installed_spawner: config.install_task_spawner,
             },
         };
@@ -995,6 +1064,8 @@ impl Drop for TestHarness {
         crate::widgets::viewport::clear_viewport_registry();
         crate::viewport().set(self.saved_env.prev_viewport);
         crate::follow_preferences(self.saved_env.prev_preferences);
+        #[cfg(feature = "i18n")]
+        crate::i18n::restore_ambient_i18n(std::mem::take(&mut self.saved_env.prev_i18n));
         let prev_theme = self.saved_env.prev_theme.take();
         let _ = ThemeContext::swap_current(prev_theme);
     }
@@ -1062,13 +1133,18 @@ fn register_root_scroller(scrollable: bool) -> Option<Signal<ScrollState>> {
     Some(signal)
 }
 
-fn wrap_root_view(
-    raw: View,
+fn wrap_root_build(
+    build: impl FnOnce() -> View,
     scroll: Option<&Signal<ScrollState>>,
     direction: Option<Direction>,
 ) -> View {
-    match direction {
+    #[cfg(feature = "i18n")]
+    let effective_direction = direction.or_else(crate::i18n::active_locale_direction);
+    #[cfg(not(feature = "i18n"))]
+    let effective_direction = direction;
+    match effective_direction {
         Some(dir) => crate::with_direction(dir, || {
+            let raw = build();
             crate::app_root(raw, scroll).with_style(|s| {
                 if s.direction.is_none() {
                     s.direction(dir)
@@ -1077,6 +1153,9 @@ fn wrap_root_view(
                 }
             })
         }),
-        None => crate::app_root(raw, scroll),
+        None => {
+            let raw = build();
+            crate::app_root(raw, scroll)
+        }
     }
 }

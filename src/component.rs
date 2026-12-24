@@ -225,6 +225,10 @@ where
         let inherited_control_size = crate::theme::current_control_size();
         let inherited_theme_scope = crate::theme::current_scoped_theme();
         let inherited_direction = crate::current_direction();
+        #[cfg(feature = "i18n")]
+        let inherited_locale = crate::i18n::current_scoped_locale();
+        #[cfg(feature = "i18n")]
+        let inherited_catalog = crate::i18n::current_scoped_catalog();
         let first_run = Cell::new(true);
         create_root(move || {
             Effect::new(move || {
@@ -236,6 +240,14 @@ where
                         .as_ref()
                         .map(|t| crate::theme::enter_theme_scope(Rc::clone(t)));
                     let _direction = crate::enter_direction_scope(inherited_direction);
+                    #[cfg(feature = "i18n")]
+                    let _locale = inherited_locale
+                        .as_ref()
+                        .map(|l| crate::i18n::enter_locale_scope(l.clone()));
+                    #[cfg(feature = "i18n")]
+                    let _catalog = inherited_catalog
+                        .as_ref()
+                        .map(|c| crate::i18n::enter_catalog_scope(std::sync::Arc::clone(c)));
                     build_fn()
                 };
                 // Apply the component key so partial-update Views carry the

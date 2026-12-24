@@ -267,6 +267,16 @@ impl HeadlessSession {
             })
         });
 
+        #[cfg(feature = "i18n")]
+        {
+            if let Some(locale) = builder.locale {
+                crate::i18n::set_locale_tag(locale);
+            }
+            if let Some(catalog) = builder.catalog {
+                crate::i18n::set_catalog(catalog);
+            }
+        }
+
         let build_effect = Effect::new({
             let build_fn = build_fn.clone();
             let pending_view = pending_view.clone();
@@ -307,7 +317,11 @@ impl HeadlessSession {
                     }
                     root
                 };
-                let view = match direction {
+                #[cfg(feature = "i18n")]
+                let effective_direction = direction.or_else(crate::i18n::active_locale_direction);
+                #[cfg(not(feature = "i18n"))]
+                let effective_direction = direction;
+                let view = match effective_direction {
                     Some(dir) => crate::with_direction(dir, || {
                         wrap_root((build_fn.borrow_mut())(&cx)).with_style(|s| {
                             if s.direction.is_none() {

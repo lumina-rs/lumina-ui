@@ -52,6 +52,28 @@ regex-lite = "0.1"
 # CLI `getopts` dependency and unused HTML renderer.
 pulldown-cmark = { version = "0.13", default-features = false, optional = true }
 
+# Pure-Rust, zero-C internationalization via ICU4X (opt-in via `i18n` feature).
+# All `icu_experimental` currency/percent/relative-time formatters are wrapped
+# behind Lumina-owned opaque types so upstream graduations stay non-breaking.
+icu_locale_core = { version = "2.4", optional = true }
+icu_locale = { version = "2.4", optional = true }
+icu_provider = { version = "2.4", features = ["sync"], optional = true }
+icu_decimal = { version = "2.4", features = ["unstable"], optional = true }
+icu_datetime = { version = "2.4", optional = true }
+icu_calendar = { version = "2.4", optional = true }
+icu_plurals = { version = "2.4", optional = true }
+icu_list = { version = "2.4", optional = true }
+icu_time = { version = "2.4", optional = true }
+icu_experimental = { version = "0.7", optional = true }
+fixed_decimal = { version = "0.7", features = ["ryu"], optional = true }
+writeable = { version = "0.6", optional = true }
+sys-locale = { version = "0.3.2", optional = true }
+
+# Project Fluent `.ftl` message localization (opt-in via `fluent` feature).
+fluent-bundle = { version = "0.16", optional = true }
+fluent-syntax = { version = "0.12", optional = true }
+unic-langid = { version = "0.9", optional = true }
+
 # Structured diagnostics (zero-cost when no subscriber is installed)
 tracing = "0.1"
 
@@ -88,6 +110,7 @@ muda = { version = "0.17", default-features = false, optional = true }
 
 # Web app runner dependencies (wasm32 only)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+sys-locale = { version = "0.3.2", features = ["js"], optional = true }
 wasm-bindgen = "0.2"
 wasm-bindgen-futures = "0.4"
 console_error_panic_hook = "0.1.7"
@@ -164,6 +187,31 @@ toast = ["overlays"]
 # Pure-Rust CommonMark + GFM Markdown renderer (`markdown(...)` widget).
 # Opt-in so default release binaries do not link `pulldown-cmark`.
 markdown = ["dep:pulldown-cmark"]
+
+# Pure-Rust, zero-C internationalization via ICU4X: locale-aware formatting
+# (numbers, compact decimals, percentages, currencies, dates/times, lists,
+# plurals, relative time), CLDR script directionality, non-Gregorian calendars
+# in `Calendar` / `DatePicker`, and the `MessageCatalog` localization hooks.
+# Opt-in so default release binaries stay lean.
+i18n = [
+  "dep:icu_locale_core",
+  "dep:icu_locale",
+  "dep:icu_provider",
+  "dep:icu_decimal",
+  "dep:icu_datetime",
+  "dep:icu_calendar",
+  "dep:icu_plurals",
+  "dep:icu_list",
+  "dep:icu_time",
+  "dep:icu_experimental",
+  "dep:fixed_decimal",
+  "dep:writeable",
+  "dep:sys-locale",
+]
+
+# Project Fluent `.ftl` localization (`FluentCatalog`) with built-in ICU4X
+# `NUMBER`, `PERCENT`, `CURRENCY`, `DATETIME`, `RELATIVE`, and `LIST` functions.
+fluent = ["i18n", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid"]
 
 # =============================================================================
 # Platform & Capability Features
@@ -388,6 +436,10 @@ required-features = ["app-runner", "default-fonts"]
 name = "code_editor_demo"
 required-features = ["app-runner", "default-fonts"]
 
+[[example]]
+name = "i18n_demo"
+required-features = ["fluent", "app-runner", "default-fonts", "overlays"]
+
 [[test]]
 name = "widget_tree"
 required-features = ["testing"]
@@ -419,6 +471,10 @@ required-features = ["test-harness"]
 [[test]]
 name = "fuzz_corpus_replay"
 required-features = ["markdown", "serde"]
+
+[[test]]
+name = "i18n_integration"
+required-features = ["i18n", "test-harness", "overlays", "app-runner"]
 
 [[bench]]
 name = "tree_view_bench"

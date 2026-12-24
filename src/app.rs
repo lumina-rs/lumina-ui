@@ -1517,6 +1517,10 @@ pub(crate) struct AppTestParts {
     pub(crate) height: u32,
     pub(crate) scrollable: bool,
     pub(crate) direction: Option<lumina::Direction>,
+    #[cfg(feature = "i18n")]
+    pub(crate) locale: Option<crate::i18n::LocaleTag>,
+    #[cfg(feature = "i18n")]
+    pub(crate) catalog: Option<Arc<dyn crate::i18n::MessageCatalog>>,
     pub(crate) build_fn: Box<dyn FnMut(&AppContext) -> View>,
     #[cfg(feature = "overlays")]
     pub(crate) menu_bar_fn: Option<Box<dyn FnMut(&AppContext) -> Vec<crate::widgets::MenuBarItem>>>,
@@ -1586,6 +1590,10 @@ pub struct AppBuilder {
     intervals: Vec<(Duration, Box<dyn FnMut()>)>,
     scrollable: bool,
     direction: Option<lumina::Direction>,
+    #[cfg(feature = "i18n")]
+    locale: Option<crate::i18n::LocaleTag>,
+    #[cfg(feature = "i18n")]
+    catalog: Option<Arc<dyn crate::i18n::MessageCatalog>>,
     continuous_redraw: bool,
     /// Optional explicit target FPS for the profiler panel (defaults to the
     /// active monitor's refresh rate, or 60 fps if unavailable).
@@ -1728,6 +1736,10 @@ impl AppBuilder {
             intervals: Vec::new(),
             scrollable: false,
             direction: None,
+            #[cfg(feature = "i18n")]
+            locale: None,
+            #[cfg(feature = "i18n")]
+            catalog: None,
             continuous_redraw: false,
             profiler_target_fps: None,
             devtools_port: None,
@@ -1819,6 +1831,10 @@ impl AppBuilder {
             height: self.height,
             scrollable: self.scrollable,
             direction: self.direction,
+            #[cfg(feature = "i18n")]
+            locale: self.locale,
+            #[cfg(feature = "i18n")]
+            catalog: self.catalog,
             build_fn,
             #[cfg(feature = "overlays")]
             menu_bar_fn: self.menu_bar_fn,
@@ -2616,9 +2632,55 @@ impl AppBuilder {
     ///
     /// Propagates the direction to both the ambient [`current_direction`](crate::current_direction)
     /// scope during view building and the root `View`'s [`Style::direction`](lumina::Style::direction).
-    /// Defaults to left-to-right when unset.
+    /// Defaults to left-to-right when unset (or follows the active locale's
+    /// CLDR script direction when an `i18n` locale is configured).
     pub fn direction(mut self, direction: lumina::Direction) -> Self {
         self.direction = Some(direction);
+        self
+    }
+
+    /// Sets the initial BCP-47 locale for the application (e.g., `"de-DE"`,
+    /// `"ja-JP-u-ca-japanese"`, `"ar-SA-u-ca-islamic-umalqura"`).
+    ///
+    /// Installs the locale into [`crate::i18n`] before the first build. When
+    /// [`direction`](Self::direction) is not explicitly pinned, the root layout
+    /// direction automatically follows the active locale's CLDR script
+    /// directionality (including runtime switches between LTR and RTL locales).
+    /// Invalid tags log a warning and leave the locale unchanged.
+    #[cfg(feature = "i18n")]
+    pub fn locale(mut self, tag: impl AsRef<str>) -> Self {
+        match crate::i18n::LocaleTag::parse(tag.as_ref()) {
+            Ok(parsed) => self.locale = Some(parsed),
+            Err(err) => {
+                tracing::warn!(target: "lumina_ui::i18n", %err, "ignoring invalid AppBuilder::locale");
+            }
+        }
+        self
+    }
+
+    /// Sets the initial validated [`LocaleTag`](crate::i18n::LocaleTag) for the
+    /// application.
+    #[cfg(feature = "i18n")]
+    pub fn locale_tag(mut self, locale: crate::i18n::LocaleTag) -> Self {
+        self.locale = Some(locale);
+        self
+    }
+
+    /// Auto-detects the operating-system or browser locale via
+    /// [`LocaleTag::system`](crate::i18n::LocaleTag::system) and installs it as
+    /// the application's initial locale.
+    #[cfg(feature = "i18n")]
+    pub fn system_locale(mut self) -> Self {
+        self.locale = Some(crate::i18n::LocaleTag::system());
+        self
+    }
+
+    /// Installs a [`MessageCatalog`](crate::i18n::MessageCatalog) (such as
+    /// [`MapCatalog`](crate::i18n::MapCatalog) or
+    /// [`FluentCatalog`](crate::i18n::FluentCatalog)) before the first build.
+    #[cfg(feature = "i18n")]
+    pub fn catalog(mut self, catalog: Arc<dyn crate::i18n::MessageCatalog>) -> Self {
+        self.catalog = Some(catalog);
         self
     }
 
@@ -2695,6 +2757,15 @@ impl AppBuilder {
     }
 
     fn run_with_event_loop(self, event_loop: EventLoop<()>) -> Result<(), AppRunError> {
+        #[cfg(feature = "i18n")]
+        {
+            if let Some(locale) = self.locale {
+                crate::i18n::set_locale_tag(locale);
+            }
+            if let Some(catalog) = self.catalog {
+                crate::i18n::set_catalog(catalog);
+            }
+        }
         #[cfg(feature = "trace-capture")]
         let (trace_recorder, trace_ring_config): (
             Option<lumina_devtools::trace::TraceRecorderHandle>,
@@ -3469,7 +3540,11 @@ impl RunnerState {
                 }
                 root
             };
-            let view = match direction {
+            #[cfg(feature = "i18n")]
+            let effective_direction = direction.or_else(crate::i18n::active_locale_direction);
+            #[cfg(not(feature = "i18n"))]
+            let effective_direction = direction;
+            let view = match effective_direction {
                 Some(dir) => crate::with_direction(dir, || {
                     wrap_root((build_fn.borrow_mut())(&cx)).with_style(|s| {
                         if s.direction.is_none() {

@@ -148,6 +148,10 @@ pub struct Required;
 impl ValidationRule for Required {
     fn validate(&self, value: &str) -> ValidationResult {
         if value.trim().is_empty() {
+            #[cfg(feature = "i18n")]
+            if let Some(msg) = crate::i18n::try_t("lumina-validation-required") {
+                return ValidationResult::Error(msg);
+            }
             ValidationResult::Error("This field is required".into())
         } else {
             ValidationResult::Valid
@@ -166,6 +170,13 @@ impl ValidationRule for MinLength {
         }
         let count = value.chars().count();
         if count < self.0 {
+            #[cfg(feature = "i18n")]
+            {
+                let args = crate::i18n::MessageArgs::new().with("min", self.0);
+                if let Some(msg) = crate::i18n::try_t_args("lumina-validation-min-length", &args) {
+                    return ValidationResult::Error(msg);
+                }
+            }
             ValidationResult::Error(format!(
                 "Must be at least {} character{}",
                 self.0,
@@ -185,6 +196,13 @@ impl ValidationRule for MaxLength {
     fn validate(&self, value: &str) -> ValidationResult {
         let count = value.chars().count();
         if count > self.0 {
+            #[cfg(feature = "i18n")]
+            {
+                let args = crate::i18n::MessageArgs::new().with("max", self.0);
+                if let Some(msg) = crate::i18n::try_t_args("lumina-validation-max-length", &args) {
+                    return ValidationResult::Error(msg);
+                }
+            }
             ValidationResult::Error(format!(
                 "Must be at most {} character{}",
                 self.0,
@@ -193,6 +211,17 @@ impl ValidationRule for MaxLength {
         } else {
             let threshold = self.0.saturating_sub((self.0 / 10).max(5));
             if count >= threshold && self.0 > 0 {
+                #[cfg(feature = "i18n")]
+                {
+                    let args = crate::i18n::MessageArgs::new()
+                        .with("count", count)
+                        .with("max", self.0);
+                    if let Some(msg) =
+                        crate::i18n::try_t_args("lumina-validation-max-length-warning", &args)
+                    {
+                        return ValidationResult::Warning(msg);
+                    }
+                }
                 ValidationResult::Warning(format!("{}/{} characters", count, self.0))
             } else {
                 ValidationResult::Valid
@@ -246,6 +275,10 @@ impl ValidationRule for Email {
         if is_valid_email(value) {
             ValidationResult::Valid
         } else {
+            #[cfg(feature = "i18n")]
+            if let Some(msg) = crate::i18n::try_t("lumina-validation-email") {
+                return ValidationResult::Error(msg);
+            }
             ValidationResult::Error("Enter a valid email address".into())
         }
     }
@@ -275,6 +308,10 @@ impl ValidationRule for Url {
         if is_valid_url(value) {
             ValidationResult::Valid
         } else {
+            #[cfg(feature = "i18n")]
+            if let Some(msg) = crate::i18n::try_t("lumina-validation-url") {
+                return ValidationResult::Error(msg);
+            }
             ValidationResult::Error("Enter a valid URL".into())
         }
     }
@@ -321,7 +358,18 @@ impl ValidationRule for Range {
         }
         match trimmed.parse::<f64>() {
             Ok(n) if n.is_finite() && n >= self.min && n <= self.max => ValidationResult::Valid,
-            _ => ValidationResult::Error(format!("Must be between {} and {}", self.min, self.max)),
+            _ => {
+                #[cfg(feature = "i18n")]
+                {
+                    let args = crate::i18n::MessageArgs::new()
+                        .with("min", self.min)
+                        .with("max", self.max);
+                    if let Some(msg) = crate::i18n::try_t_args("lumina-validation-range", &args) {
+                        return ValidationResult::Error(msg);
+                    }
+                }
+                ValidationResult::Error(format!("Must be between {} and {}", self.min, self.max))
+            }
         }
     }
 }

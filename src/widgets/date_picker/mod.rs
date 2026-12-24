@@ -21,6 +21,8 @@
 
 mod calendar;
 mod civil_date;
+#[cfg(feature = "i18n")]
+mod localized_calendar;
 #[cfg(feature = "overlays")]
 mod picker;
 
@@ -65,6 +67,12 @@ pub struct CalendarLocale {
     pub prev_years_label: String,
     /// Accessible label for the next-years header button.
     pub next_years_label: String,
+    /// Optional ICU4X locale driving localized numerals, headers, and dates.
+    #[cfg(feature = "i18n")]
+    pub(crate) i18n_locale: Option<crate::i18n::LocaleTag>,
+    /// Calendar system used when `i18n_locale` is active.
+    #[cfg(feature = "i18n")]
+    pub(crate) calendar_system: crate::i18n::CalendarSystem,
 }
 
 impl Default for CalendarLocale {
@@ -125,6 +133,10 @@ impl Default for CalendarLocale {
             next_year_label: "Next year".into(),
             prev_years_label: "Previous 12 years".into(),
             next_years_label: "Next 12 years".into(),
+            #[cfg(feature = "i18n")]
+            i18n_locale: None,
+            #[cfg(feature = "i18n")]
+            calendar_system: crate::i18n::CalendarSystem::Gregorian,
         }
     }
 }
@@ -136,6 +148,63 @@ impl CalendarLocale {
             week_start: Weekday::Monday,
             ..Self::default()
         }
+    }
+
+    /// Constructs a [`CalendarLocale`] populated from an ICU4X
+    /// [`LocaleTag`](crate::i18n::LocaleTag) (CLDR week start, localized month
+    /// and weekday names, locale numbering system, and the locale's preferred
+    /// [`CalendarSystem`](crate::i18n::CalendarSystem)).
+    ///
+    /// UI chrome button labels (`Today`, `Clear`, navigation labels) are drawn
+    /// from the active [`MessageCatalog`](crate::i18n::MessageCatalog) under
+    /// `lumina-calendar-*` keys when defined, falling back to English.
+    #[cfg(feature = "i18n")]
+    pub fn from_locale(locale: &crate::i18n::LocaleTag) -> Self {
+        crate::i18n::calendar_ops::build_calendar_locale(locale, None)
+    }
+
+    /// Constructs a [`CalendarLocale`] for the active ambient
+    /// [`current_locale`](crate::i18n::current_locale).
+    #[cfg(feature = "i18n")]
+    pub fn from_current_locale() -> Self {
+        let locale = crate::i18n::current_locale();
+        Self::from_locale(&locale)
+    }
+
+    /// Overrides the [`CalendarSystem`](crate::i18n::CalendarSystem) used by
+    /// this locale (for example switching to
+    /// [`CalendarSystem::Hebrew`](crate::i18n::CalendarSystem::Hebrew),
+    /// [`CalendarSystem::Japanese`](crate::i18n::CalendarSystem::Japanese),
+    /// [`CalendarSystem::Persian`](crate::i18n::CalendarSystem::Persian), or
+    /// [`CalendarSystem::HijriUmmAlQura`](crate::i18n::CalendarSystem::HijriUmmAlQura)).
+    #[cfg(feature = "i18n")]
+    pub fn with_calendar(mut self, calendar: crate::i18n::CalendarSystem) -> Self {
+        let base = self
+            .i18n_locale
+            .clone()
+            .unwrap_or_else(crate::i18n::current_locale);
+        self.i18n_locale = Some(base.with_calendar(calendar));
+        self.calendar_system = calendar;
+        self
+    }
+
+    /// Returns the active [`CalendarSystem`](crate::i18n::CalendarSystem).
+    #[cfg(feature = "i18n")]
+    pub fn calendar_system(&self) -> crate::i18n::CalendarSystem {
+        self.calendar_system
+    }
+
+    /// Returns the bound ICU4X [`LocaleTag`](crate::i18n::LocaleTag), if this
+    /// locale was created via [`from_locale`](Self::from_locale) or
+    /// [`with_calendar`](Self::with_calendar).
+    #[cfg(feature = "i18n")]
+    pub fn i18n_locale(&self) -> Option<&crate::i18n::LocaleTag> {
+        self.i18n_locale.as_ref()
+    }
+
+    #[cfg(feature = "i18n")]
+    pub(crate) fn set_i18n_calendar(&mut self, calendar: crate::i18n::CalendarSystem) {
+        self.calendar_system = calendar;
     }
 
     /// Returns the full name for `month` (`1..=12`).
@@ -173,6 +242,16 @@ impl CalendarLocale {
     /// Formats a descriptive accessible label for `date` (e.g.,
     /// `"Saturday, December 19, 2026"`).
     pub fn accessible_date_label(&self, date: CivilDate, is_today: bool) -> String {
+        #[cfg(feature = "i18n")]
+        if let Some(ref loc) = self.i18n_locale {
+            return crate::i18n::calendar_ops::format_accessible_date(
+                loc,
+                self.calendar_system,
+                date,
+                is_today,
+                &self.today_label,
+            );
+        }
         let wd = self.weekday_full(date.weekday());
         let month = self.month_name(date.month());
         if is_today {

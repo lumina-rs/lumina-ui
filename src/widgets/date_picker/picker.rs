@@ -54,6 +54,9 @@ pub struct DatePickerState {
     /// the initial value once and external `selected` updates sync into `input`
     /// without clobbering in-progress edits.
     sync_tracker: Rc<Cell<(bool, Option<CivilDate>)>>,
+    /// Last text written by formatter sync so runtime locale/calendar switches
+    /// can re-format unchanged display text without clobbering user edits.
+    last_formatted_text: Rc<RefCell<Option<String>>>,
 }
 
 impl DatePickerState {
@@ -63,10 +66,11 @@ impl DatePickerState {
         Self {
             calendar: CalendarState::new(initial),
             open: Signal::new(false),
-            input: TextFieldState::new(initial_text),
+            input: TextFieldState::new(initial_text.clone()),
             parse_error: Signal::new(None),
             error_source: Rc::new(RefCell::new(None)),
             sync_tracker: Rc::new(Cell::new((false, initial))),
+            last_formatted_text: Rc::new(RefCell::new(Some(initial_text))),
         }
     }
 
@@ -98,6 +102,7 @@ impl DatePickerState {
         self.input.set(&text);
         self.clear_error();
         self.sync_tracker.set((false, date));
+        *self.last_formatted_text.borrow_mut() = Some(text);
     }
 
     fn set_error(&self, source_text: &str, message: impl Into<String>) {
@@ -251,6 +256,9 @@ pub struct DatePicker {
     constraints: DateConstraints,
     today: Option<CivilDate>,
     locale: CalendarLocale,
+    locale_explicit: bool,
+    #[cfg(feature = "i18n")]
+    calendar_system: Option<crate::i18n::CalendarSystem>,
     format_fn: Option<FormatFn>,
     parse_fn: Option<ParseFn>,
     editable: bool,
@@ -280,6 +288,9 @@ impl DatePicker {
             },
             today: None,
             locale: CalendarLocale::default(),
+            locale_explicit: false,
+            #[cfg(feature = "i18n")]
+            calendar_system: None,
             format_fn: None,
             parse_fn: None,
             editable: true,
@@ -347,12 +358,25 @@ impl DatePicker {
     /// Sets custom calendar month/weekday labels and week start.
     pub fn locale(mut self, locale: CalendarLocale) -> Self {
         self.locale = locale;
+        self.locale_explicit = true;
         self
     }
 
     /// Sets which weekday appears in the first column of the popover calendar.
     pub fn week_start(mut self, weekday: Weekday) -> Self {
         self.locale.week_start = weekday;
+        self
+    }
+
+    /// Sets the [`CalendarSystem`](crate::i18n::CalendarSystem) rendered by
+    /// this date picker and its popover calendar (for example Japanese, Hebrew,
+    /// Persian, Hijri, Buddhist, Chinese, or Ethiopian).
+    ///
+    /// The underlying selected value remains [`CivilDate`], so switching
+    /// calendar systems preserves the exact day without data loss.
+    #[cfg(feature = "i18n")]
+    pub fn calendar_system(mut self, calendar: crate::i18n::CalendarSystem) -> Self {
+        self.calendar_system = Some(calendar);
         self
     }
 
@@ -455,33 +479,73 @@ impl DatePicker {
         });
         let icons = td.icons;
 
-        let format_fn: FormatFn = self
-            .format_fn
-            .take()
-            .unwrap_or_else(|| Rc::new(CivilDate::format_iso));
-        let parse_fn: ParseFn = self
-            .parse_fn
-            .take()
-            .unwrap_or_else(|| Rc::new(CivilDate::parse_flexible));
+        #[cfg(feature = "i18n")]
+        {
+            if !self.locale_explicit {
+                if let Some(amb) = crate::i18n::active_locale_opt() {
+                    self.locale = crate::i18n::calendar_ops::build_calendar_locale(
+                        &amb,
+                        self.calendar_system,
+                    );
+                } else if let Some(cal_sys) = self.calendar_system {
+                    let loc = crate::i18n::current_locale();
+                    self.locale =
+                        crate::i18n::calendar_ops::build_calendar_locale(&loc, Some(cal_sys));
+                }
+            } else if let Some(cal_sys) = self.calendar_system {
+                self.locale = self.locale.with_calendar(cal_sys);
+            }
+        }
+
+        let format_fn: FormatFn = self.format_fn.take().unwrap_or_else(|| {
+            #[cfg(feature = "i18n")]
+            if let Some(ref loc) = self.locale.i18n_locale {
+                let loc = loc.clone();
+                let cal = self.locale.calendar_system;
+                return Rc::new(move |d: CivilDate| {
+                    crate::i18n::formatter_for_locale(&loc).format_date_in_calendar(
+                        d,
+                        cal,
+                        crate::i18n::DateStyle::Medium,
+                    )
+                });
+            }
+            Rc::new(CivilDate::format_iso)
+        });
+        let parse_fn: ParseFn = self.parse_fn.take().unwrap_or_else(|| {
+            #[cfg(feature = "i18n")]
+            if let Some(ref loc) = self.locale.i18n_locale {
+                let loc = loc.clone();
+                let cal = self.locale.calendar_system;
+                return Rc::new(move |raw: &str| crate::i18n::parse_localized_date(raw, &loc, cal));
+            }
+            Rc::new(CivilDate::parse_flexible)
+        });
 
         let selected = self.state.calendar.selected();
         let open = self.state.open.get();
         let parse_err = self.state.parse_error.get();
 
-        // Sync formatted text into `input` only on initial custom-format mount
-        // or when `selected` changed externally — never clobber user edits.
+        // Sync formatted text into `input` on initial mount, external `selected`
+        // updates, or runtime locale/calendar switches (only when the text box
+        // still matches the previously synced formatted string so user edits
+        // are never clobbered).
         if self.editable {
             let (formatted_once, last_synced) = self.state.sync_tracker.get();
+            let expected = selected.map(|d| format_fn(d)).unwrap_or_default();
+            let current_text = self.state.input.get_untracked();
+            let matches_last_synced_text =
+                self.state.last_formatted_text.borrow().as_deref() == Some(current_text.as_str());
             let needs_sync = (!formatted_once
-                && self.state.input.get_untracked()
-                    == selected.map(CivilDate::format_iso).unwrap_or_default())
-                || last_synced != selected;
+                && current_text == selected.map(CivilDate::format_iso).unwrap_or_default())
+                || last_synced != selected
+                || (matches_last_synced_text && current_text != expected);
             if needs_sync {
-                let expected = selected.map(|d| format_fn(d)).unwrap_or_default();
-                if self.state.input.get_untracked() != expected {
+                if current_text != expected {
                     self.state.input.sync(&expected);
                 }
                 self.state.sync_tracker.set((true, selected));
+                *self.state.last_formatted_text.borrow_mut() = Some(expected);
             } else if !formatted_once {
                 self.state.sync_tracker.set((true, selected));
             }
@@ -539,6 +603,7 @@ impl DatePicker {
                             state_for_change.input.set(&text);
                             state_for_change.clear_error();
                             state_for_change.sync_tracker.set((true, picked));
+                            *state_for_change.last_formatted_text.borrow_mut() = Some(text);
                             state_for_change.open.set(false);
                             if let Some(ref cb) = on_change_cb {
                                 cb(picked);
@@ -622,6 +687,7 @@ impl DatePicker {
                     state.input.sync("");
                     state.clear_error();
                     state.sync_tracker.set((true, None));
+                    *state.last_formatted_text.borrow_mut() = Some(String::new());
                     if changed && let Some(ref cb) = on_change {
                         cb(None);
                     }
@@ -632,20 +698,35 @@ impl DatePicker {
                         .map(|d| format_for_commit(d))
                         .unwrap_or_default();
                     state.input.sync(&restored);
+                    *state.last_formatted_text.borrow_mut() = Some(restored);
                     state.clear_error();
                 }
                 return;
             }
 
             let Some(parsed) = parse_for_commit(trimmed) else {
-                state.set_error(raw, "Enter a valid date");
+                #[cfg(feature = "i18n")]
+                let msg = crate::i18n::try_t("lumina-date-picker-invalid")
+                    .unwrap_or_else(|| "Enter a valid date".to_string());
+                #[cfg(not(feature = "i18n"))]
+                let msg = "Enter a valid date";
+                state.set_error(raw, msg);
                 return;
             };
 
             if constraints.is_disabled(parsed) {
-                let msg = if constraints.min_date.is_some_and(|m| parsed < m)
-                    || constraints.max_date.is_some_and(|m| parsed > m)
-                {
+                let is_range = constraints.min_date.is_some_and(|m| parsed < m)
+                    || constraints.max_date.is_some_and(|m| parsed > m);
+                #[cfg(feature = "i18n")]
+                let msg = if is_range {
+                    crate::i18n::try_t("lumina-date-picker-out-of-range")
+                        .unwrap_or_else(|| "Date is outside the allowed range".to_string())
+                } else {
+                    crate::i18n::try_t("lumina-date-picker-unavailable")
+                        .unwrap_or_else(|| "Date is unavailable".to_string())
+                };
+                #[cfg(not(feature = "i18n"))]
+                let msg = if is_range {
                     "Date is outside the allowed range"
                 } else {
                     "Date is unavailable"
@@ -655,10 +736,12 @@ impl DatePicker {
             }
 
             let changed = state.calendar.selected_untracked() != Some(parsed);
+            let formatted = format_for_commit(parsed);
             state.calendar.set_selected(Some(parsed));
-            state.input.sync(&format_for_commit(parsed));
+            state.input.sync(&formatted);
             state.clear_error();
             state.sync_tracker.set((true, Some(parsed)));
+            *state.last_formatted_text.borrow_mut() = Some(formatted);
             if changed && let Some(ref cb) = on_change {
                 cb(Some(parsed));
             }

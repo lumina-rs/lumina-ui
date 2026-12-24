@@ -324,6 +324,11 @@ pub mod example_scenes;
 #[cfg(feature = "test-harness")]
 pub mod testing;
 
+// Internationalization: pure-Rust ICU4X formatting, non-Gregorian calendars,
+// CLDR script directionality, and pluggable string-catalog / Fluent hooks.
+#[cfg(feature = "i18n")]
+pub mod i18n;
+
 // ============================================================================
 // Ambient Layout Direction
 // ============================================================================
