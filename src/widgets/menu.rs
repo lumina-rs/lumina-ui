@@ -1803,34 +1803,47 @@ pub fn menu_item(label: impl Into<String>) -> MenuItem {
 /// [`StandardCommand`](lumina::StandardCommand) through
 /// [`dispatch_command`](crate::dispatch_command).
 ///
+fn menu_chrome_text(key: &str, fallback: &str) -> String {
+    #[cfg(feature = "i18n")]
+    if let Some(localized) = crate::i18n::try_t(key) {
+        return localized;
+    }
+    #[cfg(not(feature = "i18n"))]
+    let _ = key;
+    fallback.to_string()
+}
+
+/// Returns the standard Edit menu entries (`Undo`, `Redo`, separator, `Cut`,
+/// `Copy`, `Paste`, `Select All`) wired to [`dispatch_command`](crate::dispatch_command).
+///
 /// Useful when composing an application-specific Edit menu that keeps standard
 /// responder-chain editing alongside domain commands (such as Duplicate, Find,
 /// or Preferences).
 pub fn edit_menu_entries() -> Vec<MenuEntry> {
     use lumina::StandardCommand;
     vec![
-        menu_item("Undo")
+        menu_item(menu_chrome_text("lumina-menu-undo", "Undo"))
             .shortcut(Shortcut::undo())
             .action(|| crate::dispatch_command(StandardCommand::Undo))
             .into(),
-        menu_item("Redo")
+        menu_item(menu_chrome_text("lumina-menu-redo", "Redo"))
             .shortcut(Shortcut::redo())
             .action(|| crate::dispatch_command(StandardCommand::Redo))
             .into(),
         menu_separator(),
-        menu_item("Cut")
+        menu_item(menu_chrome_text("lumina-menu-cut", "Cut"))
             .shortcut(Shortcut::cut())
             .action(|| crate::dispatch_command(StandardCommand::Cut))
             .into(),
-        menu_item("Copy")
+        menu_item(menu_chrome_text("lumina-menu-copy", "Copy"))
             .shortcut(Shortcut::copy())
             .action(|| crate::dispatch_command(StandardCommand::Copy))
             .into(),
-        menu_item("Paste")
+        menu_item(menu_chrome_text("lumina-menu-paste", "Paste"))
             .shortcut(Shortcut::paste())
             .action(|| crate::dispatch_command(StandardCommand::Paste))
             .into(),
-        menu_item("Select All")
+        menu_item(menu_chrome_text("lumina-menu-select-all", "Select All"))
             .shortcut(Shortcut::select_all())
             .action(|| crate::dispatch_command(StandardCommand::SelectAll))
             .into(),
@@ -1845,7 +1858,10 @@ pub fn edit_menu_entries() -> Vec<MenuEntry> {
 /// [`AppBuilder::on_command`](crate::AppBuilder::on_command) when no view
 /// consumes it.
 pub fn edit_menu() -> MenuBarItem {
-    menu_bar_item("Edit", edit_menu_entries())
+    menu_bar_item(
+        menu_chrome_text("lumina-menu-edit", "Edit"),
+        edit_menu_entries(),
+    )
 }
 
 /// Creates a menu separator (horizontal divider).

@@ -467,7 +467,17 @@ impl Select {
             on_change: None,
             on_blur: None,
             validation: None,
-            placeholder: "Select...".to_string(),
+            placeholder: {
+                #[cfg(feature = "i18n")]
+                {
+                    crate::i18n::try_t("lumina-select-placeholder")
+                        .unwrap_or_else(|| "Select...".to_string())
+                }
+                #[cfg(not(feature = "i18n"))]
+                {
+                    "Select...".to_string()
+                }
+            },
             disabled: false,
             focused: false,
             open: false,

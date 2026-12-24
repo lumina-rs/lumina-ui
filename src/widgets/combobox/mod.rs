@@ -508,7 +508,17 @@ impl Combobox {
             allow_custom: false,
             clearable: false,
             open_on_focus: false,
-            empty_message: "No matching options".to_string(),
+            empty_message: {
+                #[cfg(feature = "i18n")]
+                {
+                    crate::i18n::try_t("lumina-combobox-empty")
+                        .unwrap_or_else(|| "No matching options".to_string())
+                }
+                #[cfg(not(feature = "i18n"))]
+                {
+                    "No matching options".to_string()
+                }
+            },
             placement: Alignment::BottomStart,
             disabled: false,
             validation: ValidationResult::Valid,

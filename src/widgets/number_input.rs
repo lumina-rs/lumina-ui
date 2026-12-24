@@ -219,7 +219,7 @@ impl NumberInputState {
     fn start_editing(&self, precision: usize) {
         let current = self.value.get_untracked();
         self.value_before_edit.set(current);
-        let text = format_value(current, precision);
+        let text = format_edit_value(current, precision);
         self.field.set(&text);
         // Select all
         let len = text.len();
@@ -235,10 +235,7 @@ impl NumberInputState {
         // A number too long for an f32 parses as infinity. A finite range
         // clamps it to its end; without one there is no number to hand on,
         // and the edit is dropped like any text that is not a number.
-        let parsed = text
-            .trim()
-            .parse::<f32>()
-            .ok()
+        let parsed = parse_edit_value(&text)
             .map(|v| v.clamp(min, max))
             .filter(|v| v.is_finite());
         if let Some(v) = parsed {
@@ -264,7 +261,7 @@ impl NumberInputState {
         let new = round_to_precision((current + delta).clamp(min, max), precision);
         self.value.set(new);
         if self.editing.get_untracked() {
-            let text = format_value(new, precision);
+            let text = format_edit_value(new, precision);
             self.field.set(&text);
             let len = text.len();
             self.field.with_field(|f| f.set_selection(0, len));
@@ -764,7 +761,7 @@ impl NumberInput {
         let builder_focused = self.focused;
 
         let current = state.value.get();
-        let display_text = format_value(current, precision);
+        let display_text = format_display_value(current, precision);
 
         let can_decrement = !disabled && current > min;
         let can_increment = !disabled && current < max;
@@ -1693,12 +1690,62 @@ fn infer_precision(step: f32) -> usize {
     2
 }
 
-/// Format a float value with the given decimal precision.
+/// Format a float value with the given decimal precision (plain ASCII).
 fn format_value(value: f32, precision: usize) -> String {
     if value.is_nan() {
         return String::new();
     }
     format!("{:.prec$}", value, prec = precision)
+}
+
+/// Format a float value for non-editing display. When the `i18n` feature is
+/// enabled and an ambient locale is active, formats with locale grouping and
+/// decimal separators (subscribing the current reactive scope to locale changes).
+fn format_display_value(value: f32, precision: usize) -> String {
+    if value.is_nan() {
+        return String::new();
+    }
+    #[cfg(feature = "i18n")]
+    if let Some(locale) = crate::i18n::active_locale_opt() {
+        let fmt = crate::i18n::formatter_for_locale(&locale);
+        return fmt.format_number(
+            f64::from(value),
+            crate::i18n::NumberOptions::new()
+                .fixed_fraction_digits(precision.min(u8::MAX as usize) as u8)
+                .grouping(crate::i18n::GroupingStrategy::Auto),
+        );
+    }
+    format_value(value, precision)
+}
+
+/// Format a float value for keyboard editing (uses the active locale's decimal
+/// separator without grouping separators so caret editing stays clean).
+fn format_edit_value(value: f32, precision: usize) -> String {
+    if value.is_nan() {
+        return String::new();
+    }
+    #[cfg(feature = "i18n")]
+    if let Some(locale) = crate::i18n::active_locale_opt() {
+        let fmt = crate::i18n::formatter_for_locale(&locale);
+        return fmt.format_number(
+            f64::from(value),
+            crate::i18n::NumberOptions::new()
+                .fixed_fraction_digits(precision.min(u8::MAX as usize) as u8)
+                .grouping(crate::i18n::GroupingStrategy::Never),
+        );
+    }
+    format_value(value, precision)
+}
+
+/// Parses an edited numeric string, honoring the active locale's decimal and
+/// grouping separators when `i18n` is enabled and an ambient locale is active.
+fn parse_edit_value(text: &str) -> Option<f32> {
+    #[cfg(feature = "i18n")]
+    if let Some(locale) = crate::i18n::active_locale_opt() {
+        let fmt = crate::i18n::formatter_for_locale(&locale);
+        return fmt.parse_number(text).map(|v| v as f32);
+    }
+    text.trim().parse::<f32>().ok()
 }
 
 /// Round a value to a given number of decimal places.
@@ -1713,7 +1760,30 @@ fn round_to_precision(value: f32, precision: usize) -> f32 {
 
 /// Returns true if the character is valid in a numeric input.
 fn is_numeric_char(ch: char) -> bool {
-    ch.is_ascii_digit() || ch == '.' || ch == '-'
+    if ch.is_ascii_digit() || ch == '.' || ch == '-' {
+        return true;
+    }
+    #[cfg(feature = "i18n")]
+    {
+        if matches!(
+            ch,
+            ',' | '+'
+                | '\u{2212}'
+                | '\u{066B}'
+                | '\u{066C}'
+                | '\u{00A0}'
+                | '\u{202F}'
+                | '\''
+                | '\u{0660}'..='\u{0669}'
+                | '\u{06F0}'..='\u{06F9}'
+                | '\u{0966}'..='\u{096F}'
+                | '\u{0E50}'..='\u{0E59}'
+                | '\u{FF10}'..='\u{FF19}'
+        ) {
+            return true;
+        }
+    }
+    false
 }
 
 // =============================================================================

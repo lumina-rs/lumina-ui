@@ -69,7 +69,8 @@ Every top-level `i18n::format_*` function formats against the current ambient lo
 
 | Category | Helpers | Notes |
 |---|---|---|
-| **Numbers & Decimals** | `format_int`, `format_number`, `format_number_with`, `format_compact` | `NumberOptions` (min/max fraction digits, `GroupingStrategy`, `SignDisplay`), `CompactStyle::{Short, Long}`, respects `-u-nu-*` numbering systems (e.g. `ar-EG-u-nu-arab`) |
+| **Numbers & Decimals** | `format_int`, `format_number`, `format_number_with`, `format_compact`, `parse_number` | `NumberOptions` (min/max fraction digits, `GroupingStrategy`, `SignDisplay`), `CompactStyle::{Short, Long}`, respects `-u-nu-*` numbering systems (e.g. `ar-EG-u-nu-arab`); `parse_number` and `NumberInput` accept locale decimal/grouping separators and Unicode digits |
+| **Collation & Sorting** | `LocaleCollator`, `compare_str`, `compare_str_with`, `sort_strings`, `sort_strings_with` | `CollationStrength::{Primary, Secondary, Tertiary, Quaternary, Identical}` and `CollationOptions::numeric(true)` for natural numeric ordering (`"item2" < "item10"`) and locale-correct sorting (German `ä` with `a`, Swedish `ö` after `z`) |
 | **Percentages** | `format_percent`, `format_percent_with` | `0.425` → `"42.5%"` (`en-US`), `"42,5\u{a0}%"` (`de-DE`) |
 | **Currencies** | `format_currency`, `format_currency_with` | `CurrencyCode` (ISO 4217 3-letter code with common constants `USD`, `EUR`, `GBP`, `JPY`, `CHF`, `CAD`, `AUD`, `CNY`, `INR`, `BRL`, `KRW`, `SAR`, `ILS`, `IRR`, `THB`), `CurrencyDisplay::{Symbol, NarrowSymbol, Code, Name}`, `accounting: true` |
 | **Dates & Times** | `format_date`, `format_date_in_calendar`, `format_time`, `format_date_time` | `DateStyle::{Short, Medium, Long, Full}`, `TimeStyle::{Short, Medium}`, `CivilTime`, honors `-u-ca-*` calendar extensions |
@@ -83,7 +84,7 @@ Every top-level `i18n::format_*` function formats against the current ambient lo
 
 - `Calendar` and `DatePicker` continue to store and emit standard proleptic Gregorian `CivilDate` values so application data models remain calendar-agnostic.
 - When an ambient locale is active or `.calendar_system(CalendarSystem::...)` / `CalendarLocale::from_locale(...)` is set, the month grid, month/year drill-down pickers (including 13-month Hebrew/Coptic/Ethiopian leap years such as Hebrew 5784 with *Adar I* and *Adar II*), era labels (such as Japanese *Reiwa*), localized numerals, CLDR territory week start, and accessible date labels all project through ICU4X `AnyCalendar`.
-- Built-in calendar and validation UI chrome automatically consults optional catalog keys (`lumina-calendar-*`, `lumina-date-picker-*`, `lumina-validation-*`) before falling back to English.
+- Built-in calendar, validation, selection, combobox, and standard Edit menu chrome automatically consult optional catalog keys (`lumina-calendar-*`, `lumina-date-picker-*`, `lumina-validation-*`, `lumina-select-placeholder`, `lumina-combobox-empty`, `lumina-combobox-search-placeholder`, `lumina-menu-edit`, `lumina-menu-undo`, `lumina-menu-redo`, `lumina-menu-cut`, `lumina-menu-copy`, `lumina-menu-paste`, `lumina-menu-select-all`) before falling back to English.
 
 ## String Catalogs & Project Fluent
 

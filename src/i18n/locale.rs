@@ -33,6 +33,11 @@ pub enum I18nError {
         /// Human-readable parse diagnostics.
         diagnostics: Vec<String>,
     },
+    /// ICU4X CLDR data failed to initialize for the requested locale/options.
+    DataError {
+        /// Human-readable error detail.
+        detail: String,
+    },
 }
 
 impl fmt::Display for I18nError {
@@ -47,6 +52,7 @@ impl fmt::Display for I18nError {
                     "invalid ISO 4217 currency code (expected 3 ASCII letters): `{input}`"
                 )
             }
+            Self::DataError { detail } => write!(f, "i18n data error: {detail}"),
             #[cfg(feature = "fluent")]
             Self::FluentParse {
                 locale,

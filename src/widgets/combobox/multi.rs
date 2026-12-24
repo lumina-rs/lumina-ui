@@ -425,8 +425,28 @@ impl MultiCombobox {
             state: state.clone(),
             key: None,
             label: None,
-            placeholder: "Search…".to_string(),
-            empty_message: "No matching options".to_string(),
+            placeholder: {
+                #[cfg(feature = "i18n")]
+                {
+                    crate::i18n::try_t("lumina-combobox-search-placeholder")
+                        .unwrap_or_else(|| "Search\u{2026}".to_string())
+                }
+                #[cfg(not(feature = "i18n"))]
+                {
+                    "Search\u{2026}".to_string()
+                }
+            },
+            empty_message: {
+                #[cfg(feature = "i18n")]
+                {
+                    crate::i18n::try_t("lumina-combobox-empty")
+                        .unwrap_or_else(|| "No matching options".to_string())
+                }
+                #[cfg(not(feature = "i18n"))]
+                {
+                    "No matching options".to_string()
+                }
+            },
             filter: ComboboxFilter::default(),
             highlight_matches: true,
             allow_custom: false,

@@ -792,6 +792,50 @@ impl LocaleFormatter {
         self.format_date_in_calendar(date, self.locale.calendar(), style)
     }
 
+    /// Parses a user-entered number string according to this locale's decimal
+    /// and grouping separators, Unicode digits (such as Arabic-Indic `٠-٩` or
+    /// fullwidth `０-９`), and Unicode minus (`−`).
+    ///
+    /// Also accepts plain ASCII decimals (e.g. `"12.50"`) when the input has no
+    /// locale decimal separator and `.` is not used as a valid 3-digit grouping
+    /// separator.
+    pub fn parse_number(&self, input: &str) -> Option<f64> {
+        let (dec_sep, grp_sep) = self.decimal_and_grouping_separators();
+        parse_localized_number_with_seps(input, &dec_sep, &grp_sep)
+    }
+
+    /// Extracts the locale's ground-truth `(decimal_separator, grouping_separator)`
+    /// strings directly from ICU4X `DecimalFormatter`.
+    fn decimal_and_grouping_separators(&self) -> (String, String) {
+        let sample = self.format_number(
+            1234.5,
+            NumberOptions::new()
+                .fixed_fraction_digits(1)
+                .grouping(GroupingStrategy::Always),
+        );
+        // Normalize digits so `1234.5` becomes `1<grp>234<dec>5` in any numbering system.
+        let norm = normalize_unicode_digits(&sample);
+        let grp_sep = norm
+            .find('1')
+            .and_then(|i1| {
+                norm[i1 + 1..]
+                    .find("234")
+                    .map(|off| norm[i1 + 1..i1 + 1 + off].to_string())
+            })
+            .unwrap_or_else(|| ",".to_string());
+        let dec_sep = norm
+            .find("234")
+            .and_then(|i2| {
+                let after = i2 + 3;
+                norm[after..]
+                    .find('5')
+                    .map(|off| norm[after..after + off].to_string())
+            })
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| ".".to_string());
+        (dec_sep, grp_sep)
+    }
+
     /// Formats a [`CivilDate`] in an explicit [`CalendarSystem`].
     pub fn format_date_in_calendar(
         &self,
@@ -1126,6 +1170,112 @@ fn f64_to_decimal(value: f64) -> Option<Decimal> {
     }
     let normalized = if value == 0.0 { 0.0 } else { value };
     Decimal::try_from_f64(normalized, FloatPrecision::RoundTrip).ok()
+}
+
+fn normalize_unicode_digits(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            // Arabic-Indic ٠-٩
+            '\u{0660}'..='\u{0669}' => {
+                out.push((b'0' + (ch as u32 - 0x0660) as u8) as char);
+            }
+            // Extended Arabic-Indic / Persian ۰-۹
+            '\u{06F0}'..='\u{06F9}' => {
+                out.push((b'0' + (ch as u32 - 0x06F0) as u8) as char);
+            }
+            // Devanagari ०-९
+            '\u{0966}'..='\u{096F}' => {
+                out.push((b'0' + (ch as u32 - 0x0966) as u8) as char);
+            }
+            // Thai ๐-๙
+            '\u{0E50}'..='\u{0E59}' => {
+                out.push((b'0' + (ch as u32 - 0x0E50) as u8) as char);
+            }
+            // Fullwidth ０-９
+            '\u{FF10}'..='\u{FF19}' => {
+                out.push((b'0' + (ch as u32 - 0xFF10) as u8) as char);
+            }
+            // Arabic decimal separator ٫ (U+066B) & thousands separator ٬ (U+066C) stay intact
+            // Unicode minus sign & fullwidth hyphen/plus
+            '\u{2212}' | '\u{FF0D}' => out.push('-'),
+            '\u{FF0B}' => out.push('+'),
+            // Strip invisible bidi control characters
+            '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{2066}'..='\u{2069}' => {}
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+fn is_valid_three_digit_grouping(s: &str, sep: &str) -> bool {
+    if sep.is_empty() || !s.contains(sep) {
+        return false;
+    }
+    let unsigned = s.strip_prefix(['-', '+']).unwrap_or(s);
+    let mut parts = unsigned.split(sep);
+    let Some(first) = parts.next() else {
+        return false;
+    };
+    if first.is_empty() || first.len() > 3 || !first.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let mut saw_group = false;
+    for part in parts {
+        saw_group = true;
+        if part.len() != 3 || !part.bytes().all(|b| b.is_ascii_digit()) {
+            return false;
+        }
+    }
+    saw_group
+}
+
+fn parse_localized_number_with_seps(input: &str, dec_sep: &str, grp_sep: &str) -> Option<f64> {
+    let norm = normalize_unicode_digits(input);
+    let trimmed = norm.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+
+    // Remove whitespace / NBSP / NNBSP / thin space (often used as grouping in fr-FR/ru-RU)
+    let compact: String = trimmed
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(*c, '\u{00A0}' | '\u{202F}' | '\u{2009}'))
+        .collect();
+    if compact.is_empty() {
+        return None;
+    }
+
+    // Fast path: locale uses `.` as decimal separator (e.g. en-US, ja-JP).
+    if dec_sep == "." {
+        let cleaned = if !grp_sep.is_empty() && grp_sep != "." {
+            compact.replace(grp_sep, "")
+        } else {
+            compact
+        };
+        return cleaned.parse::<f64>().ok().filter(|v| v.is_finite());
+    }
+
+    // Locale uses a non-`.` decimal separator (e.g. `,` in de-DE/fr-FR, `٫` in ar-EG).
+    let has_locale_dec = compact.contains(dec_sep);
+    let normalized = if has_locale_dec {
+        let without_grp = if !grp_sep.is_empty() && grp_sep != dec_sep {
+            compact.replace(grp_sep, "")
+        } else {
+            compact
+        };
+        without_grp.replace(dec_sep, ".")
+    } else if !grp_sep.is_empty() && is_valid_three_digit_grouping(&compact, grp_sep) {
+        compact.replace(grp_sep, "")
+    } else if compact.contains(',') && !compact.contains('.') && dec_sep != "," {
+        // Also accept ASCII `,` if locale uses Arabic decimal `٫` and no `.` is present.
+        compact.replace(',', ".")
+    } else {
+        // Plain integer or fallback ASCII decimal (e.g. "12.50" pasted into a de-DE field).
+        compact
+    };
+
+    normalized.parse::<f64>().ok().filter(|v| v.is_finite())
 }
 
 fn apply_number_options(dec: &mut Decimal, options: NumberOptions) {

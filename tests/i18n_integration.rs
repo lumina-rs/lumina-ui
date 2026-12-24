@@ -674,3 +674,155 @@ fn missing_key_behavior_and_app_builder_i18n_wiring() {
     let _ = by_role(lumina::Role::Label);
     i18n::set_missing_key_behavior(MissingKeyBehavior::ReturnKey);
 }
+
+#[test]
+fn cldr_collation_german_swedish_and_numeric_ordering() {
+    use lumina_ui::i18n::{CollationOptions, CollationStrength, LocaleCollator};
+
+    let de = LocaleTag::parse("de-DE").expect("de-DE");
+    let de_col = LocaleCollator::new(&de).expect("de collator");
+    let mut de_words = vec!["zebra", "äpfel", "apfel", "birne"];
+    de_col.sort_slice(&mut de_words);
+    assert_eq!(de_words, vec!["apfel", "äpfel", "birne", "zebra"]);
+
+    // In Swedish, `ö` sorts AFTER `z` (distinct letter at end of alphabet).
+    let sv = LocaleTag::parse("sv-SE").expect("sv-SE");
+    let sv_col = LocaleCollator::new(&sv).expect("sv collator");
+    let mut sv_words = vec!["zebra", "ö", "apfel"];
+    sv_col.sort_slice(&mut sv_words);
+    assert_eq!(sv_words, vec!["apfel", "zebra", "ö"]);
+
+    // Natural numeric ordering (`item2` < `item10`).
+    let en = LocaleTag::parse("en-US").expect("en-US");
+    let num_col = LocaleCollator::with_options(
+        &en,
+        CollationOptions::new()
+            .strength(CollationStrength::Primary)
+            .numeric(true),
+    )
+    .expect("numeric collator");
+    let mut files = vec!["item10", "item2", "item1", "Item20"];
+    num_col.sort_slice(&mut files);
+    assert_eq!(files, vec!["item1", "item2", "item10", "Item20"]);
+}
+
+#[test]
+fn locale_aware_number_input_and_widget_chrome_catalog_keys() {
+    use lumina_ui::testing::by_text;
+    use lumina_ui::theme::Space;
+    use lumina_ui::widgets::{
+        MultiComboboxState, NumberInputState, edit_menu, edit_menu_entries, menu, menu_bar,
+        multi_combobox, number_input, select_static,
+    };
+
+    let de = LocaleTag::parse("de-DE").expect("de-DE");
+    let mut cat = MapCatalog::new();
+    cat.insert(de.clone(), "lumina-select-placeholder", "Auswählen…");
+    cat.insert(de.clone(), "lumina-combobox-empty", "Keine Treffer");
+    cat.insert(de.clone(), "lumina-combobox-search-placeholder", "Suchen…");
+    cat.insert(de.clone(), "lumina-menu-edit", "Bearbeiten");
+    cat.insert(de.clone(), "lumina-menu-undo", "Rückgängig");
+    cat.insert(de.clone(), "lumina-menu-select-all", "Alles auswählen");
+
+    let num_state = NumberInputState::new(1234.5);
+    let num_state_ui = num_state.clone();
+    let mc_state = MultiComboboxState::new(vec![]);
+    let mc_state_ui = mc_state.clone();
+
+    let mut harness = TestHarness::with_config(
+        TestConfig::new(500, 360)
+            .locale("de-DE")
+            .catalog(Arc::new(cat)),
+        move || {
+            vstack([
+                menu_bar(vec![edit_menu()]).build(),
+                menu(edit_menu_entries()).build(),
+                number_input(&num_state_ui)
+                    .key("de-num")
+                    .precision(2)
+                    .build(),
+                select_static(&["A", "B"], None).build().key("de-select"),
+                multi_combobox(&["Alpha"], &mc_state_ui)
+                    .key("de-mc")
+                    .build(),
+            ])
+            .gap(Space::Sm)
+            .build()
+        },
+    )
+    .expect("harness");
+
+    // 1. NumberInput displays German grouping + comma decimal ("1.234,50").
+    assert!(
+        harness.find(&by_text("1.234,50")).is_ok(),
+        "NumberInput should format 1234.50 as 1.234,50 in de-DE"
+    );
+
+    // 2. Typing German comma decimal "42,75" + Enter commits 42.75.
+    harness
+        .click(&by_key("de-num"))
+        .expect("focus number input");
+    harness.type_text("42,75").expect("type 42,75");
+    harness
+        .press_key(lumina::Key::Enter, lumina::Modifiers::default())
+        .expect("commit number");
+    harness.step_frames(1).expect("step");
+    assert!(
+        (num_state.get_untracked() - 42.75).abs() < 0.001,
+        "expected 42.75 after typing 42,75 in de-DE, got {}",
+        num_state.get_untracked()
+    );
+    assert!(
+        harness.find(&by_text("42,75")).is_ok(),
+        "NumberInput should display committed 42,75"
+    );
+
+    // 3. Parse helper handles German grouping, Arabic-Indic digits, and plain ASCII fallback.
+    let de_fmt = LocaleFormatter::new(de);
+    assert_eq!(de_fmt.parse_number("1.234,50"), Some(1234.5));
+    assert_eq!(de_fmt.parse_number("1.234"), Some(1234.0));
+    assert_eq!(de_fmt.parse_number("12.50"), Some(12.5));
+    assert_eq!(de_fmt.parse_number("−9,25"), Some(-9.25));
+
+    let ar = LocaleTag::parse("ar-EG-u-nu-arab").expect("ar-EG");
+    let ar_fmt = LocaleFormatter::new(ar);
+    assert_eq!(ar_fmt.parse_number("١٢٣٫٥"), Some(123.5));
+
+    // 4. Widget chrome catalog keys resolve in Select, MultiCombobox, and edit_menu.
+    assert!(
+        harness.find(&by_text("Auswählen…")).is_ok(),
+        "Select placeholder should use lumina-select-placeholder"
+    );
+    assert!(
+        harness.find(&by_label("Suchen…")).is_ok(),
+        "MultiCombobox placeholder should use lumina-combobox-search-placeholder"
+    );
+    harness
+        .click(&by_label("Suchen…"))
+        .expect("focus multi_combobox");
+    harness.type_text("zzz").expect("type unmatched query");
+    harness.step_frames(1).expect("open combobox dropdown");
+    assert!(
+        harness.find(&by_text("Keine Treffer")).is_ok(),
+        "MultiCombobox empty message should use lumina-combobox-empty"
+    );
+    harness
+        .press_key(lumina::Key::Escape, lumina::Modifiers::default())
+        .expect("close combobox dropdown");
+    harness.step_frames(1).expect("dismiss dropdown");
+    assert!(
+        harness.find(&by_text("Bearbeiten")).is_ok()
+            || harness.find(&by_label("Bearbeiten")).is_ok(),
+        "edit_menu should use lumina-menu-edit"
+    );
+    assert!(
+        harness.find(&by_label("Rückgängig")).is_ok()
+            || harness.find(&by_text("Rückgängig")).is_ok(),
+        "edit_menu_entries should use lumina-menu-undo"
+    );
+    assert!(
+        harness.find(&by_label("Alles auswählen")).is_ok()
+            || harness.find(&by_text("Alles auswählen")).is_ok(),
+        "edit_menu_entries should use lumina-menu-select-all"
+    );
+}

@@ -30,6 +30,7 @@
 
 pub(crate) mod calendar_ops;
 mod catalog;
+mod collate;
 #[cfg(feature = "fluent")]
 mod fluent;
 mod format;
@@ -49,6 +50,7 @@ pub use catalog::{
     CatalogAudit, CatalogChain, LocaleAudit, MapCatalog, MessageArg, MessageArgs, MessageCatalog,
     MissingKeyBehavior, PluralForms, PseudoCatalog, audit_catalog, pseudolocalize,
 };
+pub use collate::{CollationOptions, CollationStrength, LocaleCollator};
 #[cfg(feature = "fluent")]
 pub use fluent::FluentCatalog;
 pub use format::{
@@ -85,6 +87,10 @@ thread_local! {
     /// repeated `i18n::format_*` calls inside a 60 fps build loop avoid
     /// rebuilding ICU4X formatters.
     static THREAD_FORMATTER: RefCell<Option<(LocaleTag, Rc<LocaleFormatter>)>> = const { RefCell::new(None) };
+
+    /// Thread-local cached collator for the most recently collated
+    /// `(locale, options)` pair.
+    static THREAD_COLLATOR: RefCell<Option<(LocaleTag, CollationOptions, Rc<LocaleCollator>)>> = const { RefCell::new(None) };
 }
 
 fn ambient_locale_signal() -> Signal<Option<LocaleTag>> {
@@ -550,4 +556,60 @@ pub fn plural_category(count: i64) -> PluralCategory {
 /// Returns the CLDR ordinal [`PluralCategory`] for `rank` in [`current_locale`].
 pub fn ordinal_category(rank: i64) -> PluralCategory {
     current_formatter().ordinal_category(rank)
+}
+
+/// Parses a user-entered number string using [`current_locale`]'s decimal and
+/// grouping separators, Unicode digits, and Unicode minus sign.
+pub fn parse_number(input: &str) -> Option<f64> {
+    current_formatter().parse_number(input)
+}
+
+fn collator_for_locale(
+    locale: &LocaleTag,
+    options: CollationOptions,
+) -> Option<Rc<LocaleCollator>> {
+    THREAD_COLLATOR.with(|cell| {
+        let mut slot = cell.borrow_mut();
+        if let Some((cached_loc, cached_opts, cached_col)) = slot.as_ref()
+            && cached_loc == locale
+            && *cached_opts == options
+        {
+            return Some(Rc::clone(cached_col));
+        }
+        let built = Rc::new(LocaleCollator::with_options(locale, options).ok()?);
+        *slot = Some((locale.clone(), options, Rc::clone(&built)));
+        Some(built)
+    })
+}
+
+/// Compares two strings using [`current_locale`]'s CLDR collation rules.
+pub fn compare_str(a: &str, b: &str) -> std::cmp::Ordering {
+    compare_str_with(a, b, CollationOptions::default())
+}
+
+/// Compares two strings using [`current_locale`]'s CLDR collation rules and
+/// explicit [`CollationOptions`].
+pub fn compare_str_with(a: &str, b: &str, options: CollationOptions) -> std::cmp::Ordering {
+    let locale = current_locale();
+    match collator_for_locale(&locale, options) {
+        Some(col) => col.compare(a, b),
+        None => a.cmp(b),
+    }
+}
+
+/// Sorts a slice of string-like items in place using [`current_locale`]'s CLDR
+/// collation rules.
+pub fn sort_strings<T: AsRef<str>>(items: &mut [T]) {
+    sort_strings_with(items, CollationOptions::default());
+}
+
+/// Sorts a slice of string-like items in place using [`current_locale`]'s CLDR
+/// collation rules and explicit [`CollationOptions`].
+pub fn sort_strings_with<T: AsRef<str>>(items: &mut [T], options: CollationOptions) {
+    let locale = current_locale();
+    if let Some(col) = collator_for_locale(&locale, options) {
+        col.sort_slice(items);
+    } else {
+        items.sort_by(|a, b| a.as_ref().cmp(b.as_ref()));
+    }
 }
