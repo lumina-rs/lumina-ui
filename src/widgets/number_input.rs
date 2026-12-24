@@ -1760,30 +1760,30 @@ fn round_to_precision(value: f32, precision: usize) -> f32 {
 
 /// Returns true if the character is valid in a numeric input.
 fn is_numeric_char(ch: char) -> bool {
-    if ch.is_ascii_digit() || ch == '.' || ch == '-' {
-        return true;
-    }
+    let basic = ch.is_ascii_digit() || ch == '.' || ch == '-';
     #[cfg(feature = "i18n")]
     {
-        if matches!(
-            ch,
-            ',' | '+'
-                | '\u{2212}'
-                | '\u{066B}'
-                | '\u{066C}'
-                | '\u{00A0}'
-                | '\u{202F}'
-                | '\''
-                | '\u{0660}'..='\u{0669}'
-                | '\u{06F0}'..='\u{06F9}'
-                | '\u{0966}'..='\u{096F}'
-                | '\u{0E50}'..='\u{0E59}'
-                | '\u{FF10}'..='\u{FF19}'
-        ) {
-            return true;
-        }
+        basic
+            || matches!(
+                ch,
+                ',' | '+'
+                    | '\u{2212}'
+                    | '\u{066B}'
+                    | '\u{066C}'
+                    | '\u{00A0}'
+                    | '\u{202F}'
+                    | '\''
+                    | '\u{0660}'..='\u{0669}'
+                    | '\u{06F0}'..='\u{06F9}'
+                    | '\u{0966}'..='\u{096F}'
+                    | '\u{0E50}'..='\u{0E59}'
+                    | '\u{FF10}'..='\u{FF19}'
+            )
     }
-    false
+    #[cfg(not(feature = "i18n"))]
+    {
+        basic
+    }
 }
 
 // =============================================================================

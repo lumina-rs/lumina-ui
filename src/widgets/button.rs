@@ -629,19 +629,21 @@ impl Button {
                 );
             }
 
-            let mut label_view = View::new()
-                .text(&self.label)
-                .typography(font)
-                .text_color(text_color)
-                .text_overflow(self.overflow)
-                .with_style(|s| s.pointer_events(false));
-            if let Some(w) = font_weight {
-                label_view = label_view.text_weight(w);
+            if !self.label.is_empty() {
+                let mut label_view = View::new()
+                    .text(&self.label)
+                    .typography(font)
+                    .text_color(text_color)
+                    .text_overflow(self.overflow)
+                    .with_style(|s| s.pointer_events(false));
+                if let Some(w) = font_weight {
+                    label_view = label_view.text_weight(w);
+                }
+                if let Some(ink) = surface.as_ref().and_then(|s| s.label) {
+                    label_view = apply_label_ink(label_view, ink);
+                }
+                children.push(label_view);
             }
-            if let Some(ink) = surface.as_ref().and_then(|s| s.label) {
-                label_view = apply_label_ink(label_view, ink);
-            }
-            children.push(label_view);
 
             if let Some(sc_text) = shortcut_text {
                 let badge_radius = (corner_radius * 0.5).clamp(3.0, 6.0);
@@ -1928,6 +1930,37 @@ mod tests {
                 && (rendered.linear_g() - Color::WHITE.linear_g()).abs() < 0.002
                 && (rendered.linear_b() - Color::WHITE.linear_b()).abs() < 0.002,
             "Blue Primary: expected white ink, got {rendered:?}"
+        );
+    }
+
+    #[test]
+    fn icon_only_button_centers_icon_horizontally() {
+        use lumina::ViewTree;
+
+        let btn = button("")
+            .key("icon-only-btn")
+            .icon(IconSource::glyph('\u{2713}'))
+            .variant(ButtonVariant::Secondary)
+            .build();
+        assert_eq!(
+            btn.child_views().len(),
+            1,
+            "icon-only button must not mount an empty trailing label view"
+        );
+        let icon_id = btn.child_views()[0].id();
+        let root = View::new()
+            .style(Style::new().row().align(AlignItems::Start))
+            .child(btn);
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(200.0, 60.0).expect("layout");
+
+        let (_, btn_bounds) = tree.view_by_key("icon-only-btn").expect("btn");
+        let icon_bounds = tree.get_bounds(icon_id).expect("icon bounds");
+        let btn_cx = btn_bounds.x + btn_bounds.width * 0.5;
+        let icon_cx = icon_bounds.x + icon_bounds.width * 0.5;
+        assert!(
+            (btn_cx - icon_cx).abs() <= 0.5,
+            "icon center ({icon_cx}) must align with button center ({btn_cx}); btn={btn_bounds:?}, icon={icon_bounds:?}"
         );
     }
 }
