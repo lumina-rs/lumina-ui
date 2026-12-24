@@ -1141,6 +1141,11 @@ fn build_editor_body(
     // multi-megabyte buffer into a single accessibility node).
     let a11y_window = build_a11y_context_window(&snap, primary_pos.line);
 
+    let border_color = if focused {
+        td.focus_border_color
+    } else {
+        td.border_color
+    };
     let outer_style = Style::new()
         .row()
         .gap(Space::Px(0.0))
@@ -1150,7 +1155,7 @@ fn build_editor_body(
         .min_width(0.0)
         .min_height(line_h * 2.0 + td.content_padding_v * 2.0)
         .background(td.background)
-        .border(td.border_width, td.border_color)
+        .border(td.border_width, border_color)
         .corner_radius(Radius::Px(td.corner_radius))
         .overflow(Overflow::Hidden)
         .cursor(CursorStyle::Text);
@@ -1181,7 +1186,7 @@ fn build_editor_body(
         td.focus_ring_color,
         0.0,
         Some(StyleOverride::new().border_color(td.focus_border_color)),
-        focused,
+        false,
     );
 
     // Scroll handler (both axes, exact f64 deltas).
