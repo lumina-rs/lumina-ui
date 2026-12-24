@@ -275,11 +275,6 @@ impl TestHarness {
         let state = self.backend.interaction_state_mut();
         tree.handle_pointer_event(state, event, kind);
         crate::sync_focus_visibility(state);
-        if kind == PointerEventKind::Move
-            && let Some(resolver) = tree.overlay_resolver()
-        {
-            resolver.set_hovered(tree.node_at(x, y));
-        }
         Ok(())
     }
 

@@ -4592,15 +4592,6 @@ impl winit::application::ApplicationHandler for RunnerState {
                 tree_consumed = renderer.dispatch_to_tree(tree, &event);
                 crate::sync_focus_visibility(renderer.interaction_state_mut());
             }
-
-            // Update overlay hover tracking for tooltips
-            if matches!(event, WindowEvent::CursorMoved { .. }) {
-                let (cx, cy) = renderer.cursor().read();
-                let hovered = tree.node_at(cx, cy);
-                if let Some(resolver) = tree.overlay_resolver() {
-                    resolver.set_hovered(hovered);
-                }
-            }
         }
         // Any widget click (e.g. a drawn Edit menu item) may have enqueued a
         // StandardCommand; deliver it before the turn finishes.

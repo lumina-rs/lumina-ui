@@ -166,6 +166,20 @@ struct RegistrationCache {
     nav_transition_views: Vec<ViewId>,
 }
 
+/// Which tree owns the currently hovered view for tooltip tracking.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum HoverTarget {
+    /// Hover landed in the main view tree (not occluded by any overlay).
+    Main(ViewId),
+    /// Hover landed inside the named overlay layer.
+    Overlay {
+        overlay_key: String,
+        view_id: ViewId,
+    },
+    /// Unscoped hover set through the legacy `0.3.x` [`StandardResolver::set_hovered`].
+    Legacy(ViewId),
+}
+
 /// Standard overlay resolver for lumina-ui components.
 ///
 /// This resolver discovers [`Modal`](super::Modal), [`Tooltip`](super::Tooltip),
@@ -204,8 +218,8 @@ struct RegistrationCache {
 pub struct StandardResolver {
     /// Tooltip hover state per registration key (interior mutability for resolve()).
     tooltip_states: RefCell<HashMap<String, TooltipState>>,
-    /// Currently hovered view ID (for tooltip delay tracking).
-    hovered_view: RefCell<Option<ViewId>>,
+    /// Currently hovered view and its owning tree (for tooltip delay tracking).
+    hovered_target: RefCell<Option<HoverTarget>>,
     /// Last-active time per delay group (for armed-hover behavior).
     delay_group_states: RefCell<HashMap<String, Instant>>,
     /// Id of the screen transition currently installed in the tree, if any.
@@ -254,7 +268,7 @@ impl StandardResolver {
     pub fn new() -> Self {
         Self {
             tooltip_states: RefCell::new(HashMap::new()),
-            hovered_view: RefCell::new(None),
+            hovered_target: RefCell::new(None),
             delay_group_states: RefCell::new(HashMap::new()),
             last_screen_transition: Cell::new(None),
             pending_swipe_decisions: RefCell::new(HashSet::new()),
@@ -357,9 +371,74 @@ impl StandardResolver {
 
     /// Sets the currently hovered view ID for tooltip tracking.
     ///
-    /// Called by the app builder each frame with the ViewId under the cursor.
+    /// Prefer [`set_hovered_target`](Self::set_hovered_target) (which
+    /// [`ViewTree`] calls automatically during pointer dispatch and overlay
+    /// layout) so hits inside overlays are scoped to their owning layer.
     pub fn set_hovered(&self, view_id: Option<ViewId>) {
-        *self.hovered_view.borrow_mut() = view_id;
+        *self.hovered_target.borrow_mut() = view_id.map(HoverTarget::Legacy);
+    }
+
+    /// Sets the currently hovered view scoped to its owning overlay (`None`
+    /// for the main tree).
+    pub fn set_hovered_target(&self, overlay_key: Option<&str>, view_id: Option<ViewId>) {
+        let mut slot = self.hovered_target.borrow_mut();
+        match (overlay_key, view_id) {
+            (None, Some(id)) => *slot = Some(HoverTarget::Main(id)),
+            (Some(key), Some(id)) => {
+                if let Some(HoverTarget::Overlay {
+                    overlay_key: existing_key,
+                    view_id: existing_id,
+                }) = slot.as_mut()
+                    && existing_key == key
+                {
+                    *existing_id = id;
+                } else {
+                    *slot = Some(HoverTarget::Overlay {
+                        overlay_key: key.to_owned(),
+                        view_id: id,
+                    });
+                }
+            }
+            (_, None) => *slot = None,
+        }
+    }
+
+    /// Returns whether the pointer is currently inside the named overlay layer.
+    fn is_overlay_hovered(&self, overlay_key: &str) -> bool {
+        matches!(
+            self.hovered_target.borrow().as_ref(),
+            Some(HoverTarget::Overlay {
+                overlay_key: hovered_key,
+                ..
+            }) if hovered_key == overlay_key
+        )
+    }
+
+    /// Builds the ancestor chain of the hovered view inside `target_tree` when
+    /// the current hover target belongs to `overlay_key` (`None` = main tree).
+    fn hovered_ancestors_in(
+        &self,
+        target_tree: &ViewTree,
+        overlay_key: Option<&str>,
+    ) -> Vec<ViewId> {
+        let hovered = match self.hovered_target.borrow().as_ref() {
+            Some(HoverTarget::Main(id)) if overlay_key.is_none() => Some(*id),
+            Some(HoverTarget::Overlay {
+                overlay_key: hovered_key,
+                view_id,
+            }) if overlay_key == Some(hovered_key.as_str()) => Some(*view_id),
+            Some(HoverTarget::Legacy(id)) => target_tree.view_at(*id).map(|_| *id),
+            _ => None,
+        };
+        let mut chain = Vec::new();
+        if let Some(mut current) = hovered {
+            chain.push(current);
+            while let Some(parent) = target_tree.find_parent(current) {
+                chain.push(parent);
+                current = parent;
+            }
+        }
+        chain
     }
 
     /// Observes a previously released swipe gesture on `key` and returns `true`
@@ -796,11 +875,14 @@ impl StandardResolver {
         anchor_bounds: impl FnOnce() -> Rect,
         anchor_id: ViewId,
         hovered_ancestors: &[ViewId],
+        hovered_self: bool,
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
-        // Check if anchor is hovered (directly or via a descendant).
-        let is_hovered = hovered_ancestors.contains(&anchor_id);
+        // Check if anchor is hovered (directly or via a descendant), or — for
+        // interactive tooltips — if the pointer moved onto the tooltip itself.
+        let is_hovered =
+            hovered_ancestors.contains(&anchor_id) || (reg.interactive && hovered_self);
 
         // Fast path for unhovered tooltips: avoid allocating a String key,
         // inserting an empty TooltipState, or computing anchor bounds when the
@@ -943,6 +1025,11 @@ impl StandardResolver {
 
             // Pass 2: Build final content with correct callout
             let content = create_tooltip_text_view(text, shortcut, Some((edge, arrow_pos)));
+            let content = if reg.interactive {
+                content
+            } else {
+                content.with_style(|s| s.inert())
+            };
             let mut tree = self.overlay_tree(key, content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
@@ -968,6 +1055,11 @@ impl StandardResolver {
                 TooltipContent::Text(s) => create_tooltip_text_view(s, shortcut, None),
                 TooltipContent::Custom(f) => imply_role(build_in_scope(key, || f()), Role::Tooltip),
             };
+            let content = if reg.interactive {
+                content
+            } else {
+                content.with_style(|s| s.inert())
+            };
             let mut tree = self.overlay_tree(key, content)?;
             tree.compute_layout_with_text(viewport.0, viewport.1, measurer)
                 .ok()?;
@@ -985,16 +1077,21 @@ impl StandardResolver {
             tree
         };
 
-        // Interactive tooltips block pointer so they can receive hover events
+        // Interactive tooltips hit-test their own content without blocking the
+        // rest of the window so the trigger and surrounding controls stay live.
+        // Non-interactive tooltips are inert and content-hit-tested so they
+        // never steal hover or clicks even when positioned close to the cursor.
         let layer = if reg.interactive {
             OverlayLayer::new(key, overlay_tree)
-                .blocks_pointer(true)
+                .blocks_pointer(false)
+                .hit_test_content(true)
                 .focus(OverlayFocus::Unreachable)
                 .entry(ViewTransition::fade().with_offset(0.0, 4.0))
                 .spring(tooltip_spring())
         } else {
             OverlayLayer::new(key, overlay_tree)
                 .as_tooltip()
+                .hit_test_content(true)
                 .spring(tooltip_spring())
         };
 
@@ -1486,35 +1583,21 @@ impl OverlayResolver for StandardResolver {
         // dropdown resolves.
         crate::reset_build_counters();
 
-        // Build the ancestor chain of the hovered view (for tooltip hit testing).
-        // A tooltip triggers when ANY ancestor of the hovered view is the anchor,
-        // not just the exact hovered view — otherwise tooltips on views with
-        // children (e.g., icon buttons) would never activate.
-        let hovered_ancestors: Vec<ViewId> = {
-            let hovered = *self.hovered_view.borrow();
-            let mut chain = Vec::new();
-            if let Some(mut current) = hovered {
-                chain.push(current);
-                while let Some(parent) = tree.find_parent(current) {
-                    chain.push(parent);
-                    current = parent;
-                }
-            }
-            chain
-        };
-
         let cache_refreshed = self.ensure_registration_cache(tree);
 
         // Discover all overlay registrations from the cached generation index.
-        // Anchor bounds are computed lazily via `tree.get_bounds` only when a
-        // registration actually opens, so closed dropdowns/popovers and
-        // unhovered tooltips pay zero bounds work.
+        // Resolve non-tooltip overlays first so we know whether any blocking
+        // overlay (modal, dropdown, popover, context menu) occludes the main
+        // tree before resolving main-tree tooltips.
         {
             let cache_ref = self.registration_cache.borrow();
             let overlay_views = cache_ref
                 .as_ref()
                 .map(|c| c.overlay_views.as_slice())
                 .unwrap_or(&[]);
+
+            let mut main_tree_blocked = false;
+            let mut has_tooltips = false;
 
             for &view_id in overlay_views {
                 let Some(view) = tree.view_at(view_id) else {
@@ -1526,6 +1609,10 @@ impl OverlayResolver for StandardResolver {
                 let Some(registration) = view.get_user_data::<OverlayRegistration>() else {
                     continue;
                 };
+                if matches!(registration, OverlayRegistration::Tooltip(_)) {
+                    has_tooltips = true;
+                    continue;
+                }
                 let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
                 let anchor_dir = tree.resolved_direction(view_id);
 
@@ -1533,15 +1620,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
                     }
-                    OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
-                        key,
-                        reg,
-                        anchor_bounds,
-                        view_id,
-                        &hovered_ancestors,
-                        &mut measurer,
-                        viewport,
-                    ),
+                    OverlayRegistration::Tooltip(_) => None,
                     OverlayRegistration::Dropdown(reg) => {
                         self.resolve_dropdown(key, reg, anchor_bounds, &mut measurer, viewport)
                     }
@@ -1561,7 +1640,47 @@ impl OverlayResolver for StandardResolver {
                 });
 
                 if let Some(layer) = layer {
+                    main_tree_blocked |= layer.blocks_pointer;
                     layers.push(layer);
+                }
+            }
+
+            if has_tooltips {
+                let hovered_ancestors = if main_tree_blocked {
+                    Vec::new()
+                } else {
+                    self.hovered_ancestors_in(tree, None)
+                };
+                for &view_id in overlay_views {
+                    let Some(view) = tree.view_at(view_id) else {
+                        continue;
+                    };
+                    let Some(key) = view.get_key() else {
+                        continue;
+                    };
+                    let Some(OverlayRegistration::Tooltip(reg)) =
+                        view.get_user_data::<OverlayRegistration>()
+                    else {
+                        continue;
+                    };
+                    let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
+                    let anchor_dir = tree.resolved_direction(view_id);
+                    let hovered_self = !main_tree_blocked && self.is_overlay_hovered(key);
+                    let layer = crate::with_resolved_direction(anchor_dir, || {
+                        self.resolve_tooltip(
+                            key,
+                            reg,
+                            anchor_bounds,
+                            view_id,
+                            &hovered_ancestors,
+                            hovered_self,
+                            &mut measurer,
+                            viewport,
+                        )
+                    });
+                    if let Some(layer) = layer {
+                        layers.push(layer);
+                    }
                 }
             }
 
@@ -1581,14 +1700,23 @@ impl OverlayResolver for StandardResolver {
         let phase1_count = layers.len();
 
         // Phase 2: Scan overlay trees for nested registrations (e.g., submenus
-        // inside menu bar dropdowns). One level of nesting is supported.
+        // or tooltips inside modals/dropdowns). One level of nesting is supported.
         let mut nested_layers = Vec::new();
-        for parent_layer in &layers {
+        for (idx, parent_layer) in layers.iter().enumerate() {
             let parent_offset = parent_layer
                 .tree
                 .transform()
                 .map(|t| t.offset)
                 .unwrap_or((0.0, 0.0));
+            let parent_occluded = layers.iter().enumerate().any(|(j, other)| {
+                j != idx
+                    && other.blocks_pointer
+                    && (other.z_index > parent_layer.z_index
+                        || (other.z_index == parent_layer.z_index && j > idx))
+            });
+
+            let mut nested_blocked = parent_occluded;
+            let mut has_nested_tooltips = false;
 
             for (view_id, stable_key, registration) in parent_layer
                 .tree
@@ -1597,6 +1725,10 @@ impl OverlayResolver for StandardResolver {
                 let Some(key) = stable_key else {
                     continue;
                 };
+                if matches!(registration, OverlayRegistration::Tooltip(_)) {
+                    has_nested_tooltips = true;
+                    continue;
+                }
 
                 // Transform anchor bounds from overlay-local to screen coordinates lazily
                 let screen_bounds = || {
@@ -1615,15 +1747,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
                     }
-                    OverlayRegistration::Tooltip(reg) => self.resolve_tooltip(
-                        key,
-                        reg,
-                        screen_bounds,
-                        view_id,
-                        &hovered_ancestors,
-                        &mut measurer,
-                        viewport,
-                    ),
+                    OverlayRegistration::Tooltip(_) => None,
                     OverlayRegistration::Dropdown(reg) => {
                         self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
                     }
@@ -1643,11 +1767,58 @@ impl OverlayResolver for StandardResolver {
                 });
 
                 if let Some(layer) = layer {
+                    nested_blocked |= layer.blocks_pointer;
                     // The layer keeps the link to the one it was opened
                     // from: it sits directly above it, closes with it, and
                     // rides its transform. The dismiss handlers find its
                     // registration through that parent's tree.
                     nested_layers.push(layer.parent(parent_layer.key.clone()));
+                }
+            }
+
+            if has_nested_tooltips {
+                let hovered_ancestors = if nested_blocked {
+                    Vec::new()
+                } else {
+                    self.hovered_ancestors_in(&parent_layer.tree, Some(parent_layer.key.as_str()))
+                };
+                for (view_id, stable_key, registration) in parent_layer
+                    .tree
+                    .query_user_data_views::<OverlayRegistration>()
+                {
+                    let Some(key) = stable_key else {
+                        continue;
+                    };
+                    let OverlayRegistration::Tooltip(reg) = registration else {
+                        continue;
+                    };
+                    let screen_bounds = || {
+                        let local_bounds =
+                            parent_layer.tree.get_bounds(view_id).unwrap_or_default();
+                        Rect {
+                            x: local_bounds.x + parent_offset.0,
+                            y: local_bounds.y + parent_offset.1,
+                            width: local_bounds.width,
+                            height: local_bounds.height,
+                        }
+                    };
+                    let anchor_dir = parent_layer.tree.resolved_direction(view_id);
+                    let hovered_self = !nested_blocked && self.is_overlay_hovered(key);
+                    let layer = crate::with_resolved_direction(anchor_dir, || {
+                        self.resolve_tooltip(
+                            key,
+                            reg,
+                            screen_bounds,
+                            view_id,
+                            &hovered_ancestors,
+                            hovered_self,
+                            &mut measurer,
+                            viewport,
+                        )
+                    });
+                    if let Some(layer) = layer {
+                        nested_layers.push(layer.parent(parent_layer.key.clone()));
+                    }
                 }
             }
         }
@@ -1677,19 +1848,6 @@ impl OverlayResolver for StandardResolver {
         let mut measurer = text_measurer;
         crate::reset_build_counters();
 
-        let hovered_ancestors: Vec<ViewId> = {
-            let hovered = *self.hovered_view.borrow();
-            let mut chain = Vec::new();
-            if let Some(mut current) = hovered {
-                chain.push(current);
-                while let Some(parent) = tree.find_parent(current) {
-                    chain.push(parent);
-                    current = parent;
-                }
-            }
-            chain
-        };
-
         let cache_refreshed = self.ensure_registration_cache(tree);
 
         {
@@ -1698,6 +1856,9 @@ impl OverlayResolver for StandardResolver {
                 .as_ref()
                 .map(|c| c.overlay_views.as_slice())
                 .unwrap_or(&[]);
+
+            let mut main_tree_blocked = false;
+            let mut has_tooltips = false;
 
             for &view_id in overlay_views {
                 let Some(view) = tree.view_at(view_id) else {
@@ -1709,6 +1870,10 @@ impl OverlayResolver for StandardResolver {
                 let Some(registration) = view.get_user_data::<OverlayRegistration>() else {
                     continue;
                 };
+                if matches!(registration, OverlayRegistration::Tooltip(_)) {
+                    has_tooltips = true;
+                    continue;
+                }
                 let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
                 let anchor_dir = tree.resolved_direction(view_id);
 
@@ -1716,17 +1881,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
                     }
-                    OverlayRegistration::Tooltip(reg) => self
-                        .resolve_tooltip(
-                            key,
-                            reg,
-                            anchor_bounds,
-                            view_id,
-                            &hovered_ancestors,
-                            &mut measurer,
-                            viewport,
-                        )
-                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Tooltip(_) => None,
                     OverlayRegistration::Dropdown(reg) => self
                         .resolve_dropdown(key, reg, anchor_bounds, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
@@ -1751,7 +1906,48 @@ impl OverlayResolver for StandardResolver {
                 });
 
                 if let Some(entry) = entry {
+                    main_tree_blocked |= resolved_entry_blocks_pointer(tree, &entry);
                     entries.push(entry);
+                }
+            }
+
+            if has_tooltips {
+                let hovered_ancestors = if main_tree_blocked {
+                    Vec::new()
+                } else {
+                    self.hovered_ancestors_in(tree, None)
+                };
+                for &view_id in overlay_views {
+                    let Some(view) = tree.view_at(view_id) else {
+                        continue;
+                    };
+                    let Some(key) = view.get_key() else {
+                        continue;
+                    };
+                    let Some(OverlayRegistration::Tooltip(reg)) =
+                        view.get_user_data::<OverlayRegistration>()
+                    else {
+                        continue;
+                    };
+                    let anchor_bounds = || tree.get_bounds(view_id).unwrap_or_default();
+                    let anchor_dir = tree.resolved_direction(view_id);
+                    let hovered_self = !main_tree_blocked && self.is_overlay_hovered(key);
+                    let entry = crate::with_resolved_direction(anchor_dir, || {
+                        self.resolve_tooltip(
+                            key,
+                            reg,
+                            anchor_bounds,
+                            view_id,
+                            &hovered_ancestors,
+                            hovered_self,
+                            &mut measurer,
+                            viewport,
+                        )
+                        .map(ResolvedOverlay::replace)
+                    });
+                    if let Some(entry) = entry {
+                        entries.push(entry);
+                    }
                 }
             }
 
@@ -1771,12 +1967,8 @@ impl OverlayResolver for StandardResolver {
         // Phase 2: Scan overlay trees (both freshly built and kept live layers)
         // for nested registrations (e.g., dropdowns/tooltips inside modals).
         let mut nested_entries = Vec::new();
-        for parent_entry in &entries {
-            let Some(parent_layer) = (match parent_entry {
-                ResolvedOverlay::Replace(layer) => Some(layer.as_ref()),
-                ResolvedOverlay::Keep(key) => tree.overlay(key),
-                _ => None,
-            }) else {
+        for (idx, parent_entry) in entries.iter().enumerate() {
+            let Some(parent_layer) = resolved_entry_layer(tree, parent_entry) else {
                 continue;
             };
             let parent_offset = parent_layer
@@ -1784,6 +1976,17 @@ impl OverlayResolver for StandardResolver {
                 .transform()
                 .map(|t| t.offset)
                 .unwrap_or((0.0, 0.0));
+            let parent_occluded = entries.iter().enumerate().any(|(j, other)| {
+                j != idx
+                    && resolved_entry_layer(tree, other).is_some_and(|other_layer| {
+                        other_layer.blocks_pointer
+                            && (other_layer.z_index > parent_layer.z_index
+                                || (other_layer.z_index == parent_layer.z_index && j > idx))
+                    })
+            });
+
+            let mut nested_blocked = parent_occluded;
+            let mut has_nested_tooltips = false;
 
             for (view_id, stable_key, registration) in parent_layer
                 .tree
@@ -1792,6 +1995,10 @@ impl OverlayResolver for StandardResolver {
                 let Some(key) = stable_key else {
                     continue;
                 };
+                if matches!(registration, OverlayRegistration::Tooltip(_)) {
+                    has_nested_tooltips = true;
+                    continue;
+                }
 
                 let screen_bounds = || {
                     let local_bounds = parent_layer.tree.get_bounds(view_id).unwrap_or_default();
@@ -1809,17 +2016,7 @@ impl OverlayResolver for StandardResolver {
                     OverlayRegistration::Presentation(reg) => {
                         self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
                     }
-                    OverlayRegistration::Tooltip(reg) => self
-                        .resolve_tooltip(
-                            key,
-                            reg,
-                            screen_bounds,
-                            view_id,
-                            &hovered_ancestors,
-                            &mut measurer,
-                            viewport,
-                        )
-                        .map(ResolvedOverlay::replace),
+                    OverlayRegistration::Tooltip(_) => None,
                     OverlayRegistration::Dropdown(reg) => self
                         .resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
                         .map(ResolvedOverlay::replace),
@@ -1844,6 +2041,7 @@ impl OverlayResolver for StandardResolver {
                 });
 
                 if let Some(entry) = entry {
+                    nested_blocked |= resolved_entry_blocks_pointer(tree, &entry);
                     let linked = match entry {
                         ResolvedOverlay::Replace(layer) => {
                             ResolvedOverlay::replace(layer.parent(parent_layer.key.clone()))
@@ -1851,6 +2049,59 @@ impl OverlayResolver for StandardResolver {
                         other => other,
                     };
                     nested_entries.push(linked);
+                }
+            }
+
+            if has_nested_tooltips {
+                let hovered_ancestors = if nested_blocked {
+                    Vec::new()
+                } else {
+                    self.hovered_ancestors_in(&parent_layer.tree, Some(parent_layer.key.as_str()))
+                };
+                for (view_id, stable_key, registration) in parent_layer
+                    .tree
+                    .query_user_data_views::<OverlayRegistration>()
+                {
+                    let Some(key) = stable_key else {
+                        continue;
+                    };
+                    let OverlayRegistration::Tooltip(reg) = registration else {
+                        continue;
+                    };
+                    let screen_bounds = || {
+                        let local_bounds =
+                            parent_layer.tree.get_bounds(view_id).unwrap_or_default();
+                        Rect {
+                            x: local_bounds.x + parent_offset.0,
+                            y: local_bounds.y + parent_offset.1,
+                            width: local_bounds.width,
+                            height: local_bounds.height,
+                        }
+                    };
+                    let anchor_dir = parent_layer.tree.resolved_direction(view_id);
+                    let hovered_self = !nested_blocked && self.is_overlay_hovered(key);
+                    let entry = crate::with_resolved_direction(anchor_dir, || {
+                        self.resolve_tooltip(
+                            key,
+                            reg,
+                            screen_bounds,
+                            view_id,
+                            &hovered_ancestors,
+                            hovered_self,
+                            &mut measurer,
+                            viewport,
+                        )
+                        .map(ResolvedOverlay::replace)
+                    });
+                    if let Some(entry) = entry {
+                        let linked = match entry {
+                            ResolvedOverlay::Replace(layer) => {
+                                ResolvedOverlay::replace(layer.parent(parent_layer.key.clone()))
+                            }
+                            other => other,
+                        };
+                        nested_entries.push(linked);
+                    }
                 }
             }
         }
@@ -2071,6 +2322,10 @@ impl OverlayResolver for StandardResolver {
         StandardResolver::set_hovered(self, view_id);
     }
 
+    fn set_hovered_target(&self, overlay_key: Option<&str>, view_id: Option<ViewId>) {
+        StandardResolver::set_hovered_target(self, overlay_key, view_id);
+    }
+
     fn next_wake(&self) -> Option<Instant> {
         let states = self.tooltip_states.borrow();
         let mut earliest: Option<Instant> = None;
@@ -2086,6 +2341,23 @@ impl OverlayResolver for StandardResolver {
         }
         earliest
     }
+}
+
+/// Extracts the live or replacement [`OverlayLayer`] referenced by a [`ResolvedOverlay`].
+fn resolved_entry_layer<'a>(
+    tree: &'a ViewTree,
+    entry: &'a ResolvedOverlay,
+) -> Option<&'a OverlayLayer> {
+    match entry {
+        ResolvedOverlay::Replace(layer) => Some(layer.as_ref()),
+        ResolvedOverlay::Keep(key) => tree.overlay(key),
+        _ => None,
+    }
+}
+
+/// Returns whether a resolved overlay entry blocks pointer events below it.
+fn resolved_entry_blocks_pointer(tree: &ViewTree, entry: &ResolvedOverlay) -> bool {
+    resolved_entry_layer(tree, entry).is_some_and(|layer| layer.blocks_pointer)
 }
 
 /// Returns `Some(bounds)` when `bounds` is a non-empty sub-region strictly
@@ -2592,6 +2864,7 @@ mod tests {
                 || anchor,
                 anchor_id,
                 &[anchor_id],
+                false,
                 &mut measurer,
                 (800.0, 600.0),
             );
@@ -3237,7 +3510,7 @@ mod tests {
     fn standard_resolver_starts_empty() {
         let resolver = StandardResolver::new();
         assert!(resolver.tooltip_states.borrow().is_empty());
-        assert!(resolver.hovered_view.borrow().is_none());
+        assert!(resolver.hovered_target.borrow().is_none());
     }
 
     /// A 160×100 content popover registration.
@@ -3714,6 +3987,7 @@ mod tests {
                 || anchor,
                 anchor_id,
                 &[anchor_id],
+                false,
                 &mut measurer,
                 (800.0, 600.0),
             );
@@ -6112,6 +6386,274 @@ mod tests {
                 tree.overlays().count(),
                 2,
                 "nested tooltip state must not be pruned on subsequent main-tree resolves"
+            );
+        }
+
+        #[test]
+        fn main_tree_tooltip_does_not_activate_through_modal_scrim() {
+            use crate::overlay::{Modal, Tooltip};
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind, Signal};
+
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let modal_open = Signal::new(true);
+            let top_btn = Tooltip::new("Top bar action")
+                .key("top-bar-tip")
+                .delay(Duration::ZERO)
+                .trigger(
+                    View::new()
+                        .style(Style::new().width(100.0).height(36.0))
+                        .child(View::new().text("Flow")),
+                )
+                .build();
+
+            let modal = Modal::new(&modal_open)
+                .key("welcome-modal")
+                .content(|| View::new().style(Style::new().width(240.0).height(140.0)))
+                .build();
+
+            let root = View::new()
+                .style(Style::new().column().width(800.0).height(600.0))
+                .children(vec![top_btn, modal]);
+
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            assert!(tree.overlay("welcome-modal").is_some());
+
+            // Move the pointer directly over the top-bar button behind the scrim.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(40.0, 18.0),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            assert!(
+                tree.overlay("top-bar-tip").is_none(),
+                "tooltip behind a blocking modal scrim must never activate"
+            );
+
+            // Once the modal closes and finishes its exit animation, hovering the
+            // top-bar button activates its tooltip normally.
+            modal_open.set(false);
+            for _ in 0..40 {
+                ctx.layout_frame(&mut tree, 800.0, 600.0, 0.05, &mut m)
+                    .unwrap();
+                tree.update_overlay_animations(0.05);
+            }
+            assert!(tree.overlay("welcome-modal").is_none());
+
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(40.0, 18.0),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            assert!(
+                tree.overlay("top-bar-tip").is_some(),
+                "tooltip must activate once the blocking modal is dismissed"
+            );
+        }
+
+        #[test]
+        fn opening_modal_immediately_suppresses_already_showing_main_tooltip() {
+            use crate::overlay::{Modal, Tooltip};
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind, Signal};
+
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let modal_open = Signal::new(false);
+            let top_btn = Tooltip::new("Top bar action")
+                .key("top-bar-tip")
+                .delay(Duration::ZERO)
+                .trigger(View::new().style(Style::new().width(100.0).height(36.0)))
+                .build();
+            let modal = Modal::new(&modal_open)
+                .key("prefs-modal")
+                .content(|| View::new().style(Style::new().width(240.0).height(140.0)))
+                .build();
+
+            let root = View::new()
+                .style(Style::new().column().width(800.0).height(600.0))
+                .children(vec![top_btn, modal]);
+
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            // Hover top-bar button until its tooltip is active.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(40.0, 18.0),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            assert!(tree.overlay("top-bar-tip").is_some_and(|o| !o.is_closing));
+
+            // Open the modal via keyboard/state without moving the pointer.
+            modal_open.set(true);
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            assert!(tree.overlay("prefs-modal").is_some_and(|o| !o.is_closing));
+            assert!(
+                tree.overlay("top-bar-tip").is_none_or(|o| o.is_closing),
+                "opening a blocking modal must dismiss any active main-tree tooltip on the same frame"
+            );
+        }
+
+        #[test]
+        fn nested_tooltip_on_multi_child_anchor_inside_modal_activates_on_pointer_move() {
+            use crate::overlay::{Modal, Tooltip};
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind, Signal};
+
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let modal_open = Signal::new(true);
+            let modal = Modal::new(&modal_open)
+                .key("dialog-modal")
+                .content(|| {
+                    View::new()
+                        .style(Style::new().width(240.0).height(140.0).padding(Space::Md))
+                        .child(
+                            Tooltip::new("Copy project path")
+                                .key("modal-copy-tip")
+                                .delay(Duration::ZERO)
+                                .trigger(
+                                    View::new()
+                                        .style(Style::new().width(80.0).height(32.0))
+                                        .child(
+                                            View::new()
+                                                .key("modal-copy-child")
+                                                .style(Style::new().width(80.0).height(32.0)),
+                                        ),
+                                )
+                                .build(),
+                        )
+                })
+                .build();
+
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .child(modal);
+
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            let modal_layer = tree.overlay("dialog-modal").expect("modal open");
+            let (ox, oy) = modal_layer
+                .tree
+                .transform()
+                .map(|t| t.offset)
+                .unwrap_or((0.0, 0.0));
+            let (_, child_bounds) = modal_layer
+                .tree
+                .view_by_key("modal-copy-child")
+                .expect("child inside modal tooltip trigger");
+            let px = ox + child_bounds.x + child_bounds.width / 2.0;
+            let py = oy + child_bounds.y + child_bounds.height / 2.0;
+
+            // Real pointer move only — no manual set_hovered call.
+            tree.handle_pointer_event(&mut ctx, PointerEvent::new(px, py), PointerEventKind::Move);
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            assert!(
+                tree.overlay("modal-copy-tip")
+                    .is_some_and(|o| !o.is_closing),
+                "nested tooltip inside a modal must activate when hovering a descendant child"
+            );
+        }
+
+        #[test]
+        fn interactive_tooltip_stays_open_when_hovering_content_without_blocking_window() {
+            use crate::overlay::{Alignment, Tooltip};
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind};
+
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let tip = Tooltip::new("Interactive details")
+                .key("interactive-tip")
+                .delay(Duration::ZERO)
+                .interactive(true)
+                .placement(Alignment::Bottom)
+                .trigger(View::new().style(Style::new().width(100.0).height(30.0)))
+                .build();
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .child(tip);
+
+            let mut tree = ViewTree::new(root).unwrap();
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            // Hover trigger to open the interactive tooltip.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(50.0, 15.0),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            let tip_layer = tree
+                .overlay("interactive-tip")
+                .expect("interactive tooltip open");
+            assert!(
+                !tip_layer.blocks_pointer,
+                "interactive tooltip must not install a full-window pointer block"
+            );
+            let (ox, oy) = tip_layer
+                .tree
+                .transform()
+                .map(|t| t.offset)
+                .unwrap_or((0.0, 0.0));
+            let tip_bounds = tip_layer.tree.cached_bounds().expect("tooltip bounds");
+
+            // Move pointer off the trigger and onto the tooltip itself.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(ox + tip_bounds.width / 2.0, oy + tip_bounds.height / 2.0),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            assert!(
+                tree.overlay("interactive-tip")
+                    .is_some_and(|o| !o.is_closing),
+                "interactive tooltip must remain active while its own content is hovered"
             );
         }
     }

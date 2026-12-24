@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Tooltips activating behind modal scrims & nested overlay tooltip hover (`StandardResolver`, `src/app.rs`, headless runner, `TestHarness`):**
+  - Implemented `OverlayResolver::set_hovered_target` on `StandardResolver` so tooltip hover ancestry is scoped to the owning tree (main tree vs. specific overlay layer), suppressing main-tree tooltips whenever a blocking overlay (modal, sheet, drawer, dropdown, context menu, or blocking popover) is active — including immediately on the frame a modal opens under a stationary cursor — and walking `parent_layer.tree` so nested tooltips on multi-child triggers inside modals and popovers activate normally.
+  - Made non-interactive tooltips inert (`hit_test_content(true)` + `.inert()`) so they never steal pointer hits, and switched interactive tooltips to `.blocks_pointer(false).hit_test_content(true)` while keeping them open when hovered directly.
+  - Removed the duplicated runner-side `resolver.set_hovered(tree.node_at(...))` calls in `src/app.rs`, `src/app/headless/runner.rs`, and `src/testing/input.rs`, letting `ViewTree` drive overlay-aware hover from a single source of truth.
+
 ### Added
 - **Pure-Rust Internationalization with ICU4X 2.4 & Project Fluent (`i18n` and `fluent` opt-in features, `lumina_ui::i18n`):**
   - Added opt-in `i18n` feature (compiled ICU4X 2.4 CLDR data, zero `unsafe`, zero FFI, native + `wasm32-unknown-unknown`) providing `LocaleTag` (BCP-47 & POSIX parsing, `LocaleTag::system()`, CLDR script `direction()`, `-u-ca-*` / `-u-nu-*` extensions, BCP-47 fallback chains), thread-safe memoized `LocaleFormatter` (decimal/integer/compact numbers, localized number parsing via `parse_number`, percentages, ISO-4217 currencies including accounting display, civil dates/times across calendars, relative time, `and`/`or`/unit lists, and cardinal/ordinal CLDR plural categories), CLDR string collation (`LocaleCollator`, `CollationOptions`, `CollationStrength`, `compare_str`, `sort_strings`), reactive ambient locale & catalog signals (`set_locale`, `follow_system_locale`, `with_locale`, `with_locale_scope`, `set_catalog`, `with_catalog`), and `t` / `t_args` / `t_attr` / `try_t` helpers.
