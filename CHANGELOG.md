@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Display P3 / wide-gamut SDR swapchain opt-in (`AppBuilder::color_gamut`, `prelude::ColorGamut`):** re-exported `lumina::ColorGamut` and added `AppBuilder::color_gamut(ColorGamut::DisplayP3)` so apps can opt into wide-gamut Display P3 SDR swapchains across desktop and WebGPU (automatically switching the compositing blend space to `BlendSpace::Linear` so extended linear-sRGB `Color::display_p3` channels survive unclipped, and forwarding into headless snapshots).
+
 ## [0.3.1] - 2026-12-23
 
 ### Added

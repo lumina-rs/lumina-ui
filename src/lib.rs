@@ -1433,6 +1433,7 @@ pub mod prelude {
         CanvasContext,
         CanvasFormat,
         Color,
+        ColorGamut, // Output surface color gamut (see AppBuilder::color_gamut)
         Computed,
         ContentFit,
         CursorStyle,

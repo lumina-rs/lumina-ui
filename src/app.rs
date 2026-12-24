@@ -1896,6 +1896,27 @@ impl AppBuilder {
         self
     }
 
+    /// Sets the requested output color gamut for the window swapchain.
+    ///
+    /// Defaults to [`ColorGamut::Srgb`](lumina::ColorGamut::Srgb). Pass
+    /// [`ColorGamut::DisplayP3`](lumina::ColorGamut::DisplayP3) to negotiate a
+    /// wide-gamut SDR swapchain (Metal, Vulkan/Wayland, DX12 scRGB, WebGPU) so
+    /// [`Color::display_p3`](lumina::Color::display_p3) colors render at full
+    /// P3 saturation without enabling the engine's `hdr` feature.
+    ///
+    /// Because wide-gamut compositing runs in linear extended sRGB
+    /// (`Rgba16Float`) so negative/extended channels survive unclipped, calling
+    /// `.color_gamut(ColorGamut::DisplayP3)` also switches the compositing
+    /// blend space to [`BlendSpace::Linear`](lumina::BlendSpace::Linear).
+    /// Falls back cleanly to sRGB on sRGB-only displays.
+    pub fn color_gamut(mut self, gamut: lumina::ColorGamut) -> Self {
+        self.renderer_config.color_gamut = gamut;
+        if gamut.is_wide() {
+            self.renderer_config.blend_space = lumina::BlendSpace::Linear;
+        }
+        self
+    }
+
     /// Sets how many backdrop-blur regions a frame may render.
     ///
     /// Every glass surface on screen (a raised [`panel()`](crate::widgets::panel)
@@ -5669,6 +5690,7 @@ mod tests {
         let builder = crate::app("Test").build(|_cx| View::new());
         let config = &builder.renderer_config;
         assert_eq!(config.blend_space, lumina::BlendSpace::Srgb);
+        assert_eq!(config.color_gamut, lumina::ColorGamut::Srgb);
         assert_eq!(
             (
                 config.glyph_hinting,
@@ -5690,11 +5712,13 @@ mod tests {
             .glyph_dilation(lumina::GlyphDilation::ByInkAndSize)
             .glyph_contrast(lumina::GlyphContrast::DirectWrite)
             .blend_space(lumina::BlendSpace::Linear)
+            .color_gamut(lumina::ColorGamut::DisplayP3)
             .max_backdrop_regions(12)
             .glyph_atlas_size(2048)
             .glyph_atlas_max_size(8192)
             .build(|_cx| View::new());
         let config = &builder.renderer_config;
+        assert_eq!(config.color_gamut, lumina::ColorGamut::DisplayP3);
         assert_eq!(config.glyph_hinting, Some(lumina::GlyphHinting::Unhinted));
         assert_eq!(
             config.glyph_dilation,
@@ -6563,5 +6587,20 @@ mod tests {
             drag_window();
             set_window_decorations(false);
         }
+    }
+
+    #[test]
+    fn color_gamut_display_p3_switches_blend_space_to_linear() {
+        let builder = AppBuilder::new("WideGamut")
+            .color_gamut(lumina::ColorGamut::DisplayP3)
+            .build(|_cx| View::new());
+        assert_eq!(
+            builder.renderer_config.color_gamut,
+            lumina::ColorGamut::DisplayP3
+        );
+        assert_eq!(
+            builder.renderer_config.blend_space,
+            lumina::BlendSpace::Linear
+        );
     }
 }
