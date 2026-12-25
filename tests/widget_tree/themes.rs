@@ -982,3 +982,58 @@ fn breeze_list_selection() {
     );
     assert_list_selection(&tree, users);
 }
+
+#[test]
+fn secondary_button_has_tonal_fill_and_expected_border_across_core_themes() {
+    use lumina_ui::theme::{DefaultTheme, FrostedTheme, ObsidianTheme, Theme};
+    use lumina_ui::widgets::{ButtonVariant, button};
+
+    for (name, t) in [
+        ("Default", &DefaultTheme::new() as &dyn Theme),
+        ("Obsidian", &ObsidianTheme::new() as &dyn Theme),
+        ("Frosted", &FrostedTheme::new() as &dyn Theme),
+    ] {
+        let bt = t.button();
+        let bg = bt
+            .secondary_background
+            .expect("core theme sets secondary_background");
+        assert!(
+            bg.alpha() > 0.0,
+            "{name} secondary_background must be non-transparent, got {bg:?}"
+        );
+        if name == "Frosted" {
+            assert!(
+                bt.secondary_border.is_none(),
+                "Frosted keeps secondary_border: None so ButtonThemeColors falls back to accent border"
+            );
+        } else {
+            let (bw, bc) = bt
+                .secondary_border
+                .expect("Default and Obsidian set explicit secondary_border");
+            assert!(bw >= 1.0, "{name} secondary_border width must be >= 1.0");
+            assert!(bc.alpha() > 0.0, "{name} secondary_border must be visible");
+        }
+
+        let mut harness = tree_harness(200, 80);
+        let view = lumina_ui::theme::with_theme(
+            match name {
+                "Default" => std::rc::Rc::new(DefaultTheme::new()),
+                "Obsidian" => std::rc::Rc::new(ObsidianTheme::new()),
+                _ => std::rc::Rc::new(FrostedTheme::new()),
+            },
+            || {
+                button("Secondary")
+                    .key("sec-btn")
+                    .variant(ButtonVariant::Secondary)
+                    .build()
+            },
+        );
+        let tree = harness.view_to_tree(view).expect("layout");
+        let btn_id = keyed(&tree, "sec-btn");
+        assert_eq!(style(&tree, btn_id).background, bg, "{name} button bg");
+        let (expected_bw, expected_bc) = bt
+            .secondary_border
+            .unwrap_or((bt.border_width, t.colors().primary));
+        assert_border(&tree, btn_id, expected_bw, expected_bc, name);
+    }
+}

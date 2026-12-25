@@ -13,10 +13,9 @@
 //! ```
 
 use lumina::text::LineEnding;
-use lumina::{AlignItems, Signal, Space, SpanStyle, StyledSpan, clone};
+use lumina::{AlignItems, Key, Modifier, Shortcut, Signal, Space, SpanStyle, StyledSpan, clone};
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::prelude::*;
-use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 use lumina_ui::widgets::{
     ButtonVariant, ControlSize, DiagnosticSeverity, EditorDiagnostic, GutterMarker,
     GutterMarkerKind, ResolvedSyntaxPalette, ScrollAlign, TextFieldState, button, code_editor,
@@ -234,10 +233,10 @@ fn main() {
     let soft_wrap = Signal::new(false);
     let read_only = Signal::new(false);
     let stress_mode = Signal::new(false);
-    let dark_mode = Signal::new(true);
     let find_state = TextFieldState::new("");
     let active_match = Signal::new(0usize);
     let match_count = Signal::new(0usize);
+    let focus_find = Signal::new(false);
 
     let run_find = clone!(
         [editor_state, active_match, match_count],
@@ -258,16 +257,39 @@ fn main() {
         }
     );
 
-    let theme_ctx = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
-    theme_ctx.set(ObsidianTheme::new());
-    ThemeContext::set_current(theme_ctx.clone());
+    let step_match = |forward: bool| {
+        clone!([editor_state, find_state, active_match], move || {
+            let matches = editor_state
+                .snapshot()
+                .find_all(&find_state.get_untracked(), false);
+            if !matches.is_empty() {
+                let cur = active_match.get_untracked();
+                let next = if forward {
+                    (cur + 1) % matches.len()
+                } else if cur == 0 {
+                    matches.len() - 1
+                } else {
+                    cur - 1
+                };
+                active_match.set(next);
+                let line = editor_state.snapshot().byte_to_line(matches[next].start);
+                editor_state.set_search_matches(matches, Some(next));
+                editor_state.scroll_to_line(line, ScrollAlign::Center);
+            }
+        })
+    };
+    let step_next = step_match(true);
+    let step_prev = step_match(false);
 
     let result = lumina_ui::app("Lumina Code Editor")
         .size(1120, 760)
         .scroll(false)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::F),
+            "Find in editor",
+            clone!([focus_find], move || focus_find.set(true)),
+        )
         .build(move |_ctx| {
-            let theme_ctx = theme_ctx.clone();
-
             let toolbar_row = component(
                 "editor-toolbar",
                 clone!(
@@ -276,95 +298,130 @@ fn main() {
                         soft_wrap,
                         read_only,
                         stress_mode,
-                        dark_mode,
-                        theme_ctx,
                         find_state,
                         active_match,
                         match_count,
-                        run_find
+                        focus_find,
+                        run_find,
+                        step_next,
+                        step_prev
                     ],
                     move || {
                         let is_wrap = soft_wrap.get();
                         let is_ro = read_only.get();
                         let is_stress = stress_mode.get();
-                        let is_dark = dark_mode.get();
+                        let is_dark = lumina_ui::preferences().color_scheme.is_dark();
                         let count = match_count.get();
                         let cur_m = active_match.get();
+                        let should_focus_find = focus_find.get();
+                        if should_focus_find {
+                            focus_find.set(false);
+                        }
+                        let find_shortcut = Shortcut::new(Modifier::Primary, Key::F).display();
 
                         with_control_size(ControlSize::Small, || {
+                            let mut find_field = text_input(&find_state)
+                                .key("find-input")
+                                .placeholder(format!("Find ({find_shortcut})…"))
+                                .on_change(clone!([run_find], move |q| run_find(q)))
+                                .on_submit(clone!([step_next], move |_| step_next()));
+                            if should_focus_find {
+                                find_field = find_field.request_focus();
+                            }
+
+                            let stress_btn = Tooltip::new("Toggle 100,000-line stress buffer")
+                                .trigger(
+                                    button(if is_stress {
+                                        "100k Lines"
+                                    } else {
+                                        "Sample File"
+                                    })
+                                    .variant(ButtonVariant::Secondary)
+                                    .active(is_stress)
+                                    .build()
+                                    .on_click(clone!(
+                                        [editor_state, stress_mode, find_state, run_find],
+                                        move || {
+                                            let next = !stress_mode.get_untracked();
+                                            stress_mode.set(next);
+                                            if next {
+                                                editor_state.set_text(&generate_100k_lines());
+                                                editor_state.set_diagnostics(Vec::new());
+                                                editor_state.set_gutter_markers(Vec::new());
+                                            } else {
+                                                editor_state.set_text(SAMPLE_RUST);
+                                                seed_sample_annotations(&editor_state);
+                                            }
+                                            run_find(&find_state.get_untracked());
+                                        }
+                                    )),
+                                )
+                                .build();
+
+                            let wrap_btn = Tooltip::new("Toggle soft word wrapping")
+                                .trigger(
+                                    button("Wrap")
+                                        .variant(ButtonVariant::Secondary)
+                                        .active(is_wrap)
+                                        .build()
+                                        .on_click(clone!([soft_wrap], move || {
+                                            soft_wrap.set(!soft_wrap.get_untracked())
+                                        })),
+                                )
+                                .build();
+
+                            let ro_btn = Tooltip::new("Toggle read-only editing lock")
+                                .trigger(
+                                    button("Read-Only")
+                                        .variant(ButtonVariant::Secondary)
+                                        .active(is_ro)
+                                        .build()
+                                        .on_click(clone!([read_only], move || {
+                                            read_only.set(!read_only.get_untracked())
+                                        })),
+                                )
+                                .build();
+
+                            let theme_btn = Tooltip::new("Switch Light / Dark theme")
+                                .trigger(
+                                    button(if is_dark { "Light" } else { "Dark" })
+                                        .variant(ButtonVariant::Secondary)
+                                        .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+                                        .build()
+                                        .on_click(lumina_ui::toggle_color_scheme),
+                                )
+                                .build();
+
+                            let prev_btn = Tooltip::new("Previous match")
+                                .trigger(
+                                    button("Prev")
+                                        .variant(ButtonVariant::Secondary)
+                                        .icon(WidgetIcons::pick_or(|i| i.chevron_left, '<'))
+                                        .disabled(count == 0)
+                                        .build()
+                                        .on_click(step_prev.clone()),
+                                )
+                                .build();
+
+                            let next_btn = Tooltip::new("Next match (Enter)")
+                                .trigger(
+                                    button("Next")
+                                        .variant(ButtonVariant::Secondary)
+                                        .icon(WidgetIcons::pick_or(|i| i.chevron_right, '>'))
+                                        .disabled(count == 0)
+                                        .build()
+                                        .on_click(step_next.clone()),
+                                )
+                                .build();
+
                             hstack([
                                 label("Code Editor").heading().build(),
-                                button(if is_stress {
-                                    "100k Lines: ON"
-                                } else {
-                                    "Load 100k Lines"
-                                })
-                                .variant(if is_stress {
-                                    ButtonVariant::Primary
-                                } else {
-                                    ButtonVariant::Secondary
-                                })
-                                .build()
-                                .on_click(clone!(
-                                    [editor_state, stress_mode, find_state, run_find],
-                                    move || {
-                                        let next = !stress_mode.get_untracked();
-                                        stress_mode.set(next);
-                                        if next {
-                                            editor_state.set_text(&generate_100k_lines());
-                                            editor_state.set_diagnostics(Vec::new());
-                                            editor_state.set_gutter_markers(Vec::new());
-                                        } else {
-                                            editor_state.set_text(SAMPLE_RUST);
-                                            seed_sample_annotations(&editor_state);
-                                        }
-                                        run_find(&find_state.get_untracked());
-                                    }
-                                )),
-                                button(if is_wrap { "Wrap: ON" } else { "Wrap: OFF" })
-                                    .variant(if is_wrap {
-                                        ButtonVariant::Primary
-                                    } else {
-                                        ButtonVariant::Ghost
-                                    })
-                                    .build()
-                                    .on_click(clone!([soft_wrap], move || soft_wrap
-                                        .set(!soft_wrap.get_untracked()))),
-                                button(if is_ro { "Read-Only" } else { "Editable" })
-                                    .variant(if is_ro {
-                                        ButtonVariant::Primary
-                                    } else {
-                                        ButtonVariant::Ghost
-                                    })
-                                    .build()
-                                    .on_click(clone!([read_only], move || read_only
-                                        .set(!read_only.get_untracked()))),
-                                button(if is_dark {
-                                    "Theme: Dark"
-                                } else {
-                                    "Theme: Light"
-                                })
-                                .variant(ButtonVariant::Ghost)
-                                .build()
-                                .on_click(clone!(
-                                    [dark_mode, theme_ctx],
-                                    move || {
-                                        let next = !dark_mode.get_untracked();
-                                        dark_mode.set(next);
-                                        if next {
-                                            theme_ctx.set(ObsidianTheme::new());
-                                        } else {
-                                            theme_ctx.set(FrostedTheme::new());
-                                        }
-                                    }
-                                )),
+                                stress_btn,
+                                wrap_btn,
+                                ro_btn,
+                                theme_btn,
                                 spacer().into(),
-                                text_input(&find_state)
-                                    .key("find-input")
-                                    .placeholder("Find...")
-                                    .on_change(clone!([run_find], move |q| run_find(q)))
-                                    .build()
-                                    .with_style(|s| s.width(180.0)),
+                                find_field.build().with_style(|s| s.width(180.0)),
                                 label(if count > 0 {
                                     format!("{}/{count}", cur_m + 1)
                                 } else {
@@ -373,35 +430,13 @@ fn main() {
                                 .caption()
                                 .secondary()
                                 .build(),
-                                button("Next")
-                                    .variant(ButtonVariant::Ghost)
-                                    .disabled(count == 0)
-                                    .build()
-                                    .on_click(clone!(
-                                        [editor_state, find_state, active_match],
-                                        move || {
-                                            let matches = editor_state
-                                                .snapshot()
-                                                .find_all(&find_state.get_untracked(), false);
-                                            if !matches.is_empty() {
-                                                let next = (active_match.get_untracked() + 1)
-                                                    % matches.len();
-                                                active_match.set(next);
-                                                let line = editor_state
-                                                    .snapshot()
-                                                    .byte_to_line(matches[next].start);
-                                                editor_state
-                                                    .set_search_matches(matches, Some(next));
-                                                editor_state
-                                                    .scroll_to_line(line, ScrollAlign::Center);
-                                            }
-                                        }
-                                    )),
+                                prev_btn,
+                                next_btn,
                             ])
                             .gap(Space::Sm)
                             .align(AlignItems::Center)
-                            .padding(Space::Sm)
                             .build()
+                            .with_style(|s| s.padding_vh(Space::Sm, Space::Md))
                         })
                     }
                 ),
@@ -433,20 +468,21 @@ fn main() {
                     };
                     status_bar()
                         .left(vec![
+                            label(format!("Ln {}, Col {}", pos.line + 1, pos.col_utf8 + 1))
+                                .caption()
+                                .build(),
+                        ])
+                        .right(vec![
                             label(format!(
-                                "Ln {}, Col {} (UTF-16 {})",
-                                pos.line + 1,
-                                pos.col_utf8 + 1,
-                                pos.col_utf16 + 1
+                                "{cursors} cursor{}  •  {lines} lines  •  {bytes} B  •  {eol}  •  UTF-8",
+                                if cursors == 1 { "" } else { "s" }
                             ))
                             .caption()
+                            .secondary()
                             .build(),
                         ])
-                        .right(vec![label(format!(
-                        "{cursors} cursor{}  •  {lines} lines  •  {bytes} B  •  {eol}  •  UTF-8",
-                        if cursors == 1 { "" } else { "s" }
-                    )).caption().secondary().build()])
                         .build()
+                        .with_style(|s| s.padding_vh(Space::None, Space::Sm))
                 }),
             );
 

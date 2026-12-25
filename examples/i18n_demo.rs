@@ -96,14 +96,38 @@ fn build_fluent_catalog() -> Arc<dyn MessageCatalog> {
         "en-US",
         r#"
 app-title = Internationalization Studio
-app-subtitle = Pure-Rust ICU4X formatting, non-Gregorian calendars, automatic RTL, and Fluent .ftl hooks
-section-fluent = Fluent Localization & Plurals
-section-formatting = ICU4X Formatting Matrix
-section-calendars = Non-Gregorian Calendars & DatePicker
+app-subtitle = Locale-aware numbers, currencies, regional calendars, and automatic right-to-left layouts
+section-fluent = Localized Messages & Plurals
+section-formatting = Formatting Matrix
+section-calendars = Regional Calendars & Date Picker
 label-locale = Locale
 label-calendar = Calendar System
 label-pseudo = Pseudolocalize
 label-items = Cart items
+label-iso = ISO Date
+cal-gregorian = Gregorian
+cal-iso = ISO 8601
+cal-japanese = Japanese (Reiwa)
+cal-buddhist = Thai Buddhist
+cal-hebrew = Hebrew
+cal-hijri = Hijri
+cal-persian = Persian
+cal-coptic = Coptic
+cal-ethiopian = Ethiopian
+cal-chinese = Chinese
+cal-indian = Indian
+row-ordinal = Ordinal / Rank
+row-relative-date = Relative & Date
+row-list = List
+row-decimal = Decimal
+row-compact = Compact (Short)
+row-percent = Percent
+row-currency = Currency
+row-accounting = Accounting
+row-date-full = Date (Full)
+row-time-short = Time (Short)
+row-relative = Relative (-2d / +3d)
+row-list-or = List (Alternatives)
 cart-summary = { $count ->
     [0] Your cart is empty.
     [one] 1 item ready — total { CURRENCY($total, currency: "USD") }
@@ -133,14 +157,38 @@ lumina-validation-min-length = Enter at least { $min } characters
         "de-DE",
         r#"
 app-title = Internationalisierungs-Studio
-app-subtitle = Reines Rust ICU4X-Formatting, nicht-gregorianische Kalender, automatisches RTL & Fluent
-section-fluent = Fluent-Lokalisierung & Pluralformen
-section-formatting = ICU4X-Formatierungsmatrix
-section-calendars = Nicht-gregorianische Kalender & DatePicker
+app-subtitle = Regionale Zahlen, Währungen, Kalender und automatische Schreibrichtung
+section-fluent = Lokalisierte Texte & Pluralformen
+section-formatting = Formatierungsmatrix
+section-calendars = Regionale Kalender & Datumsauswahl
 label-locale = Sprache / Region
 label-calendar = Kalendersystem
 label-pseudo = Pseudolokalisierung
 label-items = Artikel im Warenkorb
+label-iso = ISO-Datum
+cal-gregorian = Gregorianisch
+cal-iso = ISO 8601
+cal-japanese = Japanisch (Reiwa)
+cal-buddhist = Buddhistisch
+cal-hebrew = Hebräisch
+cal-hijri = Hidschri
+cal-persian = Persisch
+cal-coptic = Koptisch
+cal-ethiopian = Äthiopisch
+cal-chinese = Chinesisch
+cal-indian = Indisch
+row-ordinal = Rangfolge
+row-relative-date = Relativ & Datum
+row-list = Liste
+row-decimal = Dezimalzahl
+row-compact = Kompakt (Kurz)
+row-percent = Prozent
+row-currency = Währung
+row-accounting = Buchhaltung
+row-date-full = Datum (Lang)
+row-time-short = Uhrzeit (Kurz)
+row-relative = Relativ (-2 T. / +3 T.)
+row-list-or = Liste (Oder)
 cart-summary = { $count ->
     [0] Ihr Warenkorb ist leer.
     [one] 1 Artikel bereit — Summe { CURRENCY($total, currency: "EUR") }
@@ -165,14 +213,38 @@ lumina-validation-min-length = Mindestens { $min } Zeichen erforderlich
         "fr-FR",
         r#"
 app-title = Studio d'internationalisation
-app-subtitle = Formatage ICU4X pur Rust, calendriers non grégoriens, RTL automatique et Fluent
-section-fluent = Localisation Fluent et pluriels
-section-formatting = Matrice de formatage ICU4X
-section-calendars = Calendriers non grégoriens et sélecteur
+app-subtitle = Nombres, devises, calendriers régionaux et mise en page bidirectionnelle
+section-fluent = Messages localisés et pluriels
+section-formatting = Matrice de formatage
+section-calendars = Calendriers régionaux et sélecteur
 label-locale = Langue
 label-calendar = Calendrier
 label-pseudo = Pseudo-localiser
 label-items = Articles
+label-iso = Date ISO
+cal-gregorian = Grégorien
+cal-iso = ISO 8601
+cal-japanese = Japonais (Reiwa)
+cal-buddhist = Bouddhiste
+cal-hebrew = Hébraïque
+cal-hijri = Hégirien
+cal-persian = Persan
+cal-coptic = Copte
+cal-ethiopian = Éthiopien
+cal-chinese = Chinois
+cal-indian = Indien
+row-ordinal = Rang ordinal
+row-relative-date = Date relative
+row-list = Liste
+row-decimal = Décimal
+row-compact = Compact (Court)
+row-percent = Pourcentage
+row-currency = Devise
+row-accounting = Comptabilité
+row-date-full = Date (Complète)
+row-time-short = Heure (Courte)
+row-relative = Relatif (-2 j / +3 j)
+row-list-or = Liste (Choix)
 cart-summary = { $count ->
     [0] Votre panier est vide.
     [one] 1 article prêt — total { CURRENCY($total, currency: "EUR") }
@@ -197,14 +269,38 @@ lumina-validation-min-length = Saisissez au moins { $min } caractères
         "ja-JP",
         r#"
 app-title = 国際化スタジオ
-app-subtitle = 純粋 Rust の ICU4X フォーマット・和暦/非グレゴリオ暦・自動 RTL・Fluent
-section-fluent = Fluent ローカライズと複数形
-section-formatting = ICU4X フォーマット一覧
-section-calendars = 非グレゴリオ暦カレンダー＆日付選択
+app-subtitle = 数値・通貨の地域設定、和暦・各種カレンダー、自動 RTL レイアウト
+section-fluent = 多言語メッセージと複数形
+section-formatting = フォーマット一覧
+section-calendars = 各種カレンダーと日付選択
 label-locale = ロケール
 label-calendar = 暦法
 label-pseudo = 疑似ローカライズ
 label-items = カート内の商品
+label-iso = ISO 日付
+cal-gregorian = 西暦 (グレゴリオ暦)
+cal-iso = ISO 8601
+cal-japanese = 和暦 (令和)
+cal-buddhist = タイ仏暦
+cal-hebrew = ヘブライ暦
+cal-hijri = ヒジュラ暦
+cal-persian = ペルシア暦
+cal-coptic = コプト暦
+cal-ethiopian = エチオピア暦
+cal-chinese = 旧暦
+cal-indian = インド暦
+row-ordinal = 順位
+row-relative-date = 相対・日付
+row-list = リスト
+row-decimal = 数値
+row-compact = 短縮表記
+row-percent = パーセント
+row-currency = 通貨
+row-accounting = 会計表記
+row-date-full = 日付 (完全)
+row-time-short = 時刻 (短縮)
+row-relative = 相対日時 (-2日 / +3日)
+row-list-or = リスト (選択)
 cart-summary = { $count ->
     [0] カートは空です。
    *[other] { DECIMAL($count) } 点の商品 — 合計 { CURRENCY($total, currency: "JPY") }
@@ -228,14 +324,38 @@ lumina-validation-min-length = { $min } 文字以上で入力してください
         "ar-SA",
         r#"
 app-title = استوديو التدويل
-app-subtitle = تنسيق ICU4X بلغة Rust، التقويمات غير الميلادية، اتجاه RTL التلقائي، و Fluent
-section-fluent = ترجمة Fluent وصيغ الجمع العربية
-section-formatting = مصفوفة تنسيق ICU4X
-section-calendars = التقويم الهجري وغير الميلادي
+app-subtitle = تنسيق الأرقام والعملات، التقويمات الإقليمية، واتجاه RTL التلقائي
+section-fluent = النصوص المترجمة وصيغ الجمع
+section-formatting = مصفوفة التنسيق
+section-calendars = التقويمات الإقليمية ومنتقي التاريخ
 label-locale = اللغة والمنطقة
 label-calendar = نظام التقويم
 label-pseudo = ترجمة تجريبية
 label-items = عدد العناصر
+label-iso = تاريخ ISO
+cal-gregorian = الميلادي
+cal-iso = ISO 8601
+cal-japanese = الياباني
+cal-buddhist = البوذي التايلاندي
+cal-hebrew = العبري
+cal-hijri = الهجري
+cal-persian = الهجري الشمسي
+cal-coptic = القبطي
+cal-ethiopian = الإثيوبي
+cal-chinese = الصيني
+cal-indian = الهندي
+row-ordinal = الترتيب
+row-relative-date = التاريخ النسبي
+row-list = القائمة
+row-decimal = الرقم العشري
+row-compact = الصيغة المختصرة
+row-percent = النسبة المئوية
+row-currency = العملة
+row-accounting = المحاسبة
+row-date-full = التاريخ الكامل
+row-time-short = الوقت المختصر
+row-relative = نسبي (-2 / +3 يوم)
+row-list-or = قائمة الاختيارات
 cart-summary = { $count ->
     [zero] السلة فارغة تماماً.
     [one] عنصر واحد — الإجمالي { CURRENCY($total, currency: "SAR") }
@@ -263,14 +383,38 @@ lumina-validation-min-length = أدخل { $min } أحرف على الأقل
         "he-IL",
         r#"
 app-title = סטודיו בינאום
-app-subtitle = עיצוב ICU4X ב-Rust טהור, לוחות שנה לא-גרגוריאניים, RTL אוטומטי ו-Fluent
-section-fluent = תרגום Fluent וריבוי
-section-formatting = מטריצת עיצוב ICU4X
+app-subtitle = עיצוב מספרים ומטבעות, לוחות שנה אזוריים וכיווניות RTL אוטומטית
+section-fluent = תרגום וצורות ריבוי
+section-formatting = מטריצת עיצוב
 section-calendars = לוח שנה עברי ובוחר תאריכים
 label-locale = שפה ואזור
 label-calendar = לוח שנה
 label-pseudo = תרגום דמה
 label-items = פריטים בסל
+label-iso = תאריך ISO
+cal-gregorian = גרגוריאני
+cal-iso = ISO 8601
+cal-japanese = יפני
+cal-buddhist = בודהיסטי תאילנדי
+cal-hebrew = עברי
+cal-hijri = היג'רי
+cal-persian = פרסי
+cal-coptic = קופטי
+cal-ethiopian = אתיופי
+cal-chinese = סיני
+cal-indian = הודי
+row-ordinal = דירוג סידורי
+row-relative-date = תאריך יחסי
+row-list = רשימה
+row-decimal = עשרוני
+row-compact = מקוצר
+row-percent = אחוזים
+row-currency = מטבע
+row-accounting = חשבונאי
+row-date-full = תאריך מלא
+row-time-short = שעה מקוצרת
+row-relative = יחסי (-2 / +3 ימים)
+row-list-or = רשימה (או)
 cart-summary = { $count ->
     [0] הסל ריק.
     [one] פריט אחד — סה״כ { CURRENCY($total, currency: "ILS") }
@@ -296,14 +440,38 @@ lumina-validation-min-length = יש להזין לפחות { $min } תווים
         "fa-IR",
         r#"
 app-title = استودیوی بین‌المللی‌سازی
-app-subtitle = قالب‌بندی ICU4X، تقویم خورشیدی، راست‌به‌چپ خودکار و Fluent
-section-fluent = بومی‌سازی Fluent و جمع‌بندی
-section-formatting = ماتریس قالب‌بندی ICU4X
+app-subtitle = قالب‌بندی اعداد و ارز، تقویم‌های منطقه‌ای و چیدمان راست‌به‌چپ خودکار
+section-fluent = پیام‌های بومی‌سازی‌شده و جمع‌بندی
+section-formatting = ماتریس قالب‌بندی
 section-calendars = تقویم خورشیدی و انتخابگر تاریخ
 label-locale = زبان و منطقه
 label-calendar = سیستم تقویم
 label-pseudo = شبه‌بومی‌سازی
 label-items = تعداد اقلام
+label-iso = تاریخ ISO
+cal-gregorian = میلادی
+cal-iso = ISO 8601
+cal-japanese = ژاپنی
+cal-buddhist = بودایی تایلندی
+cal-hebrew = عبری
+cal-hijri = هجری قمری
+cal-persian = هجری خورشیدی
+cal-coptic = قبطی
+cal-ethiopian = اتیوپیایی
+cal-chinese = چینی
+cal-indian = هندی
+row-ordinal = رتبه ترتیبی
+row-relative-date = تاریخ نسبی
+row-list = فهرست
+row-decimal = اعشاری
+row-compact = فشرده (کوتاه)
+row-percent = درصد
+row-currency = واحد پول
+row-accounting = حسابداری
+row-date-full = تاریخ کامل
+row-time-short = زمان کوتاه
+row-relative = نسبی (-۲ / +۳ روز)
+row-list-or = فهرست (یا)
 cart-summary = { $count ->
     [0] سبد خرید خالی است.
    *[other] { DECIMAL($count) } قلم آماده — مجموع { CURRENCY($total, currency: "IRR") }
@@ -327,14 +495,38 @@ lumina-validation-min-length = حداقل { $min } کاراکتر وارد کن�
         "th-TH",
         r#"
 app-title = สตูดิโอสากล
-app-subtitle = การจัดรูปแบบ ICU4X ด้วย Rust ล้วน ปฏิทินพุทธศักราช RTL อัตโนมัติ และ Fluent
-section-fluent = การแปลด้วย Fluent
-section-formatting = ตารางการจัดรูปแบบ ICU4X
+app-subtitle = การจัดรูปแบบตัวเลข สกุลเงิน ปฏิทินภูมิภาค และเลย์เอาต์ RTL อัตโนมัติ
+section-fluent = ข้อความแปลและรูปพหูพจน์
+section-formatting = ตารางการจัดรูปแบบ
 section-calendars = ปฏิทินพุทธศักราชและตัวเลือกวันที่
 label-locale = ภาษาและภูมิภาค
 label-calendar = ระบบปฏิทิน
 label-pseudo = จำลองข้อความยาว
 label-items = รายการในตะกร้า
+label-iso = วันที่ ISO
+cal-gregorian = คริสต์ศักราช
+cal-iso = ISO 8601
+cal-japanese = ญี่ปุ่น (เรวะ)
+cal-buddhist = พุทธศักราช
+cal-hebrew = ฮีบรู
+cal-hijri = ฮิจเราะห์
+cal-persian = เปอร์เซีย
+cal-coptic = คอปติก
+cal-ethiopian = เอธิโอเปีย
+cal-chinese = จีน
+cal-indian = อินเดีย
+row-ordinal = อันดับที่
+row-relative-date = สัมพัทธ์และวันที่
+row-list = รายการ
+row-decimal = ทศนิยม
+row-compact = แบบย่อ
+row-percent = เปอร์เซ็นต์
+row-currency = สกุลเงิน
+row-accounting = บัญชี
+row-date-full = วันที่แบบเต็ม
+row-time-short = เวลาแบบสั้น
+row-relative = สัมพัทธ์ (-2 / +3 วัน)
+row-list-or = รายการ (หรือ)
 cart-summary = { $count ->
     [0] ตะกร้าสินค้าว่างเปล่า
    *[other] { DECIMAL($count) } รายการ — รวม { CURRENCY($total, currency: "THB") }
@@ -356,14 +548,40 @@ lumina-validation-min-length = กรอกอย่างน้อย { $min } 
     cat.into_arc()
 }
 
+fn calendar_label(cal: CalendarSystem) -> String {
+    let key = match cal {
+        CalendarSystem::Gregorian => "cal-gregorian",
+        CalendarSystem::Iso => "cal-iso",
+        CalendarSystem::Japanese => "cal-japanese",
+        CalendarSystem::Buddhist => "cal-buddhist",
+        CalendarSystem::Hebrew => "cal-hebrew",
+        CalendarSystem::HijriUmmAlQura | CalendarSystem::HijriTabular => "cal-hijri",
+        CalendarSystem::Persian => "cal-persian",
+        CalendarSystem::Coptic => "cal-coptic",
+        CalendarSystem::Ethiopian => "cal-ethiopian",
+        CalendarSystem::Chinese => "cal-chinese",
+        CalendarSystem::Indian => "cal-indian",
+        _ => "cal-gregorian",
+    };
+    i18n::t(key)
+}
+
 fn format_row(title: &str, value: String) -> View {
     hstack([
-        label(title).secondary().caption().build(),
+        label(title)
+            .secondary()
+            .caption()
+            .build()
+            .with_style(|s| s.min_width(0.0).flex_shrink(1.0)),
         spacer().build(),
-        label(&value).body().build(),
+        label(&value)
+            .body()
+            .build()
+            .with_style(|s| s.min_width(0.0).flex_shrink(1.0)),
     ])
     .gap(Space::Md)
     .build()
+    .with_style(|s| s.width_percent(100.0))
 }
 
 fn main() -> Result<(), lumina_ui::AppRunError> {
@@ -376,14 +594,21 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
     let pseudo_enabled = Signal::new(false);
     let item_count = Signal::new(3.0_f32);
     let name_input = TextFieldState::new("");
+    let validation_touched = Signal::new(false);
     let initial_date = CivilDate::new(2026, 12, 23).unwrap_or_else(CivilDate::today_utc);
     let picker_state = DatePickerState::new(Some(initial_date));
+    let theme_shortcut = Shortcut::new(Modifier::Primary, Key::D);
 
     lumina_ui::app("Lumina UI — Internationalization Studio")
         .size(1120, 780)
         .min_size(860, 620)
         .locale("en-US")
         .catalog(Arc::clone(&base_catalog))
+        .shortcut(
+            theme_shortcut.clone(),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         .build(move |_cx| {
             let active_idx = locale_select.get().unwrap_or(0);
             let preset = LOCALES.get(active_idx).unwrap_or(&LOCALES[0]);
@@ -397,6 +622,17 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
             let calendar_names: Vec<&str> =
                 CALENDAR_OPTIONS.iter().map(|(_, name)| *name).collect();
 
+            let theme_tooltip = format!("{} ({})", i18n::t("btn-theme"), theme_shortcut.display());
+            let theme_btn = Tooltip::new(theme_tooltip)
+                .trigger(
+                    button(i18n::t("btn-theme"))
+                        .variant(ButtonVariant::Secondary)
+                        .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+                        .on_click(lumina_ui::toggle_color_scheme)
+                        .build(),
+                )
+                .build();
+
             let top_bar = hstack([
                 vstack([
                     hstack([
@@ -408,7 +644,7 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                                 BadgeVariant::Info
                             })
                             .build(),
-                        badge(active_cal.bcp47_identifier())
+                        badge(calendar_label(active_cal))
                             .variant(BadgeVariant::Default)
                             .build(),
                     ])
@@ -417,7 +653,8 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                     label(i18n::t("app-subtitle")).secondary().caption().build(),
                 ])
                 .gap(Space::Xs)
-                .build(),
+                .build()
+                .with_style(|s| s.min_width(0.0).flex_shrink(1.0)),
                 spacer().build(),
                 hstack([
                     select_with_state(&locale_names, &locale_select)
@@ -427,7 +664,7 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                             }
                         })
                         .build()
-                        .with_style(|s| s.width(230.0))
+                        .with_style(|s| s.min_width(180.0))
                         .key("locale-select"),
                     toggle(&pseudo_enabled, i18n::t("label-pseudo"))
                         .on_change({
@@ -442,10 +679,7 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                             }
                         })
                         .build(),
-                    button(i18n::t("btn-theme"))
-                        .variant(ButtonVariant::Secondary)
-                        .on_click(lumina_ui::toggle_color_scheme)
-                        .build(),
+                    theme_btn,
                 ])
                 .gap(Space::Md)
                 .build(),
@@ -464,15 +698,34 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                 .with("days", -2_i64)
                 .with("date", selected_date)
                 .with("a", "Lumina")
-                .with("b", "ICU4X")
-                .with("c", "Fluent");
+                .with("b", "Widgets")
+                .with("c", "Calendars");
 
             let name_val = name_input.get();
-            let validation = if name_val.is_empty() {
-                Required.validate(&name_val)
-            } else {
-                MinLength(4).validate(&name_val)
-            };
+            let touched = validation_touched.get();
+            let mut validation_field = text_input(&name_input)
+                .key("localized-validation-input")
+                .placeholder(i18n::t("field-name-placeholder"))
+                .on_change({
+                    let validation_touched = validation_touched.clone();
+                    move |_| {
+                        if !validation_touched.get_untracked() {
+                            validation_touched.set(true);
+                        }
+                    }
+                })
+                .on_submit({
+                    let validation_touched = validation_touched.clone();
+                    move |_| validation_touched.set(true)
+                });
+            if touched {
+                let validation = if name_val.is_empty() {
+                    Required.validate(&name_val)
+                } else {
+                    MinLength(4).validate(&name_val)
+                };
+                validation_field = validation_field.validation(validation);
+            }
 
             let fluent_card = panel().build(vec![
                 vstack([
@@ -491,22 +744,24 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                     alert(i18n::t_args("cart-summary", &fluent_args))
                         .variant(AlertVariant::Info)
                         .build(),
-                    format_row("Ordinal / Rank", i18n::t_args("rank-badge", &fluent_args)),
                     format_row(
-                        "Relative + Date",
+                        &i18n::t("row-ordinal"),
+                        i18n::t_args("rank-badge", &fluent_args),
+                    ),
+                    format_row(
+                        &i18n::t("row-relative-date"),
                         i18n::t_args("release-note", &fluent_args),
                     ),
-                    format_row("List", i18n::t_args("stack-list", &fluent_args)),
+                    format_row(
+                        &i18n::t("row-list"),
+                        i18n::t_args("stack-list", &fluent_args),
+                    ),
                     divider().build(),
                     label(i18n::t("field-name-label"))
                         .secondary()
                         .caption()
                         .build(),
-                    text_input(&name_input)
-                        .key("localized-validation-input")
-                        .placeholder(i18n::t("field-name-placeholder"))
-                        .validation(validation)
-                        .build(),
+                    validation_field.build(),
                 ])
                 .gap(Space::Md)
                 .build(),
@@ -516,18 +771,18 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
             let format_card = panel().build(vec![
                 vstack([
                     label(i18n::t("section-formatting")).heading().build(),
-                    format_row("Decimal", i18n::format_number(1_234_567.89)),
+                    format_row(&i18n::t("row-decimal"), i18n::format_number(1_234_567.89)),
                     format_row(
-                        "Compact (Short)",
+                        &i18n::t("row-compact"),
                         i18n::format_compact(1_540_000.0, CompactStyle::Short),
                     ),
-                    format_row("Percent", i18n::format_percent(0.425)),
+                    format_row(&i18n::t("row-percent"), i18n::format_percent(0.425)),
                     format_row(
-                        "Currency",
+                        &i18n::t("row-currency"),
                         i18n::format_currency(12_345.67, preset.currency),
                     ),
                     format_row(
-                        "Accounting (-)",
+                        &i18n::t("row-accounting"),
                         i18n::format_currency_with(
                             -249.50,
                             preset.currency,
@@ -535,15 +790,15 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                         ),
                     ),
                     format_row(
-                        "Date (Full)",
+                        &i18n::t("row-date-full"),
                         i18n::format_date_in_calendar(selected_date, active_cal, DateStyle::Full),
                     ),
                     format_row(
-                        "Time (Short)",
+                        &i18n::t("row-time-short"),
                         i18n::format_time(sample_time, TimeStyle::Short),
                     ),
                     format_row(
-                        "Relative (-2d / +3d)",
+                        &i18n::t("row-relative"),
                         format!(
                             "{} · {}",
                             i18n::format_relative(-2, RelativeUnit::Day),
@@ -551,7 +806,7 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                         ),
                     ),
                     format_row(
-                        "List (Or)",
+                        &i18n::t("row-list-or"),
                         i18n::format_list(
                             &["Metal", "Vulkan", "WebGPU"],
                             ListKind::Or,
@@ -565,7 +820,6 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
 
             let mut dp = date_picker(&picker_state)
                 .key("i18n-date-picker")
-                .width(240.0)
                 .clearable(true);
             let mut cal = calendar(picker_state.calendar())
                 .key("i18n-calendar")
@@ -590,21 +844,27 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
                         spacer().build(),
                         select_with_state(&calendar_names, &calendar_select)
                             .build()
-                            .with_style(|s| s.width(200.0))
+                            .with_style(|s| s.min_width(170.0))
                             .key("calendar-select"),
                     ])
                     .gap(Space::Sm)
                     .build(),
                     hstack([
-                        dp.build(),
+                        dp.build().with_style(|s| s.min_width(180.0)),
                         spacer().build(),
-                        badge(format!("ISO: {}", selected_date.format_iso()))
-                            .variant(BadgeVariant::Default)
-                            .build(),
+                        badge(format!(
+                            "{}: {}",
+                            i18n::t("label-iso"),
+                            selected_date.format_iso()
+                        ))
+                        .variant(BadgeVariant::Default)
+                        .build(),
                     ])
                     .gap(Space::Sm)
                     .build(),
-                    cal.build(),
+                    hstack([spacer().build(), cal.build(), spacer().build()])
+                        .build()
+                        .with_style(|s| s.width_percent(100.0)),
                     button(i18n::t("btn-hebrew-leap"))
                         .variant(ButtonVariant::Secondary)
                         .on_click({

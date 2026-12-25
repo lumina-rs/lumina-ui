@@ -45,18 +45,12 @@ macro_rules! smoke_test {
 
 smoke_test!(effects_showcase, 900, 700);
 smoke_test!(menu_demo, 700, 500);
-smoke_test!(horizontal_scroll_demo, 600, 350);
-smoke_test!(scroll_quads_demo, 500, 500);
-smoke_test!(scroll_demo, 600, 600);
-smoke_test!(scroll_story, 480, 720);
-smoke_test!(select_demo, 700, 500);
+smoke_test!(select_demo, 700, 580);
 smoke_test!(overlay_demo, 800, 600);
-smoke_test!(list_demo, 600, 700);
 smoke_test!(form_demo, 640, 820);
 smoke_test!(drag_demo, 740, 420);
 smoke_test!(widgets_demo, 900, 700);
 smoke_test!(tree_demo, 700, 750);
-smoke_test!(component_os_shell, 1100, 720);
 smoke_test!(glass_workshop, 1100, 720);
 smoke_test!(image_viewer, 1100, 760);
 
@@ -71,7 +65,7 @@ fn all_scenes_registered() {
     // this count will drift. Update this when adding new scenes.
     assert_eq!(
         scenes.len(),
-        16,
+        10,
         "all_scenes() count doesn't match expected number of example scenes"
     );
 }

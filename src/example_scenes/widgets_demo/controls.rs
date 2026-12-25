@@ -9,10 +9,11 @@ use crate::Hsv;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
 use crate::widgets::{
-    ButtonVariant, CalendarLocale, ComboboxOption, IconSource, MultiComboboxChipMode,
+    ButtonVariant, CalendarLocale, ComboboxOption, IconSource, MultiComboboxChipMode, ScrollToStep,
     TextFieldState, ToolbarItem, button, calendar, checkbox, color_picker, combobox,
-    combobox_items, combobox_option, date_picker, icon_button, multi_combobox, number_input,
-    radio_group, select, select_static, slider, status_bar, text_area, text_input, toggle, toolbar,
+    combobox_items, combobox_option, date_picker, icon_button, interactive_surface, multi_combobox,
+    number_input, radio_group, select, select_static, slider, status_bar, text_area, text_input,
+    toggle, toolbar,
 };
 
 // =============================================================================
@@ -62,11 +63,11 @@ fn icon_buttons(state: &WidgetsDemoState) -> View {
     };
 
     let row = hstack([
-        action(widget_icon(|i| i.save, '\u{1F4BE}'), "Save"),
-        action(widget_icon(|i| i.copy, '\u{29C9}'), "Copy"),
+        action(widget_icon(|i| i.save, 'S'), "Save"),
+        action(widget_icon(|i| i.copy, 'C'), "Copy"),
         action(widget_icon(|i| i.undo, '\u{21B6}'), "Undo"),
         action(widget_icon(|i| i.redo, '\u{21B7}'), "Redo"),
-        action(widget_icon(|i| i.trash, '\u{1F5D1}'), "Delete"),
+        action(widget_icon(|i| i.trash, 'D'), "Delete"),
     ])
     .gap(Space::Sm)
     .build();
@@ -82,23 +83,19 @@ fn icon_buttons(state: &WidgetsDemoState) -> View {
 fn toolbar_specimen(state: &WidgetsDemoState) -> View {
     let bar = toolbar(vec![
         ToolbarItem::icon(
-            widget_icon(|i| i.document_new, '\u{1F5CB}'),
+            widget_icon(|i| i.document_new, '+'),
             "New",
             record(state, "New"),
         )
         .with_tooltip("New document"),
         ToolbarItem::icon(
-            widget_icon(|i| i.folder_open, '\u{1F4C2}'),
+            widget_icon(|i| i.folder_open, 'O'),
             "Open",
             record(state, "Open"),
         )
         .with_tooltip("Open…"),
-        ToolbarItem::icon(
-            widget_icon(|i| i.save, '\u{1F4BE}'),
-            "Save",
-            record(state, "Save"),
-        )
-        .with_tooltip("Save"),
+        ToolbarItem::icon(widget_icon(|i| i.save, 'S'), "Save", record(state, "Save"))
+            .with_tooltip("Save"),
         ToolbarItem::icon(widget_icon(|i| i.bold, 'B'), "Bold", record(state, "Bold")),
         ToolbarItem::icon(
             widget_icon(|i| i.italic, 'I'),
@@ -291,7 +288,7 @@ fn text_fields(state: &WidgetsDemoState) -> View {
             text_input(&state.search_field)
                 .key("gallery-search")
                 .placeholder("Filter widgets…")
-                .leading_icon(widget_icon(|i| i.search, '\u{1F50D}'))
+                .leading_icon(widget_icon(|i| i.search, '/'))
                 .build(),
         ),
         password_cell(state),
@@ -362,7 +359,10 @@ fn text_area_specimen(state: &WidgetsDemoState) -> View {
 }
 
 fn number_inputs(state: &WidgetsDemoState) -> View {
-    let disabled = crate::widgets::NumberInputState::new(50.0);
+    let disabled = crate::widgets::NumberInputState::new(42.0);
+    let temp = state.number_value.get();
+    let qty = state.number_quantity.get();
+    let pct = state.number_percentage.get();
 
     let row = hstack([
         cell(
@@ -382,6 +382,15 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
                 .build(),
         ),
         cell(
+            "Percentage (hover scroll)",
+            number_input(&state.number_percentage)
+                .key("gallery-percentage")
+                .range(0.0, 100.0)
+                .step(5.0)
+                .scroll_to_step(ScrollToStep::Always)
+                .build(),
+        ),
+        cell(
             "Disabled",
             number_input(&disabled)
                 .key("gallery-number-disabled")
@@ -394,9 +403,16 @@ fn number_inputs(state: &WidgetsDemoState) -> View {
 
     specimen(
         "Number input",
-        "A text field first, steppers second — typing 99 must never mean \
-         clicking a button ninety-eight times.",
-        row,
+        "A text field first, steppers second — scrub horizontally (Shift ×10, Alt ×0.1), \
+         type directly, or scroll over Percentage to step.",
+        vstack([
+            row,
+            note(format!(
+                "Temperature: {temp:.1} °F · Quantity: {qty:.0} · Percentage: {pct:.0}%"
+            )),
+        ])
+        .gap(Space::Sm)
+        .build(),
     )
 }
 
@@ -734,9 +750,14 @@ fn preset(state: &WidgetsDemoState, name: &str, color: Color) -> View {
             .corner_radius(Radius::Sm),
     );
 
-    hstack([swatch, label(name).caption().build()])
+    let row = hstack([swatch, label(name).caption().build()])
         .gap(Space::Sm)
-        .build()
+        .build();
+
+    interactive_surface(row)
+        .label(format!("Preset {name}"))
+        .padding_vh(Space::Xs, Space::Sm)
+        .corner_radius(Radius::Sm)
         .on_click({
             let hsv = state.picker_hsv.clone();
             let resolved = state.picker_color.clone();
@@ -745,4 +766,5 @@ fn preset(state: &WidgetsDemoState, name: &str, color: Color) -> View {
                 resolved.set(color);
             }
         })
+        .build()
 }

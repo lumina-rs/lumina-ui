@@ -611,7 +611,10 @@ impl TestHarness {
         config: Option<TestConfig>,
     ) -> Result<Self, TestError> {
         let parts = builder.into_test_parts().ok_or(TestError::NotBuilt)?;
+        #[cfg(feature = "i18n")]
         let mut cfg = config.unwrap_or_else(|| TestConfig::new(parts.width, parts.height));
+        #[cfg(not(feature = "i18n"))]
+        let cfg = config.unwrap_or_else(|| TestConfig::new(parts.width, parts.height));
         #[cfg(feature = "i18n")]
         {
             if cfg.locale.is_none() {

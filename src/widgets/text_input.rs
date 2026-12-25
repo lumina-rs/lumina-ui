@@ -683,6 +683,9 @@ pub struct TextInput {
     key: Option<String>,
     rules: Vec<Box<dyn ValidationRule>>,
     validation_override: Option<ValidationResult>,
+    invalid: bool,
+    width: Option<lumina::Dimension>,
+    min_width: Option<f32>,
     leading_icon: Option<IconSource>,
     trailing_icon: Option<IconSource>,
     on_trailing_icon: Option<Rc<dyn Fn() + 'static>>,
@@ -721,6 +724,9 @@ impl TextInput {
             key: None,
             rules: Vec::new(),
             validation_override: None,
+            invalid: false,
+            width: None,
+            min_width: None,
             leading_icon: None,
             trailing_icon: None,
             on_trailing_icon: None,
@@ -934,6 +940,25 @@ impl TextInput {
         self
     }
 
+    /// Marks the field as invalid, showing an error border even when no
+    /// validation rules or error drawer message are attached.
+    pub fn invalid(mut self, invalid: bool) -> Self {
+        self.invalid = invalid;
+        self
+    }
+
+    /// Sets an explicit width on the text input container (default: `100%`).
+    pub fn width(mut self, width: impl Into<lumina::Dimension>) -> Self {
+        self.width = Some(width.into());
+        self
+    }
+
+    /// Sets a minimum width in logical pixels on the text input container.
+    pub fn min_width(mut self, min_width: f32) -> Self {
+        self.min_width = Some(min_width);
+        self
+    }
+
     /// Keeps validation border/focus tint and `a11y_description` on the input
     /// while returning the input view directly so a wrapper (such as
     /// [`Combobox`](super::Combobox)) can anchor an overlay to the field and
@@ -1097,20 +1122,30 @@ impl TextInput {
         } else {
             crate::widgets::validation::validate_all(&text, &self.rules)
         };
+        let is_invalid = self.invalid || validation.is_error();
+        let effective_border_width = if is_invalid {
+            td.border_width.max(1.5)
+        } else {
+            td.border_width
+        };
 
         // --- Container style ---
         // Static `.focused(true)` paints the focused border directly for
         // previews; live focus springs it via `.focused_style(...)` below.
         let static_focused = self.focused;
-        let border_color = validation_border_color(
-            &validation,
-            static_focused,
-            disabled,
-            td.border_color,
-            td.focus_border_color,
-            td.error_color,
-            td.warning_color,
-        );
+        let border_color = if self.invalid && matches!(validation, ValidationResult::Valid) {
+            td.error_color
+        } else {
+            validation_border_color(
+                &validation,
+                static_focused,
+                disabled,
+                td.border_color,
+                td.focus_border_color,
+                td.error_color,
+                td.warning_color,
+            )
+        };
 
         let bg = if disabled {
             td.background.with_alpha(td.background.alpha() * 0.5)
@@ -1164,8 +1199,18 @@ impl TextInput {
         } else {
             pad_h
         };
-        let mut container_style = Style::new()
-            .width_percent(100.0)
+        let mut container_style = Style::new();
+        container_style.width = if has_validation && !self.suppress_validation_drawer {
+            lumina::Dimension::Percent(100.0)
+        } else {
+            self.width.unwrap_or(lumina::Dimension::Percent(100.0))
+        };
+        if (!has_validation || self.suppress_validation_drawer)
+            && let Some(min_w) = self.min_width
+        {
+            container_style = container_style.min_width(min_w);
+        }
+        container_style = container_style
             .row()
             .gap(Space::Px(0.0))
             .align(AlignItems::Center)
@@ -1197,7 +1242,7 @@ impl TextInput {
             container_style,
             td.text_field_variant,
             bg,
-            td.border_width,
+            effective_border_width,
             border_col,
             corner_radius,
             field_gloss.as_ref(),
@@ -1527,13 +1572,18 @@ impl TextInput {
         }
 
         // --- Focus indicator ---
-        let (ring_color, focus_border_target) = validation_focus_colors(
-            &validation,
-            td.focus_ring_color,
-            td.focus_border_color,
-            td.error_color,
-            td.warning_color,
-        );
+        let (ring_color, focus_border_target) =
+            if self.invalid && matches!(validation, ValidationResult::Valid) {
+                (td.error_color.with_alpha(0.4), td.error_color)
+            } else {
+                validation_focus_colors(
+                    &validation,
+                    td.focus_ring_color,
+                    td.focus_border_color,
+                    td.error_color,
+                    td.warning_color,
+                )
+            };
         let mut input_view = View::new()
             .style(container_style)
             .key(key.clone())
@@ -1869,13 +1919,13 @@ impl TextInput {
                 td.warning_color,
                 td.error_font,
             );
+            let mut wrapper_style = Style::new().column().gap(Space::Px(0.0));
+            wrapper_style.width = self.width.unwrap_or(lumina::Dimension::Percent(100.0));
+            if let Some(min_w) = self.min_width {
+                wrapper_style = wrapper_style.min_width(min_w);
+            }
             View::new()
-                .style(
-                    Style::new()
-                        .column()
-                        .gap(Space::Px(0.0))
-                        .width_percent(100.0),
-                )
+                .style(wrapper_style)
                 .children(vec![input_view, drawer])
         } else {
             input_view

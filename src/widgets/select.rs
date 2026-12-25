@@ -972,7 +972,10 @@ impl Select {
                 }
             });
 
+            let dropdown_key =
+                super::claim_scoped_key(&format!("__select_dropdown_{:?}", open_sig.id()), None);
             let dropdown = Dropdown::new(&open_sig)
+                .key(dropdown_key)
                 .trigger(trigger)
                 .content(move || {
                     let current = menu_selected_signal

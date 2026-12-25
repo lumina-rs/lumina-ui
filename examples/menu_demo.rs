@@ -22,8 +22,8 @@ fn main() {
     let force_drawn = std::env::args().any(|a| a == "--drawn");
 
     lumina_ui::app("Menu Demo")
-        .size(700, 500)
-        .min_size(400, 200)
+        .size(700, 460)
+        .min_size(400, 260)
         .menu_bar_style(if force_drawn {
             MenuBarStyle::Drawn
         } else {
@@ -58,13 +58,18 @@ fn main() {
             let state = state.clone();
             let scratchpad = scratchpad.clone();
             move |_cx| {
+                let copy_key = Shortcut::copy().display();
+                let paste_key = Shortcut::paste().display();
+                let undo_key = Shortcut::undo().display();
                 vstack([
                     body(lumina_ui::preferences().color_scheme.is_dark(), &state),
                     vstack([
-                        label("Responder Chain Scratchpad").caption().build(),
+                        label("Notes Scratchpad").caption().build(),
                         text_input(&scratchpad)
                             .key("scratchpad")
-                            .placeholder("Type here, then use Edit menu or ⌘C / ⌘V / ⌘Z")
+                            .placeholder(format!(
+                                "Type here, then use Edit menu or {copy_key} / {paste_key} / {undo_key}"
+                            ))
                             .build(),
                     ])
                     .gap(Space::Xs)

@@ -6,17 +6,28 @@
 //! ([`THEME_NAMES`](super::themes::THEME_NAMES)).
 
 use lumina::{
-    ImeAction, ImeContentKind, ImeContentType, RichText, Signal, Space, SpanStyle, TextSpan, View,
+    AlignItems, ImeAction, ImeContentKind, ImeContentType, Key, Modifier, RichText, Shortcut,
+    Signal, Space, SpanStyle, TextSpan, View,
 };
 
 use super::themes::{self, THEME_NAMES};
+use crate::WidgetIcons;
 use crate::layout::{field, hstack, label, page, vstack};
 use crate::theme::{HandleStyle, MagnifierStyle, ThemeContext};
 use crate::widgets::validation::{Email, MaxLength, MinLength, Required, validate_all};
 use crate::widgets::{
-    ButtonVariant, NumberInputState, TextFieldState, button, number_input, panel, rich_label,
+    ButtonVariant, NumberInputState, TextFieldState, button, icon, number_input, panel, rich_label,
     select, text_area, text_input,
 };
+
+/// Outcome of submitting the form in [`FormDemoState`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SubmitOutcome {
+    /// Validation succeeded with a confirmation summary.
+    Success(String),
+    /// Validation failed with an actionable error message.
+    Error(String),
+}
 
 /// Persistent reactive state for the form demo.
 #[derive(Clone)]
@@ -39,8 +50,8 @@ pub struct FormDemoState {
     pub theme_choice: Signal<Option<usize>>,
     /// Dropdown open state for the theme [`select`] control.
     pub theme_open: Signal<bool>,
-    /// Status message set on form submission.
-    pub submitted: Signal<String>,
+    /// Status outcome set on form submission (`None` until submitted).
+    pub submitted: Signal<Option<SubmitOutcome>>,
 }
 
 impl Default for FormDemoState {
@@ -66,7 +77,7 @@ impl FormDemoState {
             disabled: TextFieldState::new("This field is read-only"),
             theme_choice: Signal::new(Some(themes::system_theme_index())),
             theme_open: Signal::new(false),
-            submitted: Signal::new(String::new()),
+            submitted: Signal::new(None),
         }
     }
 
@@ -104,7 +115,7 @@ impl FormDemoState {
         self.reveal_password.set(false);
         self.seats.set(1.0);
         self.notes.set("");
-        self.submitted.set(String::new());
+        self.submitted.set(None);
     }
 
     /// Validates the form and records either a confirmation or an error summary.
@@ -122,11 +133,14 @@ impl FormDemoState {
             .or_else(|| email_res.message())
             .or_else(|| notes_res.message())
         {
-            self.submitted.set(format!("Fix before submitting: {err}"));
+            self.submitted.set(Some(SubmitOutcome::Error(format!(
+                "Fix before submitting: {err}"
+            ))));
         } else {
             let seats = self.seats.get_untracked().round() as i32;
-            self.submitted
-                .set(format!("Submitted for {name} ({email}) — {seats} seat(s)"));
+            self.submitted.set(Some(SubmitOutcome::Success(format!(
+                "Submitted for {name} ({email}) — {seats} seat(s)"
+            ))));
         }
     }
 }
@@ -162,13 +176,26 @@ pub fn scene(state: &FormDemoState) -> View {
     .color(colors.text)
     .build();
 
-    let theme_picker = select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
-        .on_change({
-            let state = state.clone();
-            move |idx, _| state.set_theme(idx)
-        })
-        .build()
-        .with_style(|s| s.width(160.0));
+    let theme_picker = hstack([
+        icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+            .size(16.0)
+            .color(colors.text_secondary)
+            .build(),
+        label("Theme")
+            .caption()
+            .color(colors.text_secondary)
+            .build(),
+        select(&THEME_NAMES, &state.theme_choice, &state.theme_open)
+            .on_change({
+                let state = state.clone();
+                move |idx, _| state.set_theme(idx)
+            })
+            .build()
+            .with_style(|s| s.width(176.0)),
+    ])
+    .gap(Space::Xs)
+    .align(AlignItems::Center)
+    .build();
 
     let header_row = hstack([title, crate::layout::spacer().into(), theme_picker])
         .gap(Space::Sm)
@@ -283,7 +310,7 @@ pub fn scene(state: &FormDemoState) -> View {
     let email_val = state.email.get();
     let seats_val = state.seats.get().round() as i32;
     let notes_val = state.notes.get();
-    let submit_msg = state.submitted.get();
+    let submit_outcome = state.submitted.get();
 
     let labeled_value = |prefix: &str, val: &str| {
         let rt = RichText::new().bold(prefix);
@@ -307,8 +334,8 @@ pub fn scene(state: &FormDemoState) -> View {
         }
     };
 
-    let status_view = if submit_msg.is_empty() {
-        rich_label(
+    let status_view = match submit_outcome {
+        None => rich_label(
             RichText::new()
                 .text("Tap ")
                 .bold("Submit")
@@ -317,13 +344,9 @@ pub fn scene(state: &FormDemoState) -> View {
                 .text(" in Email to validate."),
         )
         .caption()
-        .build()
-    } else {
-        let is_err = submit_msg.starts_with("Fix");
-        label(&submit_msg)
-            .body()
-            .color(if is_err { colors.error } else { colors.success })
-            .build()
+        .build(),
+        Some(SubmitOutcome::Error(msg)) => label(&msg).body().color(colors.error).build(),
+        Some(SubmitOutcome::Success(msg)) => label(&msg).body().color(colors.success).build(),
     };
 
     let preview_card = panel()
@@ -371,6 +394,7 @@ pub fn scene(state: &FormDemoState) -> View {
         }
     };
     let touch_hint = format!("{theme_name}: {handle_desc} + {loupe_desc} — {gesture_desc}.");
+    let theme_cycle_key = Shortcut::new(Modifier::Primary, Key::D).display();
 
     let hints_card = panel().gap(Space::Sm).build(vec![
         label("Touch & Keyboard Tips").subheading().build(),
@@ -379,7 +403,7 @@ pub fn scene(state: &FormDemoState) -> View {
             RichText::new()
                 .bold("Tab")
                 .text(": Next field  ·  ")
-                .bold("⌘D / Ctrl+D")
+                .bold(theme_cycle_key)
                 .text(": Cycle theme  ·  ")
                 .bold("Esc")
                 .text(": Quit"),

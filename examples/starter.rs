@@ -144,7 +144,7 @@ fn main() {
     let status = Signal::new(String::new());
 
     lumina_ui::app("Backup Settings")
-        .size(900, 620)
+        .size(760, 520)
         .min_size(360, 420)
         .build(move |_cx| screen(&name, &destination, &schedule, &verify, &saved, &status))
         .run()

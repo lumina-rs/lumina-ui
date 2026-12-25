@@ -319,15 +319,27 @@ impl Hsv {
 /// Used behind translucent swatches and the alpha bar to communicate
 /// transparency visually (the universal convention from Photoshop/Figma/etc.).
 ///
-/// Oversized so it fills any parent; the caller clips via `overflow: hidden`.
+/// Clamped strictly to `width × height` with exact remainder edge cells so the
+/// grid never overhangs its rounded clip container inside cached scroll RTTs.
 pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
-    let cols = (width / cell).ceil() as usize + 2;
-    let rows = (height / cell).ceil() as usize + 2;
+    if width <= 0.0 || height <= 0.0 || cell <= 0.0 {
+        return View::new();
+    }
+    let cols = (width / cell).ceil() as usize;
+    let rows = (height / cell).ceil() as usize;
 
     let mut row_views = Vec::with_capacity(rows);
     for row in 0..rows {
+        let row_h = (height - row as f32 * cell).min(cell).max(0.0);
+        if row_h <= 0.0 {
+            break;
+        }
         let mut cells = Vec::with_capacity(cols);
         for col in 0..cols {
+            let col_w = (width - col as f32 * cell).min(cell).max(0.0);
+            if col_w <= 0.0 {
+                break;
+            }
             let is_light = (row + col) % 2 == 0;
             let color = if is_light {
                 CHECKER_LIGHT
@@ -337,7 +349,7 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
             cells.push(
                 View::new().style(
                     Style::new()
-                        .size(cell, cell)
+                        .size(col_w, row_h)
                         .flex_shrink(0.0)
                         .background(color)
                         .pointer_events(false),
@@ -350,7 +362,8 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
                     Style::new()
                         .row()
                         .gap(Space::Px(0.0))
-                        .height(cell)
+                        .width(width)
+                        .height(row_h)
                         .pointer_events(false),
                 )
                 .children(cells),
@@ -364,6 +377,7 @@ pub(crate) fn build_checkerboard(width: f32, height: f32, cell: f32) -> View {
                 .inset(0.0, 0.0, 0.0, 0.0)
                 .column()
                 .gap(Space::Px(0.0))
+                .overflow(Overflow::Hidden)
                 .pointer_events(false),
         )
         .children(row_views)
@@ -547,7 +561,11 @@ impl ColorPicker {
                         .border(1.0, tc.border),
                 )
                 .children(vec![
-                    build_checkerboard(swatch_size, swatch_size, CHECKER_SIZE),
+                    build_checkerboard(
+                        (swatch_size - 2.0).max(0.0),
+                        (swatch_size - 2.0).max(0.0),
+                        CHECKER_SIZE,
+                    ),
                     View::new().style(
                         Style::new()
                             .position(Position::Absolute)

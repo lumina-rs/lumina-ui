@@ -54,41 +54,53 @@ impl DemoState {
     }
 }
 
+fn apply_theme_index(idx: usize) {
+    let ctx = match idx % 3 {
+        1 => ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()),
+        2 => ThemeContext::new(ObsidianTheme::new(), ObsidianTheme::new()),
+        _ => ThemeContext::new(DefaultTheme::new(), DefaultTheme::new()),
+    };
+    ThemeContext::set_current(ctx);
+}
+
+fn theme_name(idx: usize) -> &'static str {
+    match idx % 3 {
+        1 => "Frosted",
+        2 => "Obsidian",
+        _ => "Default",
+    }
+}
+
 fn main() {
     let state = DemoState::new();
+    apply_theme_index(state.theme_index.get_untracked());
 
-    println!("Theme Platform Abstractions — Verification Demo");
-    println!("================================================");
-    println!();
-    println!("  \u{2318}D: Cycle themes (Default → Frosted → Obsidian)");
-    println!("  Q/Escape: Quit");
+    let cycle_theme = {
+        let ti = state.theme_index.clone();
+        move || {
+            let next = (ti.get_untracked() + 1) % 3;
+            apply_theme_index(next);
+            ti.set(next);
+        }
+    };
 
     lumina_ui::app("Theme Verification")
         .size(1100, 900)
         .min_size(900, 600)
-        .scroll(true)
         .shortcut(
             Shortcut::key_only(Key::Escape),
             "Quit",
             lumina_ui::request_close,
         )
         .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
-        .shortcut(Shortcut::new(Modifier::Primary, Key::D), "Cycle Theme", {
-            let ti = state.theme_index.clone();
-            move || {
-                ti.update(|i| *i = (*i + 1) % 3);
-            }
-        })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Cycle Theme",
+            cycle_theme.clone(),
+        )
         .build(move |_cx| {
-            let idx = state.theme_index.get();
-            let ctx = match idx {
-                1 => ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()),
-                2 => ThemeContext::new(ObsidianTheme::new(), ObsidianTheme::new()),
-                _ => ThemeContext::new(DefaultTheme::new(), DefaultTheme::new()),
-            };
-            ThemeContext::set_current(ctx);
-
-            scene(&state)
+            let body = scene(&state, cycle_theme.clone());
+            scroll_view(body).key_prefix("theme-verify").build()
         })
         .run()
         .expect("failed to run app");
@@ -98,13 +110,19 @@ fn main() {
 // Helpers
 // =============================================================================
 
-/// Creates a modified DefaultTheme with a specific platform abstraction override.
-///
-/// DefaultTheme is light-only by design — it has no dark variant (for dark UIs
-/// use Obsidian). The ⌘D cycle changes the ambient backdrop; these widgets
-/// always demonstrate DefaultTheme's own platform-abstraction fields against it.
+/// Creates a modified DefaultTheme seeded from the active theme's palette and
+/// widget tokens (`Default`, `Frosted`, or `Obsidian`), with a specific platform
+/// abstraction override applied so dark/light contrast holds across theme cycling.
 fn themed(f: impl FnOnce(&mut DefaultTheme)) -> Rc<dyn Theme> {
+    let active = ThemeContext::current_theme();
     let mut t = DefaultTheme::new();
+    t.colors = active.colors().clone();
+    t.panel = active.panel().clone();
+    t.text_input = active.text_input().clone();
+    t.button = active.button().clone();
+    t.dialog = active.dialog();
+    t.label = active.label().clone();
+    t.focus_ring = active.focus_ring().clone();
     f(&mut t);
     Rc::new(t)
 }
@@ -126,13 +144,32 @@ fn labeled_widget(caption: &str, widget: View) -> View {
 // Scene
 // =============================================================================
 
-/// Top-level scene — the AppBuilder handles scrolling via .scroll(true).
-fn scene(state: &DemoState) -> View {
-    vstack([
-        label("Theme Platform Abstractions").title().build(),
-        label("Verification demo — every variant of every abstraction. Press \u{2318}D to cycle themes.")
+/// Top-level scene — wrapped in `scroll_view` in `main`.
+fn scene(state: &DemoState, on_cycle: impl Fn() + 'static) -> View {
+    let cycle_hint = Shortcut::new(Modifier::Primary, Key::D).display();
+    let current = theme_name(state.theme_index.get());
+    let header = hstack([
+        vstack([
+            label("Theme Platform Abstractions").title().build(),
+            label(format!(
+                "Verification demo — every variant of every abstraction ({current}). Press {cycle_hint} to cycle themes."
+            ))
             .caption()
             .build(),
+        ])
+        .gap(Space::Xs)
+        .build(),
+        lumina_ui::layout::spacer().build(),
+        button(format!("Theme: {current}"))
+            .variant(ButtonVariant::Secondary)
+            .build()
+            .on_click(on_cycle),
+    ])
+    .align(AlignItems::Center)
+    .build();
+
+    vstack([
+        header,
         divider().build(),
         interaction_feedback_section(),
         divider().build(),
@@ -159,8 +196,6 @@ fn scene(state: &DemoState) -> View {
         scroll_overscroll_section(state),
         divider().build(),
         highlight_inset_section(),
-        // Bottom padding
-        View::new().style(Style::new().height(40.0)),
     ])
     .gap(Space::Lg)
     .padding(Space::Xxl)
@@ -236,35 +271,23 @@ fn elevation_style_section() -> View {
     let blur = themed(|t| t.elevation_style = ElevationStyle::Blur);
     let flat = themed(|t| t.elevation_style = ElevationStyle::Flat);
 
-    let text_color = ThemeContext::current_theme().colors().text;
-    let panel_content = |text: &str| -> Vec<View> {
-        vec![
+    let panel_card = |text: &str| {
+        let text_color = ThemeContext::current_theme().colors().text;
+        panel().build(vec![
             View::new()
                 .text(text)
                 .text_tier(TextTier::Body)
                 .text_color(text_color),
-        ]
+        ])
     };
 
     vstack([
         section("ElevationStyle").build(),
         hstack([
-            labeled_widget(
-                "Shadow",
-                with_theme(shadow, || panel().build(panel_content("Shadow"))),
-            ),
-            labeled_widget(
-                "Tonal (M3)",
-                with_theme(tonal, || panel().build(panel_content("Tonal"))),
-            ),
-            labeled_widget(
-                "Blur",
-                with_theme(blur, || panel().build(panel_content("Blur"))),
-            ),
-            labeled_widget(
-                "Flat",
-                with_theme(flat, || panel().build(panel_content("Flat"))),
-            ),
+            labeled_widget("Shadow", with_theme(shadow, || panel_card("Shadow"))),
+            labeled_widget("Tonal (M3)", with_theme(tonal, || panel_card("Tonal"))),
+            labeled_widget("Blur", with_theme(blur, || panel_card("Blur"))),
+            labeled_widget("Flat", with_theme(flat, || panel_card("Flat"))),
         ])
         .gap(Space::Lg)
         .build(),
@@ -287,7 +310,10 @@ fn text_field_variant_section(state: &DemoState) -> View {
             labeled_widget(
                 "Outlined",
                 with_theme(outlined, || {
-                    text_input(&state.tf_outlined).key("tf-outlined").build()
+                    text_input(&state.tf_outlined)
+                        .key("tf-outlined")
+                        .min_width(120.0)
+                        .build()
                 }),
             ),
             labeled_widget(
@@ -295,13 +321,17 @@ fn text_field_variant_section(state: &DemoState) -> View {
                 with_theme(underlined, || {
                     text_input(&state.tf_underlined)
                         .key("tf-underlined")
+                        .min_width(120.0)
                         .build()
                 }),
             ),
             labeled_widget(
                 "Filled",
                 with_theme(filled, || {
-                    text_input(&state.tf_filled).key("tf-filled").build()
+                    text_input(&state.tf_filled)
+                        .key("tf-filled")
+                        .min_width(120.0)
+                        .build()
                 }),
             ),
         ])

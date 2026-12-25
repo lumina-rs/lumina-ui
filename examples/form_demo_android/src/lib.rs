@@ -36,6 +36,7 @@ fn android_main(app: lumina_ui::AndroidApp) {
     log::info!("starting lumina-ui form demo on Android");
 
     let state = FormDemoState::new();
+    state.apply_theme();
     let result = lumina_ui::app("Form Demo — lumina-ui")
         .build(move |_cx| form_demo::scene(&state))
         .run_android(app);

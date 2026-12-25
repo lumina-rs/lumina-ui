@@ -301,3 +301,316 @@ fn table_sorted() {
         );
     }
 }
+
+/// RL-1: Virtualized `TreeView` and `ListView` must re-resolve ambient theme
+/// colors and icons inside `row_builder` when `ThemeContext` switches Dark -> Light
+/// and only `VirtualList`'s `component()` subtree patches.
+#[test]
+fn tree_view_and_list_view_invalidate_colors_on_theme_switch() {
+    use lumina::ColorScheme;
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
+    use lumina_ui::widgets::{
+        ListItem, ListState, TreeNode, VirtualListState, list_view, tree_view,
+    };
+    use lumina_ui::{process_partial_updates, sync_components};
+    use std::rc::Rc;
+
+    struct ResetThemeGuard;
+    impl Drop for ResetThemeGuard {
+        fn drop(&mut self) {
+            ThemeContext::set_current(ThemeContext::system());
+        }
+    }
+    let _guard = ResetThemeGuard;
+
+    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
+    assert!(
+        ThemeContext::current_theme()
+            .colors()
+            .background
+            .luminance()
+            < 0.2
+    );
+
+    let tv_state = VirtualListState::new();
+    let nodes = vec![
+        TreeNode::new(1, "Folder".to_string())
+            .children(vec![TreeNode::leaf(2, "Leaf".to_string())]),
+    ];
+    let tree_widget = tree_view(&nodes, |item, _depth, _selected| {
+        lumina_ui::layout::label(item).build()
+    })
+    .key("rl1-tree")
+    .state(&tv_state)
+    .expanded([1u64].into())
+    .viewport_height(160.0)
+    .build();
+
+    let lv_state = ListState::new();
+    let list_items: Rc<[ListItem<String>]> = Rc::from([ListItem::new(10, "Row Item".to_string())]);
+    let list_widget = list_view(&lv_state, list_items, |data, _selected| {
+        lumina_ui::layout::label(data).build()
+    })
+    .key("rl1-list")
+    .viewport_height(160.0)
+    .build();
+
+    // Explicit `.theme(&ObsidianTheme::new())` must stay dark across ambient switches.
+    let pinned_state = VirtualListState::new();
+    let pinned_nodes = vec![TreeNode::leaf(99, "Pinned".to_string())];
+    let pinned_dark = tree_view(&pinned_nodes, |item, _depth, _selected| {
+        lumina_ui::layout::label(item).build()
+    })
+    .key("rl1-pinned")
+    .state(&pinned_state)
+    .theme(&ObsidianTheme::new())
+    .viewport_height(80.0)
+    .build();
+
+    let root = lumina_ui::layout::vstack([tree_widget, list_widget, pinned_dark]).build();
+    let mut tree = ViewTree::new(root).expect("tree");
+    sync_components(&tree);
+    tree.compute_layout(360.0, 420.0).expect("initial layout");
+
+    // In Dark mode, ambient labels are light (luminance > 0.7).
+    let dark_leaf_color = text_color(&tree, "Leaf");
+    let dark_row_color = text_color(&tree, "Row Item");
+    assert!(
+        dark_leaf_color.luminance() > 0.7,
+        "dark tree ink: {dark_leaf_color:?}"
+    );
+    assert!(
+        dark_row_color.luminance() > 0.7,
+        "dark list ink: {dark_row_color:?}"
+    );
+
+    // Switch ambient theme to Light (FrostedTheme) WITHOUT rebuilding the parent root;
+    // only VirtualList's `component` effect fires and patches via process_partial_updates.
+    ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), FrostedTheme::new()));
+    let patched = process_partial_updates(&mut tree, |k, e| {
+        panic!("partial update failed for {k}: {e:?}");
+    });
+    assert!(
+        patched >= 2,
+        "expected VirtualList partial updates, got {patched}"
+    );
+    tree.compute_layout(360.0, 420.0).expect("light layout");
+
+    let light_leaf_color = text_color(&tree, "Leaf");
+    let light_row_color = text_color(&tree, "Row Item");
+    assert!(
+        light_leaf_color.luminance() < 0.3,
+        "after Dark->Light switch, TreeView label luminance must be < 0.3, got {light_leaf_color:?}"
+    );
+    assert!(
+        light_row_color.luminance() < 0.3,
+        "after Dark->Light switch, ListView label luminance must be < 0.3, got {light_row_color:?}"
+    );
+    assert!(
+        text_color(&tree, "Pinned").luminance() > 0.7,
+        "explicit .theme(ObsidianTheme) TreeView must keep dark-mode ink"
+    );
+
+    tree.set_root(lumina::View::new()).expect("clear");
+    sync_components(&tree);
+}
+
+/// Migrated from `examples/list_demo.rs`: 10,000-item virtualization mounts only
+/// visible rows and supports single click, Cmd/Ctrl+click toggle, Shift+click
+/// range, Cmd/Ctrl+A select all, and Escape clear.
+#[test]
+fn list_view_10k_virtualization_and_multi_select() {
+    use crate::common::TreeTestHarness;
+    use lumina::api::events::{PointerEvent, PointerEventKind};
+    use lumina::{Key, KeyEvent, Modifiers};
+    use lumina_ui::sync_components;
+    use lumina_ui::widgets::{ListItem, ListState, list_view};
+    use std::rc::Rc;
+
+    const COUNT: u64 = 10_000;
+    let items: Rc<[ListItem<String>]> = (0..COUNT)
+        .map(|i| ListItem::new(i, format!("Item {i}")))
+        .collect();
+    let state = ListState::new();
+    let view = list_view(&state, items, |data, _sel| {
+        lumina_ui::layout::label(data).build()
+    })
+    .key("lv-10k")
+    .item_height(44.0)
+    .viewport_height(400.0)
+    .build();
+
+    let mut harness = tree_harness(500, 440);
+    let mut tree = harness.view_to_tree(view).expect("layout");
+    sync_components(&tree);
+
+    assert!(tree.view_by_key("lv-10k-rows-row-0").is_some());
+    assert!(tree.view_by_key("lv-10k-rows-row-9999").is_none());
+
+    let row_center = |t: &ViewTree, idx: u64| {
+        let (_, r) = t
+            .view_by_key(&format!("lv-10k-rows-row-{idx}"))
+            .expect("row");
+        (r.x + r.width * 0.5, r.y + r.height * 0.5)
+    };
+    let click_row = |t: &mut ViewTree, h: &mut TreeTestHarness, idx: u64, mods: Modifiers| {
+        let (x, y) = row_center(t, idx);
+        let st = h.interaction_state_mut();
+        let mut down = PointerEvent::new(x, y);
+        down.modifiers = mods;
+        let mut up = PointerEvent::new(x, y);
+        up.modifiers = mods;
+        t.handle_pointer_event(st, down, PointerEventKind::Down);
+        t.handle_pointer_event(st, up, PointerEventKind::Up);
+    };
+
+    // Single click selects row 1.
+    click_row(&mut tree, &mut harness, 1, Modifiers::default());
+    assert!(state.selection.get_untracked().is_selected(1));
+    assert_eq!(state.selection.get_untracked().selected.len(), 1);
+
+    // Primary+click toggles row 3 without clearing row 1.
+    let primary = if lumina::platform::mac_keyboard_conventions() {
+        Modifiers {
+            meta: true,
+            ..Default::default()
+        }
+    } else {
+        Modifiers {
+            ctrl: true,
+            ..Default::default()
+        }
+    };
+    click_row(&mut tree, &mut harness, 3, primary);
+    assert!(state.selection.get_untracked().is_selected(1));
+    assert!(state.selection.get_untracked().is_selected(3));
+
+    // Shift+click from anchor 3 to 5 selects 3..=5.
+    click_row(
+        &mut tree,
+        &mut harness,
+        5,
+        Modifiers {
+            shift: true,
+            ..Default::default()
+        },
+    );
+    assert_eq!(state.selection.get_untracked().selected.len(), 3);
+    assert!(state.selection.get_untracked().is_selected(4));
+
+    // Focus list: Primary+A selects all 10,000; Escape clears selection.
+    let st = harness.interaction_state_mut();
+    st.set_focused(Some(std::borrow::Cow::Borrowed("lv-10k")));
+    assert!(tree.handle_key_event(
+        st,
+        KeyEvent::Down {
+            key: Key::A,
+            modifiers: primary
+        }
+    ));
+    assert_eq!(
+        state.selection.get_untracked().selected.len(),
+        COUNT as usize
+    );
+
+    assert!(tree.handle_key_event(
+        st,
+        KeyEvent::Down {
+            key: Key::Escape,
+            modifiers: Modifiers::default()
+        },
+    ));
+    assert!(state.selection.get_untracked().selected.is_empty());
+}
+
+/// Migrated from `examples/list_activate_demo.rs`: single-click selects without
+/// activating, while double-click and Enter invoke `on_activate`.
+#[test]
+fn list_view_activates_on_double_click_and_enter() {
+    use lumina::api::events::{PointerEvent, PointerEventKind};
+    use lumina::{Key, KeyEvent, Modifiers};
+    use lumina_ui::sync_components;
+    use lumina_ui::widgets::{ListItem, ListState, list_view};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    let items: Rc<[ListItem<String>]> = (0..12)
+        .map(|i| ListItem::new(i, format!("Row {i}")))
+        .collect();
+    let state = ListState::new();
+    let activated = Rc::new(Cell::new(None::<u64>));
+    let view = list_view(&state, items, |data, _sel| {
+        lumina_ui::layout::label(data).build()
+    })
+    .key("lv-act")
+    .on_activate({
+        let activated = Rc::clone(&activated);
+        move |id| activated.set(Some(id))
+    })
+    .build();
+
+    let mut harness = tree_harness(400, 500);
+    let mut tree = harness.view_to_tree(view).expect("layout");
+    sync_components(&tree);
+
+    let (_, r2) = tree.view_by_key("lv-act-rows-row-2").expect("row 2");
+    let (x, y) = (r2.x + r2.width * 0.5, r2.y + r2.height * 0.5);
+    let st = harness.interaction_state_mut();
+
+    // First click selects row 2 but does not activate.
+    tree.handle_pointer_event(st, PointerEvent::new(x, y), PointerEventKind::Down);
+    tree.handle_pointer_event(st, PointerEvent::new(x, y), PointerEventKind::Up);
+    assert!(state.selection.get_untracked().is_selected(2));
+    assert_eq!(activated.get(), None);
+
+    // Second click within double-click window activates row 2.
+    let mut dbl = PointerEvent::new(x, y);
+    dbl.click_count = 2;
+    tree.handle_pointer_event(st, dbl, PointerEventKind::Down);
+    tree.handle_pointer_event(st, PointerEvent::new(x, y), PointerEventKind::Up);
+    assert_eq!(activated.get(), Some(2));
+
+    // Down + Enter activates row 3.
+    st.set_focused(Some(std::borrow::Cow::Borrowed("lv-act")));
+    assert!(tree.handle_key_event(st, KeyEvent::down(Key::Down, Modifiers::default())));
+    assert!(tree.handle_key_event(st, KeyEvent::down(Key::Enter, Modifiers::default())));
+    assert_eq!(activated.get(), Some(3));
+}
+
+/// Migrated from `examples/list_view_fill_demo.rs`: a `list_view` with no
+/// `viewport_height` sitting under a header fills remaining bounded height.
+#[test]
+fn list_view_fills_bounded_parent_below_header() {
+    use crate::common::inspect::keyed;
+    use lumina_ui::sync_components;
+    use lumina_ui::widgets::{ListItem, ListState, list_view};
+    use std::rc::Rc;
+
+    let items: Rc<[ListItem<String>]> = (0..60)
+        .map(|i| ListItem::new(i, format!("Row {i}")))
+        .collect();
+    let state = ListState::new();
+    let view = lumina_ui::layout::vstack([
+        lumina_ui::layout::label("Header").key("hdr").build(),
+        list_view(&state, items, |data, _sel| {
+            lumina_ui::layout::label(data).build()
+        })
+        .key("lv-fill")
+        .build(),
+    ])
+    .build()
+    .with_style(|s| s.fill());
+
+    let mut harness = tree_harness(400, 600);
+    let tree = harness.view_to_tree(view).expect("layout");
+    sync_components(&tree);
+
+    let hdr = bounds(&tree, keyed(&tree, "hdr"));
+    let list_b = bounds(&tree, keyed(&tree, "lv-fill"));
+    assert!(
+        list_b.height > 500.0 && (hdr.height + list_b.height - 600.0).abs() <= 20.0,
+        "list_view should fill below header ({hdr:?} + {list_b:?})"
+    );
+    assert!(tree.view_by_key("lv-fill-rows-row-0").is_some());
+    assert!(tree.view_by_key("lv-fill-rows-row-59").is_none());
+}

@@ -1023,3 +1023,192 @@ fn shortcut_overlay_panel() {
         previous_y = y;
     }
 }
+
+/// RL-2: Invalid `TextInput` under `AdwaitaTheme` (`Filled` variant with default
+/// `border_width: 0.0`) enforces a `>= 1.5px` error border for both
+/// `ValidationResult::Error` and `.invalid(true)`, and honors `.width`/`.min_width`.
+#[test]
+fn adwaita_invalid_text_input_shows_error_border_and_explicit_width_applies() {
+    use lumina_ui::theme::{AdwaitaTheme, Theme, ThemeContext};
+    use lumina_ui::widgets::validation::ValidationResult;
+
+    let adwaita = std::rc::Rc::new(AdwaitaTheme::new());
+    assert_eq!(adwaita.text_input().border_width, 0.0);
+
+    let err_state = TextFieldState::new("bad");
+    let invalid_state = TextFieldState::new("bad2");
+    let sized_state = TextFieldState::new("wide");
+
+    let ui = lumina_ui::theme::with_theme(adwaita.clone(), || {
+        lumina_ui::layout::vstack([
+            text_input(&err_state)
+                .key("adw-err")
+                .validation(ValidationResult::Error("Required".into()))
+                .build(),
+            text_input(&invalid_state)
+                .key("adw-inv")
+                .invalid(true)
+                .build(),
+            text_input(&sized_state)
+                .key("adw-sized")
+                .min_width(140.0)
+                .width(180.0)
+                .build(),
+        ])
+        .build()
+    });
+
+    let mut harness = tree_harness(400, 260);
+    let tree = harness.view_to_tree(ui).expect("layout");
+    let err_color = adwaita.colors().error;
+
+    for key in ["adw-err", "adw-inv"] {
+        let id = keyed(&tree, key);
+        let widths = style(&tree, id).border_widths();
+        assert!(
+            widths.iter().all(|&w| w >= 1.5),
+            "{key} in Adwaita must show >= 1.5px error border, got {widths:?}"
+        );
+        assert_border(&tree, id, widths[0], err_color, key);
+    }
+
+    let sized = bounds(&tree, keyed(&tree, "adw-sized"));
+    assert!(
+        (sized.width - 180.0).abs() <= 0.5,
+        "explicit .width(180.0) must apply, got {}",
+        sized.width
+    );
+    let _ = ThemeContext::current_theme();
+}
+
+/// RL-4: `ColorSwatch` and `ColorPicker` translucent checkerboards clip strictly
+/// to `width × height` with `Overflow::Hidden` and `Shape::RoundedRect`.
+#[test]
+fn color_swatch_and_picker_checkerboard_clamp_to_bounds() {
+    use lumina::{Overflow, Shape};
+    use lumina_ui::widgets::{ColorSwatchState, Hsv, color_picker, color_swatch};
+
+    let swatch_state = ColorSwatchState::new(Color::srgba(0.2, 0.5, 0.9, 0.4));
+    let hsv_sig = lumina::Signal::new(Hsv::new(210.0, 0.7, 0.9).with_alpha(0.4));
+
+    let view = lumina_ui::layout::vstack([
+        color_swatch(&swatch_state)
+            .key("rl4-swatch")
+            .size(17.0)
+            .build(),
+        color_picker(&hsv_sig)
+            .key("rl4-picker")
+            .swatch_size(17.0)
+            .build(),
+    ])
+    .build();
+
+    let mut harness = tree_harness(320, 420);
+    let tree = harness.view_to_tree(view).expect("layout");
+
+    let swatch_id = keyed(&tree, "rl4-swatch");
+    let sb = bounds(&tree, swatch_id);
+    let ss = style(&tree, swatch_id);
+    assert_eq!(ss.overflow, Overflow::Hidden);
+    assert_eq!(ss.clip_shape_ref(), Some(&Shape::RoundedRect));
+
+    // No descendant checkerboard cell may extend past the swatch's outer bounds.
+    let mut queue = children(&tree, swatch_id);
+    while let Some(id) = queue.pop() {
+        let b = bounds(&tree, id);
+        assert!(
+            b.x >= sb.x - 0.5
+                && b.y >= sb.y - 0.5
+                && b.x + b.width <= sb.x + sb.width + 0.5
+                && b.y + b.height <= sb.y + sb.height + 0.5,
+            "checkerboard child {b:?} overhangs swatch {sb:?}"
+        );
+        queue.extend(children(&tree, id));
+    }
+}
+
+/// RL-6: Disabled stepper chevrons in `NumberInput` maintain legible contrast
+/// against the field background in both Obsidian Dark and Frosted Light.
+#[test]
+fn number_input_disabled_chevrons_have_legible_contrast() {
+    use lumina_ui::theme::{FrostedTheme, ObsidianTheme, Theme, with_theme};
+    use lumina_ui::widgets::{NumberInputState, number_input};
+
+    for (name, theme_rc) in [
+        (
+            "Obsidian",
+            std::rc::Rc::new(ObsidianTheme::new()) as std::rc::Rc<dyn Theme>,
+        ),
+        (
+            "Frosted",
+            std::rc::Rc::new(FrostedTheme::new()) as std::rc::Rc<dyn Theme>,
+        ),
+    ] {
+        let field_bg = theme_rc
+            .text_input()
+            .background
+            .unwrap_or(theme_rc.colors().background);
+        let disabled_fill = theme_rc.colors().disabled;
+
+        // Value pinned at max=10.0 so increment chevron is disabled while decrement is enabled.
+        let num = NumberInputState::new(10.0);
+        let view = with_theme(theme_rc.clone(), || {
+            number_input(&num)
+                .key("ni-disabled-chev")
+                .range(0.0, 10.0)
+                .step(1.0)
+                .build()
+        });
+
+        let mut harness = tree_harness(240, 100);
+        let tree = harness.view_to_tree(view).expect("layout");
+        let inc_btn = labelled(&tree, Role::Button, "Increase");
+        let inc_icon = children(&tree, inc_btn)[0];
+        let chevron_color = style(&tree, inc_icon).background;
+
+        assert_ne!(
+            chevron_color, disabled_fill,
+            "{name} disabled chevron must not reuse background token colors.disabled"
+        );
+        let ratio = contrast(srgb(chevron_color), srgb(field_bg));
+        assert!(
+            ratio >= 2.2,
+            "{name} disabled chevron contrast {ratio:.2}:1 is too faint against {field_bg:?}"
+        );
+    }
+}
+
+/// RL-8: `SegmentedControl` shrink-wraps its track inside `AlignItems::Stretch`
+/// `vstack` parents unless `.full_width(true)` is set.
+#[test]
+fn segmented_control_shrink_wraps_unless_full_width() {
+    use lumina_ui::widgets::segmented_control_static;
+
+    let view = lumina_ui::layout::vstack([
+        segmented_control_static(&["Day", "Week"], Some(0))
+            .key("seg-compact")
+            .build(),
+        segmented_control_static(&["Day", "Week"], Some(0))
+            .key("seg-full")
+            .full_width(true)
+            .build(),
+    ])
+    .build()
+    .with_style(|s| s.width(420.0));
+
+    let mut harness = tree_harness(420, 200);
+    let tree = harness.view_to_tree(view).expect("layout");
+
+    let compact_b = bounds(&tree, keyed(&tree, "seg-compact"));
+    let full_b = bounds(&tree, keyed(&tree, "seg-full"));
+    assert!(
+        compact_b.width < 300.0,
+        "non-full-width segmented control must shrink-wrap, got {}",
+        compact_b.width
+    );
+    assert!(
+        (full_b.width - 420.0).abs() <= 1.0,
+        "full-width segmented control must span container, got {}",
+        full_b.width
+    );
+}

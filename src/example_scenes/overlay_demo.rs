@@ -1,8 +1,9 @@
 //! Scene function for `examples/overlay_demo.rs`.
 
-use lumina::{Color, Radius, Signal, View};
+use lumina::{AlignItems, Color, Key, Modifier, Radius, Shortcut, Signal, View};
 
-use crate::layout::{hstack, label, spacer, vstack};
+use crate::WidgetIcons;
+use crate::layout::{hstack, label, page, spacer, vstack};
 use crate::overlay::{Modal, Tooltip};
 use crate::theme::{Space, ThemeContext};
 use crate::widgets::{ButtonVariant, button, dialog_shell, panel};
@@ -33,7 +34,6 @@ fn build_modal_content(show_modal: Signal<bool>, status: Signal<String>) -> View
         })
         .confirm_label("Delete")
         .on_confirm(move || {
-            println!("Delete action confirmed!");
             status_delete.set("Item deleted.".to_string());
             show_modal_delete.set(false);
         })
@@ -42,7 +42,9 @@ fn build_modal_content(show_modal: Signal<bool>, status: Signal<String>) -> View
 
 /// Builds the overlay demo view.
 pub fn scene(show_modal: &Signal<bool>, status: &Signal<String>) -> View {
-    let text_secondary = ThemeContext::current_theme().colors().text_secondary;
+    let theme = ThemeContext::current_theme();
+    let text_secondary = theme.colors().text_secondary;
+    let dark = theme.colors().background.luminance() < 0.5;
 
     let modal = Modal::new(show_modal)
         .key("settings-modal")
@@ -60,7 +62,11 @@ pub fn scene(show_modal: &Signal<bool>, status: &Signal<String>) -> View {
         .dismiss_on_outside(true)
         .build();
 
-    let save_button = Tooltip::new("Save document (Cmd/Ctrl+S)")
+    let save_key = Shortcut::save().display();
+    let theme_key = Shortcut::new(Modifier::Primary, Key::D).display();
+    let quit_key = Shortcut::key_only(Key::Q).display();
+
+    let save_button = Tooltip::new(format!("Save document ({save_key})"))
         .key("save-tooltip")
         .trigger(
             button("Save")
@@ -93,42 +99,55 @@ pub fn scene(show_modal: &Signal<bool>, status: &Signal<String>) -> View {
         .placement(Alignment::Bottom)
         .build();
 
-    vstack([
-        label("High-Level Overlay Demo").title().build(),
-        label("Zero overlay-specific code in the event loop!")
-            .body()
-            .color(text_secondary)
-            .build(),
-        spacer().min(24.0).into(),
+    let theme_button = button(if dark { "Light" } else { "Dark" })
+        .variant(ButtonVariant::Secondary)
+        .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+        .build()
+        .on_click(crate::toggle_color_scheme);
+
+    let header = hstack([
+        vstack([
+            label("Modals & Tooltips").title().build(),
+            label("Declarative modal dialogs, backdrop blur, focus trapping, and tooltips.")
+                .body()
+                .color(text_secondary)
+                .build(),
+        ])
+        .gap(Space::Xs)
+        .build(),
+        spacer().build(),
+        theme_button,
+    ])
+    .align(AlignItems::Center)
+    .build();
+
+    let body = vstack([
+        header,
         hstack([modal, save_button, help_button])
             .gap(Space::Lg)
             .build(),
-        spacer().min(24.0).into(),
         panel()
             .padding(Space::Xl)
             .corner_radius(Radius::Xl)
             .gap(Space::Xs)
             .build(vec![
                 label("Background Content").heading().build(),
-                label("This content will be dimmed when the modal opens.")
+                label("This content dims behind the backdrop when the modal opens.")
                     .caption()
                     .build(),
-                label("Hover over buttons to see tooltips.")
+                label("Hover over Save or Help to inspect tooltip placement.")
                     .caption()
                     .build(),
                 label(format!("Status: {}", status.get())).body().build(),
             ]),
-        spacer().into(),
-        vstack([
-            label("Keyboard Controls:").body().build(),
-            label("  \u{2318}S: Save document").caption().build(),
-            label("  \u{2318}D: Toggle dark mode").caption().build(),
-            label("  Escape: Close modal").caption().build(),
-            label("  Q: Quit").caption().build(),
-        ])
-        .gap(Space::Sm)
+        label(format!(
+            "{save_key}: Save  ·  {theme_key}: Toggle theme  ·  Esc: Dismiss modal  ·  {quit_key}: Quit"
+        ))
+        .caption()
         .build(),
     ])
-    .padding(Space::Xxl)
-    .build()
+    .gap(Space::Xl)
+    .build();
+
+    page(body).max_width(760.0).build()
 }

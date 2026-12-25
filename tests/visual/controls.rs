@@ -65,7 +65,7 @@ fn button_variants_states_and_disabled() {
             ("Primary", accent, None, on_accent),
             (
                 "Secondary",
-                Color::TRANSPARENT,
+                button.secondary_background.unwrap_or(Color::TRANSPARENT),
                 Some((button.border_width, accent)),
                 accent,
             ),

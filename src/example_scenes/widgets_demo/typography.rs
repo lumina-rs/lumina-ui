@@ -89,10 +89,11 @@ fn presets_specimen() -> View {
 fn selectable_specimen() -> View {
     let c = colors();
     let content = vstack([
-        label(
+        label(format!(
             "Drag across this paragraph, double-click a word, or triple-click \
-             to select the entire line — then press Cmd/Ctrl+C to copy.",
-        )
+             to select the entire line — then press {} to copy.",
+            lumina::Shortcut::copy().display(),
+        ))
         .selectable(true)
         .build(),
         rich_label(

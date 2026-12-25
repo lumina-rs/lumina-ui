@@ -836,7 +836,11 @@ fn build_list_detail_compact(
                     false
                 }
             });
-            fill((detail)(id)).key("ld-detail").user_data(back)
+            let bg = ThemeContext::current_theme().colors().background;
+            fill((detail)(id))
+                .key("ld-detail")
+                .with_style(move |s| s.background(bg))
+                .user_data(back)
         }
         None => fill(list).key("ld-list"),
     };

@@ -541,7 +541,7 @@ impl NumberInputThemeData {
                 colors.text_secondary
             },
             stepper_hover_color: colors.primary,
-            stepper_disabled_color: colors.disabled,
+            stepper_disabled_color: colors.text_tertiary,
             stepper_width: ti.stepper_width,
             stepper_gloss: ti.stepper_gloss.clone(),
             stepper_pressed_gloss: ti.stepper_pressed_gloss.clone(),
@@ -840,11 +840,17 @@ impl NumberInput {
             .overflow(lumina::Overflow::Hidden)
             .cursor(field_cursor);
 
+        let effective_border_width = if validation.is_error() {
+            td.border_width.max(1.5)
+        } else {
+            td.border_width
+        };
+
         let container_style = apply_text_field_variant(
             container_style,
             td.text_field_variant,
             bg,
-            td.border_width,
+            effective_border_width,
             border_col,
             corner_radius,
             field_gloss.as_ref(),

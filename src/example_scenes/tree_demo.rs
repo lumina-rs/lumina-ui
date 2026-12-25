@@ -1,14 +1,16 @@
 //! Scene function for `examples/tree_demo.rs`.
 
 use std::collections::HashSet;
+use std::rc::Rc;
 
-use lumina::{Radius, Signal, Style, View};
+use lumina::{AlignItems, Key, Modifier, Radius, Shortcut, Signal, Style, View};
 
 use crate::ScrollController;
+use crate::WidgetIcons;
 use crate::component::component;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::{Space, ThemeContext};
-use crate::widgets::{TreeNode, tree_view};
+use crate::widgets::{ButtonVariant, TreeNode, button, tree_view};
 
 /// Generates a synthetic file system tree with the given depth and branching factor.
 pub fn generate_file_tree(depth: usize, branch: usize) -> Vec<TreeNode<String>> {
@@ -54,8 +56,9 @@ fn generate_dir(
         let children = generate_dir(next_id, &format!("{dir_name}/"), depth - 1, branch);
         nodes.push(TreeNode::new(id, dir_name).children(children));
     }
-    // Add some leaf files at this level
-    for i in 0..2 {
+    // Add distinct leaf files at each directory level
+    let dir_files = ["mod.rs", "types.rs"];
+    for (i, filename) in dir_files.iter().enumerate() {
         let id = *next_id;
         *next_id += 1;
         let name = if prefix.is_empty() {
@@ -65,7 +68,7 @@ fn generate_dir(
                 .unwrap_or("README.md")
                 .to_string()
         } else {
-            format!("{prefix}mod.rs")
+            format!("{prefix}{filename}")
         };
         nodes.push(TreeNode::leaf(id, name));
     }
@@ -112,43 +115,68 @@ pub fn scene(
     let theme = ThemeContext::current_theme();
     let colors = theme.colors().clone();
     let item_height = theme.list().item_height;
-
-    // Tree view
-    let selected_val = selected.get();
-    let expanded_snapshot = expanded.get();
-
-    let mut tree = tree_view(nodes, {
-        move |data: &String, _depth, _selected| label(data).body().truncate().build()
-    })
-    .expanded_signal(expanded.clone())
-    .controller(scroll)
-    .on_select({
-        let selected = selected.clone();
-        move |id| selected.set(Some(id))
-    })
-    .a11y_label(|data| data.clone());
-
-    if let Some(sel_id) = selected_val {
-        tree = tree.selected(sel_id);
-    }
-
-    let tree_view = tree.build();
+    let dark = colors.background.luminance() < 0.5;
 
     let total_nodes = count_nodes(nodes);
-    let visible_nodes = count_visible(nodes, &expanded_snapshot);
+    let nodes_owned: Rc<[TreeNode<String>]> = nodes.to_vec().into();
 
-    let title = label("Virtualized Tree View").title().build();
+    // Isolate `selected.get()` and `expanded.get()` inside `tree-pane` so
+    // node selection or toggling never rebuilds the surrounding chrome.
+    let tree_pane = component("tree-pane", {
+        let nodes = Rc::clone(&nodes_owned);
+        let expanded = expanded.clone();
+        let selected = selected.clone();
+        let scroll = scroll.clone();
+        move || {
+            let mut tree = tree_view(nodes.as_ref(), {
+                move |data: &String, _depth, _selected| label(data).body().truncate().build()
+            })
+            .expanded_signal(expanded.clone())
+            .controller(&scroll)
+            .on_select({
+                let selected = selected.clone();
+                move |id| selected.set(Some(id))
+            })
+            .a11y_label(|data| data.clone());
 
-    let subtitle = label("Large virtualized file tree — only visible rows are rendered")
-        .caption()
-        .build();
+            if let Some(sel_id) = selected.get() {
+                tree = tree.selected(sel_id);
+            }
+            tree.build()
+        }
+    });
 
-    // Isolate scroll-signal reads inside a component so scrolling only patches
-    // the stats strip instead of rebuilding the whole tree every frame.
+    let header = hstack([
+        vstack([
+            label("Virtualized Tree View").title().build(),
+            label("Large virtualized file tree — only visible rows are rendered")
+                .caption()
+                .build(),
+        ])
+        .gap(Space::Xs)
+        .build(),
+        spacer().build(),
+        button(if dark { "Light" } else { "Dark" })
+            .variant(ButtonVariant::Secondary)
+            .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+            .build()
+            .on_click(crate::toggle_color_scheme),
+    ])
+    .align(AlignItems::Center)
+    .build()
+    .with_style(|s| s.width_percent(100.0).flex_shrink(0.0));
+
+    // Isolate scroll/selection reads inside `tree-stats` so scrolling and row
+    // selection patch only the stats strip without rebuilding parent views.
     let stats = component("tree-stats", {
         let scroll = scroll.clone();
+        let expanded = expanded.clone();
+        let selected = selected.clone();
+        let nodes = Rc::clone(&nodes_owned);
         let success = colors.success;
         move || {
+            let visible_nodes = count_visible(nodes.as_ref(), &expanded.get());
+            let selected_val = selected.get();
             let scroll_offset = scroll.offset();
             let viewport_height = scroll.viewport_height();
             let rendered = {
@@ -183,31 +211,29 @@ pub fn scene(
     let tree_container = View::new()
         .style(
             Style::new()
+                .column()
+                .width_percent(100.0)
+                .flex_grow(1.0)
+                .min_height(0.0)
                 .background(colors.surface)
                 .corner_radius(Radius::Lg)
                 // A hairline inset, not a spacing step: it keeps the child's square
                 // corners from bleeding past this surface's radius.
                 .padding(Space::Px(1.0)),
         )
-        .child(tree_view);
+        .child(tree_pane);
 
-    let instructions =
-        vstack([
-            label("Click: Select / Expand  |  \u{2318}D: Dark mode  |  Q: Quit")
-                .caption()
-                .build(),
-        ])
-        .build();
+    let theme_key = Shortcut::new(Modifier::Primary, Key::D).display();
+    let quit_key = Shortcut::key_only(Key::Q).display();
+    let instructions = label(format!(
+        "Click: Select / Expand  ·  {theme_key}: Toggle theme  ·  {quit_key}: Quit"
+    ))
+    .caption()
+    .build();
 
-    vstack([
-        title,
-        subtitle,
-        stats,
-        spacer().min(4.0).into(),
-        tree_container,
-        spacer().min(4.0).into(),
-        instructions,
-    ])
-    .padding(Space::Xxl)
-    .build()
+    vstack([header, stats, tree_container, instructions])
+        .gap(Space::Md)
+        .padding(Space::Xxl)
+        .build()
+        .with_style(|s| s.fill())
 }

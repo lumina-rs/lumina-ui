@@ -666,7 +666,10 @@ pub(crate) fn apply_text_field_variant(
             .border_bottom(border_width, border_col)
             .corner_radius(Radius::Px(0.0)),
         TextFieldVariant::Filled => {
-            let s = container_style.corner_radius(Radius::Px(corner_radius));
+            let mut s = container_style.corner_radius(Radius::Px(corner_radius));
+            if border_width > 0.0 {
+                s = s.border(border_width, border_col);
+            }
             match field_gloss {
                 Some(gloss) => gloss.apply(s),
                 None => s.background(bg),

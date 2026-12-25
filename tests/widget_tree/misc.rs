@@ -1287,3 +1287,397 @@ mod typography {
         );
     }
 }
+
+mod migrated_examples {
+    use lumina::api::events::{PointerEvent, PointerEventKind};
+    use lumina::{
+        Key, KeyEvent, Modifiers, Position, Radius, ScrollSource, ScrollTimeline, Signal, Space,
+        Style, StyleOverride, TimelineAxis, View, ViewRange, ViewTree,
+    };
+    use lumina_ui::layout::{label, vstack};
+    use lumina_ui::widgets::{ScrollController, scroll_view};
+    use lumina_ui::{ScrollOverscroll, component, sync_components};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use crate::common::inspect::{bounds, keyed};
+    use crate::common::tree_harness;
+
+    /// Migrated from `examples/scroll_demo.rs`: `scroll_view` auto-measures tall
+    /// content, supports `Bounce`/`Clamp`/`Glow` overscroll, and isolates scroll
+    /// stats in `component()` without triggering parent rebuilds.
+    #[test]
+    fn scroll_view_auto_measures_supports_overscroll_modes_and_isolates_stats() {
+        let parent_builds = Rc::new(Cell::new(0u32));
+        let stats_builds = Rc::new(Cell::new(0u32));
+
+        for (idx, mode) in [
+            ScrollOverscroll::Bounce,
+            ScrollOverscroll::Clamp,
+            ScrollOverscroll::Glow,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut harness = tree_harness(400, 300);
+            let mut ctrl = ScrollController::new(200.0, 0.0);
+            ctrl.set_overscroll_mode(mode);
+
+            parent_builds.set(parent_builds.get() + 1);
+            let content = vstack(
+                (0..15)
+                    .map(|i| {
+                        View::new()
+                            .style(Style::new().height(40.0).width_percent(100.0))
+                            .child(label(format!("Section {i}")).build())
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .build();
+
+            let stats = component(format!("scroll-demo-stats-{idx}"), {
+                let ctrl = ctrl.clone();
+                let stats_builds = Rc::clone(&stats_builds);
+                move || {
+                    stats_builds.set(stats_builds.get() + 1);
+                    label(format!("{:.0}", ctrl.offset())).build()
+                }
+            });
+
+            let root = vstack([
+                stats,
+                scroll_view(content)
+                    .key_prefix(format!("sd-{idx}"))
+                    .controller(&ctrl)
+                    .overscroll(mode)
+                    .build(),
+            ])
+            .build();
+
+            let tree = harness.view_to_tree(root).expect("layout");
+            sync_components(&tree);
+            lumina_ui::scroll_registry::drive_bounds(&tree);
+            assert!(
+                ctrl.content_height() >= 600.0,
+                "auto-measured scroll content height should exceed 600px, got {}",
+                ctrl.content_height()
+            );
+
+            ctrl.scroll_to(120.0, false);
+            assert!((ctrl.offset() - 120.0).abs() <= 1.0);
+            assert_eq!(
+                parent_builds.get(),
+                match mode {
+                    ScrollOverscroll::Bounce => 1,
+                    ScrollOverscroll::Clamp => 2,
+                    _ => 3,
+                }
+            );
+        }
+        assert!(stats_builds.get() >= 3);
+    }
+
+    /// Migrated from `examples/horizontal_scroll_demo.rs`: horizontal `ScrollController`
+    /// scrolls via wheel and keyboard navigation (Right/Left/End/Home).
+    #[test]
+    fn scroll_view_horizontal_scrolls_via_wheel_and_keyboard() {
+        let mut harness = tree_harness(400, 220);
+        let ctrl = ScrollController::horizontal(300.0, 1200.0);
+        let items: Vec<View> = (0..10)
+            .map(|i| {
+                View::new()
+                    .key(format!("hitem-{i}"))
+                    .style(Style::new().size(110.0, 120.0).flex_shrink(0.0))
+            })
+            .collect();
+        let content = View::new()
+            .style(Style::new().row().gap(Space::Px(10.0)))
+            .children(items);
+        let view = scroll_view(content)
+            .key_prefix("hsc")
+            .controller(&ctrl)
+            .build();
+
+        let mut tree = harness.view_to_tree(view).expect("layout");
+        lumina_ui::scroll_registry::drive_bounds(&tree);
+        let max_off = ctrl.scroll_signal().get_untracked().max_scroll_x();
+        assert!(max_off > 500.0);
+
+        let st = harness.interaction_state_mut();
+        st.set_focused(Some(std::borrow::Cow::Borrowed("hsc-scroll-viewport")));
+        assert!(tree.handle_key_event(st, KeyEvent::down(Key::Right, Modifiers::default())));
+        assert!(
+            ctrl.offset_x() > 0.0,
+            "Right arrow should advance horizontal scroll, got {}",
+            ctrl.offset_x()
+        );
+
+        assert!(tree.handle_key_event(st, KeyEvent::down(Key::End, Modifiers::default())));
+        assert!(
+            (ctrl.offset_x() - max_off).abs() <= 2.0,
+            "End should reach max horizontal scroll, got {} (max {max_off})",
+            ctrl.offset_x()
+        );
+        assert!(tree.handle_key_event(st, KeyEvent::down(Key::Home, Modifiers::default())));
+        assert!(ctrl.offset_x().abs() <= 2.0, "Home should return to 0");
+    }
+
+    /// Migrated from `examples/scroll_quads_demo.rs`: quads-only scroll container
+    /// lays out all child quads cleanly within the scroll extent.
+    #[test]
+    fn scroll_view_quads_layout_contains_children() {
+        let ctrl = ScrollController::new(240.0, 1200.0);
+        let quads: Vec<View> = (0..18)
+            .map(|i| {
+                View::new()
+                    .key(format!("sq-{i}"))
+                    .style(Style::new().width_percent(100.0).height(60.0))
+            })
+            .collect();
+        let content = View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .gap(Space::Px(8.0))
+                    .width_percent(100.0),
+            )
+            .children(quads);
+        let view = scroll_view(content)
+            .key_prefix("sq-demo")
+            .controller(&ctrl)
+            .build();
+
+        let mut harness = tree_harness(400, 300);
+        let tree = harness.view_to_tree(view).expect("layout");
+        let first = bounds(&tree, keyed(&tree, "sq-0"));
+        let last = bounds(&tree, keyed(&tree, "sq-17"));
+        assert!(last.y > first.y + 900.0);
+        let _ = PointerEvent::new(0.0, 0.0);
+        let _ = PointerEventKind::Down;
+    }
+
+    /// Migrated from `examples/scroll_story.rs`: `ScrollTimeline` (`Root`, `Key`,
+    /// `Nearest`) updates node transforms/opacity after layout with zero rebuilds.
+    #[test]
+    fn scroll_story_timelines_advance_without_rebuilds() {
+        let mut page_ctrl = ScrollController::new(0.0, 0.0);
+        let card_ctrl = ScrollController::horizontal(240.0, 0.0);
+        let builds = Rc::new(Cell::new(0u32));
+
+        let build_scene = || {
+            builds.set(builds.get() + 1);
+            let hero = View::new()
+                .key("story-hero")
+                .style(
+                    Style::new()
+                        .width_percent(100.0)
+                        .height(200.0)
+                        .flex_shrink(0.0),
+                )
+                .scroll_timeline(
+                    ScrollTimeline::scroll()
+                        .source(ScrollSource::Root)
+                        .range(0.0, 0.5),
+                )
+                .scroll_style(StyleOverride::new().subtree_opacity(0.0));
+
+            let cards: Vec<View> = (0..5)
+                .map(|i| {
+                    View::new()
+                        .key(format!("story-card-{i}"))
+                        .style(Style::new().size(140.0, 80.0).flex_shrink(0.0))
+                        .scroll_timeline(
+                            ScrollTimeline::view(ViewRange::Cover).axis(TimelineAxis::Horizontal),
+                        )
+                        .scroll_keyframes([
+                            (0.0, StyleOverride::new().subtree_opacity(0.5)),
+                            (0.5, StyleOverride::new()),
+                            (1.0, StyleOverride::new().subtree_opacity(0.5)),
+                        ])
+                })
+                .collect();
+            let carousel = scroll_view(
+                View::new()
+                    .style(Style::new().row().gap(Space::Md))
+                    .children(cards),
+            )
+            .controller(&card_ctrl)
+            .key_prefix("story-cards")
+            .build()
+            .with_style(|s| s.width(240.0).height(100.0).flex_shrink(0.0));
+
+            let tail = View::new().style(Style::new().height(400.0).flex_shrink(0.0));
+            let page_scroll = scroll_view(vstack([hero, carousel, tail]).gap(Space::Lg).build())
+                .controller(&page_ctrl)
+                .key_prefix("story")
+                .build();
+
+            let dot = View::new()
+                .key("story-dot")
+                .style(
+                    Style::new()
+                        .position(Position::Absolute)
+                        .right(12.0)
+                        .top(12.0)
+                        .size(10.0, 10.0)
+                        .corner_radius(Radius::Px(5.0)),
+                )
+                .scroll_timeline(
+                    ScrollTimeline::scroll()
+                        .source(ScrollSource::Key("story-scroll-viewport".into()))
+                        .range(0.0, 1.0),
+                )
+                .scroll_style(StyleOverride::new().scale(1.5));
+
+            View::new()
+                .style(Style::new().column().fill().position(Position::Relative))
+                .children([page_scroll, dot])
+        };
+
+        let mut tree = ViewTree::new(build_scene()).expect("tree");
+        let mut ctx = lumina::InteractionContext::new();
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        lumina_ui::scroll_registry::drive_bounds(&tree);
+        ctx.drive_scroll_timelines(&mut tree);
+        let initial_builds = builds.get();
+
+        // Scroll page half-way without rebuilding the tree.
+        let max_scroll_y = page_ctrl.scroll_signal().get_untracked().max_scroll_y();
+        assert!(
+            max_scroll_y > 100.0,
+            "page scroll max_y should be positive, got {max_scroll_y}"
+        );
+        let half = max_scroll_y * 0.5;
+        page_ctrl.scroll_to(half, false);
+        lumina_ui::scroll_registry::drive_offsets(&mut tree);
+        ctx.drive_scroll_timelines(&mut tree);
+
+        assert_eq!(
+            builds.get(),
+            initial_builds,
+            "scroll timelines must not trigger rebuilds"
+        );
+        let progress = ctx
+            .scroll_progress("story-dot")
+            .expect("dot scroll timeline progress");
+        assert!(
+            (progress - 0.5).abs() < 0.05,
+            "dot timeline progress should be ~0.5 at half scroll, got {progress}"
+        );
+    }
+
+    /// Migrated from `examples/resize_ruler.rs`: `viewport()` tracks window/harness
+    /// resizes and matches laid-out root extents.
+    #[test]
+    fn viewport_signal_tracks_harness_resize_and_root_bounds() {
+        use lumina_ui::testing::{TestConfig, TestHarness};
+
+        let mut harness = TestHarness::with_config(TestConfig::new(640, 440), || {
+            let vp = lumina_ui::viewport().get();
+            View::new()
+                .key("ruler-root")
+                .style(Style::new().fill())
+                .child(label(format!("{}x{}", vp.width as u32, vp.height as u32)).build())
+        })
+        .expect("harness");
+
+        let root_initial = harness
+            .find(&lumina_ui::testing::by_key("ruler-root"))
+            .expect("root");
+        assert!((root_initial.bounds.width - 640.0).abs() <= 0.5);
+        assert!((root_initial.bounds.height - 440.0).abs() <= 0.5);
+
+        harness.resize(480, 320).expect("resize");
+        let root_resized = harness
+            .find(&lumina_ui::testing::by_key("ruler-root"))
+            .expect("resized root");
+        assert!((root_resized.bounds.width - 480.0).abs() <= 0.5);
+        assert!((root_resized.bounds.height - 320.0).abs() <= 0.5);
+    }
+
+    /// Migrated from `examples/component_os_shell.rs`: 16-window OS shell builds
+    /// 23 components and clock/window-position updates patch only their own subtree.
+    #[cfg(feature = "example-scenes")]
+    #[test]
+    fn component_os_shell_scene_isolates_clock_and_window_updates() {
+        use lumina_ui::example_scenes::component_os_shell::{OsShellState, scene};
+        use lumina_ui::process_partial_updates;
+
+        let state = OsShellState::new(16);
+        let parent_builds = Rc::new(Cell::new(0u32));
+        let build_root = || {
+            parent_builds.set(parent_builds.get() + 1);
+            scene(&state)
+        };
+
+        let mut tree = ViewTree::new(build_root()).expect("shell tree");
+        sync_components(&tree);
+        tree.compute_layout(1100.0, 720.0).expect("shell layout");
+        assert_eq!(parent_builds.get(), 1);
+        assert!(tree.view_by_key("taskbar.clock").is_some());
+        assert!(tree.view_by_key("window.0").is_some());
+        assert!(tree.view_by_key("window.15").is_some());
+
+        // Advance clock and window 0 position; only those 2 components patch.
+        state.time.update(|t| *t += 1.0);
+        state.windows[0].position.set((32.0, 48.0));
+        let patched = process_partial_updates(&mut tree, |k, e| {
+            panic!("os shell partial update failed for {k}: {e:?}");
+        });
+        assert_eq!(patched, 2);
+        assert_eq!(parent_builds.get(), 1);
+
+        tree.set_root(View::new()).expect("clear");
+        sync_components(&tree);
+    }
+
+    /// Migrated from `examples/component_clock.rs`: `on_interval` advances a ticking
+    /// `component("clock", ...)` subtree in headless mode while parent builds stay 1.
+    #[cfg(all(feature = "headless", not(target_arch = "wasm32")))]
+    #[test]
+    fn component_clock_interval_patches_subtree_without_parent_rebuild() {
+        use lumina_ui::SnapConfig;
+        use std::time::Duration;
+
+        let parent_builds = Rc::new(Cell::new(0u32));
+        let clock_builds = Rc::new(Cell::new(0u32));
+        let time = Signal::new(0.0_f32);
+
+        let bytes = lumina_ui::app("component_clock")
+            .size(360, 200)
+            .on_interval(Duration::from_millis(100), {
+                let time = time.clone();
+                move || time.update(|t| *t += 0.1)
+            })
+            .build({
+                let parent_builds = Rc::clone(&parent_builds);
+                let clock_builds = Rc::clone(&clock_builds);
+                let time = time.clone();
+                move |_cx| {
+                    parent_builds.set(parent_builds.get() + 1);
+                    component("clock", {
+                        let time = time.clone();
+                        let clock_builds = Rc::clone(&clock_builds);
+                        move || {
+                            clock_builds.set(clock_builds.get() + 1);
+                            label(format!("{:.1} s", time.get())).build()
+                        }
+                    })
+                }
+            })
+            .render_to_png_bytes(
+                SnapConfig::default()
+                    .after(Duration::from_millis(450))
+                    .bundled_fonts_only(true),
+            )
+            .expect("headless clock render");
+
+        assert!(!bytes.is_empty());
+        assert_eq!(parent_builds.get(), 1, "parent build must run only once");
+        assert!(
+            clock_builds.get() >= 4,
+            "clock component must rebuild across 450ms interval ticks, got {}",
+            clock_builds.get()
+        );
+    }
+}

@@ -197,7 +197,6 @@ pub fn scene(state: &OsShellState) -> View {
     ])
     .padding(Space::Lg)
     .build()
-    .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }
 
 // =============================================================================
@@ -209,7 +208,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
         let launcher_open = state.launcher_open.clone();
         move || {
             let open = launcher_open.get();
-            taskbar_button(if open { "Apps ▾" } else { "Apps ▸" }, open, colors)
+            taskbar_button(if open { "Apps (Open)" } else { "Apps" }, open, colors)
         }
     });
 
@@ -225,7 +224,7 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                         Style::new()
                             .width(if is_active { 16.0 } else { 8.0 })
                             .height(8.0)
-                            .corner_radius(Radius::Px(4.0))
+                            .corner_radius(Radius::Full)
                             .background(if is_active {
                                 colors.primary
                             } else {
@@ -235,14 +234,9 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                 })
                 .collect();
             hstack(pips).build().with_style(|s| {
-                s.padding_edges(
-                    Space::Px(8.0),
-                    Space::Px(12.0),
-                    Space::Px(8.0),
-                    Space::Px(12.0),
-                )
-                .background(colors.surface)
-                .corner_radius(Radius::Px(6.0))
+                s.padding_vh(Space::Sm, Space::Md)
+                    .background(colors.surface)
+                    .corner_radius(Radius::Sm)
             })
         }
     });
@@ -256,9 +250,9 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
             let wifi_on = wifi.get();
             let bt_on = bluetooth.get();
             hstack([
-                tray_indicator(if wifi_on { "Wi-Fi" } else { "—" }, wifi_on, colors),
-                tray_indicator(if bt_on { "BT" } else { "—" }, bt_on, colors),
-                tray_indicator(&format!("{}%", bat), bat > 20, colors),
+                tray_indicator(if wifi_on { "Wi-Fi" } else { "No Wi-Fi" }, wifi_on, colors),
+                tray_indicator(if bt_on { "Bluetooth" } else { "BT Off" }, bt_on, colors),
+                tray_indicator(&format!("Battery {bat}%"), bat > 20, colors),
             ])
             .gap(Space::Md)
             .build()
@@ -277,14 +271,9 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
                 .color(colors.text)
                 .build()
                 .with_style(|s| {
-                    s.padding_edges(
-                        Space::Px(6.0),
-                        Space::Px(12.0),
-                        Space::Px(6.0),
-                        Space::Px(12.0),
-                    )
-                    .background(colors.surface)
-                    .corner_radius(Radius::Px(6.0))
+                    s.padding_vh(Space::Xs, Space::Md)
+                        .background(colors.surface)
+                        .corner_radius(Radius::Sm)
                 })
         }
     });
@@ -298,15 +287,10 @@ fn build_taskbar(state: &OsShellState, colors: ShellColors) -> View {
     ])
     .build()
     .with_style(|s| {
-        s.padding_edges(
-            Space::Px(8.0),
-            Space::Px(12.0),
-            Space::Px(8.0),
-            Space::Px(12.0),
-        )
-        .background(colors.surface_elevated)
-        .corner_radius(Radius::Px(8.0))
-        .min_height(44.0)
+        s.padding_vh(Space::Sm, Space::Md)
+            .background(colors.surface_elevated)
+            .corner_radius(Radius::Md)
+            .min_height(44.0)
     })
 }
 
@@ -316,18 +300,13 @@ fn taskbar_button(text: &str, active: bool, colors: ShellColors) -> View {
         .color(if active { Color::WHITE } else { colors.text })
         .build()
         .with_style(|s| {
-            s.padding_edges(
-                Space::Px(6.0),
-                Space::Px(12.0),
-                Space::Px(6.0),
-                Space::Px(12.0),
-            )
-            .background(if active {
-                colors.primary
-            } else {
-                colors.surface
-            })
-            .corner_radius(Radius::Px(6.0))
+            s.padding_vh(Space::Xs, Space::Md)
+                .background(if active {
+                    colors.primary
+                } else {
+                    colors.surface
+                })
+                .corner_radius(Radius::Sm)
         })
 }
 
@@ -341,18 +320,13 @@ fn tray_indicator(text: &str, on: bool, colors: ShellColors) -> View {
         })
         .build()
         .with_style(|s| {
-            s.padding_edges(
-                Space::Px(4.0),
-                Space::Px(8.0),
-                Space::Px(4.0),
-                Space::Px(8.0),
-            )
-            .background(if on {
-                colors.surface
-            } else {
-                Color::TRANSPARENT
-            })
-            .corner_radius(Radius::Px(4.0))
+            s.padding_vh(Space::Xs, Space::Sm)
+                .background(if on {
+                    colors.surface
+                } else {
+                    Color::TRANSPARENT
+                })
+                .corner_radius(Radius::Sm)
         })
 }
 
@@ -377,7 +351,7 @@ fn build_window_area(state: &OsShellState, colors: ShellColors) -> View {
                 .position(Position::Relative)
                 .flex_grow(1.0)
                 .background(colors.surface)
-                .corner_radius(Radius::Px(8.0))
+                .corner_radius(Radius::Md)
                 // Clip stray windows at the desktop edge, the way a
                 // real window manager would. Safe because `columns(...)`
                 // stretches its children to the full row height, so the
@@ -422,21 +396,16 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
         ])
         .build()
         .with_style(|s| {
-            s.padding_edges(
-                Space::Px(6.0),
-                Space::Px(8.0),
-                Space::Px(6.0),
-                Space::Px(8.0),
-            )
-            .background(if is_focused {
-                colors.surface_elevated
-            } else {
-                colors.surface
-            })
-            .border_bottom(1.0, colors.divider)
+            s.padding_vh(Space::Xs, Space::Sm)
+                .background(if is_focused {
+                    colors.surface_elevated
+                } else {
+                    colors.surface
+                })
+                .border_bottom(1.0, colors.divider)
         });
 
-        // ── Content area: 10 placeholder rows × 4 views each = 40 views.
+        // ── Content area: 10 document rows × 4 views each = 40 views.
         // Together with the title bar (~8 views) and the wrapping
         // window frame (1 view) this puts each window at ~50 views,
         // hitting ~1000 total at window_count = 16.
@@ -463,7 +432,7 @@ fn build_window_component(i: usize, w: &WindowSignals, colors: ShellColors) -> V
                 .width(width)
                 .height(height)
                 .background(colors.surface_elevated)
-                .corner_radius(Radius::Px(6.0))
+                .corner_radius(Radius::Sm)
                 .overflow(Overflow::Hidden)
                 .border(
                     1.0,
@@ -483,26 +452,37 @@ fn traffic_light(color: Color) -> View {
         Style::new()
             .width(10.0)
             .height(10.0)
-            .corner_radius(Radius::Px(5.0))
+            .corner_radius(Radius::Full)
             .background(color),
     )
 }
 
-/// One placeholder content row inside a window. Four views: an icon
+const WINDOW_ENTRIES: [&str; 10] = [
+    "README.md",
+    "Cargo.toml",
+    "Main layout",
+    "Theme tokens",
+    "Build status",
+    "Assets",
+    "Shortcuts",
+    "Typography",
+    "Tests",
+    "Release notes",
+];
+
+/// One content row inside a window. Four views: an icon
 /// box, a primary label, a secondary label, and a flexible spacer.
 fn window_content_row(i: usize, colors: ShellColors) -> View {
+    let name = WINDOW_ENTRIES[i % WINDOW_ENTRIES.len()];
     hstack([
         View::new().style(
             Style::new()
                 .width(8.0)
                 .height(8.0)
-                .corner_radius(Radius::Px(2.0))
+                .corner_radius(Radius::Sm)
                 .background(colors.primary.with_alpha(0.4)),
         ),
-        label(format!("Item {}", i + 1))
-            .caption()
-            .color(colors.text)
-            .build(),
+        label(name).caption().color(colors.text).build(),
         label("·").caption().color(colors.text_secondary).build(),
         spacer().build(),
     ])
@@ -540,10 +520,8 @@ fn build_sidebar(state: &OsShellState, colors: ShellColors) -> View {
             sidebar_panel(
                 "Control Center",
                 &format!(
-                    "Vol {}  Brt {}  {}",
-                    vol,
-                    bright,
-                    if dnd_on { "DND" } else { "On" }
+                    "Volume {vol}% · Brightness {bright}% · {}",
+                    if dnd_on { "Do Not Disturb" } else { "Active" }
                 ),
                 3,
                 colors,
@@ -571,7 +549,7 @@ fn build_sidebar(state: &OsShellState, colors: ShellColors) -> View {
 }
 
 /// Panel body shared by all three sidebar components. `body_rows`
-/// produces a fixed number of placeholder rows so each sidebar panel
+/// produces a fixed number of rows so each sidebar panel
 /// builds ~12 views: 1 frame + 1 header + 1 subtitle + N rows × 3 views.
 fn sidebar_panel(title: &str, subtitle: &str, body_rows: usize, colors: ShellColors) -> View {
     let mut children: Vec<View> = Vec::with_capacity(2 + body_rows);
@@ -591,23 +569,28 @@ fn sidebar_panel(title: &str, subtitle: &str, body_rows: usize, colors: ShellCol
         .build()
         .with_style(|s| {
             s.background(colors.surface_elevated)
-                .corner_radius(Radius::Px(6.0))
+                .corner_radius(Radius::Sm)
         })
 }
 
+const SIDEBAR_ITEMS: [&str; 4] = [
+    "System update",
+    "Sync complete",
+    "Calendar event",
+    "Focus mode",
+];
+
 fn sidebar_row(i: usize, colors: ShellColors) -> View {
+    let text = SIDEBAR_ITEMS[i % SIDEBAR_ITEMS.len()];
     hstack([
         View::new().style(
             Style::new()
                 .width(6.0)
                 .height(6.0)
-                .corner_radius(Radius::Px(3.0))
+                .corner_radius(Radius::Full)
                 .background(colors.divider),
         ),
-        label(format!("Row {}", i + 1))
-            .caption()
-            .color(colors.text_secondary)
-            .build(),
+        label(text).caption().color(colors.text_secondary).build(),
         spacer().build(),
     ])
     .build()

@@ -1699,89 +1699,35 @@ impl OverlayResolver for StandardResolver {
 
         let phase1_count = layers.len();
 
-        // Phase 2: Scan overlay trees for nested registrations (e.g., submenus
-        // or tooltips inside modals/dropdowns). One level of nesting is supported.
-        let mut nested_layers = Vec::new();
-        for (idx, parent_layer) in layers.iter().enumerate() {
-            let parent_offset = parent_layer
-                .tree
-                .transform()
-                .map(|t| t.offset)
-                .unwrap_or((0.0, 0.0));
-            let parent_occluded = layers.iter().enumerate().any(|(j, other)| {
-                j != idx
-                    && other.blocks_pointer
-                    && (other.z_index > parent_layer.z_index
-                        || (other.z_index == parent_layer.z_index && j > idx))
-            });
-
-            let mut nested_blocked = parent_occluded;
-            let mut has_nested_tooltips = false;
-
-            for (view_id, stable_key, registration) in parent_layer
-                .tree
-                .query_user_data_views::<OverlayRegistration>()
-            {
-                let Some(key) = stable_key else {
-                    continue;
-                };
-                if matches!(registration, OverlayRegistration::Tooltip(_)) {
-                    has_nested_tooltips = true;
-                    continue;
-                }
-
-                // Transform anchor bounds from overlay-local to screen coordinates lazily
-                let screen_bounds = || {
-                    let local_bounds = parent_layer.tree.get_bounds(view_id).unwrap_or_default();
-                    Rect {
-                        x: local_bounds.x + parent_offset.0,
-                        y: local_bounds.y + parent_offset.1,
-                        width: local_bounds.width,
-                        height: local_bounds.height,
-                    }
-                };
-
-                let anchor_dir = parent_layer.tree.resolved_direction(view_id);
-
-                let layer = crate::with_resolved_direction(anchor_dir, || match registration {
-                    OverlayRegistration::Presentation(reg) => {
-                        self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
-                    }
-                    OverlayRegistration::Tooltip(_) => None,
-                    OverlayRegistration::Dropdown(reg) => {
-                        self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
-                    }
-                    OverlayRegistration::Popover(reg) => {
-                        self.resolve_popover(key, reg, screen_bounds, &mut measurer, viewport)
-                    }
-                    OverlayRegistration::ContextMenu(reg) => {
-                        self.resolve_context_menu(key, reg, &mut measurer, viewport)
-                    }
-                    OverlayRegistration::Floating(reg) => {
-                        self.resolve_floating(key, reg, &mut measurer, viewport)
-                    }
-                    #[cfg(feature = "toast")]
-                    OverlayRegistration::ToastStack(reg) => {
-                        self.resolve_toast_stack(key, reg, &mut measurer, viewport)
-                    }
+        // Phase 2: Scan overlay trees level-by-level for nested registrations
+        // (e.g., dropdowns, popovers, submenus, or tooltips inside modals/dialogs).
+        let mut level_start = 0usize;
+        for _depth in 0..8 {
+            if level_start >= layers.len() {
+                break;
+            }
+            let level_end = layers.len();
+            let mut nested_layers = Vec::new();
+            for (idx, parent_layer) in layers[level_start..level_end].iter().enumerate() {
+                let global_idx = level_start + idx;
+                let parent_key = parent_layer.key.clone();
+                let parent_z = parent_layer.z_index;
+                let parent_offset = parent_layer
+                    .tree
+                    .transform()
+                    .map(|t| t.offset)
+                    .unwrap_or((0.0, 0.0));
+                let parent_occluded = layers.iter().enumerate().any(|(j, other)| {
+                    j != global_idx
+                        && other.blocks_pointer
+                        && other.parent.as_deref() != Some(parent_key.as_str())
+                        && (other.z_index > parent_z
+                            || (other.z_index == parent_z && j > global_idx))
                 });
 
-                if let Some(layer) = layer {
-                    nested_blocked |= layer.blocks_pointer;
-                    // The layer keeps the link to the one it was opened
-                    // from: it sits directly above it, closes with it, and
-                    // rides its transform. The dismiss handlers find its
-                    // registration through that parent's tree.
-                    nested_layers.push(layer.parent(parent_layer.key.clone()));
-                }
-            }
+                let mut nested_blocked = parent_occluded;
+                let mut has_nested_tooltips = false;
 
-            if has_nested_tooltips {
-                let hovered_ancestors = if nested_blocked {
-                    Vec::new()
-                } else {
-                    self.hovered_ancestors_in(&parent_layer.tree, Some(parent_layer.key.as_str()))
-                };
                 for (view_id, stable_key, registration) in parent_layer
                     .tree
                     .query_user_data_views::<OverlayRegistration>()
@@ -1789,9 +1735,12 @@ impl OverlayResolver for StandardResolver {
                     let Some(key) = stable_key else {
                         continue;
                     };
-                    let OverlayRegistration::Tooltip(reg) = registration else {
+                    if matches!(registration, OverlayRegistration::Tooltip(_)) {
+                        has_nested_tooltips = true;
                         continue;
-                    };
+                    }
+
+                    // Transform anchor bounds from overlay-local to screen coordinates lazily
                     let screen_bounds = || {
                         let local_bounds =
                             parent_layer.tree.get_bounds(view_id).unwrap_or_default();
@@ -1802,28 +1751,101 @@ impl OverlayResolver for StandardResolver {
                             height: local_bounds.height,
                         }
                     };
+
                     let anchor_dir = parent_layer.tree.resolved_direction(view_id);
-                    let hovered_self = !nested_blocked && self.is_overlay_hovered(key);
-                    let layer = crate::with_resolved_direction(anchor_dir, || {
-                        self.resolve_tooltip(
-                            key,
-                            reg,
-                            screen_bounds,
-                            view_id,
-                            &hovered_ancestors,
-                            hovered_self,
-                            &mut measurer,
-                            viewport,
-                        )
+
+                    let layer = crate::with_resolved_direction(anchor_dir, || match registration {
+                        OverlayRegistration::Presentation(reg) => {
+                            self.resolve_presentation(tree, key, reg, &mut measurer, viewport)
+                        }
+                        OverlayRegistration::Tooltip(_) => None,
+                        OverlayRegistration::Dropdown(reg) => {
+                            self.resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
+                        }
+                        OverlayRegistration::Popover(reg) => {
+                            self.resolve_popover(key, reg, screen_bounds, &mut measurer, viewport)
+                        }
+                        OverlayRegistration::ContextMenu(reg) => {
+                            self.resolve_context_menu(key, reg, &mut measurer, viewport)
+                        }
+                        OverlayRegistration::Floating(reg) => {
+                            self.resolve_floating(key, reg, &mut measurer, viewport)
+                        }
+                        #[cfg(feature = "toast")]
+                        OverlayRegistration::ToastStack(reg) => {
+                            self.resolve_toast_stack(key, reg, &mut measurer, viewport)
+                        }
                     });
-                    if let Some(layer) = layer {
-                        nested_layers.push(layer.parent(parent_layer.key.clone()));
+
+                    if let Some(mut layer) = layer {
+                        nested_blocked |= layer.blocks_pointer;
+                        if layer.z_index < parent_z {
+                            layer.z_index = parent_z;
+                        }
+                        // The layer keeps the link to the one it was opened
+                        // from: it sits directly above it, closes with it, and
+                        // rides its transform. The dismiss handlers find its
+                        // registration through that parent's tree.
+                        nested_layers.push(layer.parent(parent_key.clone()));
+                    }
+                }
+
+                if has_nested_tooltips {
+                    let hovered_ancestors = if nested_blocked {
+                        Vec::new()
+                    } else {
+                        self.hovered_ancestors_in(&parent_layer.tree, Some(parent_key.as_str()))
+                    };
+                    for (view_id, stable_key, registration) in parent_layer
+                        .tree
+                        .query_user_data_views::<OverlayRegistration>()
+                    {
+                        let Some(key) = stable_key else {
+                            continue;
+                        };
+                        let OverlayRegistration::Tooltip(reg) = registration else {
+                            continue;
+                        };
+                        let screen_bounds = || {
+                            let local_bounds =
+                                parent_layer.tree.get_bounds(view_id).unwrap_or_default();
+                            Rect {
+                                x: local_bounds.x + parent_offset.0,
+                                y: local_bounds.y + parent_offset.1,
+                                width: local_bounds.width,
+                                height: local_bounds.height,
+                            }
+                        };
+                        let anchor_dir = parent_layer.tree.resolved_direction(view_id);
+                        let hovered_self = !nested_blocked && self.is_overlay_hovered(key);
+                        let layer = crate::with_resolved_direction(anchor_dir, || {
+                            self.resolve_tooltip(
+                                key,
+                                reg,
+                                screen_bounds,
+                                view_id,
+                                &hovered_ancestors,
+                                hovered_self,
+                                &mut measurer,
+                                viewport,
+                            )
+                        });
+                        if let Some(mut layer) = layer {
+                            if layer.z_index < parent_z {
+                                layer.z_index = parent_z;
+                            }
+                            nested_layers.push(layer.parent(parent_key.clone()));
+                        }
                     }
                 }
             }
+            if nested_layers.is_empty() {
+                break;
+            }
+            layers.extend(nested_layers);
+            level_start = level_end;
         }
-        let nested_count = nested_layers.len();
-        layers.extend(nested_layers);
+        let nested_count = layers.len().saturating_sub(phase1_count);
 
         if !layers.is_empty() {
             tracing::debug!(
@@ -1964,100 +1986,41 @@ impl OverlayResolver for StandardResolver {
 
         let phase1_count = entries.len();
 
-        // Phase 2: Scan overlay trees (both freshly built and kept live layers)
-        // for nested registrations (e.g., dropdowns/tooltips inside modals).
-        let mut nested_entries = Vec::new();
-        for (idx, parent_entry) in entries.iter().enumerate() {
-            let Some(parent_layer) = resolved_entry_layer(tree, parent_entry) else {
-                continue;
-            };
-            let parent_offset = parent_layer
-                .tree
-                .transform()
-                .map(|t| t.offset)
-                .unwrap_or((0.0, 0.0));
-            let parent_occluded = entries.iter().enumerate().any(|(j, other)| {
-                j != idx
-                    && resolved_entry_layer(tree, other).is_some_and(|other_layer| {
-                        other_layer.blocks_pointer
-                            && (other_layer.z_index > parent_layer.z_index
-                                || (other_layer.z_index == parent_layer.z_index && j > idx))
-                    })
-            });
-
-            let mut nested_blocked = parent_occluded;
-            let mut has_nested_tooltips = false;
-
-            for (view_id, stable_key, registration) in parent_layer
-                .tree
-                .query_user_data_views::<OverlayRegistration>()
-            {
-                let Some(key) = stable_key else {
+        // Phase 2: Scan overlay trees level-by-level (both freshly built and kept
+        // live layers) for nested registrations (e.g., dropdowns/popovers/tooltips
+        // inside modals or dialogs).
+        let mut level_start = 0usize;
+        for _depth in 0..8 {
+            if level_start >= entries.len() {
+                break;
+            }
+            let level_end = entries.len();
+            let mut nested_entries = Vec::new();
+            for (idx, parent_entry) in entries[level_start..level_end].iter().enumerate() {
+                let global_idx = level_start + idx;
+                let Some(parent_layer) = resolved_entry_layer(tree, parent_entry) else {
                     continue;
                 };
-                if matches!(registration, OverlayRegistration::Tooltip(_)) {
-                    has_nested_tooltips = true;
-                    continue;
-                }
-
-                let screen_bounds = || {
-                    let local_bounds = parent_layer.tree.get_bounds(view_id).unwrap_or_default();
-                    Rect {
-                        x: local_bounds.x + parent_offset.0,
-                        y: local_bounds.y + parent_offset.1,
-                        width: local_bounds.width,
-                        height: local_bounds.height,
-                    }
-                };
-
-                let anchor_dir = parent_layer.tree.resolved_direction(view_id);
-
-                let entry = crate::with_resolved_direction(anchor_dir, || match registration {
-                    OverlayRegistration::Presentation(reg) => {
-                        self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
-                    }
-                    OverlayRegistration::Tooltip(_) => None,
-                    OverlayRegistration::Dropdown(reg) => self
-                        .resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
-                        .map(ResolvedOverlay::replace),
-                    OverlayRegistration::Popover(reg) => self.resolve_popover_entry(
-                        tree,
-                        key,
-                        reg,
-                        screen_bounds,
-                        &mut measurer,
-                        viewport,
-                    ),
-                    OverlayRegistration::ContextMenu(reg) => self
-                        .resolve_context_menu(key, reg, &mut measurer, viewport)
-                        .map(ResolvedOverlay::replace),
-                    OverlayRegistration::Floating(reg) => self
-                        .resolve_floating(key, reg, &mut measurer, viewport)
-                        .map(ResolvedOverlay::replace),
-                    #[cfg(feature = "toast")]
-                    OverlayRegistration::ToastStack(reg) => self
-                        .resolve_toast_stack(key, reg, &mut measurer, viewport)
-                        .map(ResolvedOverlay::replace),
+                let parent_key = parent_layer.key.clone();
+                let parent_z = parent_layer.z_index;
+                let parent_offset = parent_layer
+                    .tree
+                    .transform()
+                    .map(|t| t.offset)
+                    .unwrap_or((0.0, 0.0));
+                let parent_occluded = entries.iter().enumerate().any(|(j, other)| {
+                    j != global_idx
+                        && resolved_entry_layer(tree, other).is_some_and(|other_layer| {
+                            other_layer.blocks_pointer
+                                && other_layer.parent.as_deref() != Some(parent_key.as_str())
+                                && (other_layer.z_index > parent_z
+                                    || (other_layer.z_index == parent_z && j > global_idx))
+                        })
                 });
 
-                if let Some(entry) = entry {
-                    nested_blocked |= resolved_entry_blocks_pointer(tree, &entry);
-                    let linked = match entry {
-                        ResolvedOverlay::Replace(layer) => {
-                            ResolvedOverlay::replace(layer.parent(parent_layer.key.clone()))
-                        }
-                        other => other,
-                    };
-                    nested_entries.push(linked);
-                }
-            }
+                let mut nested_blocked = parent_occluded;
+                let mut has_nested_tooltips = false;
 
-            if has_nested_tooltips {
-                let hovered_ancestors = if nested_blocked {
-                    Vec::new()
-                } else {
-                    self.hovered_ancestors_in(&parent_layer.tree, Some(parent_layer.key.as_str()))
-                };
                 for (view_id, stable_key, registration) in parent_layer
                     .tree
                     .query_user_data_views::<OverlayRegistration>()
@@ -2065,9 +2028,11 @@ impl OverlayResolver for StandardResolver {
                     let Some(key) = stable_key else {
                         continue;
                     };
-                    let OverlayRegistration::Tooltip(reg) = registration else {
+                    if matches!(registration, OverlayRegistration::Tooltip(_)) {
+                        has_nested_tooltips = true;
                         continue;
-                    };
+                    }
+
                     let screen_bounds = || {
                         let local_bounds =
                             parent_layer.tree.get_bounds(view_id).unwrap_or_default();
@@ -2078,35 +2043,115 @@ impl OverlayResolver for StandardResolver {
                             height: local_bounds.height,
                         }
                     };
+
                     let anchor_dir = parent_layer.tree.resolved_direction(view_id);
-                    let hovered_self = !nested_blocked && self.is_overlay_hovered(key);
-                    let entry = crate::with_resolved_direction(anchor_dir, || {
-                        self.resolve_tooltip(
+
+                    let entry = crate::with_resolved_direction(anchor_dir, || match registration {
+                        OverlayRegistration::Presentation(reg) => {
+                            self.resolve_presentation_entry(tree, key, reg, &mut measurer, viewport)
+                        }
+                        OverlayRegistration::Tooltip(_) => None,
+                        OverlayRegistration::Dropdown(reg) => self
+                            .resolve_dropdown(key, reg, screen_bounds, &mut measurer, viewport)
+                            .map(ResolvedOverlay::replace),
+                        OverlayRegistration::Popover(reg) => self.resolve_popover_entry(
+                            tree,
                             key,
                             reg,
                             screen_bounds,
-                            view_id,
-                            &hovered_ancestors,
-                            hovered_self,
                             &mut measurer,
                             viewport,
-                        )
-                        .map(ResolvedOverlay::replace)
+                        ),
+                        OverlayRegistration::ContextMenu(reg) => self
+                            .resolve_context_menu(key, reg, &mut measurer, viewport)
+                            .map(ResolvedOverlay::replace),
+                        OverlayRegistration::Floating(reg) => self
+                            .resolve_floating(key, reg, &mut measurer, viewport)
+                            .map(ResolvedOverlay::replace),
+                        #[cfg(feature = "toast")]
+                        OverlayRegistration::ToastStack(reg) => self
+                            .resolve_toast_stack(key, reg, &mut measurer, viewport)
+                            .map(ResolvedOverlay::replace),
                     });
+
                     if let Some(entry) = entry {
+                        nested_blocked |= resolved_entry_blocks_pointer(tree, &entry);
                         let linked = match entry {
-                            ResolvedOverlay::Replace(layer) => {
-                                ResolvedOverlay::replace(layer.parent(parent_layer.key.clone()))
+                            ResolvedOverlay::Replace(mut layer) => {
+                                if layer.z_index < parent_z {
+                                    layer.z_index = parent_z;
+                                }
+                                ResolvedOverlay::replace(layer.parent(parent_key.clone()))
                             }
                             other => other,
                         };
                         nested_entries.push(linked);
                     }
                 }
+
+                if has_nested_tooltips {
+                    let hovered_ancestors = if nested_blocked {
+                        Vec::new()
+                    } else {
+                        self.hovered_ancestors_in(&parent_layer.tree, Some(parent_key.as_str()))
+                    };
+                    for (view_id, stable_key, registration) in parent_layer
+                        .tree
+                        .query_user_data_views::<OverlayRegistration>()
+                    {
+                        let Some(key) = stable_key else {
+                            continue;
+                        };
+                        let OverlayRegistration::Tooltip(reg) = registration else {
+                            continue;
+                        };
+                        let screen_bounds = || {
+                            let local_bounds =
+                                parent_layer.tree.get_bounds(view_id).unwrap_or_default();
+                            Rect {
+                                x: local_bounds.x + parent_offset.0,
+                                y: local_bounds.y + parent_offset.1,
+                                width: local_bounds.width,
+                                height: local_bounds.height,
+                            }
+                        };
+                        let anchor_dir = parent_layer.tree.resolved_direction(view_id);
+                        let hovered_self = !nested_blocked && self.is_overlay_hovered(key);
+                        let entry = crate::with_resolved_direction(anchor_dir, || {
+                            self.resolve_tooltip(
+                                key,
+                                reg,
+                                screen_bounds,
+                                view_id,
+                                &hovered_ancestors,
+                                hovered_self,
+                                &mut measurer,
+                                viewport,
+                            )
+                            .map(ResolvedOverlay::replace)
+                        });
+                        if let Some(entry) = entry {
+                            let linked = match entry {
+                                ResolvedOverlay::Replace(mut layer) => {
+                                    if layer.z_index < parent_z {
+                                        layer.z_index = parent_z;
+                                    }
+                                    ResolvedOverlay::replace(layer.parent(parent_key.clone()))
+                                }
+                                other => other,
+                            };
+                            nested_entries.push(linked);
+                        }
+                    }
+                }
             }
+            if nested_entries.is_empty() {
+                break;
+            }
+            entries.extend(nested_entries);
+            level_start = level_end;
         }
-        let nested_count = nested_entries.len();
-        entries.extend(nested_entries);
+        let nested_count = entries.len().saturating_sub(phase1_count);
 
         // Evict cached presentation and popover entries that were not declared
         // this frame (e.g., their host view unmounted without flipping `visible`).
@@ -2679,8 +2724,8 @@ fn compute_anchored_position(
     }
 
     // Clamp to viewport
-    x = x.max(0.0).min(viewport_width - content_width);
-    y = y.max(0.0).min(viewport_height - content_height);
+    x = x.clamp(0.0, (viewport_width - content_width).max(0.0));
+    y = y.clamp(0.0, (viewport_height - content_height).max(0.0));
 
     // Whole pixels, as layout puts every box: centring on an anchor or a
     // click's position would otherwise leave the overlay's edges between

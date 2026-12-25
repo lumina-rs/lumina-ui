@@ -353,10 +353,6 @@ name = "trace_scope_demo"
 required-features = ["trace-viewer"]
 
 [[example]]
-name = "component_os_shell"
-required-features = ["example-scenes"]
-
-[[example]]
 name = "drag_demo"
 required-features = ["example-scenes"]
 
@@ -373,15 +369,7 @@ name = "glass_workshop"
 required-features = ["example-scenes"]
 
 [[example]]
-name = "horizontal_scroll_demo"
-required-features = ["example-scenes"]
-
-[[example]]
 name = "image_viewer"
-required-features = ["example-scenes"]
-
-[[example]]
-name = "list_demo"
 required-features = ["example-scenes"]
 
 [[example]]
@@ -390,18 +378,6 @@ required-features = ["example-scenes"]
 
 [[example]]
 name = "overlay_demo"
-required-features = ["example-scenes"]
-
-[[example]]
-name = "scroll_demo"
-required-features = ["example-scenes"]
-
-[[example]]
-name = "scroll_quads_demo"
-required-features = ["example-scenes"]
-
-[[example]]
-name = "scroll_story"
 required-features = ["example-scenes"]
 
 [[example]]
@@ -428,10 +404,6 @@ required-features = ["markdown"]
 
 [[example]]
 name = "transparent_hud_demo"
-required-features = ["app-runner", "default-fonts"]
-
-[[example]]
-name = "interactive_viewport_demo"
 required-features = ["app-runner", "default-fonts"]
 
 [[example]]

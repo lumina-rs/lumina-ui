@@ -561,19 +561,6 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
 
     /// Builds the tree view `View`.
     pub fn build(mut self) -> View {
-        let default_theme = ThemeContext::current_theme();
-        let mut colors = self
-            .colors
-            .take()
-            .unwrap_or_else(|| TreeThemeColors::from_theme(&*default_theme));
-        if let Some(indent) = self.indent_width_override {
-            colors.indent_width = indent;
-        }
-        let widget_icons = self
-            .widget_icons
-            .take()
-            .or_else(|| default_theme.widget_icons());
-
         let use_virtualized = self.viewport_height.is_some()
             || self.virtual_state.is_some()
             || self.controller.is_some()
@@ -581,8 +568,20 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             || self.extent.is_some();
 
         if use_virtualized {
-            self.build_virtualized(colors, widget_icons)
+            self.build_virtualized()
         } else {
+            let default_theme = ThemeContext::current_theme();
+            let mut colors = self
+                .colors
+                .take()
+                .unwrap_or_else(|| TreeThemeColors::from_theme(&*default_theme));
+            if let Some(indent) = self.indent_width_override {
+                colors.indent_width = indent;
+            }
+            let widget_icons = self
+                .widget_icons
+                .take()
+                .or_else(|| default_theme.widget_icons());
             self.build_non_virtualized(colors, widget_icons)
         }
     }
@@ -675,11 +674,19 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
     /// Virtualized path rebased onto [`virtual_list`]: flattens expanded nodes
     /// once, builds only the visible block-quantized window, and inherits
     /// unified scroll physics plus [`RowExtent::Estimated`] variable-height rows.
-    fn build_virtualized(
-        mut self,
-        colors: TreeThemeColors,
-        widget_icons: Option<WidgetIcons>,
-    ) -> View {
+    fn build_virtualized(mut self) -> View {
+        let explicit_colors = self.colors.take();
+        let explicit_icons = self.widget_icons.take();
+        let indent_override = self.indent_width_override;
+        let initial_colors = explicit_colors.clone().unwrap_or_else(|| {
+            let mut c = TreeThemeColors::from_theme(&*ThemeContext::current_theme());
+            if let Some(indent) = indent_override {
+                c.indent_width = indent;
+            }
+            c
+        });
+        let colors = initial_colors.clone();
+
         let key = self.key.take().unwrap_or_else(|| "tree".to_string());
         let key_prefix = format!("{key}-");
 
@@ -741,7 +748,12 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         let pool = self.pool.take();
 
         let row_builder = {
-            let colors = colors.clone();
+            let explicit_colors = explicit_colors.map(|mut c| {
+                if let Some(indent) = indent_override {
+                    c.indent_width = indent;
+                }
+                c
+            });
             let render_fn = Rc::clone(&render_fn);
             let label_fn = label_fn.clone();
             let icon_fn = icon_fn.clone();
@@ -752,6 +764,16 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             let pool = pool.clone();
             let key_prefix = key_prefix.clone();
             move |_index: usize, item: &ListItem<FlatTreeRow<T>>| -> View {
+                let current_theme = ThemeContext::current_theme();
+                let colors = explicit_colors.clone().unwrap_or_else(|| {
+                    let mut c = TreeThemeColors::from_theme(&*current_theme);
+                    if let Some(indent) = indent_override {
+                        c.indent_width = indent;
+                    }
+                    c
+                });
+                let widget_icons = explicit_icons.or_else(|| current_theme.widget_icons());
+
                 let flat_row = &item.data;
                 let node_id = item.id;
                 let is_selected = selected == Some(node_id);

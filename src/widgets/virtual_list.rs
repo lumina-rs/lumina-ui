@@ -1174,6 +1174,9 @@ where
         let component_key = key.clone();
 
         component(component_key, move || {
+            // Subscribe unconditionally so theme changes invalidate cached rows
+            // even when the list is currently empty.
+            let theme = ThemeContext::current_theme();
             let is_estimated = fixed_layout.is_none();
             if is_estimated {
                 // Track measurement updates on this component's effect only, so
@@ -1295,7 +1298,6 @@ where
                 // declares one; ARIA reads it from the row.
                 .a11y_set_size(total_rows);
 
-            let theme = ThemeContext::current_theme();
             let scrollbar_config = scrollbar_config
                 .clone()
                 .unwrap_or_else(|| ScrollbarConfig::from_theme(&*theme));

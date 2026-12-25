@@ -1,10 +1,13 @@
 //! Scene function for `examples/menu_demo.rs`.
 
-use lumina::{Key, Modifier, Shortcut, Signal, View};
+use lumina::{AlignItems, Key, Modifier, Shortcut, Signal, View};
 
-use crate::layout::{label, vstack};
+use crate::WidgetIcons;
+use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
-use crate::widgets::{MenuBarItem, menu_bar, menu_bar_item, menu_item, menu_separator};
+use crate::widgets::{
+    ButtonVariant, MenuBarItem, button, menu_bar, menu_bar_item, menu_item, menu_separator,
+};
 
 /// Persistent reactive state for the menu demo.
 #[derive(Clone)]
@@ -19,8 +22,6 @@ pub struct MenuDemoState {
     pub show_status_bar: Signal<bool>,
     /// Current zoom percentage controlled by `View → Zoom In / Out`.
     pub zoom_percent: Signal<i32>,
-    /// Enabled state for `Edit → Redo` (enabled after `Undo` is triggered).
-    pub can_redo: Signal<bool>,
 }
 
 impl Default for MenuDemoState {
@@ -38,7 +39,6 @@ impl MenuDemoState {
             show_toolbar: Signal::new(true),
             show_status_bar: Signal::new(false),
             zoom_percent: Signal::new(100),
-            can_redo: Signal::new(false),
         }
     }
 
@@ -47,18 +47,14 @@ impl MenuDemoState {
         self.last_action.set(name.to_string());
     }
 
-    /// Triggers Undo and enables Redo.
+    /// Triggers Undo.
     pub fn undo(&self) {
-        self.can_redo.set(true);
         self.last_action.set("Edit → Undo".to_string());
     }
 
-    /// Triggers Redo if currently enabled.
+    /// Triggers Redo.
     pub fn redo(&self) {
-        if self.can_redo.get_untracked() {
-            self.can_redo.set(false);
-            self.last_action.set("Edit → Redo".to_string());
-        }
+        self.last_action.set("Edit → Redo".to_string());
     }
 
     /// Steps zoom up by 10% (capped at 200%).
@@ -221,6 +217,8 @@ pub fn body(dark: bool, state: &MenuDemoState) -> View {
 
     let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
     let on_off = |b: bool| if b { "On" } else { "Off" };
+    let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
+    let quit_hint = Shortcut::key_only(Key::Q).display();
 
     let status_banner = crate::widgets::panel()
         .gap(Space::Xs)
@@ -241,15 +239,32 @@ pub fn body(dark: bool, state: &MenuDemoState) -> View {
             .build(),
         ]);
 
+    let header = hstack([
+        vstack([
+            label("Menu Demo").title().into(),
+            label(mode_label).caption().into(),
+        ])
+        .gap(Space::Xs)
+        .build(),
+        spacer().into(),
+        button(if dark { "Light" } else { "Dark" })
+            .variant(ButtonVariant::Secondary)
+            .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+            .build()
+            .on_click(crate::toggle_color_scheme),
+    ])
+    .align(AlignItems::Center)
+    .build();
+
     vstack([
-        label("Menu Demo").title().into(),
-        label(mode_label).caption().into(),
+        header,
         status_banner,
-        crate::layout::spacer().into(),
-        label("\u{2318}D: toggle theme  |  Q: quit")
+        spacer().into(),
+        label(format!("{theme_hint}: Toggle theme  ·  {quit_hint}: Quit"))
             .caption()
             .into(),
     ])
+    .gap(Space::Md)
     .padding(Space::Xl)
     .build()
 }
@@ -266,6 +281,8 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
 
     let mode_label = if dark { "Dark Mode" } else { "Light Mode" };
     let on_off = |b: bool| if b { "On" } else { "Off" };
+    let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
+    let quit_hint = Shortcut::key_only(Key::Q).display();
 
     let status_banner = crate::widgets::panel()
         .gap(Space::Xs)
@@ -291,11 +308,12 @@ pub fn scene(dark: bool, state: &MenuDemoState) -> View {
         label(mode_label).caption().into(),
         bar,
         status_banner,
-        crate::layout::spacer().into(),
-        label("\u{2318}D: toggle theme  |  Q: quit")
+        spacer().into(),
+        label(format!("{theme_hint}: Toggle theme  ·  {quit_hint}: Quit"))
             .caption()
             .into(),
     ])
+    .gap(Space::Md)
     .padding(Space::Xl)
     .build()
 }

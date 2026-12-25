@@ -11,11 +11,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina::{AlignItems, ColorScheme, JustifyContent, Signal, Space, Style, View};
-use lumina_ui::layout::{divider, hstack, label, spacer, vstack};
+use lumina::{AlignItems, Key, Modifier, Shortcut, Signal, Space};
+use lumina_ui::WidgetIcons;
+use lumina_ui::layout::{divider, hstack, label, page, spacer, vstack};
 use lumina_ui::theme::ThemeContext;
 use lumina_ui::toggle_color_scheme;
-use lumina_ui::widgets::{ButtonVariant, ScrollController, button, markdown, panel, scroll_view};
+use lumina_ui::widgets::{ButtonVariant, button, markdown, panel};
 
 const SAMPLE_DOC: &str = r##"# Lumina Markdown Renderer
 
@@ -99,29 +100,31 @@ fn toggle_task_in_markdown(src: &str, target_index: usize, new_checked: bool) ->
 fn main() {
     let source = Signal::new(SAMPLE_DOC.to_string());
     let status = Signal::new("Click any link, copy button, or task checkbox.".to_string());
-    let dark_mode = Signal::new(lumina_ui::preferences().color_scheme == ColorScheme::Dark);
-    let scroll_ctrl = ScrollController::new(640.0, 1200.0).key_prefix("md-demo-scroll");
 
     lumina_ui::app("Lumina Markdown Demo")
         .size(880, 740)
         .min_size(420, 420)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            toggle_color_scheme,
+        )
         .build(move |_cx| {
-            let is_dark = dark_mode.get();
+            let is_dark = lumina_ui::preferences().color_scheme.is_dark();
             let current_source = source.get();
             let current_status = status.get();
             let colors = ThemeContext::current_theme().colors().clone();
+            let copy_hint = Shortcut::new(Modifier::Primary, Key::C).display();
 
-            let theme_btn = button(if is_dark { "Light Theme" } else { "Dark Theme" })
-                .variant(ButtonVariant::Secondary)
-                .on_click({
-                    let dark_mode = dark_mode.clone();
-                    move || {
-                        let next = !dark_mode.get_untracked();
-                        dark_mode.set(next);
-                        toggle_color_scheme();
-                    }
-                })
-                .build();
+            let theme_btn = button(if is_dark {
+                "Switch to Light"
+            } else {
+                "Switch to Dark"
+            })
+            .variant(ButtonVariant::Secondary)
+            .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+            .on_click(toggle_color_scheme)
+            .build();
 
             let top_bar = hstack([
                 label("Markdown Demo").heading().build(),
@@ -151,7 +154,7 @@ fn main() {
                     move |sel| {
                         if let Some(text) = sel {
                             let chars = text.chars().count();
-                            status.set(format!("Selected {chars} chars — Cmd/Ctrl+C to copy"));
+                            status.set(format!("Selected {chars} chars — {copy_hint} to copy"));
                         }
                     }
                 })
@@ -180,27 +183,13 @@ fn main() {
             let card = panel()
                 .padding(Space::Xl)
                 .build(vec![md_view])
-                .with_style(|s| s.width_percent(100.0).max_width(760.0));
+                .with_style(|s| s.width_percent(100.0));
 
-            let centered = View::new()
-                .style(
-                    Style::new()
-                        .row()
-                        .width_percent(100.0)
-                        .justify(JustifyContent::Center)
-                        .padding(Space::Xl),
-                )
-                .child(card);
+            let body = page(card).max_width(820.0).build();
 
-            let scroller = scroll_view(centered)
-                .controller(&scroll_ctrl)
-                .fill()
-                .build();
-
-            vstack([top_bar, divider().build(), scroller])
+            vstack([top_bar, divider().build(), body])
                 .gap(Space::None)
                 .build()
-                .with_style(|s| s.width_percent(100.0).height_percent(100.0))
         })
         .run()
         .expect("failed to run markdown demo");

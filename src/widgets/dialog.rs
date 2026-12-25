@@ -286,7 +286,13 @@ impl Dialog {
                 .max(tc.corner_radius)
         };
 
-        let style = if let Some(mut material) = tc.material.clone() {
+        let vp_w = crate::viewport().get().width;
+        let width = if vp_w > 0.0 {
+            (tc.width * density).min((vp_w * 0.94).floor())
+        } else {
+            tc.width * density
+        };
+        let mut style = if let Some(mut material) = tc.material.clone() {
             if tc.border_width > 0.0 {
                 material = material.border(tc.border_width, tc.border_color);
             }
@@ -295,7 +301,7 @@ impl Dialog {
             }
             Style::new()
                 .column()
-                .width(tc.width * density)
+                .width(width)
                 .background(Color::TRANSPARENT)
                 .corner_radius(Radius::Px(radius))
                 .padding(Space::Px(padding))
@@ -304,7 +310,7 @@ impl Dialog {
         } else {
             let mut style = Style::new()
                 .column()
-                .width(tc.width * density)
+                .width(width)
                 .background(tc.background)
                 .corner_radius(Radius::Px(radius))
                 .padding(Space::Px(padding))
@@ -319,6 +325,7 @@ impl Dialog {
             }
             style
         };
+        style.max_width = lumina::Dimension::Percent(100.0);
 
         let mut children = vec![title_view];
         children.extend(body_views);
@@ -784,7 +791,13 @@ impl DialogShell {
                 .max(tc.corner_radius)
         };
 
-        let width = (self.width.unwrap_or(tc.width) * density).round();
+        let requested_width = (self.width.unwrap_or(tc.width) * density).round();
+        let vp_w = crate::viewport().get().width;
+        let width = if vp_w > 0.0 {
+            requested_width.min((vp_w * 0.94).floor())
+        } else {
+            requested_width
+        };
         let mut style = if let Some(mut material) = tc.material.clone() {
             if tc.border_width > 0.0 {
                 material = material.border(tc.border_width, tc.border_color);
@@ -817,6 +830,7 @@ impl DialogShell {
             }
             style
         };
+        style.max_width = lumina::Dimension::Percent(100.0);
 
         if let Some(h) = self.height {
             style = style.height((h * density).round());

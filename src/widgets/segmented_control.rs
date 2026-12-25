@@ -448,6 +448,8 @@ impl SegmentedControl {
 
         if self.full_width {
             track_style = track_style.width_percent(100.0);
+        } else {
+            track_style = track_style.align_self(AlignItems::Start);
         }
 
         let identity = ViewTransition::identity();

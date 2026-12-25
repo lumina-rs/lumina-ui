@@ -118,6 +118,8 @@ struct App {
     menu_open: Signal<bool>,
     unsaved: Signal<bool>,
     show_discard: Signal<bool>,
+    dark_switch: Signal<bool>,
+    reduced_motion_switch: Signal<bool>,
     pending_pop: Rc<RefCell<Option<PopAttempt>>>,
 }
 
@@ -133,6 +135,8 @@ pub fn main() {
         menu_open: Signal::new(false),
         unsaved: Signal::new(false),
         show_discard: Signal::new(false),
+        dark_switch: Signal::new(lumina_ui::preferences().color_scheme.is_dark()),
+        reduced_motion_switch: Signal::new(lumina_ui::preferences().motion.prefers_reduced()),
         pending_pop: Rc::new(RefCell::new(None)),
     };
 
@@ -150,7 +154,17 @@ pub fn main() {
         // routes it to the NavigationStack's registered handler.
         .build({
             let app = app.clone();
-            move |_cx| app_view(&app)
+            move |_cx| {
+                let dark = lumina_ui::preferences().color_scheme.is_dark();
+                if app.dark_switch.get_untracked() != dark {
+                    app.dark_switch.set(dark);
+                }
+                let reduced = lumina_ui::preferences().motion.prefers_reduced();
+                if app.reduced_motion_switch.get_untracked() != reduced {
+                    app.reduced_motion_switch.set(reduced);
+                }
+                app_view(&app)
+            }
         })
         .run()
         .expect("failed to run app");
@@ -159,9 +173,8 @@ pub fn main() {
 /// The dark-mode switch. It shows the scheme in effect, so it follows the
 /// system until it is flipped, and flipping it back onto the system's scheme
 /// goes back to following.
-fn appearance_switch() -> View {
-    let dark = Signal::new(lumina_ui::preferences().color_scheme.is_dark());
-    toggle(&dark, "Dark mode")
+fn appearance_switch(app: &App) -> View {
+    toggle(&app.dark_switch, "Dark mode")
         .on_change(|_| lumina_ui::toggle_color_scheme())
         .build()
 }
@@ -170,22 +183,24 @@ fn appearance_switch() -> View {
 /// system or the app asks for it. The renderer takes the override, so
 /// NavigationStack swaps screens at once and presence stops animating with
 /// nothing else to wire.
-fn motion_switch() -> View {
-    let reduced = Signal::new(lumina_ui::preferences().motion.prefers_reduced());
-    toggle(&reduced, "Reduce motion (instant transitions)")
-        .on_change(|reduce| {
-            let motion = if reduce {
-                MotionPreference::Reduce
-            } else {
-                MotionPreference::NoPreference
-            };
-            lumina_ui::set_preference_overrides(PreferenceOverrides {
-                // Asking for what the system already prefers is following it.
-                motion: (motion != lumina_ui::system_preferences().motion).then_some(motion),
-                ..lumina_ui::preference_overrides()
-            });
-        })
-        .build()
+fn motion_switch(app: &App) -> View {
+    toggle(
+        &app.reduced_motion_switch,
+        "Reduce motion (instant transitions)",
+    )
+    .on_change(|reduce| {
+        let motion = if reduce {
+            MotionPreference::Reduce
+        } else {
+            MotionPreference::NoPreference
+        };
+        lumina_ui::set_preference_overrides(PreferenceOverrides {
+            // Asking for what the system already prefers is following it.
+            motion: (motion != lumina_ui::system_preferences().motion).then_some(motion),
+            ..lumina_ui::preference_overrides()
+        });
+    })
+    .build()
 }
 
 /// Composes the navigation stack with the sheet, drawer, and discard modal.
@@ -238,10 +253,14 @@ fn app_view(app: &App) -> View {
 // =============================================================================
 
 fn library_screen(app: &App) -> View {
-    let menu_button = icon_text_button("☰", "Menu").on_click({
-        let menu_open = app.menu_open.clone();
-        move || menu_open.set(true)
-    });
+    let menu_button = button("Menu")
+        .variant(ButtonVariant::Ghost)
+        .icon(WidgetIcons::pick_or(|i| i.menu, '\u{2630}'))
+        .build()
+        .on_click({
+            let menu_open = app.menu_open.clone();
+            move || menu_open.set(true)
+        });
 
     let only_available = app.filters[0].get();
     let only_recent = app.filters[1].get();
@@ -335,7 +354,7 @@ fn library_screen(app: &App) -> View {
                 } else {
                     format!("{} · Open", tags.join(" · "))
                 };
-                list_row(item.title, &action).on_click({
+                list_row(item.title, &action, false, {
                     let nav = app.nav.clone();
                     let id = item.id;
                     move || nav.push(Route::Item(id))
@@ -348,7 +367,8 @@ fn library_screen(app: &App) -> View {
     scaffold(
         Some(menu_button),
         "Library",
-        vstack([filter_bar, list_body]).build(),
+        "nav-library",
+        vstack([filter_bar, list_body]).gap(Space::Md).build(),
     )
 }
 
@@ -373,8 +393,9 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
             move || show_filters.set(true)
         });
 
-    let settings_button = button("Settings ›")
+    let settings_button = button("Settings")
         .variant(ButtonVariant::Ghost)
+        .icon(WidgetIcons::pick_or(|i| i.settings, '*'))
         .build()
         .on_click({
             let nav = app.nav.clone();
@@ -395,9 +416,15 @@ fn item_screen(app: &App, id: u32, scope: &EntryScope) -> View {
             .build(),
         toggle(&app.unsaved, "Unsaved changes (blocks back)").build(),
     ])
+    .gap(Space::Md)
     .build();
 
-    scaffold(back_button(app), &route_title(&Route::Item(id)), body)
+    scaffold(
+        back_button(app),
+        &route_title(&Route::Item(id)),
+        &format!("nav-item-{id}"),
+        body,
+    )
 }
 
 fn settings_screen(app: &App) -> View {
@@ -417,8 +444,8 @@ fn settings_screen(app: &App) -> View {
         card(
             vstack(vec![
                 label("Appearance").build(),
-                appearance_switch(),
-                motion_switch(),
+                appearance_switch(app),
+                motion_switch(app),
             ])
             .gap(Space::Sm)
             .build(),
@@ -433,9 +460,10 @@ fn settings_screen(app: &App) -> View {
             .build(),
         ),
     ])
+    .gap(Space::Md)
     .build();
 
-    scaffold(back_button(app), "Settings", body)
+    scaffold(back_button(app), "Settings", "nav-settings", body)
 }
 
 // =============================================================================
@@ -457,10 +485,10 @@ fn filters_sheet(app: &App) -> View {
             move || show_filters.set(false)
         });
 
-    let mut content = vec![label("Filters").title().build()];
-    content.extend(options);
-    content.push(spacer().build());
-    content.push(done);
+    let options_scroll = scroll_view(vstack(options).gap(Space::Md).build())
+        .key_prefix("nav-filters-scroll")
+        .build()
+        .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
 
     View::new()
         .style(
@@ -472,12 +500,16 @@ fn filters_sheet(app: &App) -> View {
                 .padding(Space::Lg)
                 .gap(Space::Md),
         )
-        .children(content)
+        .child(label("Filters").title().build())
+        .child(options_scroll)
+        .child(done)
 }
 
 fn nav_drawer(app: &App) -> View {
+    let current = app.nav.top();
     let entry = |dest: Route| -> View {
-        list_row(&route_title(&dest), "").on_click({
+        let active = current.as_ref() == Some(&dest);
+        list_row(&route_title(&dest), "", active, {
             let nav = app.nav.clone();
             let menu_open = app.menu_open.clone();
             move || {
@@ -547,8 +579,8 @@ fn secondary(text: impl Into<String>) -> LabelView {
     label(text).color(theme().colors().text_secondary)
 }
 
-/// A screen scaffold: a header (optional leading control + title) over a body.
-fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
+/// A screen scaffold: a header (optional leading control + title) over a scrollable body.
+fn scaffold(leading: Option<View>, title: &str, scroll_prefix: &str, body: View) -> View {
     let leading = leading.unwrap_or_else(|| View::new().style(Style::new().width(0.0)));
     let header = View::new()
         .style(
@@ -565,34 +597,43 @@ fn scaffold(leading: Option<View>, title: &str, body: View) -> View {
         .child(leading)
         .child(label(title).title().build());
 
-    View::new()
+    let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
+    let scrolled_body = scroll_view(
+        View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .padding(Space::Lg)
+                    .gap(Space::Md),
+            )
+            .child(body),
+    )
+    .key_prefix(scroll_prefix)
+    .build()
+    .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
+
+    let footer = View::new()
         .style(
             Style::new()
-                .column()
+                .row()
                 .width_percent(100.0)
-                .height_percent(100.0)
-                .background(colors().background),
+                .padding_vh(Space::Sm, Space::Lg),
         )
+        .child(
+            label(format!(
+                "{theme_hint}: Toggle theme  ·  Esc: Back / close overlay"
+            ))
+            .caption()
+            .build(),
+        );
+
+    View::new()
+        .style(Style::new().column().fill().background(colors().background))
         .child(header)
         .child(divider().build())
-        .child(
-            View::new()
-                .style(
-                    Style::new()
-                        .column()
-                        .flex_grow(1.0)
-                        .width_percent(100.0)
-                        .padding(Space::Lg)
-                        .gap(Space::Md),
-                )
-                .child(body)
-                .child(spacer().build())
-                .child(
-                    label("\u{2318}D: Toggle theme  ·  Esc: Back / close overlay")
-                        .caption()
-                        .build(),
-                ),
-        )
+        .child(scrolled_body)
+        .child(footer)
 }
 
 /// The back affordance — present only when there is history to pop.
@@ -600,42 +641,53 @@ fn back_button(app: &App) -> Option<View> {
     if !app.nav.can_pop() {
         return None;
     }
-    Some(icon_text_button("‹", "Back").on_click({
-        let nav = app.nav.clone();
-        move || {
-            nav.back();
-        }
-    }))
+    Some(
+        button("Back")
+            .variant(ButtonVariant::Ghost)
+            .icon(WidgetIcons::pick_or(|i| i.arrow_left, '<'))
+            .build()
+            .on_click({
+                let nav = app.nav.clone();
+                move || {
+                    nav.back();
+                }
+            }),
+    )
 }
 
-/// A small ghost button showing a glyph and a label.
-fn icon_text_button(glyph: &str, text: &str) -> View {
-    button(format!("{glyph}  {text}"))
-        .variant(ButtonVariant::Ghost)
-        .build()
-}
-
-/// A full-width row with a leading title and an optional trailing action label.
-fn list_row(title: &str, action: &str) -> View {
+/// An interactive row with a leading title, optional trailing action label,
+/// and chevron indicator.
+fn list_row(title: &str, action: &str, selected: bool, on_click: impl Fn() + 'static) -> View {
     let mut children = vec![label(title).build(), spacer().build()];
     if !action.is_empty() {
         children.push(secondary(action).build());
     }
+    children.push(
+        icon(WidgetIcons::pick_or(|i| i.chevron_right, '>'))
+            .size(14.0)
+            .color(colors().text_tertiary)
+            .build(),
+    );
 
-    View::new()
+    let row = View::new()
         .style(
             Style::new()
                 .row()
                 .align(AlignItems::Center)
                 .width_percent(100.0)
                 .gap(Space::Sm)
-                .padding_left(Space::Md)
-                .padding_right(Space::Md)
-                .height(48.0)
-                .background(colors().surface)
-                .corner_radius(Radius::Md),
+                .min_height(44.0),
         )
-        .children(children)
+        .children(children);
+
+    interactive_surface(row)
+        .label(title)
+        .selected(selected)
+        .padding_vh(Space::Sm, Space::Md)
+        .corner_radius(Radius::Md)
+        .background(colors().surface)
+        .on_click(on_click)
+        .build()
 }
 
 /// A surface card wrapping content with padding and the theme's corner shape.

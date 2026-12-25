@@ -415,8 +415,9 @@ where
 
     /// Builds the list View.
     pub fn build(self) -> View {
-        let colors = self
-            .colors
+        let explicit_colors = self.colors;
+        let colors = explicit_colors
+            .clone()
             .unwrap_or_else(|| ListThemeColors::from_theme(&*ThemeContext::current_theme()));
         let key = self.key.unwrap_or_else(|| {
             crate::widgets::claim_scoped_key(&format!("list-{:?}", self.state.selection.id()), None)
@@ -426,16 +427,19 @@ where
         let items = self.items;
         let total_items = items.len();
         let render = self.render;
-        let striped = self.striped.unwrap_or(colors.striped);
+        let explicit_striped = self.striped;
         let on_activate = self.on_activate;
         let selection = state.selection.clone();
 
         let row = {
-            let colors = colors.clone();
             let selection = selection.clone();
             let items = Rc::clone(&items);
             let on_activate = on_activate.clone();
             move |index: usize, item: &ListItem<T>| -> View {
+                let colors = explicit_colors.clone().unwrap_or_else(|| {
+                    ListThemeColors::from_theme(&*ThemeContext::current_theme())
+                });
+                let striped = explicit_striped.unwrap_or(colors.striped);
                 let is_selected = selection.get().is_selected(item.id);
                 let content = {
                     let _ink_guard = is_selected.then(|| {

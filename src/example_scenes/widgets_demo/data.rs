@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use lumina::{Color, Modifier, Overflow, Radius, Style, View};
+use lumina::{Modifier, Overflow, Radius, Style, View};
 
 use super::chrome::{actions, cell, colors, note, specimen, specimens};
 use super::{WidgetsDemoState, sample_tree};
@@ -311,12 +311,14 @@ fn table_specimen(state: &WidgetsDemoState) -> View {
         });
     }
 
+    let theme = crate::theme::ThemeContext::current_theme();
     let text = colors.text;
+    let (_, selected_text) = theme.list().resolved_selection(theme.colors());
     let mut builder = table(&columns, &rows, move |row: &Vec<String>, col, selected| {
         View::new()
             .text(&row[col])
             .text_tier(TextTier::Body)
-            .text_color(if selected { Color::WHITE } else { text })
+            .text_color(if selected { selected_text } else { text })
     })
     .selection(&state.table_selection)
     .scroll(&state.table_scroll)

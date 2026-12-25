@@ -771,6 +771,21 @@ impl ActionRegistry {
             .and_then(|b| b.current_shortcut.clone())
     }
 
+    /// Returns the platform-formatted shortcut label for `id` (e.g., `"⌘D"` on
+    /// macOS or `"Ctrl+D"` on Windows/Linux), or `None` if unbound/unknown.
+    pub fn shortcut_display(&self, id: ActionId) -> Option<String> {
+        self.shortcut(id).map(|s| s.display())
+    }
+
+    /// Formats `label` with `id`'s active shortcut in parentheses (`"{label}
+    /// ({shortcut})"`), or returns `label` alone when `id` is unbound.
+    pub fn tooltip_with_shortcut(&self, label: &str, id: ActionId) -> String {
+        match self.shortcut_display(id) {
+            Some(sc) => format!("{label} ({sc})"),
+            None => label.to_string(),
+        }
+    }
+
     /// Updates the active shortcut for `id` (`None` unbinds it). Returns `true`
     /// if `id` was registered and changed.
     pub fn set_shortcut(&self, id: ActionId, shortcut: Option<Shortcut>) -> bool {
@@ -3778,6 +3793,25 @@ pub(crate) fn drain_commands(
     true
 }
 
+fn is_command_key_chord(key: Key, ctrl: bool, cmd: bool) -> bool {
+    ctrl || cmd
+        || matches!(
+            key,
+            Key::F1
+                | Key::F2
+                | Key::F3
+                | Key::F4
+                | Key::F5
+                | Key::F6
+                | Key::F7
+                | Key::F8
+                | Key::F9
+                | Key::F10
+                | Key::F11
+                | Key::F12
+        )
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn dispatch_app_key_core(
     key_event_fns: &mut [Box<dyn FnMut(Key, bool, Modifiers)>],
@@ -3854,7 +3888,7 @@ pub(crate) fn dispatch_app_key_core(
         return;
     }
 
-    if ime_focused {
+    if ime_focused && !is_command_key_chord(key, ctrl, cmd) {
         return;
     }
 
@@ -6668,5 +6702,249 @@ mod tests {
             builder.renderer_config.blend_space,
             lumina::BlendSpace::Linear
         );
+    }
+
+    #[test]
+    fn action_registry_shortcut_display_and_tooltip_helpers() {
+        let reg = ActionRegistry::new();
+        let toggle = ActionId("view.toggle_theme");
+        let unbound = ActionId("view.unbound");
+
+        reg.register(
+            ActionSpec::new(toggle, "Toggle Theme")
+                .category("View")
+                .default_shortcut(Shortcut::new(lumina::Modifier::Primary, Key::D)),
+        );
+        reg.register(ActionSpec::new(unbound, "Unbound Action").category("View"));
+
+        let expected_sc = Shortcut::new(lumina::Modifier::Primary, Key::D).display();
+        assert_eq!(
+            reg.shortcut_display(toggle).as_deref(),
+            Some(expected_sc.as_str())
+        );
+        assert_eq!(
+            reg.tooltip_with_shortcut("Toggle Theme", toggle),
+            format!("Toggle Theme ({expected_sc})")
+        );
+        assert_eq!(reg.shortcut_display(unbound), None);
+        assert_eq!(
+            reg.tooltip_with_shortcut("Unbound Action", unbound),
+            "Unbound Action"
+        );
+        assert_eq!(
+            reg.tooltip_with_shortcut("Missing", ActionId("missing")),
+            "Missing"
+        );
+    }
+
+    #[test]
+    fn dispatch_app_key_core_bubbles_command_chords_from_text_and_number_inputs() {
+        use crate::widgets::{NumberInputState, TextFieldState, number_input, text_input};
+        use lumina::{InteractionContext, KeyEvent, Modifiers, Style};
+
+        let text_state = TextFieldState::new("hello");
+        let num_state = NumberInputState::new(42.0);
+        let root = View::new()
+            .style(Style::new().column().width(320.0).height(160.0))
+            .children(vec![
+                text_input(&text_state).key("ti").build(),
+                number_input(&num_state).key("ni").build(),
+            ]);
+
+        let mut tree = ViewTree::new(root).expect("tree");
+        let mut interaction = InteractionContext::new();
+        tree.compute_layout(320.0, 160.0).expect("layout");
+
+        let actions = ActionRegistry::new();
+        let cmd_d_action = ActionId("test.cmd_d");
+        actions.register(
+            ActionSpec::new(cmd_d_action, "Toggle Theme")
+                .category("View")
+                .default_shortcut(Shortcut::new(lumina::Modifier::Primary, Key::D)),
+        );
+
+        let cmd_d_count = Rc::new(Cell::new(0u32));
+        let f5_count = Rc::new(Cell::new(0u32));
+        let plain_d_count = Rc::new(Cell::new(0u32));
+        let cmd_a_count = Rc::new(Cell::new(0u32));
+
+        let mut shortcuts = vec![
+            ShortcutEntry {
+                action_id: Some(cmd_d_action),
+                shortcut: Shortcut::new(lumina::Modifier::Primary, Key::D),
+                name: "Toggle Theme".into(),
+                handler: Box::new({
+                    let c = Rc::clone(&cmd_d_count);
+                    move || c.set(c.get() + 1)
+                }),
+                global: false,
+            },
+            ShortcutEntry {
+                action_id: None,
+                shortcut: Shortcut::key_only(Key::F5),
+                name: "Refresh".into(),
+                handler: Box::new({
+                    let c = Rc::clone(&f5_count);
+                    move || c.set(c.get() + 1)
+                }),
+                global: false,
+            },
+            ShortcutEntry {
+                action_id: None,
+                shortcut: Shortcut::key_only(Key::D),
+                name: "Plain D".into(),
+                handler: Box::new({
+                    let c = Rc::clone(&plain_d_count);
+                    move || c.set(c.get() + 1)
+                }),
+                global: false,
+            },
+            ShortcutEntry {
+                action_id: None,
+                shortcut: Shortcut::new(lumina::Modifier::Primary, Key::A),
+                name: "App Select All".into(),
+                handler: Box::new({
+                    let c = Rc::clone(&cmd_a_count);
+                    move || c.set(c.get() + 1)
+                }),
+                global: false,
+            },
+        ];
+
+        let primary_mods = if lumina::platform::mac_keyboard_conventions() {
+            Modifiers {
+                meta: true,
+                ..Default::default()
+            }
+        } else {
+            Modifiers {
+                ctrl: true,
+                ..Default::default()
+            }
+        };
+
+        for focus_key in ["ti", "ni"] {
+            interaction.set_focused(Some(std::borrow::Cow::Borrowed(focus_key)));
+            assert!(
+                tree.focused_view_wants_ime(&interaction),
+                "{focus_key} must want IME"
+            );
+
+            // 1. Plain key while typing is suppressed (not a command chord).
+            let consumed_plain = tree.handle_key_event(
+                &mut interaction,
+                KeyEvent::Down {
+                    key: Key::D,
+                    modifiers: Modifiers::default(),
+                },
+            );
+            dispatch_app_key_core(
+                &mut [],
+                &mut [],
+                &mut shortcuts,
+                &actions,
+                #[cfg(feature = "overlays")]
+                &[],
+                Some(&mut tree),
+                Some(&interaction),
+                Key::D,
+                true,
+                Modifiers::default(),
+                consumed_plain,
+            );
+            assert_eq!(
+                plain_d_count.get(),
+                0,
+                "plain D must stay suppressed in {focus_key}"
+            );
+
+            // 2. Unhandled Cmd/Ctrl+D bubbles to app shortcuts.
+            let consumed_cmd_d = tree.handle_key_event(
+                &mut interaction,
+                KeyEvent::Down {
+                    key: Key::D,
+                    modifiers: primary_mods,
+                },
+            );
+            assert!(
+                !consumed_cmd_d,
+                "{focus_key} must propagate unhandled Primary+D"
+            );
+            let before_d = cmd_d_count.get();
+            dispatch_app_key_core(
+                &mut [],
+                &mut [],
+                &mut shortcuts,
+                &actions,
+                #[cfg(feature = "overlays")]
+                &[],
+                Some(&mut tree),
+                Some(&interaction),
+                Key::D,
+                true,
+                primary_mods,
+                consumed_cmd_d,
+            );
+            assert_eq!(
+                cmd_d_count.get(),
+                before_d + 1,
+                "Primary+D must bubble from {focus_key} to ActionRegistry shortcut"
+            );
+
+            // 3. F5 function-key chord bubbles from IME-focused field.
+            let consumed_f5 = tree.handle_key_event(
+                &mut interaction,
+                KeyEvent::Down {
+                    key: Key::F5,
+                    modifiers: Modifiers::default(),
+                },
+            );
+            assert!(!consumed_f5);
+            let before_f5 = f5_count.get();
+            dispatch_app_key_core(
+                &mut [],
+                &mut [],
+                &mut shortcuts,
+                &actions,
+                #[cfg(feature = "overlays")]
+                &[],
+                Some(&mut tree),
+                Some(&interaction),
+                Key::F5,
+                true,
+                Modifiers::default(),
+                consumed_f5,
+            );
+            assert_eq!(f5_count.get(), before_f5 + 1);
+
+            // 4. Primary+A is consumed by the field and does NOT fire app shortcut.
+            let consumed_cmd_a = tree.handle_key_event(
+                &mut interaction,
+                KeyEvent::Down {
+                    key: Key::A,
+                    modifiers: primary_mods,
+                },
+            );
+            assert!(consumed_cmd_a, "{focus_key} must consume Primary+A");
+            dispatch_app_key_core(
+                &mut [],
+                &mut [],
+                &mut shortcuts,
+                &actions,
+                #[cfg(feature = "overlays")]
+                &[],
+                Some(&mut tree),
+                Some(&interaction),
+                Key::A,
+                true,
+                primary_mods,
+                consumed_cmd_a,
+            );
+            assert_eq!(
+                cmd_a_count.get(),
+                0,
+                "consumed Primary+A must not bubble from {focus_key}"
+            );
+        }
     }
 }

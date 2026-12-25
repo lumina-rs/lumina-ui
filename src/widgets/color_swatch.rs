@@ -231,8 +231,9 @@ impl ColorSwatch {
         let translucent = self.show_alpha && current.alpha() < 1.0 - 0.002;
         let mut well = View::new().style(well_style);
         if translucent {
+            let inner_size = (size - 2.0).max(0.0);
             well = well.children(vec![
-                build_checkerboard(size, size, CHECKER_SIZE),
+                build_checkerboard(inner_size, inner_size, CHECKER_SIZE),
                 View::new().style(
                     Style::new()
                         .position(Position::Absolute)

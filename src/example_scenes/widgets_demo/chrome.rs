@@ -2,8 +2,7 @@
 //! grid, the section drawer, and the specimen card every widget sits in.
 
 use lumina::{
-    AlignItems, Color, JustifyContent, Key, Modifier, Radius, Role, Shortcut, Style, StyleOverride,
-    Transition, View,
+    AlignItems, Color, JustifyContent, Key, Modifier, Radius, Shortcut, Style, StyleOverride, View,
 };
 
 use super::{Route, SECTIONS, WidgetsDemoState, route_title, section_body};
@@ -11,7 +10,8 @@ use crate::example_scenes::themes::{GLASS_DARK_THEME_INDEX, GLASS_THEME_INDEX, T
 use crate::layout::{divider, hstack, label, responsive_grid, spacer, vstack};
 use crate::theme::{Space, SpacingScale, ThemeColors, ThemeContext};
 use crate::widgets::{
-    Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button, panel, select,
+    Badge, BadgeVariant, ButtonVariant, IconSource, badge, button, icon, icon_button,
+    interactive_surface, panel, select,
 };
 use crate::{WidgetIcons, page, safe_area_insets};
 
@@ -164,7 +164,7 @@ fn theme_picker(state: &WidgetsDemoState) -> View {
             move |idx, _| state.set_theme(idx)
         })
         .build()
-        .with_style(|s| s.width(140.0))
+        .with_style(|s| s.width(176.0))
 }
 
 /// Opens the section drawer. Shown at the navigation root, where there is
@@ -276,24 +276,29 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
             .build(),
     ])
     .gap(Space::Sm)
-    .build();
+    .build()
+    .with_style(|s| s.width_percent(100.0).flex_grow(1.0));
 
     // A flat surface tile, not a `panel()`: these ten sit at the base layer,
     // where depth belongs to the surface tier. (It is also what keeps the
     // index inside the compositor's backdrop-region budget — on the themes
     // whose panels blur, ten blurred cards is ten regions.)
-    View::new()
-        .style(
-            Style::new()
-                .column()
-                .width_percent(100.0)
+    interactive_surface(content)
+        .label(meta.title)
+        .padding(Space::Lg)
+        .corner_radius(Radius::Lg)
+        .background(colors.surface)
+        .border(1.0, colors.border)
+        .on_click({
+            let nav = state.nav.clone();
+            move || nav.push(Route::Section(index))
+        })
+        .build()
+        .with_style(|s| {
+            s.width_percent(100.0)
                 .height_percent(100.0)
-                .padding(Space::Lg)
-                .background(colors.surface)
-                .corner_radius(Radius::Lg)
-                .border(1.0, colors.border),
-        )
-        .child(content)
+                .min_height(196.0)
+        })
         // A card is a large click target with no chrome of its own; the lift
         // is what says it is pressable.
         .hover_style(
@@ -301,13 +306,6 @@ fn index_card(state: &WidgetsDemoState, index: usize) -> View {
                 .background(colors.surface_elevated)
                 .translation(0.0, -2.0),
         )
-        .transition(Transition::SNAPPY)
-        .role(Role::Button)
-        .label(meta.title)
-        .on_click({
-            let nav = state.nav.clone();
-            move || nav.push(Route::Section(index))
-        })
 }
 
 /// Previous / next section, replacing the top of the stack so paging sideways
@@ -317,25 +315,25 @@ fn pager(state: &WidgetsDemoState, index: usize) -> View {
     let previous = if index == 0 { last } else { index - 1 };
     let next = if index == last { 0 } else { index + 1 };
 
-    let step = |target: usize, text: String| {
-        button(text)
-            .variant(ButtonVariant::Ghost)
-            .build()
-            .on_click({
-                let nav = state.nav.clone();
-                move || nav.replace_top(Route::Section(target))
-            })
-    };
+    let prev_btn = button(route_title(&Route::Section(previous)))
+        .variant(ButtonVariant::Ghost)
+        .icon(widget_icon(|i| i.chevron_left, '<'))
+        .build()
+        .on_click({
+            let nav = state.nav.clone();
+            move || nav.replace_top(Route::Section(previous))
+        });
 
-    hstack([
-        step(
-            previous,
-            format!("‹  {}", route_title(&Route::Section(previous))),
-        ),
-        spacer().build(),
-        step(next, format!("{}  ›", route_title(&Route::Section(next)))),
-    ])
-    .build()
+    let next_btn = button(format!("Next: {}", route_title(&Route::Section(next))))
+        .variant(ButtonVariant::Ghost)
+        .icon(widget_icon(|i| i.chevron_right, '>'))
+        .build()
+        .on_click({
+            let nav = state.nav.clone();
+            move || nav.replace_top(Route::Section(next))
+        });
+
+    hstack([prev_btn, spacer().build(), next_btn]).build()
 }
 
 // =============================================================================
@@ -383,13 +381,7 @@ fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
         return View::new();
     };
 
-    let background = if current {
-        colors.selection
-    } else {
-        Color::TRANSPARENT
-    };
-
-    hstack([
+    let row = hstack([
         icon(section_icon(index))
             .size(16.0)
             .color(if current {
@@ -400,28 +392,24 @@ fn drawer_row(state: &WidgetsDemoState, index: usize, current: bool) -> View {
             .build(),
         label(meta.title).body().build(),
     ])
-    .build()
-    .with_style(move |s| {
-        s.padding(Space::Md)
-            .background(background)
-            .corner_radius(Radius::Md)
-    })
-    .hover_style(StyleOverride::new().background(colors.hover_on(if current {
-        colors.selection
-    } else {
-        colors.surface
-    })))
-    .role(Role::Button)
-    .label(meta.title)
-    .on_click({
-        let nav = state.nav.clone();
-        let open = state.menu_open.clone();
-        move || {
-            open.set(false);
-            nav.pop_to_root();
-            nav.push(Route::Section(index));
-        }
-    })
+    .gap(Space::Sm)
+    .build();
+
+    interactive_surface(row)
+        .label(meta.title)
+        .selected(current)
+        .padding(Space::Md)
+        .corner_radius(Radius::Md)
+        .on_click({
+            let nav = state.nav.clone();
+            let open = state.menu_open.clone();
+            move || {
+                open.set(false);
+                nav.pop_to_root();
+                nav.push(Route::Section(index));
+            }
+        })
+        .build()
 }
 
 // =============================================================================

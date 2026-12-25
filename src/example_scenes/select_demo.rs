@@ -1,6 +1,6 @@
 //! Scene function for `examples/select_demo.rs`.
 
-use lumina::{Signal, Style, View};
+use lumina::{Key, Modifier, Shortcut, Signal, View};
 
 use crate::icons::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
@@ -8,7 +8,7 @@ use crate::theme::{
     FrostedTheme, ListTheme, ObsidianTheme, RadiusScale, SelectTheme, Space, SpacingScale, Theme,
     ThemeColors, ThemeTiming,
 };
-use crate::widgets::{ButtonVariant, button, select, slider};
+use crate::widgets::{ButtonVariant, button, scroll_view, select, slider};
 
 // =============================================================================
 // Theme wrapper
@@ -337,7 +337,7 @@ pub fn scene(
         ])
         .build(),
         label(format!(
-            "menu_corner_radius: {:.1}  menu_border_width: {:.1}  item_radius: {:.1}  highlight_inset: {:.1}",
+            "Menu radius: {:.1} px  ·  Border: {:.1} px  ·  Item radius: {:.1} px  ·  Inset: {:.1} px",
             mr_val, mb_val, ir_val, hi_val
         ))
         .caption()
@@ -346,15 +346,20 @@ pub fn scene(
     .gap(Space::Lg)
     .build();
 
-    let footer = label("\u{2318}D: Theme  |  Q / Esc: Quit").caption().into();
+    let theme_key = Shortcut::new(Modifier::Primary, Key::D).display();
+    let footer = label(format!("{theme_key}: Toggle theme  ·  Q / Esc: Quit"))
+        .caption()
+        .into();
 
     // Main layout
     let content = vstack([header, select_section, controls, spacer().into(), footer])
         .gap(Space::Xl)
+        .padding(Space::Xxl)
         .build()
-        .with_style(|s| s.flex_grow(1.0));
+        .with_style(|s| s.width_percent(100.0));
 
-    View::new()
-        .style(Style::new().column().padding(Space::Xxl))
-        .children(vec![content])
+    scroll_view(content)
+        .key_prefix("select-demo")
+        .theme(&demo)
+        .build()
 }

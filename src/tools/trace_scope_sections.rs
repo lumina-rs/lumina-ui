@@ -232,7 +232,7 @@ pub(super) fn build_flamegraph_pane(
 
     let filter_box = text_input(&state.span_filter)
         .key("ts_fg_filter")
-        .placeholder("Filter spans or >1ms…")
+        .placeholder("Filter spans…")
         .build()
         .with_style(|s| s.width(150.0).flex_shrink(0.0));
 

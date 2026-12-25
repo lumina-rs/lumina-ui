@@ -17,14 +17,14 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use lumina::{
-    Color, ContentFit, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius, Signal, Space,
-    Style, View,
+    Color, ContentFit, EventResult, Key, KeyEvent, Overflow, PointerEvent, Radius, Space, Style,
+    View,
 };
 
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::overlay::{Alignment, Popover};
 use crate::theme::{TextTier, ThemeContext};
-use crate::widgets::{ButtonVariant, HandleVisibility, button, rotatable, select};
+use crate::widgets::{ButtonVariant, HandleVisibility, button, rotatable};
 
 use super::backdrop::backdrop_view;
 use super::state::{
@@ -187,39 +187,36 @@ fn canvas_chrome(state: &WorkshopState) -> View {
         .iter()
         .position(|(_, p)| std::mem::discriminant(p) == std::mem::discriminant(&current_backdrop));
     let backdrop_labels: Vec<&str> = BACKDROP_OPTIONS.iter().map(|(l, _)| *l).collect();
+    let backdrop_sel = state.canvas_store.select("backdrop", backdrop_idx);
     let backdrop = state.backdrop.clone();
     // An image backdrop has no option entry (there is no default image),
     // so the discriminant lookup finds none; the placeholder names it.
-    let backdrop_select = select(
-        &backdrop_labels,
-        &Signal::new(backdrop_idx),
-        &state.backdrop_select_open,
-    )
-    .placeholder("Image")
-    .on_change(move |idx, _label| {
-        let pattern = BACKDROP_OPTIONS[idx].1.clone();
-        if backdrop.get_untracked() != pattern {
-            backdrop.set(pattern);
-        }
-    })
-    .build();
+    let backdrop_select = crate::widgets::select_with_state(&backdrop_labels, &backdrop_sel)
+        .placeholder("Image")
+        .on_change(move |idx, _label| {
+            let pattern = BACKDROP_OPTIONS[idx].1.clone();
+            if backdrop.get_untracked() != pattern {
+                backdrop.set(pattern);
+            }
+        })
+        .build()
+        .with_style(|s| s.width(148.0).min_width(0.0));
 
     let current_zoom = state.zoom.get();
     let zoom_idx = ZOOM_OPTIONS.iter().position(|(_, z)| *z == current_zoom);
     let zoom_labels: Vec<&str> = ZOOM_OPTIONS.iter().map(|(l, _)| *l).collect();
+    let zoom_sel = state.canvas_store.select("zoom", zoom_idx);
     let zoom = state.zoom.clone();
-    let zoom_select = select(
-        &zoom_labels,
-        &Signal::new(zoom_idx),
-        &state.zoom_select_open,
-    )
-    .on_change(move |idx, _label| {
-        zoom.set(ZOOM_OPTIONS[idx].1);
-    })
-    .build();
+    let zoom_select = crate::widgets::select_with_state(&zoom_labels, &zoom_sel)
+        .on_change(move |idx, _label| {
+            zoom.set(ZOOM_OPTIONS[idx].1);
+        })
+        .build()
+        .with_style(|s| s.width(96.0).min_width(0.0));
 
     // Caption+select pairs are tight (sm); the two pairs separate with a
-    // wider gap (lg) so each caption reads as belonging to its own control.
+    // medium gap (md) so Backdrop, Zoom, Image…, and ? Shortcuts fit inside
+    // the left pane without clipping.
     let pair = |caption: &str, control: View| {
         View::new()
             .style(Style::new().row().center().gap(Space::Sm))
@@ -232,10 +229,11 @@ fn canvas_chrome(state: &WorkshopState) -> View {
             Style::new()
                 .absolute()
                 .left(spacing.md)
+                .right(spacing.md)
                 .bottom(spacing.md)
                 .row()
                 .center()
-                .gap(Space::Lg),
+                .gap(Space::Md),
         )
         .child(pair("Backdrop", backdrop_select))
         .child(pair("Zoom", zoom_select));
@@ -255,7 +253,7 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
 
     Popover::new(&state.shortcuts_open)
         .key("workshop-shortcuts-popover")
-        .placement(Alignment::TopStart)
+        .placement(Alignment::TopEnd)
         .trigger(trigger)
         .content(|| {
             let theme = ThemeContext::current_theme();
@@ -281,18 +279,23 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
             } else {
                 "Alt+drag · ← → · 0"
             };
+            let dup_hint = lumina::Shortcut::new(lumina::Modifier::Shift, lumina::Key::D).display();
+            let theme_hint =
+                lumina::Shortcut::new(lumina::Modifier::Primary, lumina::Key::D).display();
+            let quit_hint = lumina::Shortcut::quit().display();
             vstack([
                 label("Shortcuts")
                     .tier(TextTier::Callout)
                     .color(colors.text)
                     .build(),
-                row("Shift+D", "Duplicate element"),
+                row(&dup_hint, "Duplicate element"),
                 row("Delete / Backspace", "Delete element"),
-                row("[ / ]", "Send down / bring up z-order"),
+                row("[ / ]", "Move layer back / forward"),
                 row(rotate_hint, "Rotate / reset angle"),
                 row("Drop image file", "Use as backdrop"),
                 row("Esc", "Close popover / deselect"),
-                row("Cmd/Ctrl+Q", "Quit"),
+                row(&theme_hint, "Toggle Light / Dark theme"),
+                row(&quit_hint, "Quit"),
             ])
             .gap(Space::Xs)
             .build()

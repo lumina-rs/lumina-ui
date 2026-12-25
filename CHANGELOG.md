@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`TextInput` layout & validation builders (`TextInput::{width, min_width, invalid}`):** added `.width(impl Into<Dimension>)`, `.min_width(f32)` (keeping `.width_percent(100.0)` default), and `.invalid(bool)` builders for explicit error-state rendering and flex-row width control.
+- **`ActionRegistry` shortcut display helpers (`ActionRegistry::{shortcut_display, tooltip_with_shortcut}`):** added `shortcut_display(id) -> Option<String>` and `tooltip_with_shortcut(label, id) -> String` to format platform-aware hints directly from bound actions.
+
+### Changed
+- **Example consolidation & polish (`Cargo.toml`, `examples/`, `src/example_scenes/`, `tests/example_smoke_tests.rs`):**
+  - Retired 12 micro-repro / test-only examples (`component_clock`, `component_os_shell` example binary — retaining `src/example_scenes/component_os_shell.rs` for `benches/component_os_shell.rs` — `list_demo`, `list_activate_demo`, `list_view_fill_demo`, `scroll_demo`, `horizontal_scroll_demo`, `scroll_quads_demo`, `scroll_story`, `resize_ruler`, `interactive_viewport_demo`, `page_container_demo`) with behavioral invariants migrated to `tests/widget_tree/` and `tests/integration/`.
+  - Folded `responsive_demo` into `examples/form_layout_demo.rs` and `number_input_demo` into `src/example_scenes/widgets_demo/controls.rs`.
+  - Upgraded retained flagship demos (`glass_workshop` `StateStore` scoping & `.shortcut(Escape, ...)` overlay dismissal, `effects_showcase` pointer navigation + `.max_backdrop_regions(16)`, `theme_verification` scrollable layout + `TextInput::min_width(120.0)`, `i18n_demo` full 8-locale FTL coverage, `code_editor_demo` Prev/Next/Cmd+F find + clean status, `navigation_demo` / `composition_demo` / `list_detail_demo` / `transparent_hud_demo` / `widgets_demo` / `shared_transition_demo` / `tree_demo` / `virtual_list_demo` / `toast_demo` / `markdown_demo` / `trace_scope_demo` / `select_demo` / `overlay_demo` / `drag_demo` / `form_demo` / `form_demo_android` / `form_demo_ios`).
+
+### Fixed
+- **Root-layer widget, theme, overlay, and shortcut bubbling fixes:**
+  - `VirtualList`, `TreeView`, and `ListView`: tracked `ThemeContext::current_theme()` inside `VirtualList` `component()` and deferred theme color/icon resolution into row closures so Light/Dark switches repaint rows immediately.
+  - `TextInput`, `NumberInput`, `text_edit_common`: enforced `>= 1.5px` error borders on invalid fields across `Outlined`, `Filled`, and `Underlined` variants (including borderless themes such as `AdwaitaTheme`), and raised disabled `NumberInput` stepper chevron contrast (`colors.text_tertiary`).
+  - `ColorSwatch` & `ColorPicker`: clamped `build_checkerboard` strictly inside the swatch's 1px border (`size - 2.0`, `Overflow::Hidden`).
+  - `DefaultTheme`, `ObsidianTheme`, `FrostedTheme` & `Button` (`ControlShape::Squircle`): gave `Secondary` buttons tonal `secondary_background` (and `1.0px` `secondary_border` on `Default`/`Obsidian`, keeping `Frosted` `secondary_border: None`) and mirrored borders onto `Button`'s squircle `Material` so borders reserve layout width and paint cleanly on GPU.
+  - `SegmentedControl`: defaulted non-`full_width` tracks to `align_self(AlignItems::Start)` so tracks shrink-wrap around segments.
+  - `Popover` & `ListDetail`: clamped anchored popovers within viewport bounds above `SplitView` panes and gave compact `ld-detail` sheets an opaque background.
+  - `src/app.rs` (`is_command_key_chord`): allowed unhandled `Cmd/Ctrl+<key>` and `F1..F12` chords to bubble cleanly when `TextInput`/`NumberInput` hold focus.
+
 ### Fixed
 - **Tooltips activating behind modal scrims & nested overlay tooltip hover (`StandardResolver`, `src/app.rs`, headless runner, `TestHarness`):**
   - Implemented `OverlayResolver::set_hovered_target` on `StandardResolver` so tooltip hover ancestry is scoped to the owning tree (main tree vs. specific overlay layer), suppressing main-tree tooltips whenever a blocking overlay (modal, sheet, drawer, dropdown, context menu, or blocking popover) is active — including immediately on the frame a modal opens under a stationary cursor — and walking `parent_layer.tree` so nested tooltips on multi-child triggers inside modals and popovers activate normally.

@@ -14,20 +14,20 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina::{Key, Modifier, Shortcut, Signal};
-use lumina_ui::layout::{hstack, label, section, spacer, vstack};
+use lumina::{AlignItems, Key, Modifier, Shortcut, Signal};
+use lumina_ui::WidgetIcons;
+use lumina_ui::layout::{hstack, label, page, section, spacer, vstack};
 use lumina_ui::theme::Space;
-use lumina_ui::widgets::{ButtonVariant, button, slider};
+use lumina_ui::widgets::{ButtonVariant, button, panel, slider};
 
 fn main() {
     let click_count = Signal::new(0u32);
     let slider_value = Signal::new(50.0f32);
     let slider_disabled_value = Signal::new(30.0f32);
-    let slider_focused_value = Signal::new(60.0f32);
 
     lumina_ui::app("Lumina UI Demo")
-        .size(800, 600)
-        .min_size(400, 300)
+        .size(680, 480)
+        .min_size(400, 320)
         .global_shortcut(
             Shortcut::key_only(Key::Escape),
             "Quit",
@@ -42,7 +42,6 @@ fn main() {
             let click_count = click_count.clone();
             let slider_value = slider_value.clone();
             let slider_disabled_value = slider_disabled_value.clone();
-            let slider_focused_value = slider_focused_value.clone();
 
             move |_cx| {
                 let is_dark = lumina_ui::preferences().color_scheme.is_dark();
@@ -81,9 +80,10 @@ fn main() {
                     });
 
                 // Theme toggle
-                let theme_label = if is_dark { "Light Mode" } else { "Dark Mode" };
+                let theme_label = if is_dark { "Light" } else { "Dark" };
                 let theme_btn = button(theme_label)
-                    .variant(ButtonVariant::Ghost)
+                    .variant(ButtonVariant::Secondary)
+                    .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
                     .build()
                     .on_click(lumina_ui::toggle_color_scheme);
 
@@ -95,7 +95,8 @@ fn main() {
                     spacer().into(),
                     theme_btn,
                 ])
-                .gap(Space::Lg)
+                .gap(Space::Md)
+                .align(AlignItems::Center)
                 .build();
 
                 // Sliders section
@@ -123,42 +124,25 @@ fn main() {
                 .gap(Space::Lg)
                 .build();
 
-                let focused_row = hstack([
-                    label("Focused:").caption().build(),
-                    slider(&slider_focused_value)
-                        .key("slider-focused")
-                        .range(0.0, 100.0)
-                        .focused(true)
-                        .build(),
-                ])
-                .gap(Space::Lg)
-                .build();
+                let sliders_section = vstack([slider_heading, slider_row, disabled_row])
+                    .gap(Space::Md)
+                    .build();
 
-                let sliders_section =
-                    vstack([slider_heading, slider_row, disabled_row, focused_row]).build();
-
-                // Click counter
+                let theme_key = Shortcut::new(Modifier::Primary, Key::D).display();
                 let counter = label(format!("Clicks: {}", click_count.get()))
                     .heading()
                     .build();
-
-                // Instructions
-                let instructions = label("\u{2318}D: Toggle dark mode  \u{2022}  Esc: Quit")
+                let instructions = label(format!("{theme_key}: Toggle dark mode  ·  Esc: Quit"))
                     .caption()
                     .build();
 
-                vstack([
-                    title,
-                    buttons,
-                    spacer().min(8.0).into(),
-                    sliders_section,
-                    spacer().min(8.0).into(),
-                    counter,
-                    spacer().into(),
-                    instructions,
-                ])
-                .padding(Space::Xxl)
-                .build()
+                let card = panel().padding(Space::Xl).build(vec![
+                    vstack([title, buttons, sliders_section, counter, instructions])
+                        .gap(Space::Lg)
+                        .build(),
+                ]);
+
+                page(card).max_width(640.0).build()
             }
         })
         .run()

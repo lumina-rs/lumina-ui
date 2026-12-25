@@ -30,8 +30,8 @@ fn main() {
     let highlight_inset = Signal::new(0.0f32);
 
     lumina_ui::app("Select Theme Playground")
-        .size(700, 500)
-        .min_size(500, 400)
+        .size(700, 580)
+        .min_size(500, 440)
         .shortcut(
             Shortcut::key_only(Key::Escape),
             "Quit",

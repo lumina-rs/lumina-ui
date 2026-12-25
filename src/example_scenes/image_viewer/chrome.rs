@@ -6,7 +6,7 @@ use crate::WidgetIcons;
 use crate::example_scenes::themes::THEME_NAMES;
 use crate::layout::{Divider, label, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
-use crate::widgets::{IconSource, ToolbarItem, ToolbarPriority, menu_item, toolbar};
+use crate::widgets::{IconSource, ToolbarItem, ToolbarPriority, menu_item, scroll_view, toolbar};
 
 use super::library;
 use super::navigator;
@@ -346,16 +346,20 @@ pub fn info_panel(state: &ViewerState, described: Option<&Photo>, open: Option<&
     };
 
     sections.push(body);
-    vstack(sections)
-        .gap(Space::Lg)
-        .build()
+    let content = scroll_view(vstack(sections).gap(Space::Lg).padding(Space::Lg).build())
+        .key_prefix("info-panel")
+        .build();
+
+    lumina::View::new()
         .with_style(move |s| {
-            s.width(PANEL_WIDTH)
+            s.column()
+                .width(PANEL_WIDTH)
+                .height_percent(100.0)
                 .flex_shrink(0.0)
-                .padding(Space::Lg)
                 .background(colors.surface)
                 .border_left(1.0, colors.divider)
         })
+        .child(content)
         .key("info-panel")
         .role(Role::Group)
         .label("Photograph information")

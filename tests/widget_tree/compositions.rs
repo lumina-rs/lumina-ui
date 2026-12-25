@@ -752,3 +752,79 @@ fn status_bar_preserves_caller_color_override() {
     assert_eq!(text_color(tree, "UTF-8"), expected_default);
     assert_eq!(text_color(tree, "Warn"), accent_red);
 }
+
+#[test]
+fn list_detail_compact_detail_pane_has_opaque_background() {
+    use lumina::{Signal, View};
+    use lumina_ui::layout::list_detail;
+    use lumina_ui::theme::ThemeContext;
+
+    let selection = Signal::new(Some(1_u64));
+    let _vp = crate::common::ViewportGuard::set(360.0, 640.0);
+    let view = list_detail(&selection, View::new().text("List"), |_id| {
+        View::new().text("Detail")
+    })
+    .build();
+
+    let mut harness = tree_harness(360, 640);
+    let tree = harness.view_to_tree(view).expect("layout");
+    let detail_pane = keyed(&tree, "ld-detail");
+    let expected_bg = ThemeContext::current_theme().colors().background;
+    assert_eq!(
+        style(&tree, detail_pane).background,
+        expected_bg,
+        "compact detail wrapper must carry opaque theme background"
+    );
+    assert_eq!(style(&tree, detail_pane).background.alpha(), 1.0);
+}
+
+/// Migrated from `examples/page_container_demo.rs`: `page(card).max_width(720.0)`
+/// caps and centers content on wide viewports and fills available width on narrow ones.
+#[test]
+fn page_container_caps_and_centers_wide_and_fills_narrow() {
+    use lumina_ui::layout::{label, page, section, vstack};
+    use lumina_ui::theme::Space;
+    use lumina_ui::widgets::panel;
+
+    let make_page = || {
+        let card = panel()
+            .build(vec![
+                vstack([
+                    section("Readable measure").build(),
+                    label("Page body text").build(),
+                ])
+                .gap(Space::Sm)
+                .build(),
+            ])
+            .key("page-card");
+        page(card).max_width(720.0).build()
+    };
+
+    let mut wide_harness = tree_harness(1200, 640);
+    let wide_tree = wide_harness.view_to_tree(make_page()).expect("wide layout");
+    let wide_card = bounds(&wide_tree, keyed(&wide_tree, "page-card"));
+    let pad_lg = lumina_ui::theme::ThemeContext::current_theme().spacing().lg;
+    let expected_wide = 720.0 - 2.0 * pad_lg;
+    assert!(
+        (wide_card.width - expected_wide).abs() <= 1.0,
+        "wide viewport should cap card at 720px minus page padding ({expected_wide}), got {}",
+        wide_card.width
+    );
+    let left_margin = wide_card.x;
+    let right_margin = 1200.0 - (wide_card.x + wide_card.width);
+    assert!(
+        (left_margin - right_margin).abs() <= 1.0 && left_margin > 100.0,
+        "wide viewport should center card (margins L={left_margin}, R={right_margin})"
+    );
+
+    let mut narrow_harness = tree_harness(420, 640);
+    let narrow_tree = narrow_harness
+        .view_to_tree(make_page())
+        .expect("narrow layout");
+    let narrow_card = bounds(&narrow_tree, keyed(&narrow_tree, "page-card"));
+    assert!(
+        narrow_card.width < 420.0 && narrow_card.width > 340.0,
+        "narrow viewport should fill available measure inside page padding, got {}",
+        narrow_card.width
+    );
+}

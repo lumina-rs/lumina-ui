@@ -17,8 +17,11 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lumina::{Key, Shortcut, Signal};
+use lumina::{AlignItems, Key, Modifier, Shortcut, Signal};
+use lumina_ui::WidgetIcons;
+use lumina_ui::layout::{hstack, spacer};
 use lumina_ui::theme::{Space, ThemeContext};
+use lumina_ui::widgets::{ButtonVariant, button};
 use lumina_ui::{ListItem, RowExtent, VirtualListState, component, label, virtual_list, vstack};
 
 const ROWS: u64 = 100_000;
@@ -52,9 +55,14 @@ fn main() {
     };
 
     lumina_ui::app("Virtual List Demo")
-        .size(520, 640)
-        .min_size(360, 400)
+        .size(620, 660)
+        .min_size(420, 400)
         .shortcut(Shortcut::key_only(Key::Q), "Quit", lumina_ui::request_close)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         .shortcut(Shortcut::key_only(Key::T), "Top", {
             let (state, animated) = (state.clone(), animated.clone());
             move || jump(&state, &animated, 0)
@@ -83,12 +91,54 @@ fn main() {
         })
         .build(move |_cx| {
             let colors = ThemeContext::current_theme().colors().clone();
+            let dark = lumina_ui::preferences().color_scheme.is_dark();
+            let is_animated = animated.get();
 
             let header = label(format!(
-                "{ROWS} rows, every seventh {HEADING_ROW:.0}px, the rest {ROW:.0}px — \
-                 T/B/G jump, S toggles animation, Q quits"
+                "100,000 rows ({HEADING_ROW:.0} px headings, {ROW:.0} px rows)"
             ))
-            .caption()
+            .heading()
+            .build();
+
+            let toolbar = hstack([
+                button("Top")
+                    .variant(ButtonVariant::Secondary)
+                    .build()
+                    .on_click({
+                        let (state, animated) = (state.clone(), animated.clone());
+                        move || jump(&state, &animated, 0)
+                    }),
+                button("Jump 50,000")
+                    .variant(ButtonVariant::Secondary)
+                    .build()
+                    .on_click({
+                        let (state, animated) = (state.clone(), animated.clone());
+                        move || jump(&state, &animated, 50_000)
+                    }),
+                button("Bottom")
+                    .variant(ButtonVariant::Secondary)
+                    .build()
+                    .on_click({
+                        let (state, animated) = (state.clone(), animated.clone());
+                        move || jump(&state, &animated, ROWS as usize - 1)
+                    }),
+                button(if is_animated { "Smooth" } else { "Instant" })
+                    .variant(ButtonVariant::Secondary)
+                    .active(is_animated)
+                    .build()
+                    .on_click({
+                        let animated = animated.clone();
+                        move || animated.update(|a| *a = !*a)
+                    }),
+                spacer().build(),
+                button(if dark { "Light" } else { "Dark" })
+                    .variant(ButtonVariant::Secondary)
+                    .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+                    .build()
+                    .on_click(lumina_ui::toggle_color_scheme),
+            ])
+            .gap(Space::Sm)
+            .align(AlignItems::Center)
             .build();
 
             let stats = component("stats", {
@@ -99,15 +149,16 @@ fn main() {
                 let animated = animated.clone();
                 move || {
                     let _ = stats_tick.get();
+                    let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
                     label(format!(
-                        "full rebuilds: {}   rows built: {}   offset: {:.0}px   jumps: {}",
+                        "Window builds: {} · Rows created: {} · Offset: {:.0} px · {} · {theme_hint}: Theme",
                         rebuilds.get(),
                         rows_built.get(),
                         state.offset(),
                         if animated.get() {
-                            "animated"
+                            "Smooth scroll"
                         } else {
-                            "instant"
+                            "Instant jump"
                         }
                     ))
                     .caption()
@@ -149,8 +200,10 @@ fn main() {
             .build();
 
             vstack([
-                header.with_style(|s| s.padding(Space::Md)),
-                stats.with_style(|s| s.padding_vh(Space::None, Space::Md)),
+                vstack([header, toolbar, stats])
+                    .gap(Space::Sm)
+                    .padding(Space::Md)
+                    .build(),
                 list,
             ])
             .gap(Space::Xs)

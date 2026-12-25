@@ -210,7 +210,7 @@ let workspace = canvas(absolutely_positioned_children).build();
 
 A `canvas()` helper would return a `View` with `Position::Relative + flex_grow(1.0) + Overflow::Hidden` set, and would document in its rustdoc that the parent flex container should use `.align(AlignItems::Stretch)`. That's the smallest API surface that captures the pattern correctly while leaving the hstack default alone.
 
-This isn't built yet because — until §4d's `examples/component_os_shell.rs` — no widget or example in lumina-ui needed canvas-style layout. The single use case in the tree is the OS shell example. If a second use case comes up (drawing tool, node editor, kanban, free-form board, IDE workspace), the helper becomes worth introducing. Until then, the four-requirement pattern documented above is the canonical recipe.
+This isn't built yet because — until §4d's `src/example_scenes/component_os_shell.rs` (`benches/component_os_shell.rs`) — no widget or example in lumina-ui needed canvas-style layout. The single use case in the tree is the OS shell benchmark scene. If a second use case comes up (drawing tool, node editor, kanban, free-form board, IDE workspace), the helper becomes worth introducing. Until then, the four-requirement pattern documented above is the canonical recipe.
 
 ---
 

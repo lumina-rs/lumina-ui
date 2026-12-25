@@ -256,3 +256,58 @@ fn a_screen_reader_can_step_a_number_input() {
     assert!(tree.perform_accessibility_action(&mut ctx, AccessibilityAction::Increment(target)));
     assert_eq!(state.get_untracked(), 8.0);
 }
+
+#[test]
+fn text_input_and_number_input_propagate_unhandled_command_chords() {
+    use lumina::{InteractionContext, KeyEvent, ViewTree};
+    use lumina_ui::widgets::{NumberInputState, TextFieldState, number_input, text_input};
+
+    let text_state = TextFieldState::new("hello");
+    let num_state = NumberInputState::new(10.0);
+    let root = View::new()
+        .style(lumina::Style::new().column().width(320.0).height(160.0))
+        .children(vec![
+            text_input(&text_state).key("ti").build(),
+            number_input(&num_state).key("ni").build(),
+        ]);
+
+    let mut tree = ViewTree::new(root).expect("tree");
+    let mut ctx = InteractionContext::new();
+    tree.compute_layout(320.0, 160.0).expect("layout");
+
+    let primary = if lumina::platform::mac_keyboard_conventions() {
+        Modifiers {
+            meta: true,
+            ..Default::default()
+        }
+    } else {
+        Modifiers {
+            ctrl: true,
+            ..Default::default()
+        }
+    };
+
+    for key_name in ["ti", "ni"] {
+        ctx.set_focused(Some(std::borrow::Cow::Borrowed(key_name)));
+        assert!(
+            !tree.handle_key_event(
+                &mut ctx,
+                KeyEvent::Down {
+                    key: Key::D,
+                    modifiers: primary,
+                },
+            ),
+            "{key_name} must propagate Primary+D"
+        );
+        assert!(
+            tree.handle_key_event(
+                &mut ctx,
+                KeyEvent::Down {
+                    key: Key::A,
+                    modifiers: primary,
+                },
+            ),
+            "{key_name} must consume Primary+A"
+        );
+    }
+}

@@ -8,8 +8,7 @@
 //! reduced bag — so every preset and every future field is reachable
 //! (see the rationale in `docs/completed/GLASS_WORKSHOP_PLAN.md`).
 
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::Cell;
 use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -19,7 +18,8 @@ use lumina::backend::materials::Material;
 use lumina::{Color, Signal};
 use lumina::{ColorScheme, GlassVariant};
 
-use crate::widgets::{ColorSwatchState, IMAGE_EXTENSIONS, NumberInputState, ScrollController};
+use crate::state_store::StateStore;
+use crate::widgets::{IMAGE_EXTENSIONS, NumberInputState, ScrollController};
 
 /// Scene frame width. Matches lumina's nested two-panel backdrop scene, so
 /// the workshop opens to that scene exactly.
@@ -339,15 +339,8 @@ pub struct WorkshopState {
     pub selected: Signal<Option<ElementId>>,
     /// Backdrop pattern behind all canvas elements.
     pub backdrop: Signal<BackdropPattern>,
-    /// Open state for the canvas's backdrop-pattern dropdown. Persistent at
-    /// workshop-state scope for the same reason as the inspector selects:
-    /// the canvas rebuilds on every element-signal write, and a build-local
-    /// open signal would snap the dropdown shut mid-interaction.
-    pub backdrop_select_open: Signal<bool>,
     /// Canvas zoom level. See [`Zoom`].
     pub zoom: Signal<Zoom>,
-    /// Open state for the canvas's zoom dropdown.
-    pub zoom_select_open: Signal<bool>,
     /// Whether the inspector is minified to a floating pill. While
     /// minified the canvas takes the full window (zoom-to-fit expands
     /// with it) and the selection ring + rotation handle are hidden — a
@@ -357,40 +350,6 @@ pub struct WorkshopState {
     pub inspector_minified: Signal<bool>,
     /// Split view ratio between canvas and inspector panes.
     pub split_ratio: Signal<f32>,
-    /// Open/closed state for the inspector's shape `select` dropdown.
-    /// Persistent across inspector rebuilds so the dropdown toggles cleanly;
-    /// lives at workshop-state scope because only one inspector is visible
-    /// at a time (only one shape dropdown is ever open).
-    pub inspector_shape_open: Signal<bool>,
-    /// Open state for the Displacement tab's shape dropdown. Same rationale
-    /// as [`Self::inspector_shape_open`] — one selectable shape field visible
-    /// at a time, so a single slot here survives inspector rebuilds without
-    /// resetting mid-click.
-    pub inspector_displacement_shape_open: Signal<bool>,
-    /// Open state for the Composite tab's algorithm dropdown.
-    pub inspector_algorithm_open: Signal<bool>,
-    /// Open state for the Lighting tab's mode dropdown.
-    pub inspector_lighting_mode_open: Signal<bool>,
-    /// Open state for the Surface Effect group's effect dropdown.
-    pub inspector_surface_effect_mode_open: Signal<bool>,
-    /// Open state for the Adaptive Vibrancy group's blend-mode dropdown.
-    pub inspector_blend_mode_open: Signal<bool>,
-    /// Expanded state for the collapsed-by-default inspector groups:
-    /// Surface Effect (Lighting tab), Shape Styling (Transform tab), and
-    /// Noise / Adaptive Vibrancy / Advanced (Composite tab). Collapsed
-    /// groups keep the default inspector short while leaving every knob
-    /// one click away; persistent here so expanding survives rebuilds.
-    pub inspector_surface_effect_expanded: Signal<bool>,
-    /// Expanded state for the Transform tab's Shape Styling group.
-    pub inspector_shape_styling_expanded: Signal<bool>,
-    /// Expanded state for the Composite tab's Noise group.
-    pub inspector_noise_expanded: Signal<bool>,
-    /// Expanded state for the Composite tab's Rim band group.
-    pub inspector_rim_expanded: Signal<bool>,
-    /// Expanded state for the Composite tab's Adaptive Vibrancy group.
-    pub inspector_adaptive_expanded: Signal<bool>,
-    /// Expanded state for the Composite tab's Advanced group.
-    pub inspector_advanced_expanded: Signal<bool>,
     /// Which inspector tab is active: 0 = Transform, 1 = Composite,
     /// 2 = Displacement, 3 = Lighting. The tab switcher renders this as a
     /// horizontal `tabs()` bar and the inspector body matches on its value.
@@ -408,35 +367,11 @@ pub struct WorkshopState {
     /// inspector pane automatically, and the app runner drives its bounds,
     /// physics, and offsets through the scroll registry.
     pub inspector_scroll: ScrollController,
-    /// Persistent state for the inspector's color swatches. Each owns its
-    /// popover's open signal and the picker's `Signal<Hsv>` — both must
-    /// survive inspector rebuilds (the picker goes static and the popover
-    /// snaps shut otherwise). Seeded from the selected element's material
-    /// on selection change (see [`Self::inspector_seeded_for`]).
-    pub inspector_tint: ColorSwatchState,
-    /// Swatch state for the glass-fill color. See [`Self::inspector_tint`].
-    pub inspector_glass_fill: ColorSwatchState,
-    /// Swatch state for the rim band's fill color. See [`Self::inspector_tint`].
-    pub inspector_rim_fill: ColorSwatchState,
-    /// Swatch state for the Shape Styling border color.
-    pub inspector_border_color: ColorSwatchState,
-    /// Swatch state for the Shape Styling shadow color.
-    pub inspector_shadow_color: ColorSwatchState,
-    /// Swatch state for the Advanced group's reduced-transparency
-    /// fallback color.
-    pub inspector_fallback_color: ColorSwatchState,
-    /// Element whose colors most recently seeded the swatch states.
-    /// Used by the inspector to detect selection changes and reseed once
-    /// per change (not every rebuild — reseeding mid-drag would round-trip
-    /// the just-written Color through `Hsv::from_color`, which is lossy at
-    /// `s=0` and `v=0` and would snap the picker indicator).
-    pub inspector_seeded_for: Rc<Cell<Option<ElementId>>>,
-    /// Persistent [`NumberInputState`] map for inspector fields that adapt
-    /// `Signal<Material>` or radian `Signal<f32>` values. Persisting these
-    /// across inspector rebuilds keeps keyboard edit mode and cursor state
-    /// intact instead of resetting on the rebuild triggered by entering edit
-    /// mode.
-    pub inspector_numbers: Rc<RefCell<HashMap<String, NumberInputState>>>,
+    /// Scoped persistent state store for canvas toolbar selects (`backdrop`, `zoom`).
+    pub canvas_store: StateStore,
+    /// Scoped persistent state store for inspector fields, selects, disclosures,
+    /// and color swatches (scoped by selected element ID).
+    pub inspector_store: StateStore,
     /// Open state for the canvas toolbar's keyboard-shortcuts legend popover.
     pub shortcuts_open: Signal<bool>,
 }
@@ -499,44 +434,20 @@ impl WorkshopState {
             elements: Signal::new(elements),
             selected: Signal::new(None),
             backdrop: Signal::new(BackdropPattern::Checkerboard { cell: 20.0 }),
-            backdrop_select_open: Signal::new(false),
             zoom: Signal::new(Zoom::Fit),
             inspector_minified: Signal::new(false),
-            zoom_select_open: Signal::new(false),
             // 0.58 gives the inspector ~460px at the default 1100px window
             // width — enough headroom for the four tab labels (through
             // Lighting) to fit without truncation, while the canvas pane
-            // still holds the 400px scene frame with breathing room. A
-            // scrollable tab bar is deferred; the later Surface/Shape/
-            // Noise/Adaptive/Advanced sections will need one.
+            // still holds the 400px scene frame with breathing room.
             split_ratio: Signal::new(0.58),
-            inspector_shape_open: Signal::new(false),
-            inspector_displacement_shape_open: Signal::new(false),
-            inspector_algorithm_open: Signal::new(false),
-            inspector_lighting_mode_open: Signal::new(false),
-            inspector_surface_effect_mode_open: Signal::new(false),
-            inspector_blend_mode_open: Signal::new(false),
-            inspector_surface_effect_expanded: Signal::new(false),
-            inspector_shape_styling_expanded: Signal::new(false),
-            inspector_noise_expanded: Signal::new(false),
-            inspector_rim_expanded: Signal::new(false),
-            inspector_adaptive_expanded: Signal::new(false),
-            inspector_advanced_expanded: Signal::new(false),
             active_tab: Signal::new(0),
             drag: Rc::new(Cell::new(MoveGesture::default())),
             // Zero initial bounds — the app runner measures viewport/content
             // sizes and drives offsets automatically through the scroll registry.
             inspector_scroll: ScrollController::new(0.0, 0.0).key_prefix("inspector"),
-            // HSV signals start at black; inspector::reseed_color_pickers
-            // sets real values on first selection.
-            inspector_tint: ColorSwatchState::new(Color::BLACK),
-            inspector_glass_fill: ColorSwatchState::new(Color::BLACK),
-            inspector_rim_fill: ColorSwatchState::new(Color::BLACK),
-            inspector_border_color: ColorSwatchState::new(Color::BLACK),
-            inspector_shadow_color: ColorSwatchState::new(Color::BLACK),
-            inspector_fallback_color: ColorSwatchState::new(Color::BLACK),
-            inspector_seeded_for: Rc::new(Cell::new(None)),
-            inspector_numbers: Rc::new(RefCell::new(HashMap::new())),
+            canvas_store: StateStore::new(),
+            inspector_store: StateStore::new(),
             shortcuts_open: Signal::new(false),
         }
     }
@@ -545,42 +456,53 @@ impl WorkshopState {
     /// creating it on first use and syncing its numeric value from `current`
     /// whenever the user is not actively typing in that field.
     pub fn inspector_number(&self, key: &str, current: f32) -> NumberInputState {
-        let mut map = self.inspector_numbers.borrow_mut();
-        let entry = map
-            .entry(key.to_string())
-            .or_insert_with(|| NumberInputState::new(current))
-            .clone();
-        drop(map);
-        entry.sync(current);
-        entry
+        self.inspector_store.number(key, current)
     }
 
     /// Handles `Escape` at the workshop level: closes any open popover or
     /// dropdown first, otherwise clears the current canvas selection. Returns
     /// `true` if any state changed.
     pub fn handle_escape(&self) -> bool {
-        let popovers = [
-            &self.shortcuts_open,
-            &self.backdrop_select_open,
-            &self.zoom_select_open,
-            &self.inspector_shape_open,
-            &self.inspector_displacement_shape_open,
-            &self.inspector_algorithm_open,
-            &self.inspector_lighting_mode_open,
-            &self.inspector_surface_effect_mode_open,
-            &self.inspector_blend_mode_open,
-            &self.inspector_tint.open,
-            &self.inspector_glass_fill.open,
-            &self.inspector_rim_fill.open,
-            &self.inspector_border_color.open,
-            &self.inspector_shadow_color.open,
-            &self.inspector_fallback_color.open,
-        ];
         let mut closed_any = false;
-        for open in popovers {
+        if self.shortcuts_open.get_untracked() {
+            self.shortcuts_open.set(false);
+            closed_any = true;
+        }
+        for key in ["backdrop", "zoom"] {
+            let open = self.canvas_store.select(key, None).open_signal();
             if open.get_untracked() {
                 open.set(false);
                 closed_any = true;
+            }
+        }
+        if self.selected.get_untracked().is_some() {
+            for key in [
+                "shape",
+                "disp-shape",
+                "algo",
+                "lighting-mode",
+                "surface-effect",
+                "blend",
+            ] {
+                let open = self.inspector_store.select(key, None).open_signal();
+                if open.get_untracked() {
+                    open.set(false);
+                    closed_any = true;
+                }
+            }
+            for key in [
+                "tint",
+                "glass-fill",
+                "rim-fill",
+                "border-color",
+                "shadow-color",
+                "fallback-color",
+            ] {
+                let open = self.inspector_store.swatch(key, Color::BLACK).open;
+                if open.get_untracked() {
+                    open.set(false);
+                    closed_any = true;
+                }
             }
         }
         if closed_any {

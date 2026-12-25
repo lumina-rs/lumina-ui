@@ -579,9 +579,15 @@ impl Button {
         } else {
             style = style.background(bg).border(border_width, border_color);
 
-            // Squircle support via material corner smoothing
+            // Squircle support via material corner smoothing; mirror borders onto
+            // the explicit Material because `with_material` overrides style-based
+            // material synthesis (including `border_widths()` and GPU border paint).
             if matches!(colors.control_shape, ControlShape::Squircle { .. }) {
-                style = style.with_material(Material::new().corner_smoothing(0.6));
+                let mut mat = Material::new().corner_smoothing(0.6);
+                if border_width > 0.0 && border_color.alpha() > 0.0 {
+                    mat = mat.border(border_width, border_color);
+                }
+                style = style.with_material(mat);
             }
 
             // Vertical gradient (KDE Breeze style)

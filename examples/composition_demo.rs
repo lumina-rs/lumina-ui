@@ -21,11 +21,12 @@
 
 use std::cell::Cell;
 
-use lumina::{Signal, View};
-use lumina_ui::theme::{Space, Theme, ThemeContext};
+use lumina::{AlignItems, Effect, Key, Modifier, Shortcut, Signal, View};
+use lumina_ui::WidgetIcons;
+use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::widgets::{ButtonVariant, SelectionState, TextFieldState, button};
 use lumina_ui::{
-    ListItem, ListState, Radius, SizeClass, form, hstack, label, list_detail, list_view, page,
+    ListItem, ListState, SizeClass, form, hstack, icon_button, label, list_detail, list_view, page,
     panel, section, sidebar_layout, spacer, text_input, vstack, width_class,
 };
 
@@ -104,63 +105,68 @@ fn form_section(fields: &FormFields) -> View {
     .build()
 }
 
-/// List & Detail section: a message list bound to a detail by a selection.
-fn list_detail_section(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
-    let list = message_list(theme, selection);
+/// List & Detail section: a message `list_view` bound to a detail by a selection.
+fn list_detail_section(
+    ld_list: &ListState,
+    ld_sel: &Signal<SelectionState>,
+    selection: &Signal<Option<u64>>,
+) -> View {
+    let items: Vec<ListItem<String>> = (0..12u64)
+        .map(|id| ListItem::new(id, format!("Message {id}")))
+        .collect();
+    let list = list_view(ld_list, items, move |title: &String, _selected| {
+        label(title.clone()).build()
+    })
+    .on_activate({
+        let selection = selection.clone();
+        move |id| selection.set(Some(id))
+    })
+    .build()
+    .with_style(|s| s.width_percent(100.0).height_percent(100.0));
+
     let placeholder = label("Select a message")
         .caption()
         .build()
         .with_style(|s| s.padding(Space::Xl));
-    list_detail(selection, list, detail_view)
-        .placeholder(placeholder)
-        .build()
+    let selection_for_detail = selection.clone();
+    let ld_sel_for_detail = ld_sel.clone();
+    list_detail(selection, list, move |id| {
+        detail_view(id, &selection_for_detail, &ld_sel_for_detail)
+    })
+    .placeholder(placeholder)
+    .build()
 }
 
-/// The list pane: clickable rows that set the selection (which drives the
-/// detail, and — at Compact — the drill-down).
-fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
-    let colors = theme.colors();
-    let rows = (0..12u64).map(|id| {
-        let selection = selection.clone();
-        let selected = selection.get() == Some(id);
-        let bg = if selected {
-            colors.primary.with_alpha(0.15)
-        } else {
-            colors.surface
-        };
-        label(format!("Message {id}"))
-            .build()
-            .with_style(move |s| {
-                s.width_percent(100.0)
-                    .padding(Space::Sm)
-                    .background(bg)
-                    .corner_radius(Radius::Md)
-            })
-            .on_click(move || selection.set(Some(id)))
-    });
-    vstack(rows)
-        .gap(Space::Xs)
-        .padding(Space::Sm)
-        .build()
-        .with_style(|s| s.width_percent(100.0).height_percent(100.0))
-}
+/// The detail pane for one message, with a pointer Back button in `Compact` mode.
+fn detail_view(id: u64, selection: &Signal<Option<u64>>, ld_sel: &Signal<SelectionState>) -> View {
+    let mut children = Vec::new();
+    if width_class() == SizeClass::Compact {
+        let sel = selection.clone();
+        let list_sel = ld_sel.clone();
+        children.push(
+            button("Back")
+                .variant(ButtonVariant::Ghost)
+                .icon(WidgetIcons::pick_or(|i| i.arrow_left, '<'))
+                .build()
+                .on_click(move || {
+                    sel.set(None);
+                    list_sel.set(SelectionState::default());
+                }),
+        );
+    }
+    children.push(section(format!("Message {id}")).build());
+    children.push(
+        label(format!(
+            "Body of message {id}. Side by side with the list on a wide window; \
+             drilled in over it on a narrow one — click Back, press Escape, or use \
+             the platform back gesture to return to the list.",
+        ))
+        .body()
+        .build(),
+    );
 
-/// The detail pane for one message.
-fn detail_view(id: u64) -> View {
     panel()
-        .build(vec![
-            vstack([
-                section(format!("Message {id}")).build(),
-                label(format!(
-                    "Body of message {id}. Side by side with the list on a wide window; \
-                     drilled in over it on a narrow one — Escape or the platform back \
-                     gesture returns to the list.",
-                ))
-                .body()
-                .build(),
-            ])
-            .build(),
-        ])
+        .build(vec![vstack(children).gap(Space::Md).build()])
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }
 
@@ -185,15 +191,42 @@ fn main() {
         email: TextFieldState::new(""),
         about: TextFieldState::new(""),
     });
+    let ld_sel = Signal::new(SelectionState::default());
+    let ld_list = ListState::with_selection(&ld_sel);
     let ld_selection = Signal::new(None::<u64>);
+    let _sync_ld = Effect::new({
+        let ld_sel = ld_sel.clone();
+        let ld_selection = ld_selection.clone();
+        move || {
+            let first = ld_sel.get().selected.iter().copied().next();
+            if ld_selection.get_untracked() != first {
+                ld_selection.set(first);
+            }
+        }
+    });
+    let _sync_clear = Effect::new({
+        let ld_sel = ld_sel.clone();
+        let ld_selection = ld_selection.clone();
+        move || {
+            if ld_selection.get().is_none() && !ld_sel.get_untracked().selected.is_empty() {
+                ld_sel.set(SelectionState::default());
+            }
+        }
+    });
     let prev_class = Cell::new(width_class());
     let last_section = Cell::new(0u64);
 
     lumina_ui::app("Composition Demo")
         .size(1024, 680)
         .min_size(360, 420)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         .build(move |_cx| {
-            let theme = ThemeContext::current_theme();
+            let _theme = ThemeContext::current_theme();
+            let dark = lumina_ui::preferences().color_scheme.is_dark();
             let current_class = width_class();
             // Auto-reopen the docked sidebar when widening out of Compact mode
             // so closing the Compact drawer never leaves the sidebar unreachable.
@@ -215,15 +248,31 @@ fn main() {
                 SizeClass::Regular => "Regular (600–1024 px)",
                 SizeClass::Expanded => "Expanded (>1024 px)",
             };
+            let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
             let hint = label(format!(
-                "{class_label} · Resize across 600 px / 1024 px breakpoints"
+                "{class_label} · Resize across 600 px / 1024 px breakpoints · {theme_hint}: Theme"
             ))
             .caption()
             .build();
 
+            let theme_btn = button(if dark { "Light" } else { "Dark" })
+                .variant(ButtonVariant::Secondary)
+                .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+                .build()
+                .on_click(lumina_ui::toggle_color_scheme);
+
             let header = if current_class == SizeClass::Compact {
-                hstack([hint])
-                    .padding(Space::Sm)
+                let open_drawer = sidebar_open.clone();
+                let menu_btn = icon_button(
+                    WidgetIcons::pick_or(|i| i.menu, '\u{2630}'),
+                    "Open navigation",
+                )
+                .build()
+                .on_click(move || open_drawer.set(true));
+                hstack([menu_btn, hint, spacer().build(), theme_btn])
+                    .gap(Space::Sm)
+                    .align(AlignItems::Center)
+                    .padding(Space::Md)
                     .build()
                     .with_style(|s| s.width_percent(100.0).flex_shrink(0.0))
             } else {
@@ -235,17 +284,20 @@ fn main() {
                     "Show sidebar"
                 })
                 .variant(ButtonVariant::Ghost)
+                .icon(WidgetIcons::pick_or(|i| i.sidebar, '|'))
                 .build()
                 .on_click(move || open_toggle.set(!is_open));
-                hstack([toggle_btn, spacer().build(), hint])
-                    .padding(Space::Sm)
+                hstack([toggle_btn, spacer().build(), hint, theme_btn])
+                    .gap(Space::Sm)
+                    .align(AlignItems::Center)
+                    .padding(Space::Md)
                     .build()
                     .with_style(|s| s.width_percent(100.0).flex_shrink(0.0))
             };
 
             let body = match section_idx {
                 1 => form_section(&fields),
-                2 => list_detail_section(&*theme, &ld_selection),
+                2 => list_detail_section(&ld_list, &ld_sel, &ld_selection),
                 _ => page_section(),
             }
             .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));

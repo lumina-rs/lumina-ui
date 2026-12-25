@@ -53,20 +53,24 @@ fn main() {
                 }
             }
         })
-        // Escape clears selection even when no widget holds keyboard focus.
-        // Open overlays and editing number inputs consume Escape during tree
-        // dispatch before app shortcuts run.
-        .global_shortcut(Shortcut::key_only(Key::Escape), "Clear selection", {
+        // Escape clears selection after open overlays and editing inputs get
+        // first refusal during tree dispatch. Using `.shortcut` (not
+        // `.global_shortcut`) ensures an open popover consumes Escape cleanly
+        // without also clearing the selected canvas element on the same press.
+        .shortcut(Shortcut::key_only(Key::Escape), "Clear selection", {
             let state = state.clone();
             move || {
                 state.handle_escape();
             }
         })
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         // Quit moves to the platform-standard chord since Escape belongs to
         // popover dismissal and selection clearing.
-        .global_shortcut(Shortcut::new(Modifier::Primary, Key::Q), "Quit", || {
-            lumina_ui::request_close();
-        })
+        .global_shortcut(Shortcut::quit(), "Quit", lumina_ui::request_close)
         .build({
             let state = state.clone();
             move |_cx| scene(&state)

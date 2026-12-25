@@ -30,6 +30,7 @@ fn main() {
     tracing::info!("starting lumina-ui form demo on iOS");
 
     let state = FormDemoState::new();
+    state.apply_theme();
     if let Err(err) = lumina_ui::app("Form Demo — lumina-ui")
         .build(move |_cx| form_demo::scene(&state))
         .run()

@@ -311,7 +311,7 @@ impl TraceScopeColors {
 /// Perfetto/Chrome Trace JSON (e.g. native file dialogs or browser downloads).
 #[derive(Clone, Default)]
 pub struct TraceScopeCallbacks {
-    /// Invoked when the user clicks "Save .lumina-trace" with encoded bytes.
+    /// Invoked when the user clicks "Save Trace" with encoded bytes.
     pub on_save_trace: Option<Rc<dyn Fn(&[u8]) -> Result<String, String>>>,
     /// Invoked when the user clicks "Export Perfetto JSON" with JSON text.
     pub on_export_json: Option<Rc<dyn Fn(&str) -> Result<String, String>>>,
@@ -945,7 +945,7 @@ fn build_empty_state(state: &TraceScopeState, colors: &TraceScopeColors, show_cl
         );
     }
     vstack([
-        hstack(bar).padding(Space::Sm).build().with_style(|s| {
+        hstack(bar).padding(Space::Md).build().with_style(|s| {
             s.background(colors.surface_elevated)
                 .align(AlignItems::Center)
                 .flex_shrink(0.0)
@@ -956,7 +956,7 @@ fn build_empty_state(state: &TraceScopeState, colors: &TraceScopeColors, show_cl
                 .tool_tier(TextTier::Subheading)
                 .color(colors.text)
                 .build(),
-            label("Capture frames with the flight recorder (F10) or open a .lumina-trace file.")
+            label("Capture frames with the flight recorder (F10) or open a saved trace.")
                 .tool_tier(TextTier::Caption)
                 .color(colors.text_secondary)
                 .build(),
@@ -1246,10 +1246,10 @@ fn build_header(
         .build(),
     );
     items.push(
-        Tooltip::new("Save this capture as a compact binary .lumina-trace file")
+        Tooltip::new("Save this capture as a trace file")
             .trigger(
-                button("Save .lumina-trace")
-                    .variant(ButtonVariant::Secondary)
+                button("Save Trace")
+                    .variant(ButtonVariant::Ghost)
                     .on_click(clone!([state => s], move || {
                         let redact = s.redact_on_save.get();
                         let bytes = s.session.borrow().as_ref().map(|sess| {
@@ -1325,7 +1325,7 @@ fn build_header(
 
     hstack(items)
         .gap(Space::Xs)
-        .padding(Space::Sm)
+        .padding(Space::Md)
         .build()
         .with_style(|s| {
             s.background(colors.surface_elevated)

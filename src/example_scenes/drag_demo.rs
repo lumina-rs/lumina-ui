@@ -1,10 +1,14 @@
 //! Scene function for `examples/drag_demo.rs`.
 
-use lumina::{Color, CursorStyle, DragData, EventResult, Radius, Signal, Style, View};
+use lumina::{
+    AlignItems, Color, CursorStyle, DragData, EventResult, Key, Modifier, Radius, Role, Shortcut,
+    Signal, Style, View,
+};
 
+use crate::WidgetIcons;
 use crate::layout::{hstack, label, section, spacer, vstack};
 use crate::theme::{Space, TextTier, ThemeContext};
-use crate::widgets::{drag_preview, draggable, drop_zone};
+use crate::widgets::{ButtonVariant, button, drag_preview, draggable, drop_zone};
 
 // =============================================================================
 // Payload type
@@ -38,6 +42,8 @@ fn make_card(name: &'static str, color: Color, last_source: &Signal<Option<CardP
         .text_tier(TextTier::Body)
         .text_color(Color::WHITE)
         .text_centered()
+        .role(Role::Button)
+        .label(format!("{name} card"))
         .style(
             Style::new()
                 .width(110.0)
@@ -81,6 +87,8 @@ fn make_slot(index: usize, filled: &Signal<Vec<Option<CardPayload>>>) -> View {
         .text_tier(TextTier::Body)
         .text_color(text_color)
         .text_centered()
+        .role(Role::Group)
+        .label(format!("Drop slot {}", index + 1))
         .style(
             Style::new()
                 .width(110.0)
@@ -138,6 +146,11 @@ pub fn scene(
     drag_pos: &Signal<Option<[f32; 2]>>,
     last_source: &Signal<Option<CardPayload>>,
 ) -> View {
+    let dark = ThemeContext::current_theme()
+        .colors()
+        .background
+        .luminance()
+        < 0.5;
     let cards: Vec<View> = CARDS
         .iter()
         .map(|(name, hex)| make_card(name, Color::hex(*hex), last_source))
@@ -146,27 +159,60 @@ pub fn scene(
     let slot_views: Vec<View> = (0..5).map(|i| make_slot(i, slots)).collect();
 
     let preview = make_preview(drag_pos, last_source);
+    let theme_key = Shortcut::new(Modifier::Primary, Key::D).display();
 
-    View::new()
-        .style(Style::new().center())
-        .children([
+    let reset_btn = button("Reset Slots")
+        .variant(ButtonVariant::Secondary)
+        .build()
+        .on_click({
+            let slots = slots.clone();
+            move || slots.set(vec![None; 5])
+        });
+
+    let theme_btn = button(if dark { "Light" } else { "Dark" })
+        .variant(ButtonVariant::Secondary)
+        .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+        .build()
+        .on_click(crate::toggle_color_scheme);
+
+    let header = hstack([
+        vstack([
+            label("Drag & Drop Demo").title().build(),
+            label(format!(
+                "Drag cards into the slots below · {theme_key}: Toggle theme · R: Reset · Esc: Quit"
+            ))
+            .caption()
+            .build(),
+        ])
+        .gap(Space::Xs)
+        .build(),
+        spacer().build(),
+        hstack([reset_btn, theme_btn]).gap(Space::Sm).build(),
+    ])
+    .align(AlignItems::Center)
+    .build()
+    .with_style(|s| s.width_percent(100.0));
+
+    View::new().style(Style::new().center()).children([
+        vstack([
+            header,
             vstack([
-                label("Drag & Drop Demo").title().build(),
-                label(
-                    "Drag cards into the slots below. Press \u{2318}D for dark mode, R to reset, Esc to quit.",
-                )
-                .caption()
-                .build(),
-                spacer().min(20.0).into(),
                 section("Source Cards").build(),
                 hstack(cards).gap(Space::Lg).center().build(),
-                spacer().min(24.0).into(),
+            ])
+            .gap(Space::Sm)
+            .build(),
+            vstack([
                 section("Drop Slots").build(),
                 hstack(slot_views).gap(Space::Lg).center().build(),
             ])
-            .center()
-            .padding(Space::Xxl)
+            .gap(Space::Sm)
             .build(),
-            preview,
         ])
+        .gap(Space::Xl)
+        .center()
+        .padding(Space::Xxl)
+        .build(),
+        preview,
+    ])
 }

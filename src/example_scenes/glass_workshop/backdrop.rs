@@ -69,18 +69,15 @@ fn radial_gradient_view(center: Color, edge: Color, w: f32, h: f32) -> View {
 /// fixed (not themed) like the checkerboard's black/white — the backdrop is
 /// scene content, and tests need it identical under every theme.
 fn text_block_view(font_size: f32, w: f32, h: f32) -> View {
-    const LOREM: &str = "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do \
-        eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim \
-        veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo \
-        consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum \
-        dolore eu fugiat nulla pariatur. Excepteur sint occaecat cupidatat non proident, \
-        sunt in culpa qui officia deserunt mollit anim id est laborum. Sed ut perspiciatis \
-        unde omnis iste natus error sit voluptatem accusantium doloremque laudantium, \
-        totam rem aperiam, eaque ipsa quae ab illo inventore veritatis et quasi architecto \
-        beatae vitae dicta sunt explicabo.";
+    const SAMPLE_PROSE: &str = "Optical glass refracts and softens the typography sitting \
+        beneath each layered surface. High-contrast ink strokes reveal subtle changes in \
+        blur radius, edge refraction, specular highlights, and adaptive vibrancy far more \
+        clearly than solid color fills. Adjust the controls in the inspector to compare \
+        real-time Kawase, Gaussian, and dual-filter passes across overlapping panels, \
+        curved rims, and rotated glass lenses.";
 
     let text = View::new()
-        .text(LOREM)
+        .text(SAMPLE_PROSE)
         .wrap()
         .font_size(font_size)
         .line_height(font_size * 1.5)

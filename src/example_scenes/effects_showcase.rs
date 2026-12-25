@@ -1,9 +1,14 @@
 //! Scene function for `examples/effects_showcase.rs`.
 
-use lumina::{Color, Material, Radius, Shape, Style, TriangleDirection, View};
+use lumina::{
+    AlignItems, Color, Key, Material, Modifier, Radius, Shape, Shortcut, Signal, Style,
+    TriangleDirection, View,
+};
 
+use crate::WidgetIcons;
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
+use crate::widgets::{ButtonVariant, button};
 
 // =============================================================================
 // Effect Definitions
@@ -28,112 +33,112 @@ pub fn effect_catalog() -> Vec<EffectEntry> {
     vec![
         EffectEntry {
             name: "Holographic",
-            description: "shimmer + chromatic aberration + fresnel",
+            description: "Iridescent shimmer with chromatic dispersion and edge glow",
             material: Material::holographic(),
             accent: Color::hex(0x7c5cbf),
             see_through: true,
         },
         EffectEntry {
             name: "Energy Field",
-            description: "shimmer + fresnel + dynamic lighting",
+            description: "Animated shimmer, luminous rim glow, and cursor lighting",
             material: Material::energy_field(),
             accent: Color::hex(0x3a8ec4),
             see_through: true,
         },
         EffectEntry {
             name: "Refractive Glass Lens",
-            description: "displacement (convex lens) + specular + cursor light",
+            description: "Convex optical refraction paired with glossy specular light",
             material: Material::glass_lens(),
             accent: Color::hex(0x4a7a9e),
             see_through: true,
         },
         EffectEntry {
             name: "Machined Metal",
-            description: "specular(0.25,32) + inset(0.3,6) + cursor light(0.15)",
+            description: "Brushed metallic highlight, subtle inset bevel, and cursor reflection",
             material: Material::machined_metal(),
             accent: Color::hex(0x6a7080),
             see_through: false,
         },
         EffectEntry {
             name: "Chrome Bar",
-            description: "backdrop blur(20) + specular(0.2,28) + inset(0.08,3)",
+            description: "Frosted backdrop blur layered with crisp specular edge shine",
             material: Material::chrome_bar(),
             accent: Color::hex(0x5a5a70),
             see_through: true,
         },
         EffectEntry {
             name: "Recessed Display",
-            description: "specular(0.15,24) + deep inset(0.4,12) + border",
+            description: "Deep inner bevel shadow with subtle surface sheen and border",
             material: Material::recessed_display(),
             accent: Color::hex(0x383848),
             see_through: false,
         },
         EffectEntry {
             name: "Touch Surface",
-            description: "specular(0.2,20) + inset(0.15,10) + cursor light(0.4)",
+            description: "Soft inset depth combined with responsive cursor highlight",
             material: Material::touch_surface(),
             accent: Color::hex(0x4a5470),
             see_through: false,
         },
         EffectEntry {
             name: "Modal Panel",
-            description: "backdrop blur(40) + specular(0.15,24) + inset(0.2,16)",
+            description: "Wide frosted backdrop blur with soft inner elevation highlight",
             material: Material::modal_panel(),
             accent: Color::hex(0x4a4a60),
             see_through: true,
         },
         EffectEntry {
             name: "Specular",
-            description: "specular(0.8, 12.0) — glossy highlight",
+            description: "Tight glossy surface highlight",
             material: Material::new().specular(0.8, 12.0),
             accent: Color::hex(0x5a5a80),
             see_through: false,
         },
         EffectEntry {
             name: "Fresnel",
-            description: "fresnel(0.8) — bright edge glow",
+            description: "Luminous grazing-angle edge glow",
             material: Material::new().fresnel(0.8),
             accent: Color::hex(0x4a4a70),
             see_through: true,
         },
         EffectEntry {
             name: "Shimmer",
-            description: "surface_effect(Shimmer, 0.3) — animated",
+            description: "Continuous sweeping surface shimmer",
             material: Material::new().surface_effect(lumina::SurfaceEffect::Shimmer, 0.3),
             accent: Color::hex(0x4e4e70),
             see_through: false,
         },
         EffectEntry {
             name: "Pulse",
-            description: "surface_effect(Pulse, 0.2) — animated",
+            description: "Gentle breathing surface glow",
             material: Material::new().surface_effect(lumina::SurfaceEffect::Pulse, 0.2),
             accent: Color::hex(0x405060),
             see_through: false,
         },
         EffectEntry {
             name: "Cursor Light",
-            description: "dynamic_lighting(Cursor, 0.8) — hover over shapes",
+            description: "Directional spotlight tracking pointer movement",
             material: Material::new().dynamic_lighting(lumina::LightingMode::Cursor, 0.8),
             accent: Color::hex(0x505070),
             see_through: false,
         },
         EffectEntry {
             name: "Animated Light",
-            description: "dynamic_lighting(Animated, 0.6) — auto light",
+            description: "Orbiting highlight across every shape contour",
             material: Material::new().dynamic_lighting(lumina::LightingMode::Animated, 0.6),
             accent: Color::hex(0x4a4a68),
             see_through: false,
         },
         EffectEntry {
             name: "Bevel",
-            description: "bevel(0.7, 20.0) — directional edge shading",
+            description: "Directional raised edge shading",
             material: Material::new().bevel(0.7, 20.0),
             accent: Color::hex(0x606080),
             see_through: false,
         },
         EffectEntry {
             name: "Border + Shadow",
-            description: "border(3, cyan) + shadow(30, blue)",
+            description: "Crisp luminous cyan rim paired with soft ambient drop shadow",
             material: Material::new().border(3.0, Color::hex(0x00CCFF)).shadow(
                 30.0,
                 Color::hex(0x0066FF).with_alpha(0.8),
@@ -143,8 +148,8 @@ pub fn effect_catalog() -> Vec<EffectEntry> {
             see_through: true,
         },
         EffectEntry {
-            name: "Kitchen Sink",
-            description: "specular + fresnel + shimmer + cursor light + bevel",
+            name: "Combined Effects",
+            description: "Specular sheen, edge glow, shimmer, cursor light, and subtle bevel",
             material: Material::new()
                 .specular(0.6, 16.0)
                 .fresnel(0.5)
@@ -294,30 +299,77 @@ fn build_shape_grid(entry: &EffectEntry, dark: bool) -> View {
 // Scene
 // =============================================================================
 
-/// Builds a single page of the effects showcase.
-pub fn scene(dark: bool, page: usize) -> View {
+/// Builds a single page of the effects showcase with interactive pagination
+/// and theme controls bound to `page`.
+pub fn scene_interactive(dark: bool, page_sig: &Signal<usize>) -> View {
     let catalog = effect_catalog();
     let total = catalog.len();
-    let page = page.min(total.saturating_sub(1));
+    let page = page_sig.get().min(total.saturating_sub(1));
     let entry = &catalog[page];
 
-    let counter = format!("{} / {}", page + 1, total);
+    let counter = format!("{} of {}", page + 1, total);
+    let theme_key = Shortcut::new(Modifier::Primary, Key::D).display();
+    let theme_btn_label = if dark { "Light theme" } else { "Dark theme" };
+
+    let prev_btn = button("Previous")
+        .variant(ButtonVariant::Secondary)
+        .icon(WidgetIcons::pick_or(|i| i.chevron_left, '<'))
+        .build()
+        .on_click({
+            let page_sig = page_sig.clone();
+            move || {
+                let cur = page_sig.get_untracked();
+                page_sig.set(if cur > 0 { cur - 1 } else { total - 1 });
+            }
+        });
+
+    let next_btn = button("Next")
+        .variant(ButtonVariant::Secondary)
+        .icon(WidgetIcons::pick_or(|i| i.chevron_right, '>'))
+        .build()
+        .on_click({
+            let page_sig = page_sig.clone();
+            move || {
+                let cur = page_sig.get_untracked();
+                page_sig.set(if cur + 1 < total { cur + 1 } else { 0 });
+            }
+        });
+
+    let theme_btn = button(theme_btn_label)
+        .variant(ButtonVariant::Secondary)
+        .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+        .build()
+        .on_click(crate::toggle_color_scheme);
+
+    let controls = hstack([
+        prev_btn,
+        label(counter).caption().build(),
+        next_btn,
+        spacer().build(),
+        theme_btn,
+    ])
+    .gap(Space::Md)
+    .align(AlignItems::Center)
+    .build()
+    .with_style(|s| s.width_percent(100.0));
 
     let content = vstack([
-        label(format!("{}  —  {}", entry.name, entry.description))
-            .heading()
-            .into(),
-        spacer().min(12.0).into(),
+        vstack([
+            label(entry.name).heading().into(),
+            label(entry.description).caption().into(),
+        ])
+        .gap(Space::Xs)
+        .center()
+        .build(),
         build_shape_grid(entry, dark),
-        spacer().min(12.0).into(),
+        controls,
         label(format!(
-            "← →  {}   |   \u{2318}D / Ctrl+D: Theme   |   Mouse: Hover shapes   |   Q/Esc: Quit",
-            counter
+            "Left/Right: Browse effects  ·  {theme_key}: Toggle theme  ·  Mouse: Hover shapes  ·  Q/Esc: Quit"
         ))
         .caption()
         .into(),
     ])
-    .gap(Space::None)
+    .gap(Space::Lg)
     .padding(Space::Xxl)
     .center()
     .build();
@@ -329,4 +381,9 @@ pub fn scene(dark: bool, page: usize) -> View {
     };
 
     content.with_style(|s| s.gradient(c1, c2).gradient_angle_degrees(135.0))
+}
+
+/// Builds a single page of the effects showcase (smoke-test convenience wrapper).
+pub fn scene(dark: bool, page: usize) -> View {
+    scene_interactive(dark, &Signal::new(page))
 }

@@ -32,6 +32,7 @@ fn main() {
     lumina_ui::app("Effects Showcase — Lumina UI")
         .size(900, 700)
         .min_size(700, 550)
+        .max_backdrop_regions(16)
         .shortcut(
             Shortcut::key_only(Key::Escape),
             "Quit",
@@ -62,9 +63,7 @@ fn main() {
 
             move |_cx| {
                 let dark = lumina_ui::preferences().color_scheme.is_dark();
-                let cur_page = page.get();
-
-                lumina_ui::example_scenes::effects_showcase::scene(dark, cur_page)
+                lumina_ui::example_scenes::effects_showcase::scene_interactive(dark, &page)
             }
         })
         .run()

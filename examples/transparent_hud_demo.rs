@@ -16,17 +16,18 @@ use lumina::{
     AlignItems, Color, CursorStyle, EventResult, FontWeight, Key, Radius, Shortcut, Signal, Space,
     Style, View, clone,
 };
+use lumina_ui::Tooltip;
+use lumina_ui::WidgetIcons;
 use lumina_ui::layout::{hstack, label, spacer, vstack};
 use lumina_ui::theme::{FrostedTheme, GlassTheme, ObsidianTheme, Theme, ThemeContext};
 use lumina_ui::widgets::{
-    ButtonVariant, ControlSize, button, segmented_control, slider, toggle, with_control_size,
+    ButtonVariant, ControlSize, button, icon, segmented_control, slider, toggle, with_control_size,
 };
 
 fn resolve_theme(theme_idx: usize, dark: bool) -> Box<dyn Theme> {
     match (theme_idx, dark) {
         (0, true) => Box::new(GlassTheme::dark()),
         (0, false) => Box::new(GlassTheme::light()),
-        (1, _) => Box::new(ObsidianTheme::new()),
         (_, true) => Box::new(ObsidianTheme::new()),
         (_, false) => Box::new(FrostedTheme::new()),
     }
@@ -54,9 +55,9 @@ fn floating_card(
 }
 
 fn main() {
-    let opacity = Signal::new(0.82_f32);
+    let opacity = Signal::new(0.85_f32);
     let radius = Signal::new(20.0_f32);
-    let theme_idx = Signal::new(0_usize);
+    let theme_idx = Signal::new(0_usize); // 0 = Glass, 1 = System (Frosted/Obsidian)
     let dark_mode = Signal::new(0_usize); // 0 = Dark, 1 = Light
     let show_border = Signal::new(true);
     let borderless = Signal::new(true);
@@ -64,7 +65,7 @@ fn main() {
     ThemeContext::set_current(ThemeContext::glass());
 
     lumina_ui::app("Lumina Transparent HUD")
-        .size(480, 440)
+        .size(460, 400)
         .min_size(360, 360)
         .transparent(true)
         .decorations(false)
@@ -83,7 +84,7 @@ fn main() {
             lumina_ui::request_close,
         )
         .build(move |_cx| {
-            let alpha = opacity.get().clamp(0.08, 1.0);
+            let alpha = opacity.get().clamp(0.30, 1.0);
             let rad = radius.get().clamp(0.0, 36.0);
             let t_idx = theme_idx.get();
             let is_dark = dark_mode.get() == 0;
@@ -94,29 +95,29 @@ fn main() {
 
             let card_bg = tc.surface.with_alpha(alpha);
             let pill_bg = tc.surface_elevated.with_alpha((alpha + 0.06).min(0.96));
-            let rim = if is_dark {
-                Color::WHITE.with_alpha(0.18)
-            } else {
-                Color::BLACK.with_alpha(0.14)
-            };
+            let rim = tc.border;
 
             with_control_size(ControlSize::Small, || {
                 // ── Top floating header pill (drag anywhere on the pill to move) ──
                 let status_dot = View::new().style(
                     Style::new()
                         .size(8.0, 8.0)
-                        .corner_radius(Radius::Px(4.0))
+                        .corner_radius(Radius::Full)
                         .background(tc.success)
                         .pointer_events_none(),
                 );
+                let grip = Tooltip::new("Drag to move HUD")
+                    .trigger(
+                        icon(WidgetIcons::pick_or(|i| i.drag_handle, ':'))
+                            .size(14.0)
+                            .color(tc.text_tertiary)
+                            .build(),
+                    )
+                    .build();
                 let header_pill = floating_card(
                     vec![
                         hstack([
-                            label("\u{22EE}\u{22EE}")
-                                .caption()
-                                .color(tc.text_tertiary)
-                                .build()
-                                .with_style(|s| s.pointer_events_none()),
+                            grip,
                             status_dot,
                             label("Lumina Floating HUD")
                                 .weight(FontWeight::SemiBold)
@@ -163,7 +164,7 @@ fn main() {
                     .build()
                     .with_style(|s| s.width_percent(100.0)),
                     slider(&opacity)
-                        .range(0.08, 1.0)
+                        .range(0.30, 1.0)
                         .step(0.01)
                         .theme(&*active_theme)
                         .build(),
@@ -198,7 +199,7 @@ fn main() {
                         .caption()
                         .color(tc.text_secondary)
                         .build(),
-                    segmented_control(&["Glass", "Obsidian", "Frosted"], &theme_idx)
+                    segmented_control(&["Glass", "System"], &theme_idx)
                         .full_width(true)
                         .theme(&*active_theme)
                         .build(),
@@ -222,7 +223,7 @@ fn main() {
                         .on_click(clone!(
                             [opacity, radius, theme_idx, dark_mode, show_border, borderless],
                             move || {
-                                opacity.set(0.82);
+                                opacity.set(0.85);
                                 radius.set(20.0);
                                 theme_idx.set(0);
                                 dark_mode.set(0);
@@ -261,7 +262,7 @@ fn main() {
                             .build()
                             .with_style(|s| s.pointer_events_none()),
                     ],
-                    pill_bg.with_alpha((alpha * 0.85).max(0.12)),
+                    pill_bg.with_alpha((alpha * 0.85).max(0.30)),
                     rim,
                     bordered,
                     rad.min(18.0),

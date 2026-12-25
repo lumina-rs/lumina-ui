@@ -31,11 +31,8 @@ pub mod effects_showcase;
 pub mod form_demo;
 pub mod glass_workshop;
 pub mod image_viewer;
-pub mod list_demo;
 pub mod menu_demo;
 pub mod overlay_demo;
-pub mod scroll_demos;
-pub mod scroll_story;
 pub mod select_demo;
 pub mod themes;
 pub mod tree_demo;
@@ -63,69 +60,12 @@ pub fn effects_showcase() -> View {
     effects_showcase::scene(false, 0)
 }
 
-/// Scroll quads demo with fresh controller.
-pub fn scroll_quads_demo() -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
-    let scroll = crate::ScrollController::new(400.0, 2000.0);
-    scroll_demos::scroll_quads_scene(&scroll)
-}
-
-/// Horizontal scroll demo with fresh controller.
-pub fn horizontal_scroll_demo() -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
-    let scroll = crate::ScrollController::horizontal(500.0, 2000.0);
-    scroll_demos::horizontal_scroll_scene(&scroll)
-}
-
-/// Scroll demo with light theme defaults.
-pub fn scroll_demo() -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
-    let scroll = crate::ScrollController::new(400.0, 1500.0);
-    scroll_demos::scroll_scene(&scroll, crate::ScrollOverscroll::Bounce, 0)
-}
-
-/// Scroll story with fresh controllers, before any scrolling.
-pub fn scroll_story() -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Dark));
-    let page = crate::ScrollController::new(0.0, 0.0);
-    let cards = crate::ScrollController::horizontal(scroll_story::CAROUSEL_WIDTH, 0.0);
-    scroll_story::scene(&page, &cards, 0)
-}
-
 /// Overlay demo with light theme defaults.
 pub fn overlay_demo() -> View {
     ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
     let show_modal = Signal::new(false);
     let status = Signal::new("Ready".to_string());
     overlay_demo::scene(&show_modal, &status)
-}
-
-/// List demo with 10k items, light theme.
-pub fn list_demo() -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
-    let subjects = [
-        "Meeting notes - Q1 planning session",
-        "Invoice #4521 - Acme Corp",
-        "Build failed - CI pipeline #8842",
-        "Reservation confirmed - Flight SFO\u{2192}JFK",
-        "Weekly digest - Engineering updates",
-        "PR review requested - Auth refactor",
-        "Subscription renewal - Cloud Pro plan",
-        "Incident report - API latency spike",
-        "Design feedback - Dashboard mockups v3",
-        "Onboarding checklist - New hire setup",
-        "Expense report - March travel receipts",
-        "Release notes - v2.14.0 changelog",
-    ];
-    let items: std::rc::Rc<[crate::ListItem<String>]> = (0..10_000u64)
-        .map(|i| {
-            crate::ListItem::new(
-                i,
-                format!("{:>5}  {}", i, subjects[i as usize % subjects.len()]),
-            )
-        })
-        .collect();
-    list_demo::scene(items, &crate::ListState::new(), true)
 }
 
 /// Select demo with light theme defaults.
@@ -171,7 +111,7 @@ pub fn tree_demo() -> View {
     let nodes = tree_demo::generate_file_tree(3, 5);
     let expanded = Signal::new(tree_demo::default_expanded(&nodes));
     let selected: Signal<Option<u64>> = Signal::new(None);
-    let scroll = crate::ScrollController::new(500.0, 0.0);
+    let scroll = crate::ScrollController::new(0.0, 0.0);
     tree_demo::scene(&nodes, &expanded, &selected, &scroll)
 }
 
@@ -180,14 +120,6 @@ pub fn widgets_demo() -> View {
     themes::install_theme(1);
     let state = WidgetsDemoState::new();
     widgets_demo::scene(&state, 1)
-}
-
-/// Component OS shell with the §4d benchmark target topology — 16
-/// windows, 23 total `component()` callsites. Light theme.
-pub fn component_os_shell() -> View {
-    ThemeContext::set_current(ThemeContext::from_color_scheme(ColorScheme::Light));
-    let state = component_os_shell::OsShellState::new(16);
-    component_os_shell::scene(&state)
 }
 
 /// Glass Workshop at its default scene — a replica of lumina's nested
@@ -215,18 +147,12 @@ pub fn all_scenes() -> Vec<(&'static str, fn() -> View, u32, u32)> {
             700,
         ),
         ("menu_demo", menu_demo, 700, 500),
-        ("horizontal_scroll_demo", horizontal_scroll_demo, 600, 350),
-        ("scroll_quads_demo", scroll_quads_demo, 500, 500),
-        ("scroll_demo", scroll_demo, 600, 600),
-        ("scroll_story", scroll_story, 480, 720),
-        ("select_demo", select_demo, 700, 500),
+        ("select_demo", select_demo, 700, 580),
         ("overlay_demo", overlay_demo, 800, 600),
-        ("list_demo", list_demo, 600, 700),
         ("form_demo", form_demo, 640, 820),
         ("drag_demo", drag_demo, 740, 420),
         ("widgets_demo", widgets_demo, 900, 700),
         ("tree_demo", tree_demo, 700, 750),
-        ("component_os_shell", component_os_shell, 1100, 720),
         ("glass_workshop", glass_workshop, 1100, 720),
         ("image_viewer", image_viewer, 1100, 760),
     ]

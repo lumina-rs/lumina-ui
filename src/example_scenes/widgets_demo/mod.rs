@@ -58,52 +58,52 @@ pub const SECTIONS: [Section; 10] = [
     Section {
         title: "Buttons & Actions",
         blurb: "Every variant of the thing users press, and the bars they live in.",
-        contents: "button · icon_button · toolbar · status_bar",
+        contents: "Button · Icon Button · Toolbar · Status Bar",
     },
     Section {
         title: "Selection",
         blurb: "Binary and one-of-many state, bound straight to signals.",
-        contents: "toggle · checkbox · radio_group · slider",
+        contents: "Toggle · Checkbox · Radio Group · Slider",
     },
     Section {
         title: "Text & Numbers",
         blurb: "Typed input — single line, multi-line, and bounded numeric.",
-        contents: "text_input · text_area · number_input",
+        contents: "Text Input · Text Area · Number Input",
     },
     Section {
         title: "Pickers",
         blurb: "Choosing from a set, a calendar, or a continuum.",
-        contents: "select · combobox · date_picker · calendar · color_picker",
+        contents: "Select · Combobox · Date Picker · Calendar · Color Picker",
     },
     Section {
         title: "Navigation",
         blurb: "Moving between places: within a screen, and across a hierarchy.",
-        contents: "tabs · breadcrumb · menu_bar · menu · ContextMenu",
+        contents: "Tabs · Breadcrumb · Menu Bar · Menu · Context Menu",
     },
     Section {
         title: "Feedback",
         blurb: "What just happened, what is happening, and what is not there yet.",
-        contents: "toast · progress_bar · spinner · badge · skeleton · empty_state",
+        contents: "Toast · Progress Bar · Spinner · Badge · Skeleton · Empty State",
     },
     Section {
         title: "Data",
         blurb: "Rows, hierarchies, and long lists that stay smooth at scale.",
-        contents: "table · tree_view · list_view",
+        contents: "Table · Tree View · List View",
     },
     Section {
         title: "Surfaces",
         blurb: "The structures content sits in, from one panel to a whole page.",
-        contents: "panel · split_view · divider · disclosure_group · form · page",
+        contents: "Panel · Split View · Divider · Disclosure · Form · Page",
     },
     Section {
         title: "Overlays",
         blurb: "Anything that layers over the page and takes focus with it.",
-        contents: "Dialog · Popover · Tooltip · sheet · drawer",
+        contents: "Dialog · Popover · Tooltip · Sheet · Drawer",
     },
     Section {
         title: "Typography",
         blurb: "The theme's type ramp: every tier, and the presets written in it.",
-        contents: "TextTier · Label::tier · title · heading · body · caption",
+        contents: "Display · Title · Heading · Body · Caption",
     },
 ];
 
@@ -201,6 +201,8 @@ pub struct WidgetsDemoState {
     pub number_value: NumberInputState,
     /// Number input over a small integer range.
     pub number_quantity: NumberInputState,
+    /// Percentage number input supporting hover scroll-to-step (`ScrollToStep::Always`).
+    pub number_percentage: NumberInputState,
 
     /// Size `select` selection.
     pub selected_size: Signal<Option<usize>>,
@@ -349,8 +351,9 @@ impl WidgetsDemoState {
                 "Multi-line editing with selection, word motion, and IME.\n\nType here.",
             ),
             text_area_height: Signal::new(None),
-            number_value: NumberInputState::new(68.0),
+            number_value: NumberInputState::new(72.0),
             number_quantity: NumberInputState::new(1.0),
+            number_percentage: NumberInputState::new(50.0),
 
             selected_size: Signal::new(Some(1)),
             selected_color: Signal::new(None),

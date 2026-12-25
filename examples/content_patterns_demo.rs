@@ -16,7 +16,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina::{Signal, View};
+use lumina::{AlignItems, Key, Modifier, Shortcut, Signal, View};
+use lumina_ui::layout::spacer;
 use lumina_ui::theme::{Space, ThemeContext};
 use lumina_ui::{
     ButtonVariant, IconSource, Radius, WidgetIcons, button, empty_state, error_state, hstack,
@@ -39,9 +40,10 @@ const STATES: [(State, &str); 4] = [
     (State::Error, "Error"),
 ];
 
-/// The search icon for the empty state, falling back to a glyph without icons.
+/// The search icon for the empty state, falling back to a clean text glyph
+/// when SVG icons are disabled.
 fn search_icon() -> IconSource {
-    WidgetIcons::pick_or(|i| i.search, '\u{1F50D}')
+    WidgetIcons::pick_or(|i| i.search, '/')
 }
 
 /// One skeleton result row: an avatar circle beside a title and subtitle line.
@@ -85,8 +87,7 @@ fn content(state: &Signal<State>) -> View {
         State::Loading => vstack([skeleton_row(), skeleton_row(), skeleton_row()])
             .gap(Space::Lg)
             .padding(Space::Xl)
-            .build()
-            .with_style(|s| s.width_percent(100.0).height_percent(100.0)),
+            .build(),
         State::Loaded => {
             let clear = button("Clear")
                 .variant(ButtonVariant::Secondary)
@@ -104,7 +105,6 @@ fn content(state: &Signal<State>) -> View {
             .gap(Space::Lg)
             .padding(Space::Xl)
             .build()
-            .with_style(|s| s.width_percent(100.0).height_percent(100.0))
         }
         State::Empty => {
             let state = state.clone();
@@ -143,17 +143,44 @@ fn main() {
     lumina_ui::app("Content Patterns Demo")
         .size(720, 560)
         .min_size(360, 420)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         .build(move |_cx| {
+            let dark = lumina_ui::preferences().color_scheme.is_dark();
+            let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
+            let header = hstack([
+                state_bar(&state),
+                spacer().build(),
+                button(if dark { "Light" } else { "Dark" })
+                    .variant(ButtonVariant::Secondary)
+                    .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+                    .build()
+                    .on_click(lumina_ui::toggle_color_scheme),
+            ])
+            .gap(Space::Md)
+            .align(AlignItems::Center)
+            .build()
+            .with_style(|s| s.width_percent(100.0));
+
             let region = panel()
                 .flush()
                 .corner_radius(Radius::Lg)
                 .build(vec![content(&state)])
                 .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
 
-            vstack([state_bar(&state), region])
-                .gap(Space::Lg)
-                .padding(Space::Xl)
-                .build()
+            vstack([
+                header,
+                region,
+                label(format!("{theme_hint}: Toggle theme"))
+                    .caption()
+                    .build(),
+            ])
+            .gap(Space::Lg)
+            .padding(Space::Xl)
+            .build()
         })
         .run()
         .expect("failed to run app");

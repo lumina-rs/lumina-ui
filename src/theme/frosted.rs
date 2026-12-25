@@ -140,7 +140,7 @@ impl FrostedTheme {
                     primary_hover: Some(palette::ACCENT_HOVER),
                     primary_pressed: Some(palette::ACCENT_PRESSED),
                     primary_text: Some(Color::WHITE),
-                    secondary_background: Some(Color::TRANSPARENT),
+                    secondary_background: Some(palette::ACCENT.with_alpha(0.05)),
                     secondary_text: Some(palette::ACCENT),
                     ghost_hover_background: Some(palette::HOVER_OVERLAY),
                     disabled_background: Some(palette::DISABLED_BG),

@@ -11,23 +11,35 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use lumina::{Signal, View};
-use lumina_ui::theme::{Space, Theme, ThemeContext};
+use lumina::{AlignItems, Effect, Key, Modifier, Shortcut, Signal, View};
+use lumina_ui::WidgetIcons;
+use lumina_ui::layout::spacer;
+use lumina_ui::theme::Space;
+use lumina_ui::widgets::SelectionState;
 use lumina_ui::{
-    ButtonVariant, Radius, SizeClass, button, hstack, label, list_detail, panel, section, vstack,
-    width_class,
+    ButtonVariant, ListItem, ListState, SizeClass, button, hstack, label, list_detail, list_view,
+    panel, section, vstack, width_class,
 };
 
 /// The detail pane for one item.
-fn detail_view(id: u64, selection: &Signal<Option<u64>>) -> View {
+fn detail_view(
+    id: u64,
+    selection: &Signal<Option<u64>>,
+    list_sel: &Signal<SelectionState>,
+) -> View {
     let mut children = Vec::new();
     if width_class() == SizeClass::Compact {
         let sel = selection.clone();
+        let list_sel = list_sel.clone();
         children.push(
-            button("\u{2190} Back")
+            button("Back")
                 .variant(ButtonVariant::Ghost)
+                .icon(WidgetIcons::pick_or(|i| i.arrow_left, '<'))
                 .build()
-                .on_click(move || sel.set(None)),
+                .on_click(move || {
+                    sel.set(None);
+                    list_sel.set(SelectionState::default());
+                }),
         );
     }
     children.push(section(format!("Message {id}")).build());
@@ -40,73 +52,94 @@ fn detail_view(id: u64, selection: &Signal<Option<u64>>) -> View {
     );
 
     panel()
-        .build(vec![vstack(children).build()])
-        .with_style(|s| s.width_percent(100.0).height_percent(100.0))
-}
-
-/// A simple clickable list pane bound to `selection` — each row sets the
-/// selection on click, which is all ListDetail needs to drive the drill-down.
-fn message_list(theme: &dyn Theme, selection: &Signal<Option<u64>>) -> View {
-    let colors = theme.colors();
-    let rows = (0..8u64).map(|id| {
-        let selection = selection.clone();
-        let selected = selection.get() == Some(id);
-        let bg = if selected {
-            colors.primary.with_alpha(0.15)
-        } else {
-            colors.surface
-        };
-        label(format!("Message {id}"))
-            .build()
-            .with_style(move |s| {
-                s.width_percent(100.0)
-                    .padding(Space::Md)
-                    .background(bg)
-                    .corner_radius(Radius::Md)
-            })
-            .on_click(move || selection.set(Some(id)))
-    });
-    vstack(rows)
-        .gap(Space::Sm)
-        .padding(Space::Md)
-        .build()
+        .build(vec![vstack(children).gap(Space::Md).build()])
         .with_style(|s| s.width_percent(100.0).height_percent(100.0))
 }
 
 fn main() {
+    let list_sel = Signal::new(SelectionState::default());
+    let list_state = ListState::with_selection(&list_sel);
     let selection = Signal::new(None::<u64>);
+
+    let _sync_to_detail = Effect::new({
+        let list_sel = list_sel.clone();
+        let selection = selection.clone();
+        move || {
+            let first = list_sel.get().selected.iter().copied().next();
+            if selection.get_untracked() != first {
+                selection.set(first);
+            }
+        }
+    });
+    let _sync_from_detail = Effect::new({
+        let list_sel = list_sel.clone();
+        let selection = selection.clone();
+        move || {
+            if selection.get().is_none() && !list_sel.get_untracked().selected.is_empty() {
+                list_sel.set(SelectionState::default());
+            }
+        }
+    });
 
     lumina_ui::app("List Detail Demo")
         .size(480, 760) // start Compact to exercise the drill-down
         .min_size(360, 400)
+        .shortcut(
+            Shortcut::new(Modifier::Primary, Key::D),
+            "Toggle Dark Mode",
+            lumina_ui::toggle_color_scheme,
+        )
         .build(move |_cx| {
-            let theme = ThemeContext::current_theme();
-            let list = message_list(&*theme, &selection);
+            let dark = lumina_ui::preferences().color_scheme.is_dark();
+            let items: Vec<ListItem<String>> = (0..12u64)
+                .map(|id| ListItem::new(id, format!("Message {id}")))
+                .collect();
+            let list = list_view(&list_state, items, move |title: &String, _selected| {
+                label(title.clone()).build()
+            })
+            .on_activate({
+                let selection = selection.clone();
+                move |id| selection.set(Some(id))
+            })
+            .build()
+            .with_style(|s| s.width_percent(100.0).height_percent(100.0));
 
             let class_label = match width_class() {
                 SizeClass::Compact => "Compact (<600 px · drill-down)",
                 SizeClass::Regular => "Regular (600–1024 px · split)",
                 SizeClass::Expanded => "Expanded (>1024 px · split)",
             };
-            let hint_bar = hstack([label(format!(
-                "{class_label} · Resize across 600 px / 1024 px breakpoints"
-            ))
-            .caption()
-            .build()])
-            .padding(Space::Sm)
+            let theme_hint = Shortcut::new(Modifier::Primary, Key::D).display();
+            let hint_bar = hstack([
+                label(format!("{class_label} · {theme_hint}: Theme"))
+                    .caption()
+                    .build(),
+                spacer().build(),
+                button(if dark { "Light" } else { "Dark" })
+                    .variant(ButtonVariant::Secondary)
+                    .icon(WidgetIcons::pick_or(|i| i.palette, '*'))
+                    .build()
+                    .on_click(lumina_ui::toggle_color_scheme),
+            ])
+            .gap(Space::Sm)
+            .align(AlignItems::Center)
+            .padding(Space::Md)
             .build()
             .with_style(|s| s.width_percent(100.0).flex_shrink(0.0));
 
             let detail_sel = selection.clone();
+            let list_sel_for_detail = list_sel.clone();
             let placeholder = label("Select a message")
                 .caption()
                 .build()
                 .with_style(|s| s.padding(Space::Xl));
 
-            let content = list_detail(&selection, list, move |id| detail_view(id, &detail_sel))
-                .placeholder(placeholder)
-                .build()
-                .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
+            let content = list_detail(&selection, list, move |id| {
+                detail_view(id, &detail_sel, &list_sel_for_detail)
+            })
+            .placeholder(placeholder)
+            .build()
+            .with_style(|s| s.flex(1.0).min_height(0.0).width_percent(100.0));
 
             vstack([hint_bar, content]).gap(Space::None).build()
         })
