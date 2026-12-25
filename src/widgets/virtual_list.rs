@@ -1059,8 +1059,10 @@ where
     }
 
     /// Overrides the scroll view's [`ScrollbarGutter`] mode (defaults to
-    /// [`scroll_view`]'s `Stable`). Tables pass [`ScrollbarGutter::Overlay`] so
-    /// row rules and highlights align edge-to-edge with the table header.
+    /// [`scroll_view`]'s [`ScrollbarGutter::Auto`]). Tables pass
+    /// [`ScrollbarGutter::Overlay`] so row rules and highlights align
+    /// edge-to-edge with the table header even on classic always-visible
+    /// scrollbar themes.
     pub(crate) fn scrollbar_gutter(mut self, gutter: ScrollbarGutter) -> Self {
         self.scrollbar_gutter = Some(gutter);
         self

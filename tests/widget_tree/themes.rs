@@ -833,7 +833,11 @@ fn assert_list_selection(tree: &ViewTree, selected: ViewId) {
     let theme = theme();
     let list = theme.list();
     let sv = lumina_ui::widgets::ScrollbarConfig::from_theme(&*theme);
-    let gutter = sv.width + sv.padding * 2.0;
+    let gutter = if theme.scroll_view().auto_hide {
+        0.0
+    } else {
+        sv.width + sv.padding * 2.0
+    };
     let (whole, row) = (bounds(tree, keyed(tree, "list")), bounds(tree, selected));
     assert_eq!(
         (row.x, row.width),

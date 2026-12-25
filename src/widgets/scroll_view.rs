@@ -76,26 +76,40 @@ const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum ScrollbarGutter {
-    /// Reserves space along the scrolling edge(s) (`padding_right` for vertical,
-    /// `padding_bottom` for horizontal) whenever scrollbars are enabled.
+    /// Follows the effective scrollbar auto-hide behavior (from the bound
+    /// [`ScrollController`], explicit [`.theme()`](ScrollViewBuilder::theme),
+    /// or ambient [`ThemeContext::current_theme`]).
+    ///
+    /// - When scrollbars auto-hide (`auto_hide: true`), floats the bar over the
+    ///   viewport with zero layout inset ([`Overlay`](Self::Overlay)), keeping
+    ///   cards centered and aligned with sticky headers while idle.
+    /// - When scrollbars stay persistently visible (`auto_hide: false`),
+    ///   reserves a dedicated rail along the scrolling edge(s)
+    ///   ([`Stable`](Self::Stable)) so opaque tracks never cover trailing
+    ///   controls or cause layout jumps at the overflow threshold.
+    #[default]
+    Auto,
+    /// Always reserves space along the scrolling edge(s) (`padding_inline_end`
+    /// for vertical, `padding_bottom` for horizontal) whenever scrollbars are
+    /// enabled, even on auto-hiding themes.
     ///
     /// Full-width controls and trailing row actions never land underneath the
     /// scrollbar, horizontal clipping stops at the scrollbar rail, and layout
     /// never jumps when content crosses the overflow threshold.
-    #[default]
     Stable,
     /// Reserves equal space on both the leading and trailing edges of each
-    /// scrolling axis (`padding_left` + `padding_right` for vertical,
-    /// `padding_top` + `padding_bottom` for horizontal) whenever scrollbars
-    /// are enabled.
+    /// scrolling axis (`padding_inline_start` + `padding_inline_end` for
+    /// vertical, `padding_top` + `padding_bottom` for horizontal) whenever
+    /// scrollbars are enabled.
     ///
     /// Mirrors CSS `scrollbar-gutter: stable both-edges`: centered content
     /// stays optically centered in the container while preserving a dedicated
     /// scrollbar lane that never overlaps trailing controls.
     StableBothEdges,
     /// Floats the scrollbar over the viewport with zero inset (macOS-style
-    /// overlay bar). Use for edge-to-edge full-bleed lists or canvases, or
-    /// when the content already provides its own trailing margin.
+    /// overlay bar), even on classic always-visible scrollbar themes. Use for
+    /// edge-to-edge full-bleed lists, tables, or canvases, or when the content
+    /// already provides its own trailing margin.
     Overlay,
 }
 
@@ -123,6 +137,9 @@ pub struct ScrollViewBuilder {
     content_height: Option<f32>,
     /// Explicit scrollbar config; `None` resolves from [`ThemeContext::current_theme`].
     scrollbar_config: Option<ScrollbarConfig>,
+    /// Explicit theme `auto_hide` captured by [`.theme()`](Self::theme); `None`
+    /// resolves from [`ThemeContext::current_theme`].
+    theme_auto_hide: Option<bool>,
     show_scrollbar: bool,
     scrollbar_gutter: ScrollbarGutter,
     /// Explicit overscroll mode; `None` resolves from [`ThemeContext::current_theme`].
@@ -168,6 +185,7 @@ impl ScrollViewBuilder {
             content_width: None,
             content_height: None,
             scrollbar_config: None,
+            theme_auto_hide: None,
             show_scrollbar: true,
             scrollbar_gutter: ScrollbarGutter::default(),
             overscroll_mode: None,
@@ -383,11 +401,13 @@ impl ScrollViewBuilder {
 
     /// Sets how the scroll view allocates space for its scrollbar(s).
     ///
-    /// Defaults to [`ScrollbarGutter::Stable`], which reserves a dedicated
-    /// lane along the scrolling edge(s) so content never lands underneath the
-    /// scrollbar. Pass [`ScrollbarGutter::StableBothEdges`] to mirror the lane
-    /// on the opposite edge so centered content stays centered, or
-    /// [`ScrollbarGutter::Overlay`] to float the bar over full-bleed content.
+    /// Defaults to [`ScrollbarGutter::Auto`], which floats auto-hiding
+    /// scrollbars with zero layout inset and reserves a dedicated trailing lane
+    /// whenever scrollbars are persistently visible (`auto_hide: false`). Pass
+    /// [`ScrollbarGutter::Stable`] to always reserve the trailing edge,
+    /// [`ScrollbarGutter::StableBothEdges`] to mirror the lane on both edges so
+    /// centered content stays centered, or [`ScrollbarGutter::Overlay`] to
+    /// float the bar over full-bleed content on every theme.
     pub fn scrollbar_gutter(mut self, gutter: ScrollbarGutter) -> Self {
         self.scrollbar_gutter = gutter;
         self
@@ -404,6 +424,7 @@ impl ScrollViewBuilder {
     pub fn theme(mut self, theme: &dyn Theme) -> Self {
         self.scrollbar_config = Some(ScrollbarConfig::from_theme(theme));
         self.overscroll_mode = Some(theme.scroll_overscroll());
+        self.theme_auto_hide = Some(theme.scroll_view().auto_hide);
         self
     }
 
@@ -465,17 +486,21 @@ impl ScrollViewBuilder {
     /// geometry actually changes, never per scrolled pixel or faded frame.
     pub fn build(mut self) -> View {
         let axis = self.axis;
-        let (scrollbar_config, overscroll_mode) =
-            match (self.scrollbar_config.take(), self.overscroll_mode) {
-                (Some(cfg), Some(mode)) => (cfg, mode),
-                (cfg_opt, mode_opt) => {
-                    let theme = ThemeContext::current_theme();
-                    (
-                        cfg_opt.unwrap_or_else(|| ScrollbarConfig::from_theme(&*theme)),
-                        mode_opt.unwrap_or_else(|| theme.scroll_overscroll()),
-                    )
-                }
-            };
+        let (scrollbar_config, overscroll_mode, theme_auto_hide) = match (
+            self.scrollbar_config.take(),
+            self.overscroll_mode,
+            self.theme_auto_hide,
+        ) {
+            (Some(cfg), Some(mode), Some(auto_hide)) => (cfg, mode, auto_hide),
+            (cfg_opt, mode_opt, auto_hide_opt) => {
+                let theme = ThemeContext::current_theme();
+                (
+                    cfg_opt.unwrap_or_else(|| ScrollbarConfig::from_theme(&*theme)),
+                    mode_opt.unwrap_or_else(|| theme.scroll_overscroll()),
+                    auto_hide_opt.unwrap_or_else(|| theme.scroll_view().auto_hide),
+                )
+            }
+        };
         // Fill by default whenever the caller hasn't configured an explicit
         // viewport size on this builder or its controller; otherwise honour
         // the configured fixed size unless `.fill()` explicitly overrides it.
@@ -795,10 +820,25 @@ impl ScrollViewBuilder {
         // overscroll glow stays pinned to the viewport when `outer`'s scroll
         // offset moves its children and glow ticks never invalidate `outer`'s
         // content-layer cache.
+        let effective_auto_hide = self
+            .controller
+            .as_ref()
+            .and_then(ScrollController::auto_hide_override)
+            .unwrap_or(theme_auto_hide);
+        let resolved_gutter = match self.scrollbar_gutter {
+            ScrollbarGutter::Auto => {
+                if effective_auto_hide {
+                    ScrollbarGutter::Overlay
+                } else {
+                    ScrollbarGutter::Stable
+                }
+            }
+            explicit => explicit,
+        };
         let gutter_px = scrollbar_config.width + scrollbar_config.padding * 2.0;
         let (gutter_top, gutter_inline_end, gutter_bottom, gutter_inline_start) =
             if self.show_scrollbar {
-                match (self.scrollbar_gutter, axis) {
+                match (resolved_gutter, axis) {
                     (ScrollbarGutter::Stable, ScrollAxis::Vertical) => (0.0, gutter_px, 0.0, 0.0),
                     (ScrollbarGutter::Stable, ScrollAxis::Horizontal) => (0.0, 0.0, gutter_px, 0.0),
                     (ScrollbarGutter::Stable, ScrollAxis::Both) => (0.0, gutter_px, gutter_px, 0.0),
@@ -811,7 +851,7 @@ impl ScrollViewBuilder {
                     (ScrollbarGutter::StableBothEdges, ScrollAxis::Both) => {
                         (gutter_px, gutter_px, gutter_px, gutter_px)
                     }
-                    (ScrollbarGutter::Overlay, _) => (0.0, 0.0, 0.0, 0.0),
+                    (ScrollbarGutter::Overlay | ScrollbarGutter::Auto, _) => (0.0, 0.0, 0.0, 0.0),
                 }
             } else {
                 (0.0, 0.0, 0.0, 0.0)
@@ -1308,23 +1348,29 @@ mod tests {
     }
 
     /// A child that sets no width fills the viewport of a vertical scroller
-    /// (minus the reserved scrollbar gutter in `Stable` mode, or full width in
-    /// `Overlay` mode): a lone caption or tab bar must not collapse the pane
-    /// narrower than its panel.
+    /// (full width in `Auto` on auto-hiding themes / `Overlay`, or minus the
+    /// reserved scrollbar gutter in `Stable` mode): a lone caption or tab bar
+    /// must not collapse the pane narrower than its panel.
     #[test]
     fn vertical_scroll_content_stretches_its_child() {
-        let cfg = ScrollbarConfig::from_theme(&*ThemeContext::current_theme());
+        let theme = ThemeContext::current_theme();
+        let cfg = ScrollbarConfig::from_theme(&*theme);
         let gutter = cfg.width + cfg.padding * 2.0;
+        let expected_default = if theme.scroll_view().auto_hide {
+            400.0
+        } else {
+            400.0 - gutter
+        };
         let caption = View::new().style(Style::new().height(20.0));
-        assert_eq!(child_width(ScrollAxis::Vertical, caption), 400.0 - gutter);
+        assert_eq!(child_width(ScrollAxis::Vertical, caption), expected_default);
 
-        // Overlay mode gives the child the full 400px container width.
+        // Explicit Stable mode reserves the trailing scrollbar lane.
         use lumina::ViewTree;
-        let overlay_caption = View::new().style(Style::new().height(20.0));
-        let cid = overlay_caption.id();
-        let view = scroll_view(overlay_caption)
+        let stable_caption = View::new().style(Style::new().height(20.0));
+        let cid = stable_caption.id();
+        let view = scroll_view(stable_caption)
             .axis(ScrollAxis::Vertical)
-            .scrollbar_gutter(ScrollbarGutter::Overlay)
+            .scrollbar_gutter(ScrollbarGutter::Stable)
             .fill()
             .build();
         let root = View::new()
@@ -1332,7 +1378,10 @@ mod tests {
             .child(view);
         let mut tree = ViewTree::new(root).expect("tree");
         tree.compute_layout(400.0, 300.0).expect("layout");
-        assert_eq!(tree.get_bounds(cid).expect("laid out").width, 400.0);
+        assert_eq!(
+            tree.get_bounds(cid).expect("laid out").width,
+            400.0 - gutter
+        );
     }
 
     /// A horizontal scroller keeps its child content-sized so a strip wider
@@ -1943,7 +1992,10 @@ mod tests {
         let child = View::new()
             .key("gutter-child")
             .style(Style::new().width_percent(100.0).height(1200.0));
-        let sv = scroll_view(child).controller(&controller).build();
+        let sv = scroll_view(child)
+            .controller(&controller)
+            .scrollbar_gutter(ScrollbarGutter::Stable)
+            .build();
         let root = View::new()
             .style(Style::new().column().width(300.0).height(300.0))
             .child(sv);
@@ -1991,6 +2043,7 @@ mod tests {
         let sv = scroll_view(child)
             .axis(ScrollAxis::Both)
             .controller(&controller)
+            .scrollbar_gutter(ScrollbarGutter::Stable)
             .build();
         let root = View::new()
             .style(Style::new().column().width(300.0).height(200.0))
@@ -2097,6 +2150,222 @@ mod tests {
             "horizontal bar matches viewport width ({} vs {})",
             h_bar.width,
             vp_b.width
+        );
+    }
+
+    #[test]
+    fn auto_gutter_follows_effective_auto_hide_from_theme_and_controller() {
+        use crate::theme::{FrostedTheme, VistaTheme};
+        use lumina::{Direction, ViewTree};
+
+        struct ThemeReset;
+        impl Drop for ThemeReset {
+            fn drop(&mut self) {
+                ThemeContext::set_current(ThemeContext::system());
+            }
+        }
+        let _guard = ThemeReset;
+
+        let frosted = FrostedTheme::new();
+        let frosted_cfg = ScrollbarConfig::from_theme(&frosted);
+        let frosted_gutter = frosted_cfg.width + frosted_cfg.padding * 2.0;
+
+        let vista = VistaTheme::new();
+        let vista_cfg = ScrollbarConfig::from_theme(&vista);
+        let vista_gutter = vista_cfg.width + vista_cfg.padding * 2.0;
+
+        // 1. Overlay theme (Frosted, auto_hide: true): default Auto reserves zero gutter
+        //    so centered cards land dead-center and full-width children fill edge-to-edge.
+        ThemeContext::set_current(ThemeContext::new(frosted.clone(), frosted.clone()));
+        let ctrl_overlay = ScrollController::new(400.0, 1200.0).key_prefix("auto-ov");
+        let centered = View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .align(AlignItems::Center),
+            )
+            .child(
+                View::new()
+                    .key("auto-ov-card")
+                    .style(Style::new().width(100.0).height(1200.0)),
+            );
+        let mut tree = ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(scroll_view(centered).controller(&ctrl_overlay).build()),
+        )
+        .expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp) = tree
+            .view_by_key("auto-ov-scroll-viewport")
+            .expect("viewport");
+        let (_, card) = tree.view_by_key("auto-ov-card").expect("card");
+        assert!(
+            (vp.width - 400.0).abs() < 0.5,
+            "overlay theme default viewport should span full 400px, got {}",
+            vp.width
+        );
+        assert!(
+            (card.x - 150.0).abs() < 0.5,
+            "overlay theme centered card must land dead-center at x=150, got {}",
+            card.x
+        );
+
+        // 2. Explicit .theme(&vista) overrides ambient FrostedTheme auto_hide: true -> reserves gutter.
+        let ctrl_explicit_theme = ScrollController::new(400.0, 1200.0).key_prefix("auto-et");
+        let mut tree = ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(
+                    scroll_view(
+                        View::new().style(Style::new().width_percent(100.0).height(1200.0)),
+                    )
+                    .controller(&ctrl_explicit_theme)
+                    .theme(&vista)
+                    .build(),
+                ),
+        )
+        .expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp) = tree
+            .view_by_key("auto-et-scroll-viewport")
+            .expect("viewport");
+        assert!(
+            (vp.width - (400.0 - vista_gutter)).abs() < 0.5,
+            "explicit persistent .theme() must reserve {vista_gutter}px, got viewport width {}",
+            vp.width
+        );
+
+        // 3. Explicit controller.set_auto_hide(false) on FrostedTheme -> reserves Frosted gutter.
+        let mut ctrl_always = ScrollController::new(400.0, 1200.0).key_prefix("auto-c0");
+        ctrl_always.set_auto_hide(false);
+        let mut tree = ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(
+                    scroll_view(
+                        View::new().style(Style::new().width_percent(100.0).height(1200.0)),
+                    )
+                    .controller(&ctrl_always)
+                    .build(),
+                ),
+        )
+        .expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp) = tree
+            .view_by_key("auto-c0-scroll-viewport")
+            .expect("viewport");
+        assert!(
+            (vp.width - (400.0 - frosted_gutter)).abs() < 0.5,
+            "controller.set_auto_hide(false) must reserve {frosted_gutter}px, got viewport width {}",
+            vp.width
+        );
+
+        // 4. Persistent ambient theme (Vista, auto_hide: false): default Auto reserves trailing rail,
+        //    and flips to the left edge under RTL.
+        ThemeContext::set_current(ThemeContext::new(vista.clone(), vista.clone()));
+        let ctrl_vista = ScrollController::new(400.0, 1200.0).key_prefix("auto-vis");
+        let mut tree = ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(
+                    scroll_view(
+                        View::new().style(Style::new().width_percent(100.0).height(1200.0)),
+                    )
+                    .controller(&ctrl_vista)
+                    .build(),
+                ),
+        )
+        .expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp) = tree
+            .view_by_key("auto-vis-scroll-viewport")
+            .expect("viewport");
+        assert!(
+            vp.x.abs() < 0.5 && (vp.width - (400.0 - vista_gutter)).abs() < 0.5,
+            "persistent theme LTR must reserve {vista_gutter}px on right, got {:?}",
+            vp
+        );
+
+        let ctrl_vista_rtl = ScrollController::new(400.0, 1200.0).key_prefix("auto-vis-rtl");
+        let mut rtl_tree = ViewTree::new(
+            View::new()
+                .style(
+                    Style::new()
+                        .column()
+                        .width(400.0)
+                        .height(300.0)
+                        .direction(Direction::Rtl),
+                )
+                .child(
+                    scroll_view(
+                        View::new().style(Style::new().width_percent(100.0).height(1200.0)),
+                    )
+                    .controller(&ctrl_vista_rtl)
+                    .build(),
+                ),
+        )
+        .expect("tree");
+        rtl_tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp_rtl) = rtl_tree
+            .view_by_key("auto-vis-rtl-scroll-viewport")
+            .expect("viewport");
+        assert!(
+            (vp_rtl.x - vista_gutter).abs() < 0.5
+                && (vp_rtl.width - (400.0 - vista_gutter)).abs() < 0.5,
+            "persistent theme RTL must reserve {vista_gutter}px on left, got {:?}",
+            vp_rtl
+        );
+
+        // 5. Controller override set_auto_hide(true) on VistaTheme -> 0px overlay gutter.
+        let mut ctrl_hide = ScrollController::new(400.0, 1200.0).key_prefix("auto-c1");
+        ctrl_hide.set_auto_hide(true);
+        let mut tree = ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(
+                    scroll_view(
+                        View::new().style(Style::new().width_percent(100.0).height(1200.0)),
+                    )
+                    .controller(&ctrl_hide)
+                    .build(),
+                ),
+        )
+        .expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp) = tree
+            .view_by_key("auto-c1-scroll-viewport")
+            .expect("viewport");
+        assert!(
+            (vp.width - 400.0).abs() < 0.5,
+            "controller.set_auto_hide(true) on Vista must use 0px overlay gutter, got {}",
+            vp.width
+        );
+
+        // 6. Explicit ScrollbarGutter::Overlay on VistaTheme -> 0px inset.
+        let ctrl_ov_exp = ScrollController::new(400.0, 1200.0).key_prefix("auto-ov-exp");
+        let mut tree = ViewTree::new(
+            View::new()
+                .style(Style::new().column().width(400.0).height(300.0))
+                .child(
+                    scroll_view(
+                        View::new().style(Style::new().width_percent(100.0).height(1200.0)),
+                    )
+                    .controller(&ctrl_ov_exp)
+                    .scrollbar_gutter(ScrollbarGutter::Overlay)
+                    .build(),
+                ),
+        )
+        .expect("tree");
+        tree.compute_layout(400.0, 300.0).expect("layout");
+        let (_, vp) = tree
+            .view_by_key("auto-ov-exp-scroll-viewport")
+            .expect("viewport");
+        assert!(
+            (vp.width - 400.0).abs() < 0.5,
+            "explicit Overlay on persistent theme must use 0px inset, got {}",
+            vp.width
         );
     }
 

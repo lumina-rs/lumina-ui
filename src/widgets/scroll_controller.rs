@@ -314,6 +314,12 @@ impl ScrollController {
             .unwrap_or_else(|| ThemeContext::current_theme().scroll_view().auto_hide)
     }
 
+    /// Returns the explicit auto-hide override if one was set via
+    /// [`set_auto_hide`](Self::set_auto_hide), or `None` when following the theme.
+    pub(crate) fn auto_hide_override(&self) -> Option<bool> {
+        self.auto_hide_override
+    }
+
     /// Sets the scrollbar fade-out duration in seconds.
     ///
     /// This is an explicit override that takes precedence over the ambient

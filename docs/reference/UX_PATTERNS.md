@@ -234,6 +234,8 @@ let panel = scroll_view(vstack(items).build())
 
 `scroll_view` fills its parent automatically when no explicit `.viewport_height(...)` is given (pass `.fill()` only to override a `ScrollController` configured with a fixed viewport size). Ensure the parent container bounds the scroller with `.flex_grow(1.0).min_width(0.0).min_height(0.0).overflow(Overflow::Hidden)`, and keep sticky headers or search bars as `.flex_shrink(0.0)` siblings above the `scroll_view`.
 
+By default, `scroll_view` uses `ScrollbarGutter::Auto`: auto-hiding scrollbars (`auto_hide: true`) float over the viewport edge with zero layout inset so centered cards and sticky headers align cleanly, while persistently visible scrollbars (`auto_hide: false`, such as Vista, Aqua, Win11, HighContrast, or `controller.set_auto_hide(false)`) reserve a dedicated trailing rail. Override explicitly with `.scrollbar_gutter(ScrollbarGutter::Stable)`, `StableBothEdges`, or `Overlay` when a surface needs fixed layout space regardless of theme.
+
 ### Scroll-linked visuals: state on the signal, style on the timeline
 
 A caption that fades in as its section enters, a hero that recedes as the page scrolls past it, a dot navigation that fills with page progress — any visual tied to scroll position is a **scroll timeline**, evaluated by the engine after layout, not a signal read in `build`. Reading the scroll signal in a build closure rebuilds the whole tree on every moving tick and styles the frame with the previous frame's offset.

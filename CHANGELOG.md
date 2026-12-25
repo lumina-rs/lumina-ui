@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **`ScrollbarGutter::Auto` default on `scroll_view` (`widgets::scroll_view`, `widgets::virtual_list`):** added `ScrollbarGutter::Auto` and made it the default gutter mode on `scroll_view` (and inheriting `virtual_list` / `tree_view` containers), following the effective `auto_hide` setting from `ScrollController::set_auto_hide`, explicit `ScrollViewBuilder::theme`, or `ThemeContext::current_theme().scroll_view().auto_hide` — floating auto-hiding scrollbars with zero layout inset so cards stay centered and aligned with sticky headers while idle, and reserving a trailing rail when scrollbars are persistently visible (`auto_hide: false`). Explicit `Stable`, `StableBothEdges`, and `Overlay` overrides remain available.
 - **`TextInput` layout & validation builders (`TextInput::{width, min_width, invalid}`):** added `.width(impl Into<Dimension>)`, `.min_width(f32)` (keeping `.width_percent(100.0)` default), and `.invalid(bool)` builders for explicit error-state rendering and flex-row width control.
 - **`ActionRegistry` shortcut display helpers (`ActionRegistry::{shortcut_display, tooltip_with_shortcut}`):** added `shortcut_display(id) -> Option<String>` and `tooltip_with_shortcut(label, id) -> String` to format platform-aware hints directly from bound actions.
 
