@@ -152,20 +152,14 @@ impl ScrollContainer {
 struct RegisteredScroll {
     container: ScrollContainer,
     in_overlay: bool,
+    auto_managed: bool,
 }
 
 thread_local! {
     static CONTAINERS: RefCell<HashMap<String, RegisteredScroll>> = RefCell::new(HashMap::new());
 }
 
-/// Registers a scroll container under its viewport key, replacing any
-/// prior entry for that key.
-///
-/// `scroll_view` and the app runner's root scroll call this during build.
-/// Custom scrollable widgets register too if they want the runner to drive
-/// them or to take part in focus reveal; the key must match the view that
-/// carries `Overflow::Scroll`.
-pub fn register_scroll_container(container: ScrollContainer) {
+fn register_scroll_container_inner(container: ScrollContainer, auto_managed: bool) {
     CONTAINERS.with(|cell| {
         let mut map = cell.borrow_mut();
         let in_overlay = map
@@ -176,9 +170,27 @@ pub fn register_scroll_container(container: ScrollContainer) {
             RegisteredScroll {
                 container,
                 in_overlay,
+                auto_managed,
             },
         );
     });
+}
+
+/// Registers a scroll container under its viewport key, replacing any
+/// prior entry for that key.
+///
+/// `scroll_view` and the app runner's root scroll call this during build.
+/// Custom scrollable widgets register too if they want the runner to drive
+/// them or to take part in focus reveal; the key must match the view that
+/// carries `Overflow::Scroll`.
+pub fn register_scroll_container(container: ScrollContainer) {
+    register_scroll_container_inner(container, false);
+}
+
+/// Registers an auto-managed scroll container created by a `scroll_view`
+/// without an explicit `.controller(...)` or `.scroll(...)`.
+pub(crate) fn register_auto_scroll_container(container: ScrollContainer) {
+    register_scroll_container_inner(container, true);
 }
 
 /// Evicts registered scroll containers whose viewport keys are no longer
@@ -248,6 +260,19 @@ pub fn scroll_container_controller(viewport_key: &str) -> Option<ScrollControlle
     CONTAINERS.with(|cell| {
         cell.borrow()
             .get(viewport_key)
+            .map(|entry| entry.container.controller.clone())
+    })
+}
+
+/// Looks up an auto-managed controller registered under `viewport_key`.
+///
+/// Returns `None` when the key holds a caller-owned controller or signal so an
+/// uncontrolled `scroll_view` never silently reuses external state.
+pub(crate) fn scroll_container_auto_controller(viewport_key: &str) -> Option<ScrollController> {
+    CONTAINERS.with(|cell| {
+        cell.borrow()
+            .get(viewport_key)
+            .filter(|entry| entry.auto_managed)
             .map(|entry| entry.container.controller.clone())
     })
 }

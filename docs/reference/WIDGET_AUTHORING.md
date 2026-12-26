@@ -76,7 +76,12 @@ the call site reads as required:
 | --- | --- |
 | `.bind(&signal)` | `.signal(signal)` |
 | `.bind_open(&signal)` | `.open_signal(&signal)` |
-| `.controller(&ctrl)` | `.scroll(&signal)` |
+
+Note: widgets whose state is purely ephemeral presentation state (such as
+`scroll_view` and `.selectable(true)` on static text) self-manage scoped state
+by default so the bare call works interactively out of the box, offering
+opt-in `.controller(&ctrl)` / `.selection_state(&state)` for programmatic
+control and `scroll_view_static(...)` when a non-interactive preview is wanted.
 
 `bind` / `bind_open` follow the SwiftUI / Compose reading — "this is the data
 binding that activates the widget." Neutral names like `.signal()` read as an

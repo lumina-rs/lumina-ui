@@ -249,7 +249,7 @@ pub use widgets::{ProgressBar, Spinner, progress_bar, spinner};
 pub use widgets::{RadioButton, RadioGroup, radio_button, radio_group};
 pub use widgets::{RichLabel, rich_label};
 pub use widgets::{RowExtent, RowLayout, VirtualList, VirtualListState, virtual_list};
-pub use widgets::{ScrollViewBuilder, scroll_view};
+pub use widgets::{ScrollViewBuilder, scroll_view, scroll_view_static};
 pub use widgets::{
     SegmentedControl, segmented_control, segmented_control_controlled, segmented_control_static,
 };
@@ -1337,6 +1337,7 @@ pub mod prelude {
         radio_group,
         rich_label,
         scroll_view,
+        scroll_view_static,
         segmented_control,
         segmented_control_controlled,
         segmented_control_static,

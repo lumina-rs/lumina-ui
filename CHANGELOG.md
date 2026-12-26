@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Non-interactive `scroll_view_static` preview constructor (`widgets::scroll_view_static`, re-exported at crate root and in `prelude`):** renders clipping, content padding, scrollbar gutter, and static scrollbars without registering in `scroll_registry` or consuming pointer wheel and keyboard events (for design-canvas artboards and static previews).
+
+### Changed
+- **Self-managed default scrolling on `scroll_view` (`widgets::scroll_view`, `scroll_registry`, `layout::PageContainer`):** `scroll_view(content).build()` now automatically allocates, persists across rebuilds, and evicts on unmount a scoped `ScrollController` when neither `.controller(&ctrl)` nor `.scroll(&sig)` is attached — eliminating the silent-inert scroll view trap while keeping `.controller(&ctrl)` and `.scroll(&sig)` available for programmatic control and observation. `PageContainer` now uses this directly instead of manually peeking `scroll_registry`.
+
 ## [0.3.2] - 2026-12-25
 
 ### Added

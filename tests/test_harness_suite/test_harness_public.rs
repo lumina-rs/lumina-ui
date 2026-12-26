@@ -378,3 +378,105 @@ fn from_app_wires_shortcuts_intervals_and_main_thread_sender_on_cpu() -> Result<
     assert!(harness.find(&by_text("bg=arrived")).is_ok());
     Ok(())
 }
+
+#[test]
+fn bare_scroll_view_scrolls_survives_rebuild_and_evicts_in_overlay() -> Result<(), TestError> {
+    let tick = Signal::new(0u32);
+    let modal_open = Signal::new(false);
+
+    let tick_b = tick.clone();
+    let modal_b = modal_open.clone();
+    let mut harness = TestHarness::with_config(TestConfig::new(400, 300), move || {
+        let count = tick_b.get();
+        let rows: Vec<View> = (0..30)
+            .map(|i| {
+                label(format!("Main Row {i} (rev {count})"))
+                    .build()
+                    .with_style(|s| s.height(36.0))
+            })
+            .collect();
+        let main = scroll_view(vstack(rows).gap(Space::Xs).build())
+            .key_prefix("harness-main")
+            .build();
+
+        let overlay_modal = Modal::new(&modal_b)
+            .key("scroll-modal")
+            .content(move || {
+                let items: Vec<View> = (0..25)
+                    .map(|i| {
+                        label(format!("Modal Row {i}"))
+                            .build()
+                            .with_style(|s| s.height(32.0))
+                    })
+                    .collect();
+                scroll_view(vstack(items).gap(Space::Xs).build())
+                    .key_prefix("harness-modal")
+                    .viewport_height(160.0)
+                    .build()
+            })
+            .build();
+
+        vstack([main, overlay_modal])
+            .build()
+            .with_style(|s| s.width_percent(100.0).height_percent(100.0))
+    })?;
+
+    // Bare scroll_view measures its bounds and responds to real wheel input.
+    let main_sig = lumina_ui::scroll_container_signal("harness-main-scroll-viewport")
+        .expect("main bare scroll_view registered");
+    let main_state = main_sig.get_untracked();
+    assert!(
+        main_state.content_height() - main_state.viewport_height() > 500.0,
+        "measured bounds should reflect tall content"
+    );
+
+    harness.scroll(&by_key("harness-main-scroll-viewport"), 0.0, -180.0)?;
+    harness.step(Duration::from_millis(16))?;
+    let scrolled_offset = main_sig.get_untracked().offset();
+    assert!(
+        scrolled_offset > 50.0,
+        "expected wheel scroll to move bare scroll_view, got {scrolled_offset}"
+    );
+
+    // Triggering a full reactive rebuild must preserve the auto-managed offset.
+    tick.set(1);
+    harness.step(Duration::from_millis(16))?;
+    assert!(harness.find(&by_text("Main Row 0 (rev 1)")).is_ok());
+    let main_sig_after = lumina_ui::scroll_container_signal("harness-main-scroll-viewport")
+        .expect("still registered after rebuild");
+    assert_eq!(main_sig.id(), main_sig_after.id());
+    assert!(
+        (main_sig_after.get_untracked().offset() - scrolled_offset).abs() < 1.0,
+        "bare scroll_view offset should survive reactive rebuild"
+    );
+
+    // Opening a modal with a bare scroll_view registers it, allows scrolling,
+    // and evicts it cleanly when the modal closes.
+    modal_open.set(true);
+    harness.step(Duration::from_millis(16))?;
+    let modal_sig = lumina_ui::scroll_container_signal("harness-modal-scroll-viewport")
+        .expect("overlay bare scroll_view registered");
+    let modal_state = modal_sig.get_untracked();
+    assert!(modal_state.content_height() - modal_state.viewport_height() > 400.0);
+
+    harness.scroll(&by_key("harness-modal-scroll-viewport"), 0.0, -140.0)?;
+    harness.step(Duration::from_millis(16))?;
+    assert!(modal_sig.get_untracked().offset() > 40.0);
+
+    modal_open.set(false);
+    harness.step(Duration::from_millis(16))?;
+    harness.settle_animations()?;
+    assert!(
+        lumina_ui::scroll_container_signal("harness-modal-scroll-viewport").is_none(),
+        "closing overlay must evict its auto-managed scroll_view once exit finishes"
+    );
+
+    // Reopening starts fresh at offset 0.
+    modal_open.set(true);
+    harness.step(Duration::from_millis(16))?;
+    let reopened = lumina_ui::scroll_container_signal("harness-modal-scroll-viewport")
+        .expect("reopened overlay registers fresh auto-managed scroll_view");
+    assert_ne!(modal_sig.id(), reopened.id());
+    assert_eq!(reopened.get_untracked().offset(), 0.0);
+    Ok(())
+}

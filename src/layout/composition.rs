@@ -138,8 +138,6 @@ impl PageContainer {
         let prefix = self
             .key
             .unwrap_or_else(|| crate::widgets::claim_scoped_key("page", None));
-        let scroll = crate::scroll_container_signal(&format!("{prefix}-scroll-viewport"))
-            .unwrap_or_else(|| Signal::new(crate::ScrollState::new()));
         let centered_style = Style::new()
             .flex_direction(FlexDirection::Column)
             .width_percent(100.0)
@@ -157,7 +155,6 @@ impl PageContainer {
             crate::widgets::ScrollbarGutter::StableBothEdges
         };
         let viewport = crate::widgets::scroll_view(centered)
-            .scroll(&scroll)
             .scrollbar_gutter(gutter)
             .key_prefix(prefix)
             .build();

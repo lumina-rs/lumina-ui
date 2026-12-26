@@ -1,38 +1,38 @@
 //! View-based scroll container widget.
 //!
-//! Provides a `scroll_view()` function that returns a `lumina::View` with
-//! momentum scrolling, spring physics, and auto-hiding scrollbars.
+//! Provides [`scroll_view()`] for interactive scrollable containers with
+//! momentum scrolling, spring overscroll, keyboard navigation, and themed
+//! scrollbars, plus [`scroll_view_static()`] for non-interactive visual
+//! previews.
 //!
-//! # Features
+//! # State management
 //!
-//! - **Momentum scrolling**: Physics-based scroll with friction
-//! - **Spring bounce**: Elastic bounce at edges using `spring_step()`
-//! - **Auto-hiding scrollbar**: Fades out when not scrolling
-//! - **Keyboard navigation**: Page Up/Down, Home/End support
-//! - **Themable**: Works with light and dark themes
+//! `scroll_view(content).build()` works out of the box without attaching a
+//! [`ScrollController`] or [`Signal<ScrollState>`]: it automatically allocates
+//! and reuses a scoped [`ScrollController`] under its viewport key in
+//! [`crate::scroll_registry`], evicting it when the view unmounts. Pass
+//! `.key_prefix("...")` (or wrap in [`crate::component`]) when conditional
+//! sibling scroll views share a scope so positional keys cannot shift.
+//!
+//! Attach `.controller(&ctrl)` (or `.scroll(&signal)`) when you need
+//! programmatic control (`scroll_to`, reading `offset()`, syncing two views,
+//! or preserving scroll position across unmount/remount).
 //!
 //! # Example
 //!
 //! ```ignore
 //! use lumina_ui::prelude::*;
-//! use lumina::Signal;
 //!
-//! // Create scroll state signal
-//! let scroll = Signal::new(ScrollState::new());
-//!
-//! // Build content (any View)
+//! // Zero-config scrollable pane (fills its bounded parent automatically)
 //! let content = vstack([
 //!     label("Item 1").build(),
 //!     label("Item 2").build(),
-//!     // ... more items
 //! ]).build();
+//! let scrollable = scroll_view(content).build();
 //!
-//! // Wrap in scroll view
-//! let scrollable = scroll_view(content)
-//!     .scroll(&scroll)
-//!     .viewport_height(300.0)
-//!     .content_height(1000.0)
-//!     .build();
+//! // Or attach a ScrollController for programmatic scrolling / observation
+//! let ctrl = ScrollController::new(0.0, 0.0).key_prefix("feed");
+//! let controlled = scroll_view(content).controller(&ctrl).build();
 //! ```
 //!
 //! Under the app runner the view drives itself: it registers as a
@@ -166,6 +166,11 @@ pub struct ScrollViewBuilder {
     keyboard_scroll: bool,
     /// Whether the vertical offset stays pinned to the bottom as content grows.
     stick_to_bottom: bool,
+    /// Whether `build()` should synthesize and persist an internal
+    /// [`ScrollController`] when neither `.controller(...)` nor `.scroll(...)`
+    /// was supplied (`true` for [`scroll_view`], `false` for
+    /// [`scroll_view_static`]).
+    auto_manage: bool,
     /// Padding applied to the inner `scroll-content` box inside the clipping
     /// viewport (`[top, right, bottom, left]`).
     content_padding: Option<[Space; 4]>,
@@ -173,6 +178,14 @@ pub struct ScrollViewBuilder {
 
 impl ScrollViewBuilder {
     fn new(content: View) -> Self {
+        Self::with_auto_manage(content, true)
+    }
+
+    fn new_static(content: View) -> Self {
+        Self::with_auto_manage(content, false)
+    }
+
+    fn with_auto_manage(content: View, auto_manage: bool) -> Self {
         Self {
             content,
             controller: None,
@@ -197,6 +210,7 @@ impl ScrollViewBuilder {
             cache_content: true,
             keyboard_scroll: true,
             stick_to_bottom: false,
+            auto_manage,
             content_padding: None,
         }
     }
@@ -533,28 +547,59 @@ impl ScrollViewBuilder {
             None => "scroll-viewport".into(),
         };
 
-        // A bare scroll signal gets a controller too, so its scrollbars carry
-        // the state that makes them draggable and lets them fade. The one
-        // registered under this key last build is reused while it wraps the
-        // same signal, so that state survives rebuilds.
-        if let (Some(scroll), None) = (&self.scroll, &self.controller) {
-            let reused = (self.scrollbar.is_none() && self.scrollbar_h.is_none())
-                .then(|| crate::scroll_registry::scroll_container_controller(&viewport_key))
-                .flatten()
-                .filter(|c| c.scroll_signal().id() == scroll.id() && c.axis() == axis);
-            let controller = reused.unwrap_or_else(|| {
-                ScrollController::from_signals(
-                    scroll,
-                    self.scrollbar.as_ref(),
-                    self.scrollbar_h.as_ref(),
-                    axis,
-                )
-            });
-            self.scrollbar
-                .get_or_insert_with(|| controller.scrollbar_signal().clone());
-            self.scrollbar_h
-                .get_or_insert_with(|| controller.scrollbar_h_signal().clone());
-            self.controller = Some(controller);
+        // Ensure every interactive scroll view has a controller so wheel/key
+        // scrolling, physics, measured bounds, and draggable/fading scrollbars
+        // work without boilerplate. When bound to a bare scroll signal, reuse
+        // the controller registered under this key while it wraps the same
+        // signal; when unbound (and not `scroll_view_static`), reuse the
+        // auto-managed controller registered under this key so scroll position
+        // survives rebuilds without ever hijacking a caller-owned signal.
+        let mut is_auto_managed = false;
+        match (&self.scroll, &self.controller) {
+            (Some(scroll), None) => {
+                let reused = (self.scrollbar.is_none() && self.scrollbar_h.is_none())
+                    .then(|| crate::scroll_registry::scroll_container_controller(&viewport_key))
+                    .flatten()
+                    .filter(|c| c.scroll_signal().id() == scroll.id() && c.axis() == axis);
+                let controller = reused.unwrap_or_else(|| {
+                    ScrollController::from_signals(
+                        scroll,
+                        self.scrollbar.as_ref(),
+                        self.scrollbar_h.as_ref(),
+                        axis,
+                    )
+                });
+                self.scrollbar
+                    .get_or_insert_with(|| controller.scrollbar_signal().clone());
+                self.scrollbar_h
+                    .get_or_insert_with(|| controller.scrollbar_h_signal().clone());
+                self.controller = Some(controller);
+            }
+            (None, None) if self.auto_manage => {
+                is_auto_managed = true;
+                let reused = (self.scrollbar.is_none() && self.scrollbar_h.is_none())
+                    .then(|| {
+                        crate::scroll_registry::scroll_container_auto_controller(&viewport_key)
+                    })
+                    .flatten()
+                    .filter(|c| c.axis() == axis);
+                let controller = reused.unwrap_or_else(|| {
+                    let scroll = Signal::new(ScrollState::new());
+                    ScrollController::from_signals(
+                        &scroll,
+                        self.scrollbar.as_ref(),
+                        self.scrollbar_h.as_ref(),
+                        axis,
+                    )
+                });
+                self.scroll = Some(controller.scroll_signal().clone());
+                self.scrollbar
+                    .get_or_insert_with(|| controller.scrollbar_signal().clone());
+                self.scrollbar_h
+                    .get_or_insert_with(|| controller.scrollbar_h_signal().clone());
+                self.controller = Some(controller);
+            }
+            _ => {}
         }
 
         // Sync the overscroll mode and seed explicitly configured bounds, so
@@ -1018,7 +1063,11 @@ impl ScrollViewBuilder {
                 .content_key(viewport_key.to_string())
                 .extent(Some(extent))
                 .stick_to_bottom(self.stick_to_bottom);
-            crate::scroll_registry::register_scroll_container(container);
+            if is_auto_managed {
+                crate::scroll_registry::register_auto_scroll_container(container);
+            } else {
+                crate::scroll_registry::register_scroll_container(container);
+            }
         }
 
         // Add glow overlay and scrollbar(s) inside isolated child components so
@@ -1238,7 +1287,14 @@ impl ScrollViewBuilder {
 // Public API
 // =============================================================================
 
-/// Creates a scrollable container for any content.
+/// Creates an interactive scrollable container for any content.
+///
+/// Works out of the box without attaching a [`ScrollController`] or
+/// [`Signal<ScrollState>`]: an internal controller is allocated and reused
+/// across rebuilds under the view's scoped key, and evicted automatically when
+/// the scroll view unmounts. Pass `.key_prefix("...")` when conditional
+/// sibling scroll views share a scope, or attach `.controller(&ctrl)` /
+/// `.scroll(&signal)` when you need programmatic control or observation.
 ///
 /// # Arguments
 ///
@@ -1248,9 +1304,6 @@ impl ScrollViewBuilder {
 ///
 /// ```ignore
 /// use lumina_ui::prelude::*;
-/// use lumina::Signal;
-///
-/// let scroll = Signal::new(ScrollState::new());
 ///
 /// let content = vstack([
 ///     label("Line 1").build(),
@@ -1258,14 +1311,21 @@ impl ScrollViewBuilder {
 ///     label("Line 3").build(),
 /// ]).build();
 ///
-/// let scrollable = scroll_view(content)
-///     .scroll(&scroll)
-///     .viewport_height(200.0)
-///     .content_height(600.0)
-///     .build();
+/// let scrollable = scroll_view(content).build();
 /// ```
 pub fn scroll_view(content: View) -> ScrollViewBuilder {
     ScrollViewBuilder::new(content)
+}
+
+/// Creates a non-interactive static scroll container preview.
+///
+/// Renders clipping, content padding, scrollbar gutter, and (when explicit
+/// viewport/content bounds overflow) a static scrollbar without registering in
+/// [`crate::scroll_registry`] or consuming pointer wheel and keyboard events.
+/// Intended for design-canvas previews, offline snapshots, and static visual
+/// tests where an outer canvas or test harness owns pointer input.
+pub fn scroll_view_static(content: View) -> ScrollViewBuilder {
+    ScrollViewBuilder::new_static(content)
 }
 
 // =============================================================================
@@ -2777,6 +2837,184 @@ mod tests {
         assert_eq!(
             glow_keys,
             vec!["left-pane-scroll-glow-top", "right-pane-scroll-glow-top"]
+        );
+    }
+
+    #[test]
+    fn bare_scroll_view_scrolls_on_wheel_and_keys_and_persists_across_rebuilds() {
+        use lumina::api::events::{KeyEvent, ScrollEvent, ScrollPhase};
+        use lumina::{InteractionContext, Key, Modifiers, ViewTree};
+
+        let build = || {
+            let content = View::new().style(Style::new().width(300.0).height(1200.0));
+            scroll_view(content)
+                .key_prefix("auto-wheel")
+                .viewport_height(200.0)
+                .content_height(1200.0)
+                .build()
+        };
+
+        let view = build();
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(300.0, 200.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+
+        let wheel = ScrollEvent::new(150.0, 100.0, 0.0, -120.0).with_phase(ScrollPhase::Moved);
+        assert!(
+            tree.handle_scroll_event(&mut ctx, wheel),
+            "bare scroll_view must consume wheel events without an explicit controller"
+        );
+
+        let sig_before =
+            crate::scroll_registry::scroll_container_signal("auto-wheel-scroll-viewport")
+                .expect("auto-managed scroll view registers in scroll_registry");
+        let offset_after_wheel = sig_before.get_untracked().offset();
+        assert!(
+            offset_after_wheel > 0.0,
+            "wheel scroll should advance offset, got {offset_after_wheel}"
+        );
+
+        // Keyboard PageDown scrolls the same auto-managed signal when focused.
+        ctx.set_focused(Some("auto-wheel-scroll-viewport"));
+        assert!(
+            tree.handle_key_event(
+                &mut ctx,
+                KeyEvent::down(Key::PageDown, Modifiers::default()),
+            ),
+            "bare scroll_view must support keyboard scrolling"
+        );
+        let offset_after_key = sig_before.get_untracked().offset();
+        assert!(
+            offset_after_key > offset_after_wheel,
+            "PageDown should advance offset past {offset_after_wheel}, got {offset_after_key}"
+        );
+
+        // Rebuilding the same bare scroll_view reuses its auto-managed controller
+        // and preserves the offset across rebuilds.
+        let _rebuilt = build();
+        let sig_after =
+            crate::scroll_registry::scroll_container_signal("auto-wheel-scroll-viewport")
+                .expect("still registered");
+        assert_eq!(
+            sig_before.id(),
+            sig_after.id(),
+            "rebuild must reuse the same auto-managed scroll signal"
+        );
+        assert!(
+            (sig_after.get_untracked().offset() - offset_after_key).abs() < 0.01,
+            "scroll offset must survive rebuild"
+        );
+    }
+
+    #[test]
+    fn auto_managed_scroll_view_evicts_on_unmount_and_restarts_clean() {
+        let content = View::new().style(Style::new().width(300.0).height(1200.0));
+        let view = scroll_view(content)
+            .key_prefix("auto-churn")
+            .viewport_height(200.0)
+            .content_height(1200.0)
+            .build();
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+
+        let sig = crate::scroll_registry::scroll_container_signal("auto-churn-scroll-viewport")
+            .expect("registered while mounted");
+        sig.update(|s| s.set_offset(180.0));
+        assert!((sig.get_untracked().offset() - 180.0).abs() < 0.01);
+
+        // Unmount: syncing against a tree without the scroll view evicts it.
+        let empty = lumina::ViewTree::new(View::new()).expect("empty tree");
+        crate::component::sync_components(&empty);
+        assert!(
+            crate::scroll_registry::scroll_container_signal("auto-churn-scroll-viewport").is_none(),
+            "unmounted auto-managed scroll view must be evicted from scroll_registry"
+        );
+
+        // Remounting starts with a fresh controller at offset 0.
+        let _remounted = scroll_view(View::new().style(Style::new().width(300.0).height(1200.0)))
+            .key_prefix("auto-churn")
+            .viewport_height(200.0)
+            .content_height(1200.0)
+            .build();
+        let fresh = crate::scroll_registry::scroll_container_signal("auto-churn-scroll-viewport")
+            .expect("re-registered");
+        assert_ne!(sig.id(), fresh.id());
+        assert_eq!(fresh.get_untracked().offset(), 0.0);
+    }
+
+    #[test]
+    fn auto_managed_scroll_view_never_hijacks_external_controller_and_resets_on_axis_change() {
+        let external = ScrollController::new(200.0, 1000.0).key_prefix("auto-handoff");
+        external.scroll_signal().update(|s| s.set_offset(250.0));
+        let _controlled = scroll_view(View::new()).controller(&external).build();
+
+        // Switching the same key_prefix to an uncontrolled scroll_view must not
+        // reuse or mutate the caller-owned external controller.
+        let _uncontrolled = scroll_view(View::new())
+            .key_prefix("auto-handoff")
+            .viewport_height(200.0)
+            .content_height(1000.0)
+            .build();
+        let auto_sig =
+            crate::scroll_registry::scroll_container_signal("auto-handoff-scroll-viewport")
+                .expect("auto registered");
+        assert_ne!(
+            auto_sig.id(),
+            external.scroll_signal().id(),
+            "auto-managed scroll_view must never hijack a caller-owned controller"
+        );
+        assert_eq!(auto_sig.get_untracked().offset(), 0.0);
+        auto_sig.update(|s| s.set_offset(90.0));
+        assert_eq!(
+            external.scroll_signal().get_untracked().offset(),
+            250.0,
+            "mutating the auto-managed signal must leave external controller untouched"
+        );
+
+        // Changing scroll axis on the same key_prefix creates a fresh controller
+        // for the new axis instead of reusing the mismatched one.
+        let _horizontal = scroll_view(View::new())
+            .key_prefix("auto-handoff")
+            .axis(ScrollAxis::Horizontal)
+            .viewport_width(200.0)
+            .content_width(1000.0)
+            .build();
+        let horiz =
+            crate::scroll_registry::scroll_container_controller("auto-handoff-scroll-viewport")
+                .expect("horizontal registered");
+        assert_eq!(horiz.axis(), ScrollAxis::Horizontal);
+        assert_ne!(horiz.scroll_signal().id(), auto_sig.id());
+    }
+
+    #[test]
+    fn scroll_view_static_is_non_interactive_and_does_not_register() {
+        use lumina::api::events::{ScrollEvent, ScrollPhase};
+        use lumina::{InteractionContext, ViewTree};
+
+        let content = View::new().style(Style::new().width(300.0).height(1200.0));
+        let view = scroll_view_static(content)
+            .key_prefix("static-preview")
+            .viewport_height(200.0)
+            .content_height(1200.0)
+            .build();
+
+        assert!(
+            crate::scroll_registry::scroll_container_signal("static-preview-scroll-viewport")
+                .is_none(),
+            "scroll_view_static must not register in scroll_registry"
+        );
+        assert!(
+            find_by_key(&view, "static-preview-scrollbar").is_some(),
+            "scroll_view_static should still render its static scrollbar"
+        );
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(300.0, 200.0).expect("layout");
+        let mut ctx = InteractionContext::new();
+        let wheel = ScrollEvent::new(150.0, 100.0, 0.0, -120.0).with_phase(ScrollPhase::Moved);
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, wheel),
+            "scroll_view_static must let wheel events propagate to outer canvases"
         );
     }
 }
