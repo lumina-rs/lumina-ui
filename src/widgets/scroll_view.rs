@@ -76,19 +76,6 @@ const GLOW_HEIGHT_FRACTION: f32 = 0.2;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum ScrollbarGutter {
-    /// Follows the effective scrollbar auto-hide behavior (from the bound
-    /// [`ScrollController`], explicit [`.theme()`](ScrollViewBuilder::theme),
-    /// or ambient [`ThemeContext::current_theme`]).
-    ///
-    /// - When scrollbars auto-hide (`auto_hide: true`), floats the bar over the
-    ///   viewport with zero layout inset ([`Overlay`](Self::Overlay)), keeping
-    ///   cards centered and aligned with sticky headers while idle.
-    /// - When scrollbars stay persistently visible (`auto_hide: false`),
-    ///   reserves a dedicated rail along the scrolling edge(s)
-    ///   ([`Stable`](Self::Stable)) so opaque tracks never cover trailing
-    ///   controls or cause layout jumps at the overflow threshold.
-    #[default]
-    Auto,
     /// Always reserves space along the scrolling edge(s) (`padding_inline_end`
     /// for vertical, `padding_bottom` for horizontal) whenever scrollbars are
     /// enabled, even on auto-hiding themes.
@@ -111,6 +98,19 @@ pub enum ScrollbarGutter {
     /// edge-to-edge full-bleed lists, tables, or canvases, or when the content
     /// already provides its own trailing margin.
     Overlay,
+    /// Follows the effective scrollbar auto-hide behavior (from the bound
+    /// [`ScrollController`], explicit [`.theme()`](ScrollViewBuilder::theme),
+    /// or ambient [`ThemeContext::current_theme`]).
+    ///
+    /// - When scrollbars auto-hide (`auto_hide: true`), floats the bar over the
+    ///   viewport with zero layout inset ([`Overlay`](Self::Overlay)), keeping
+    ///   cards centered and aligned with sticky headers while idle.
+    /// - When scrollbars stay persistently visible (`auto_hide: false`),
+    ///   reserves a dedicated rail along the scrolling edge(s)
+    ///   ([`Stable`](Self::Stable)) so opaque tracks never cover trailing
+    ///   controls or cause layout jumps at the overflow threshold.
+    #[default]
+    Auto,
 }
 
 // =============================================================================
