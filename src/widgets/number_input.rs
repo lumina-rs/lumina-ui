@@ -210,6 +210,17 @@ impl NumberInputState {
         self.editing.get_untracked()
     }
 
+    #[cfg(test)]
+    pub(crate) fn start_editing_for_test(&self, precision: usize) {
+        self.field.focused_signal().set(true);
+        self.start_editing(precision);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn backdate_activity_for_test(&self, age: std::time::Duration) {
+        self.field.backdate_activity_for_test(age);
+    }
+
     /// Returns whether a horizontal drag-to-scrub gesture is currently active.
     pub fn is_scrubbing(&self) -> bool {
         matches!(self.scrub.get(), ScrubPhase::Active { .. })
@@ -969,48 +980,68 @@ impl NumberInput {
 
         let value_view = if editing {
             // --- Editing mode: declarative caret/selection via TextEditInfo ---
-            let cursor_visible = !disabled && state.field.cursor_visible(td.cursor_blink_ms);
-
             let (edit_text, cursor_pos) = state
                 .field
                 .with_field_ref(|f| (f.display_text().to_string(), f.cursor()));
+            let text_key = format!("{key}-text");
+            let blink_ms = td.cursor_blink_ms;
+            let cursor_color = td.cursor_color;
+            let cursor_width = td.cursor_width;
+            let selection_color = td.selection_color;
+            let edit_style = value_area_style.text_color(text_col);
+            let build_edit_view = {
+                let field = state.field.clone();
+                let text_key = text_key.clone();
+                move || {
+                    let cursor_visible = if !disabled {
+                        if blink_ms > 0 {
+                            super::text_edit_common::track_caret_blink();
+                        }
+                        field.cursor_visible(blink_ms)
+                    } else {
+                        false
+                    };
+                    let edit_info = if !disabled {
+                        let selection = field.with_field_ref(|f| f.selection());
+                        let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
 
-            let edit_info = if !disabled {
-                let selection = state.field.with_field_ref(|f| f.selection());
-                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
-
-                Some(lumina::TextEditInfo {
-                    caret: Some(lumina::CaretInfo {
-                        byte_offset: cursor_pos,
-                        color: td
-                            .cursor_color
-                            .with_alpha(td.cursor_color.alpha() * caret_alpha),
-                        width: td.cursor_width,
-                        corner_radius: td.cursor_width / 2.0,
-                        height_padding: 2.0,
-                    }),
-                    selection: if selection.anchor != selection.active {
-                        Some(lumina::SelectionInfo {
-                            anchor: selection.anchor,
-                            active: selection.active,
-                            color: td.selection_color,
+                        Some(lumina::TextEditInfo {
+                            caret: Some(lumina::CaretInfo {
+                                byte_offset: cursor_pos,
+                                color: cursor_color.with_alpha(cursor_color.alpha() * caret_alpha),
+                                width: cursor_width,
+                                corner_radius: cursor_width / 2.0,
+                                height_padding: 2.0,
+                            }),
+                            selection: if selection.anchor != selection.active {
+                                Some(lumina::SelectionInfo {
+                                    anchor: selection.anchor,
+                                    active: selection.active,
+                                    color: selection_color,
+                                })
+                            } else {
+                                None
+                            },
                         })
                     } else {
                         None
-                    },
-                })
-            } else {
-                None
-            };
+                    };
 
-            View::new()
-                .key(format!("{}-text", key))
-                .text(&edit_text)
-                .text_overflow(TextOverflow::Clip)
-                .typography(font)
-                .font_features(lumina::FontFeatures::new().tabular_figures())
-                .text_edit_info(edit_info)
-                .style(value_area_style.text_color(text_col))
+                    View::new()
+                        .key(text_key.clone())
+                        .text(&edit_text)
+                        .text_overflow(TextOverflow::Clip)
+                        .typography(font)
+                        .font_features(lumina::FontFeatures::new().tabular_figures())
+                        .text_edit_info(edit_info)
+                        .style(edit_style.clone())
+                }
+            };
+            if !disabled && blink_ms > 0 {
+                crate::component(text_key, build_edit_view)
+            } else {
+                build_edit_view()
+            }
         } else if display_text.is_empty() || display_text == "NaN" {
             // --- Placeholder ---
             View::new()

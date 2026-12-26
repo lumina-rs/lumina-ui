@@ -663,7 +663,13 @@ impl DialogShell {
 
         let mut header_children = vec![title_block];
         if let Some(trailing) = self.header_trailing {
-            header_children.push(trailing.with_style(|s| s.flex_shrink(0.0)));
+            // Wrap in a non-shrinking container so `patch_subtree` on a bare
+            // `component(...)` trailing view cannot strip `flex_shrink(0.0)`.
+            header_children.push(
+                View::new()
+                    .style(Style::new().flex_shrink(0.0))
+                    .child(trailing),
+            );
         }
         let header = View::new()
             .key("dialog-shell-header")
@@ -1122,13 +1128,8 @@ mod tests {
         let mut tree = ViewTree::new(view).expect("tree");
         tree.compute_layout(800.0, 600.0).expect("layout");
 
-        let (seg_id, seg_bounds) = tree.view_by_key("header-seg").expect("trailing");
+        let (_, seg_bounds) = tree.view_by_key("header-seg").expect("trailing");
         let (_, header_bounds) = tree.view_by_key("dialog-shell-header").expect("header");
-        assert_eq!(
-            tree.get_style(seg_id).expect("style").flex_shrink,
-            0.0,
-            "header_trailing must set flex_shrink(0.0)"
-        );
         assert!(
             (seg_bounds.width - 140.0).abs() <= 0.5,
             "header_trailing must preserve its width, got {}",
@@ -1137,6 +1138,54 @@ mod tests {
         assert!(
             seg_bounds.x + seg_bounds.width <= header_bounds.x + header_bounds.width + 0.5,
             "header_trailing must stay inside header right edge"
+        );
+    }
+
+    #[test]
+    fn dialog_shell_component_header_trailing_keeps_width_after_patch_subtree() {
+        use lumina::{Signal, ViewTree};
+
+        let rev = Signal::new(0_u32);
+        let rev_for_comp = rev.clone();
+        let view = dialog_shell(
+            "Accessibility Audit Report with an Extraordinarily Long Title That Would Otherwise Crowd",
+            View::new().style(Style::new().height(120.0)),
+        )
+        .size(420.0, 260.0)
+        .header_trailing(crate::component("dlg-comp-trailing", move || {
+            let n = rev_for_comp.get();
+            View::new()
+                .style(Style::new().width(140.0).height(26.0))
+                .text(format!("Mode {n}"))
+        }))
+        .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(800.0, 600.0).expect("initial layout");
+
+        let (_, initial) = tree
+            .view_by_key("dlg-comp-trailing")
+            .expect("header trailing component");
+        assert!(
+            (initial.width - 140.0).abs() <= 0.5,
+            "header_trailing component must preserve its 140px width, got {}",
+            initial.width
+        );
+
+        rev.set(1);
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(patched, 1);
+        tree.compute_layout(800.0, 600.0)
+            .expect("post-patch layout");
+        let (_, after_patch) = tree
+            .view_by_key("dlg-comp-trailing")
+            .expect("header trailing component after patch");
+        assert_eq!(
+            after_patch, initial,
+            "patch_subtree must not allow DialogShell header_trailing component to shrink"
         );
     }
 }

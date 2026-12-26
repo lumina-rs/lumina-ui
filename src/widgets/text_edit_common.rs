@@ -4,12 +4,42 @@
 use lumina::text::{
     TextEditAction, line_end, line_start, next_grapheme, next_word, prev_grapheme, prev_word,
 };
-use lumina::{Color, EventResult, ImeEvent, Key, Modifiers, Radius, Style};
+use lumina::{Color, EventResult, ImeEvent, Key, Modifiers, Radius, Signal, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::{Gloss, TextFieldVariant};
 use crate::widgets::text_input::TextFieldState;
 use crate::widgets::validation::ValidationResult;
+
+// =============================================================================
+// Scoped caret blink tick
+// =============================================================================
+
+thread_local! {
+    /// Caret-blink tick bumped by the runner when a focused text widget crosses
+    /// a blink phase boundary.
+    ///
+    /// Scoped caret `component(...)` subtrees inside focused text widgets
+    /// subscribe to this signal instead of the app's root build Effect, so
+    /// blinking patches only the focused text leaf without rebuilding the root.
+    static CARET_BLINK_TICK: Signal<u32> = Signal::new(0);
+}
+
+/// Subscribes the current reactive scope (a focused text widget's caret
+/// component) to caret blink phase updates.
+pub(crate) fn track_caret_blink() {
+    CARET_BLINK_TICK.with(|sig| {
+        let _ = sig.get();
+    });
+}
+
+/// Advances the caret blink tick, waking only the focused text widget's scoped
+/// caret component.
+pub(crate) fn advance_caret_blink() {
+    CARET_BLINK_TICK.with(|sig| {
+        sig.update(|t| *t = t.wrapping_add(1));
+    });
+}
 
 // =============================================================================
 // Edit action dispatch
@@ -916,5 +946,271 @@ mod tests {
         assert_eq!(state.selection(), (2, 2));
         apply_mouse_pointer_down(&state, 12, 2, true, false, false);
         assert_eq!(state.selection(), (2, 16));
+    }
+
+    fn caret_alpha_for_key(tree: &lumina::ViewTree, key: &str) -> f32 {
+        let id = tree
+            .id_for_key(key)
+            .unwrap_or_else(|| panic!("missing key {key}"));
+        tree.view_at(id)
+            .and_then(|v| v.text_content())
+            .and_then(|tc| tc.edit_info.as_ref())
+            .and_then(|ei| ei.caret.as_ref())
+            .map_or_else(|| panic!("missing CaretInfo on {key}"), |c| c.color.alpha())
+    }
+
+    #[test]
+    fn scoped_blink_toggles_text_input_caret_with_zero_root_rebuilds() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use std::time::Duration;
+
+        use crate::widgets::{TextFieldState, text_input};
+        use lumina::{Effect, View, ViewTree};
+
+        let focused_state = TextFieldState::new("hello");
+        focused_state.focused_signal().set(true);
+        let empty_focused_state = TextFieldState::new("");
+        empty_focused_state.focused_signal().set(true);
+        let unfocused_state = TextFieldState::new("idle");
+
+        let root_builds = Rc::new(Cell::new(0usize));
+        let built: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+
+        let _root_effect = Effect::new({
+            let focused_state = focused_state.clone();
+            let empty_focused_state = empty_focused_state.clone();
+            let unfocused_state = unfocused_state.clone();
+            let root_builds = Rc::clone(&root_builds);
+            let built = Rc::clone(&built);
+            move || {
+                root_builds.set(root_builds.get() + 1);
+                let root = View::new()
+                    .style(Style::new().column().width(320.0).height(200.0))
+                    .children(vec![
+                        text_input(&focused_state).key("ti-focused").build(),
+                        text_input(&empty_focused_state)
+                            .key("ti-empty")
+                            .placeholder("Type here")
+                            .build(),
+                        text_input(&unfocused_state).key("ti-idle").build(),
+                    ]);
+                *built.borrow_mut() = Some(root);
+            }
+        });
+
+        let mut tree =
+            ViewTree::new(built.borrow_mut().take().expect("initial root")).expect("tree");
+        crate::component::sync_components(&tree);
+        assert_eq!(root_builds.get(), 1);
+        assert!(caret_alpha_for_key(&tree, "ti-focused-text") > 0.0);
+        assert!(caret_alpha_for_key(&tree, "ti-empty-text") > 0.0);
+
+        // Move past the first 530 ms blink interval (off phase) and advance blink tick.
+        focused_state.backdate_activity_for_test(Duration::from_millis(600));
+        empty_focused_state.backdate_activity_for_test(Duration::from_millis(600));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(root_builds.get(), 1, "caret blink must not rebuild root");
+        assert_eq!(patched, 2, "only focused text leaves should patch");
+        assert_eq!(caret_alpha_for_key(&tree, "ti-focused-text"), 0.0);
+        assert_eq!(caret_alpha_for_key(&tree, "ti-empty-text"), 0.0);
+
+        // Move into the next on-phase (2 * 530 ms = 1060 ms) and advance blink tick.
+        focused_state.backdate_activity_for_test(Duration::from_millis(1100));
+        empty_focused_state.backdate_activity_for_test(Duration::from_millis(1100));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(root_builds.get(), 1, "caret blink must not rebuild root");
+        assert_eq!(patched, 2);
+        assert!(caret_alpha_for_key(&tree, "ti-focused-text") > 0.0);
+        assert!(caret_alpha_for_key(&tree, "ti-empty-text") > 0.0);
+    }
+
+    #[test]
+    fn scoped_blink_toggles_text_area_caret_with_zero_root_rebuilds() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use std::time::Duration;
+
+        use crate::widgets::{TextFieldState, text_area};
+        use lumina::{Effect, View, ViewTree};
+
+        let filled_state = TextFieldState::new("line 1\nline 2");
+        filled_state.focused_signal().set(true);
+        let empty_state = TextFieldState::new("");
+        empty_state.focused_signal().set(true);
+
+        let root_builds = Rc::new(Cell::new(0usize));
+        let built: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+
+        let _root_effect = Effect::new({
+            let filled_state = filled_state.clone();
+            let empty_state = empty_state.clone();
+            let root_builds = Rc::clone(&root_builds);
+            let built = Rc::clone(&built);
+            move || {
+                root_builds.set(root_builds.get() + 1);
+                let root = View::new()
+                    .style(Style::new().column().width(320.0).height(240.0))
+                    .children(vec![
+                        text_area(&filled_state).key("ta-filled").build(),
+                        text_area(&empty_state)
+                            .key("ta-empty")
+                            .placeholder("Notes")
+                            .build(),
+                    ]);
+                *built.borrow_mut() = Some(root);
+            }
+        });
+
+        let mut tree =
+            ViewTree::new(built.borrow_mut().take().expect("initial root")).expect("tree");
+        crate::component::sync_components(&tree);
+        assert_eq!(root_builds.get(), 1);
+        assert!(caret_alpha_for_key(&tree, "ta-filled-text") > 0.0);
+        assert!(caret_alpha_for_key(&tree, "ta-empty-text") > 0.0);
+
+        filled_state.backdate_activity_for_test(Duration::from_millis(600));
+        empty_state.backdate_activity_for_test(Duration::from_millis(600));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(root_builds.get(), 1, "TextArea blink must not rebuild root");
+        assert_eq!(patched, 2);
+        assert_eq!(caret_alpha_for_key(&tree, "ta-filled-text"), 0.0);
+        assert_eq!(caret_alpha_for_key(&tree, "ta-empty-text"), 0.0);
+
+        filled_state.backdate_activity_for_test(Duration::from_millis(1100));
+        empty_state.backdate_activity_for_test(Duration::from_millis(1100));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(root_builds.get(), 1);
+        assert_eq!(patched, 2);
+        assert!(caret_alpha_for_key(&tree, "ta-filled-text") > 0.0);
+        assert!(caret_alpha_for_key(&tree, "ta-empty-text") > 0.0);
+    }
+
+    #[test]
+    fn scoped_blink_toggles_number_input_caret_with_zero_root_rebuilds() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use std::time::Duration;
+
+        use crate::widgets::{NumberInputState, number_input};
+        use lumina::{Effect, View, ViewTree};
+
+        let state = NumberInputState::new(42.0);
+        state.start_editing_for_test(0);
+
+        let root_builds = Rc::new(Cell::new(0usize));
+        let built: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+
+        let _root_effect = Effect::new({
+            let state = state.clone();
+            let root_builds = Rc::clone(&root_builds);
+            let built = Rc::clone(&built);
+            move || {
+                root_builds.set(root_builds.get() + 1);
+                let root = View::new()
+                    .style(Style::new().column().width(240.0).height(80.0))
+                    .child(number_input(&state).key("ni-edit").build());
+                *built.borrow_mut() = Some(root);
+            }
+        });
+
+        let mut tree =
+            ViewTree::new(built.borrow_mut().take().expect("initial root")).expect("tree");
+        crate::component::sync_components(&tree);
+        assert_eq!(root_builds.get(), 1);
+        assert!(caret_alpha_for_key(&tree, "ni-edit-text") > 0.0);
+
+        state.backdate_activity_for_test(Duration::from_millis(600));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(
+            root_builds.get(),
+            1,
+            "NumberInput blink must not rebuild root"
+        );
+        assert_eq!(patched, 1);
+        assert_eq!(caret_alpha_for_key(&tree, "ni-edit-text"), 0.0);
+
+        state.backdate_activity_for_test(Duration::from_millis(1100));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(root_builds.get(), 1);
+        assert_eq!(patched, 1);
+        assert!(caret_alpha_for_key(&tree, "ni-edit-text") > 0.0);
+    }
+
+    #[test]
+    fn scoped_blink_toggles_code_editor_caret_with_zero_root_rebuilds() {
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use std::time::Duration;
+
+        use crate::widgets::{CodeEditorState, code_editor};
+        use lumina::{Effect, View, ViewTree};
+
+        let state = CodeEditorState::new("fn main() {}\n");
+        state.set_focused(true);
+
+        let root_builds = Rc::new(Cell::new(0usize));
+        let built: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
+
+        let _root_effect = Effect::new({
+            let state = state.clone();
+            let root_builds = Rc::clone(&root_builds);
+            let built = Rc::clone(&built);
+            move || {
+                root_builds.set(root_builds.get() + 1);
+                let root = View::new()
+                    .style(Style::new().column().width(480.0).height(240.0))
+                    .child(code_editor(&state).key("ce-blink").height(200.0).build());
+                *built.borrow_mut() = Some(root);
+            }
+        });
+
+        let mut tree =
+            ViewTree::new(built.borrow_mut().take().expect("initial root")).expect("tree");
+        crate::component::sync_components(&tree);
+        assert_eq!(root_builds.get(), 1);
+        assert!(caret_alpha_for_key(&tree, "ce-blink-line-0") > 0.0);
+
+        // CodeEditor stays solid for 2 * blink_ms (1060 ms), then toggles off in [1060, 1590).
+        state.backdate_activity_for_test(Duration::from_millis(1200));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(
+            root_builds.get(),
+            1,
+            "CodeEditor blink must not rebuild root"
+        );
+        assert_eq!(patched, 1);
+        assert_eq!(caret_alpha_for_key(&tree, "ce-blink-line-0"), 0.0);
+
+        // Next on-phase in [1590, 2120).
+        state.backdate_activity_for_test(Duration::from_millis(1700));
+        advance_caret_blink();
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(root_builds.get(), 1);
+        assert_eq!(patched, 1);
+        assert!(caret_alpha_for_key(&tree, "ce-blink-line-0") > 0.0);
     }
 }

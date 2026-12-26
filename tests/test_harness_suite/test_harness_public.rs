@@ -480,3 +480,77 @@ fn bare_scroll_view_scrolls_survives_rebuild_and_evicts_in_overlay() -> Result<(
     assert_eq!(reopened.get_untracked().offset(), 0.0);
     Ok(())
 }
+
+#[test]
+fn disclosure_group_component_body_bounds_stay_identical_across_root_rebuild_and_patch_subtree()
+-> Result<(), TestError> {
+    let root_rev = Signal::new(0_u32);
+    let body_rev = Signal::new(0_u32);
+    let open = Signal::new(true);
+
+    let r_sig = root_rev.clone();
+    let b_sig = body_rev.clone();
+    let o_sig = open.clone();
+    let mut harness = TestHarness::new(360, 280, move || {
+        let r = r_sig.get();
+        let b = b_sig.clone();
+        vstack([
+            label(format!("Root rev {r}")).build(),
+            lumina_ui::widgets::disclosure_group("Inspector", &o_sig, move || {
+                let b = b.clone();
+                lumina_ui::component("harness-dg-comp-body", move || {
+                    let n = b.get();
+                    label(format!("Body rev {n}"))
+                        .build()
+                        .with_style(|s| s.width_percent(100.0).height(36.0))
+                })
+            })
+            .key("harness-dg")
+            .build(),
+        ])
+        .gap(Space::Sm)
+        .padding(Space::Md)
+        .build()
+        .with_style(|s| s.width_percent(100.0).height_percent(100.0))
+    })?;
+    harness.settle_animations()?;
+
+    let header_bounds = harness.find(&by_key("harness-dg::header"))?.bounds;
+    let initial_bounds = harness.find(&by_key("harness-dg-comp-body"))?.bounds;
+    assert!(
+        initial_bounds.x > header_bounds.x,
+        "component body must be indented by disclosure_group inline-start padding"
+    );
+    assert!(
+        initial_bounds.y > header_bounds.y + header_bounds.height,
+        "component body must be offset below header by disclosure_group top gap"
+    );
+
+    // Inner component update (patch_subtree only, no root rebuild).
+    body_rev.set(1);
+    harness.step_frames(1)?;
+    assert!(harness.find(&by_text("Body rev 1")).is_ok());
+    let after_patch = harness.find(&by_key("harness-dg-comp-body"))?.bounds;
+    assert_eq!(
+        after_patch, initial_bounds,
+        "patch_subtree must not strip disclosure_group body padding or jitter bounds"
+    );
+
+    // Full root rebuild.
+    root_rev.set(1);
+    harness.step_frames(1)?;
+    assert!(harness.find(&by_text("Root rev 1")).is_ok());
+    let after_root_rebuild = harness.find(&by_key("harness-dg-comp-body"))?.bounds;
+    assert_eq!(
+        after_root_rebuild, initial_bounds,
+        "full root rebuild must match patch_subtree bounds identically"
+    );
+
+    // Follow-up component patch after root rebuild.
+    body_rev.set(2);
+    harness.step_frames(1)?;
+    assert!(harness.find(&by_text("Body rev 2")).is_ok());
+    let after_second_patch = harness.find(&by_key("harness-dg-comp-body"))?.bounds;
+    assert_eq!(after_second_patch, initial_bounds);
+    Ok(())
+}

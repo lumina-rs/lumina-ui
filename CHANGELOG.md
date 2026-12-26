@@ -9,9 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **Non-interactive `scroll_view_static` preview constructor (`widgets::scroll_view_static`, re-exported at crate root and in `prelude`):** renders clipping, content padding, scrollbar gutter, and static scrollbars without registering in `scroll_registry` or consuming pointer wheel and keyboard events (for design-canvas artboards and static previews).
+- **Third-party attribution & license audit (`THIRD_PARTY_NOTICES.md`, `deny.toml`):** added `THIRD_PARTY_NOTICES.md` documenting built-in icon attributions and a `cargo-deny` license/advisory CI gate.
 
 ### Changed
 - **Self-managed default scrolling on `scroll_view` (`widgets::scroll_view`, `scroll_registry`, `layout::PageContainer`):** `scroll_view(content).build()` now automatically allocates, persists across rebuilds, and evicts on unmount a scoped `ScrollController` when neither `.controller(&ctrl)` nor `.scroll(&sig)` is attached — eliminating the silent-inert scroll view trap while keeping `.controller(&ctrl)` and `.scroll(&sig)` available for programmatic control and observation. `PageContainer` now uses this directly instead of manually peeking `scroll_registry`.
+
+### Fixed
+- **Preserved `component(...)` root styles and keys inside wrapper widgets (`DisclosureGroup`, `Alert`, `DialogShell`, `VirtualList`, `ZStack`, `StandardResolver`):** wrapped caller-supplied `component(...)` views in dedicated non-component containers before applying padding, `flex_shrink(0.0)`, row keys/fixed heights, absolute overlay positioning/`z_index`, anchor-matched popover widths, tooltip inertness, or seeded overlay theme defaults — eliminating layout jitter and dropped keys/styles between full root rebuilds and `patch_subtree` updates.
+- **Scoped caret blinking out of full root rebuilds (`src/app.rs`, `TextInput`, `TextArea`, `NumberInput`, `CodeEditor`):** removed `blink_tick` from the app runner's root build `Effect` and routed 500 ms caret-blink ticks to a scoped signal read only by the focused text widget's own caret `component(...)` right before `process_partial_updates`, eliminating full-tree rebuilds every 500 ms while any text field holds IME focus and cutting blink rendering from two frames to one.
 
 ## [0.3.2] - 2026-12-25
 

@@ -54,6 +54,7 @@ use crate::state_store::StateStore;
 thread_local! {
     static REGISTRY: RefCell<ComponentRegistry> = RefCell::new(ComponentRegistry::default());
     static REDRAW_REQUESTER: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
+    static SUPPRESS_REDRAW: Cell<bool> = const { Cell::new(false) };
     static ACTIVE_COMPONENT_STORES: RefCell<Vec<StateStore>> = const { RefCell::new(Vec::new()) };
 }
 
@@ -104,11 +105,34 @@ pub(crate) fn set_redraw_requester(f: Rc<dyn Fn()>) {
 }
 
 pub(crate) fn request_redraw() {
+    if SUPPRESS_REDRAW.with(Cell::get) {
+        return;
+    }
     REDRAW_REQUESTER.with(|cell| {
         if let Some(f) = cell.borrow().as_ref() {
             f();
         }
     });
+}
+
+/// Runs `f` without forwarding component dirty notifications to the window
+/// redraw requester.
+///
+/// Used when the runner triggers a scoped component update (such as a caret
+/// blink tick) inside `render_frame` right before `process_partial_updates`,
+/// where the dirty subtree will be patched and painted on this exact frame
+/// rather than needing an extra redraw.
+#[cfg(feature = "app-runner")]
+pub(crate) fn without_redraw_request<R>(f: impl FnOnce() -> R) -> R {
+    struct Guard(bool);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            SUPPRESS_REDRAW.with(|flag| flag.set(self.0));
+        }
+    }
+    let prev = SUPPRESS_REDRAW.with(|flag| flag.replace(true));
+    let _guard = Guard(prev);
+    f()
 }
 
 /// Per-component state held in the thread-local registry.
@@ -308,9 +332,9 @@ where
 
 /// Returns `true` if `view` is the root node of a registered [`component`].
 ///
-/// Used by [`crate::app_root`] to avoid attaching root-level inherited styles
-/// directly to a component node whose next `patch_subtree` would replace them.
-#[cfg(any(feature = "app-runner", feature = "test-harness"))]
+/// Used by wrapper widgets, layout containers, overlays, and [`crate::app_root`]
+/// to avoid attaching styles or keys directly to a component node whose next
+/// `patch_subtree` would strip or lose them.
 pub(crate) fn is_registered(view: &View) -> bool {
     let Some(key) = view.get_key() else {
         return false;

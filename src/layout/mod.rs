@@ -293,14 +293,37 @@ impl ZStack {
                     child
                 } else {
                     let layer_z = (i as f32) * LAYER_Z_STEP;
-                    child.with_style(|s| {
-                        let s = s.absolute().inset(0.0, 0.0, 0.0, 0.0);
-                        if s.z_index == 0.0 {
-                            s.z_index(layer_z)
+                    if crate::component::is_registered(&child) {
+                        // Keep absolute overlay positioning and z-index on a
+                        // non-component layer wrapper so `patch_subtree` on a
+                        // bare `component(...)` child cannot drop it back into
+                        // normal flow.
+                        let z = if child.get_style().z_index == 0.0 {
+                            layer_z
                         } else {
-                            s
-                        }
-                    })
+                            child.get_style().z_index
+                        };
+                        View::new()
+                            .style(
+                                Style::new()
+                                    .absolute()
+                                    .inset(0.0, 0.0, 0.0, 0.0)
+                                    .align(self.align)
+                                    .justify(self.justify)
+                                    .z_index(z)
+                                    .pointer_events(false),
+                            )
+                            .child(child)
+                    } else {
+                        child.with_style(|s| {
+                            let s = s.absolute().inset(0.0, 0.0, 0.0, 0.0);
+                            if s.z_index == 0.0 {
+                                s.z_index(layer_z)
+                            } else {
+                                s
+                            }
+                        })
+                    }
                 }
             })
             .collect();
@@ -1576,6 +1599,52 @@ mod tests {
         );
         assert!(zs[2] > zs[1], "layers must ascend in order: {zs:?}");
         assert_eq!(zs[3], 100.0, "explicit caller z_index must be preserved");
+    }
+
+    #[test]
+    fn zstack_component_overlay_keeps_absolute_positioning_and_z_index_after_patch_subtree() {
+        let rev = lumina::Signal::new(0_u32);
+        let rev_for_comp = rev.clone();
+        let view = zstack([
+            View::new()
+                .key("z-base")
+                .style(Style::new().width(200.0).height(100.0)),
+            crate::component("z-comp-overlay", move || {
+                let n = rev_for_comp.get();
+                View::new()
+                    .style(Style::new().width(80.0).height(40.0))
+                    .text(format!("badge {n}"))
+            }),
+        ])
+        .build();
+
+        let mut tree = lumina::ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(300.0, 200.0).expect("initial layout");
+
+        let (_, base_bounds) = tree.view_by_key("z-base").expect("base");
+        let (_, overlay_before) = tree.view_by_key("z-comp-overlay").expect("overlay");
+        assert!(
+            overlay_before.x >= base_bounds.x
+                && overlay_before.x + overlay_before.width <= base_bounds.x + base_bounds.width,
+            "overlay component must sit on top of base, not beside it: base={base_bounds:?}, overlay={overlay_before:?}"
+        );
+
+        rev.set(1);
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(patched, 1);
+        tree.compute_layout(300.0, 200.0)
+            .expect("post-patch layout");
+
+        let (_, overlay_after) = tree
+            .view_by_key("z-comp-overlay")
+            .expect("overlay after patch");
+        assert_eq!(
+            overlay_after, overlay_before,
+            "patch_subtree must not drop ZStack overlay component back into normal flow"
+        );
     }
 
     #[test]

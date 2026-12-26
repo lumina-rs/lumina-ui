@@ -587,7 +587,7 @@ mod status_bar;
 mod table;
 mod tabs;
 mod text_area;
-mod text_edit_common;
+pub(crate) mod text_edit_common;
 mod text_input;
 mod toast;
 #[cfg(feature = "toast")]

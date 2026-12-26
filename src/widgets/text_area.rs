@@ -419,7 +419,6 @@ impl TextArea {
         // Track focus and edit revision so all state changes trigger rebuilds.
         let focused = self.focused || state.focused_signal().get();
         let _revision = state.revision_signal().get();
-        let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
 
         // Read current text and cursor position
         let (
@@ -570,16 +569,17 @@ impl TextArea {
             line_height: td.line_height,
             ..td.font
         };
-        let mono_family = self
-            .use_monospace
-            .then_some(td.monospace_font_family.as_str());
-        let area_features = self.font_features.as_ref();
-        let decorate_text = |mut view: View| -> View {
+        let mono_family = self.use_monospace.then(|| td.monospace_font_family.clone());
+        let area_features = self.font_features.clone();
+        let decorate_text = move |mut view: View,
+                                  fam: Option<&str>,
+                                  feats: Option<&lumina::FontFeatures>|
+              -> View {
             view = view.typography(area_font);
-            if let Some(fam) = mono_family {
+            if let Some(fam) = fam {
                 view = view.font_family(fam);
             }
-            if let Some(feats) = area_features {
+            if let Some(feats) = feats {
                 view = view.font_features(feats.clone());
             }
             view
@@ -607,6 +607,8 @@ impl TextArea {
                             .overflow(lumina::Overflow::Hidden)
                             .height(line_h),
                     ),
+                mono_family.as_deref(),
+                area_features.as_ref(),
             )]
         } else if show_placeholder && focused {
             // The caret sits on the area's text, which is empty: the edit
@@ -616,22 +618,53 @@ impl TextArea {
             let ph_color = td
                 .placeholder_color
                 .with_alpha(td.placeholder_color.alpha() * 0.5);
-            let edit_info = if !disabled {
-                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
-                Some(lumina::TextEditInfo {
-                    caret: Some(lumina::CaretInfo {
-                        byte_offset: 0,
-                        color: td
-                            .cursor_color
-                            .with_alpha(td.cursor_color.alpha() * caret_alpha),
-                        width: td.cursor_width,
-                        corner_radius: td.cursor_width / 2.0,
-                        height_padding: 2.0,
-                    }),
-                    selection: None,
-                })
+            let blink_ms = td.cursor_blink_ms;
+            let cursor_color = td.cursor_color;
+            let cursor_width = td.cursor_width;
+            let build_caret_view = {
+                let state = state.clone();
+                let text_key = text_key.clone();
+                let mono_family = mono_family.clone();
+                let area_features = area_features.clone();
+                move || {
+                    let cursor_visible = if !disabled {
+                        if blink_ms > 0 {
+                            super::text_edit_common::track_caret_blink();
+                        }
+                        state.cursor_visible(blink_ms)
+                    } else {
+                        false
+                    };
+                    let edit_info = if !disabled {
+                        let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
+                        Some(lumina::TextEditInfo {
+                            caret: Some(lumina::CaretInfo {
+                                byte_offset: 0,
+                                color: cursor_color.with_alpha(cursor_color.alpha() * caret_alpha),
+                                width: cursor_width,
+                                corner_radius: cursor_width / 2.0,
+                                height_padding: 2.0,
+                            }),
+                            selection: None,
+                        })
+                    } else {
+                        None
+                    };
+                    decorate_text(
+                        View::new()
+                            .key(text_key.clone())
+                            .text("")
+                            .text_edit_info(edit_info)
+                            .style(Style::new().text_color(text_col).pointer_events(false)),
+                        mono_family.as_deref(),
+                        area_features.as_ref(),
+                    )
+                }
+            };
+            let caret_view = if !disabled && blink_ms > 0 {
+                crate::component(text_key.clone(), build_caret_view)
             } else {
-                None
+                build_caret_view()
             };
             vec![
                 View::new()
@@ -645,13 +678,7 @@ impl TextArea {
                             .overflow(lumina::Overflow::Hidden)
                             .height(line_h),
                     )
-                    .child(decorate_text(
-                        View::new()
-                            .key(format!("{}-text", key))
-                            .text("")
-                            .text_edit_info(edit_info)
-                            .style(Style::new().text_color(text_col).pointer_events(false)),
-                    ))
+                    .child(caret_view)
                     .child(decorate_text(
                         View::new()
                             .text(&placeholder)
@@ -665,48 +692,77 @@ impl TextArea {
                                     .flex_basis(0.0)
                                     .min_width(0.0),
                             ),
+                        mono_family.as_deref(),
+                        area_features.as_ref(),
                     )),
             ]
         } else {
             // Declarative caret/selection: render full text as a single view,
             // scroll by translating the content up, container clips via Overflow::Hidden.
-            let edit_info = field_edit_info(
-                &state,
-                (focused && !disabled).then_some(CaretPaint {
-                    color: td.cursor_color,
-                    width: td.cursor_width,
-                    visible: cursor_visible,
-                    selection: td.selection_color,
-                }),
-            );
-
             let display_spans =
                 map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style);
-
-            // Wraps at the area's width, as a textarea does; the rows past
-            // the viewport scroll. Zero flex basis keeps the field's content
-            // (and placeholder) from inflating a flex ancestor's max-content
-            // width, while `align(Start)` on the row container preserves the
-            // full wrapped height for scrolling and `max_rows` growth.
-            let mut text_view = decorate_text(
-                View::new()
-                    .key(text_key.clone())
-                    .text(&display_text)
-                    .text_edit_info(Some(edit_info))
-                    .style(
-                        Style::new()
-                            .text_color(text_col)
-                            .pointer_events(false)
-                            .flex_grow(1.0)
-                            .flex_basis(0.0)
-                            .min_width(0.0)
-                            .overflow(lumina::Overflow::Hidden)
-                            .translation(0.0, -scroll_offset_y),
-                    ),
-            );
-            if !display_spans.is_empty() {
-                text_view = text_view.text_spans(display_spans);
-            }
+            let blink_ms = td.cursor_blink_ms;
+            let cursor_color = td.cursor_color;
+            let cursor_width = td.cursor_width;
+            let selection_color = td.selection_color;
+            let build_text_view = {
+                let state = state.clone();
+                let text_key = text_key.clone();
+                let mono_family = mono_family.clone();
+                let area_features = area_features.clone();
+                move || {
+                    let cursor_visible = if focused && !disabled {
+                        if blink_ms > 0 {
+                            super::text_edit_common::track_caret_blink();
+                        }
+                        state.cursor_visible(blink_ms)
+                    } else {
+                        false
+                    };
+                    let edit_info = field_edit_info(
+                        &state,
+                        (focused && !disabled).then_some(CaretPaint {
+                            color: cursor_color,
+                            width: cursor_width,
+                            visible: cursor_visible,
+                            selection: selection_color,
+                        }),
+                    );
+                    // Wraps at the area's width, as a textarea does; the rows
+                    // past the viewport scroll. Zero flex basis keeps the
+                    // field's content (and placeholder) from inflating a flex
+                    // ancestor's max-content width, while `align(Start)` on the
+                    // row container preserves the full wrapped height for
+                    // scrolling and `max_rows` growth.
+                    let mut text_view = decorate_text(
+                        View::new()
+                            .key(text_key.clone())
+                            .text(&display_text)
+                            .text_edit_info(Some(edit_info))
+                            .style(
+                                Style::new()
+                                    .text_color(text_col)
+                                    .pointer_events(false)
+                                    .flex_grow(1.0)
+                                    .flex_basis(0.0)
+                                    .min_width(0.0)
+                                    .overflow(lumina::Overflow::Hidden)
+                                    .translation(0.0, -scroll_offset_y),
+                            ),
+                        mono_family.as_deref(),
+                        area_features.as_ref(),
+                    );
+                    if !display_spans.is_empty() {
+                        text_view = text_view.text_spans(display_spans.clone());
+                    }
+                    text_view
+                }
+            };
+            let text_view = if focused && !disabled && blink_ms > 0 {
+                crate::component(text_key.clone(), build_text_view)
+            } else {
+                build_text_view()
+            };
             vec![text_view]
         };
 

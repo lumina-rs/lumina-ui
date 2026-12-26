@@ -313,11 +313,19 @@ impl DisclosureGroup {
         // padding exists for its hover and focus shapes, not for layout.
         // Putting `body_gap` as top padding inside the collapsible drawer lets
         // the gap grow and shrink with the body instead of leaving dead space
-        // beneath a collapsed header.
-        let body = (self.body)().with_style(move |s| {
-            s.padding_top(Space::Px(tc.body_gap * density))
-                .padding_inline_start(Space::Px(tc.header_padding_h * density))
-        });
+        // beneath a collapsed header. Wrap the caller's view in its own
+        // container so padding never overwrites a body's own padding or gets
+        // stripped on `patch_subtree` when the body is a bare `component(...)`.
+        let body = View::new()
+            .style(
+                Style::new()
+                    .column()
+                    .width_percent(100.0)
+                    .gap(Space::Px(0.0))
+                    .padding_top(Space::Px(tc.body_gap * density))
+                    .padding_inline_start(Space::Px(tc.header_padding_h * density)),
+            )
+            .child((self.body)());
         let drawer = collapsible(is_open, body).key(body_key).build();
 
         View::new()
@@ -779,6 +787,82 @@ mod tests {
         assert!(
             badge_rect.x + badge_rect.width <= header.x + header.width + 0.5,
             "trailing view must stay inside header bounds"
+        );
+    }
+
+    #[test]
+    fn component_body_preserves_padding_and_bounds_across_root_rebuild_and_patch_subtree() {
+        use lumina::ViewTree;
+
+        let count = Signal::new(0_i32);
+        let build_root = {
+            let count = count.clone();
+            move || {
+                crate::widgets::reset_widget_keys();
+                let count = count.clone();
+                View::new()
+                    .style(Style::new().column().width(320.0).height(240.0))
+                    .child(
+                        disclosure_group_static("Details", true, move || {
+                            let count = count.clone();
+                            crate::component("dg-comp-body", move || {
+                                let n = count.get();
+                                View::new()
+                                    .style(Style::new().width_percent(100.0).height(48.0))
+                                    .text(format!("count={n}"))
+                            })
+                        })
+                        .key("dg")
+                        .build(),
+                    )
+            }
+        };
+
+        let mut tree = ViewTree::new(build_root()).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(320.0, 240.0).expect("initial layout");
+
+        let (_, header_bounds) = tree.view_by_key("dg::header").expect("header");
+        let (_, initial_body) = tree.view_by_key("dg-comp-body").expect("component body");
+        assert!(
+            initial_body.x > 0.0,
+            "body must receive inline-start padding, got x={}",
+            initial_body.x
+        );
+        assert!(
+            initial_body.y > header_bounds.y + header_bounds.height,
+            "body must receive top gap padding below header, got y={} vs header bottom={}",
+            initial_body.y,
+            header_bounds.y + header_bounds.height
+        );
+
+        // Signal write triggers `patch_subtree` on `dg-comp-body` without rebuilding the root.
+        count.set(1);
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(patched, 1);
+        tree.compute_layout(320.0, 240.0)
+            .expect("post-patch layout");
+        let (_, after_patch) = tree
+            .view_by_key("dg-comp-body")
+            .expect("component body after patch");
+        assert_eq!(
+            after_patch, initial_body,
+            "patch_subtree must not strip disclosure_group body padding or shift bounds"
+        );
+
+        // A subsequent full root rebuild must produce identical bounds too.
+        tree.set_root(build_root()).expect("root rebuild");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(320.0, 240.0)
+            .expect("post-root-rebuild layout");
+        let (_, after_root_rebuild) = tree
+            .view_by_key("dg-comp-body")
+            .expect("component body after root rebuild");
+        assert_eq!(
+            after_root_rebuild, initial_body,
+            "root rebuild and patch_subtree must produce identical component body bounds"
         );
     }
 }

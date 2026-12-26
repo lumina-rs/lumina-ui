@@ -2994,7 +2994,6 @@ impl AppBuilder {
             reveal_insets: lumina::api::SafeAreaInsets::ZERO,
             reveal_focused: None,
             continuous_redraw: self.continuous_redraw,
-            blink_tick: Signal::new(0u32),
             last_blink_phase: false,
             #[cfg(not(target_arch = "wasm32"))]
             main_thread_sender,
@@ -3233,7 +3232,6 @@ struct RunnerState {
     continuous_redraw: bool,
 
     // Cursor blink
-    blink_tick: Signal<u32>,
     last_blink_phase: bool,
 
     // Auto-scroll: `Some` exactly when the builder's `scroll` was on.
@@ -3516,7 +3514,6 @@ impl RunnerState {
         let trace_recorder = self.trace_recorder.clone();
         let scroll_signal = self.scroll_signal.clone();
         let direction = self.direction;
-        let blink_tick = self.blink_tick.clone();
         #[cfg(feature = "overlays")]
         let draw_menu_bar = self.menu_bar_fn.is_some() && self.menu_bar_style.draws_in_window();
         #[cfg(feature = "overlays")]
@@ -3525,8 +3522,6 @@ impl RunnerState {
         let drawn_menu_revision = self.drawn_menu_revision.clone();
 
         self._build_effect = Some(Effect::new(move || {
-            // Track blink_tick so the Effect re-runs when cursor phase changes
-            let _ = blink_tick.get();
             // Every build reads the ambient theme — tracking it here subscribes
             // the app to display preferences, `ThemeContext::set_current(...)`,
             // and `ctx.set(...)` on the ambient context.
@@ -5148,6 +5143,21 @@ impl RunnerState {
             // `fire_due_intervals` for the rationale.
             fire_due_intervals(&mut self.intervals, Instant::now());
 
+            // Advance the scoped caret-blink signal right before draining
+            // partial component updates so only the focused text widget's
+            // caret component patches on this frame, with zero root rebuilds
+            // and no extra wake frame.
+            if self.ime_active {
+                let elapsed = self.start_time.elapsed().as_millis() as u64;
+                let phase = (elapsed / 500).is_multiple_of(2);
+                if phase != self.last_blink_phase {
+                    self.last_blink_phase = phase;
+                    crate::component::without_redraw_request(
+                        crate::widgets::text_edit_common::advance_caret_blink,
+                    );
+                }
+            }
+
             run_post_tick(tree, &mut self.after_tick_fns, &mut self.frame_fns);
         }
 
@@ -5365,20 +5375,15 @@ impl RunnerState {
                     reveal_in_tree(tree, &key, visible);
                 }
 
-                // Track IME state for cursor blink scheduling
+                // Track IME state for cursor blink scheduling. On the false ->
+                // true transition, anchor `last_blink_phase` to the current
+                // 500 ms window so `cursor_blink_next_wake` sleeps to the next
+                // boundary instead of firing an immediate no-op blink frame.
+                let was_ime_active = self.ime_active;
                 self.ime_active = output.ime_allowed;
-
-                // When a text field is focused, check if the cursor blink
-                // phase changed. Incrementing blink_tick triggers the build
-                // Effect to re-run, producing a view with the updated
-                // cursor visibility.
-                if output.ime_allowed {
+                if !was_ime_active && output.ime_allowed {
                     let elapsed = self.start_time.elapsed().as_millis() as u64;
-                    let phase = (elapsed / 500).is_multiple_of(2);
-                    if phase != self.last_blink_phase {
-                        self.last_blink_phase = phase;
-                        self.blink_tick.update(|t| *t = t.wrapping_add(1));
-                    }
+                    self.last_blink_phase = (elapsed / 500).is_multiple_of(2);
                 }
             }
             // Transient surface states (hidden window, reconfiguring

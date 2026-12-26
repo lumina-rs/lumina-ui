@@ -229,7 +229,13 @@ impl Alert {
 
         let mut children = vec![leading_icon, body];
         if let Some(trailing) = self.trailing.take() {
-            children.push(trailing.with_style(|s| s.flex_shrink(0.0)));
+            // Wrap in a non-shrinking container so `patch_subtree` on a bare
+            // `component(...)` trailing view cannot strip `flex_shrink(0.0)`.
+            children.push(
+                View::new()
+                    .style(Style::new().flex_shrink(0.0))
+                    .child(trailing),
+            );
         }
 
         let (pad_v, pad_h, gap) = if self.compact {
@@ -370,5 +376,52 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn component_trailing_keeps_non_shrinking_bounds_after_patch_subtree() {
+        use lumina::Signal;
+
+        let theme = FrostedTheme::new();
+        let rev = Signal::new(0_u32);
+        let rev_for_comp = rev.clone();
+        let view = alert("Long validation message that competes for horizontal space")
+            .variant(AlertVariant::Warning)
+            .trailing(crate::component("alert-comp-trailing", move || {
+                let n = rev_for_comp.get();
+                View::new()
+                    .style(Style::new().width(120.0).height(24.0))
+                    .text(format!("Fix {n}"))
+            }))
+            .theme(&theme)
+            .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(280.0, 120.0).expect("initial layout");
+
+        let (_, initial) = tree
+            .view_by_key("alert-comp-trailing")
+            .expect("trailing component");
+        assert!(
+            (initial.width - 120.0).abs() <= 0.5,
+            "initial trailing width should stay 120px, got {}",
+            initial.width
+        );
+
+        rev.set(1);
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert_eq!(patched, 1);
+        tree.compute_layout(280.0, 120.0)
+            .expect("post-patch layout");
+        let (_, after_patch) = tree
+            .view_by_key("alert-comp-trailing")
+            .expect("trailing component after patch");
+        assert_eq!(
+            after_patch, initial,
+            "patch_subtree must not allow Alert trailing component to shrink or shift"
+        );
     }
 }

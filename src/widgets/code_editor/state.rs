@@ -487,6 +487,14 @@ impl CodeEditorState {
         phase
     }
 
+    #[cfg(test)]
+    pub(crate) fn backdate_activity_for_test(&self, age: std::time::Duration) {
+        let mut inner = self.inner.borrow_mut();
+        if let Some(earlier) = Instant::now().checked_sub(age) {
+            inner.last_activity = earlier;
+        }
+    }
+
     fn compute_blink_phase(last_activity: Instant, blink_ms: u64) -> bool {
         if blink_ms == 0 {
             return true;

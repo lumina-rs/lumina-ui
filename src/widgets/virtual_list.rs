@@ -1258,10 +1258,40 @@ where
                 let row_key = format!("{key}-row-{}", item.id);
                 // Rows stretch to the column's width. Declared extents pin the
                 // height; estimated extents leave height unconstrained so layout
-                // measures each row's natural height without clipping.
-                let view = if let Some(layout) = fixed_layout.as_ref() {
+                // measures each row's natural height without clipping. When a
+                // row closure returns a bare `component(...)`, wrap it in a
+                // dedicated slot so the slot owns `row_key`, height, and
+                // `flex_shrink(0.0)` without overwriting the component's key or
+                // losing style on `patch_subtree`.
+                let row_view = row(index, item);
+                let view = if crate::component::is_registered(&row_view) {
+                    let slot_style = if let Some(layout) = fixed_layout.as_ref() {
+                        Style::new()
+                            .column()
+                            .width_percent(100.0)
+                            .gap(Space::Px(0.0))
+                            .height(layout.height(index))
+                            .flex_shrink(0.0)
+                    } else {
+                        mounted.push(MountedRow {
+                            index,
+                            item_id: item.id,
+                            row_key: row_key.clone(),
+                        });
+                        Style::new()
+                            .column()
+                            .width_percent(100.0)
+                            .gap(Space::Px(0.0))
+                            .flex_shrink(0.0)
+                    };
+                    View::new()
+                        .key(row_key)
+                        .a11y_in_set(index, total_rows)
+                        .style(slot_style)
+                        .child(row_view)
+                } else if let Some(layout) = fixed_layout.as_ref() {
                     let height = layout.height(index);
-                    row(index, item)
+                    row_view
                         .key(row_key)
                         .a11y_in_set(index, total_rows)
                         .with_style(move |s| s.height(height).flex_shrink(0.0))
@@ -1271,7 +1301,7 @@ where
                         item_id: item.id,
                         row_key: row_key.clone(),
                     });
-                    row(index, item)
+                    row_view
                         .key(row_key)
                         .a11y_in_set(index, total_rows)
                         .with_style(|s| s.flex_shrink(0.0))
@@ -1904,5 +1934,58 @@ mod tests {
         // Calling again must be idempotent (no top/bottom ping-pong).
         assert!(state.scroll_to_index(2, false));
         assert_eq!(state.offset(), 80.0);
+    }
+
+    #[test]
+    fn component_rows_patch_in_place_without_losing_height_or_key() {
+        let state = VirtualListState::new();
+        let rev = Signal::new(0_u32);
+        let view = virtual_list(&state, items(5), {
+            let rev = rev.clone();
+            move |_, item| {
+                let rev = rev.clone();
+                let id = item.id;
+                crate::component(format!("item-card-{id}"), move || {
+                    let n = rev.get();
+                    View::new()
+                        .style(Style::new().width_percent(100.0).height(20.0))
+                        .text(format!("card {id} rev {n}"))
+                })
+            }
+        })
+        .key("vl-card")
+        .extent(RowExtent::Fixed(40.0))
+        .viewport_height(200.0)
+        .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        crate::component::sync_components(&tree);
+        tree.compute_layout(320.0, 200.0).expect("initial layout");
+
+        let (_, slot_before) = tree.view_by_key("vl-card-row-0").expect("row slot");
+        let (_, card_before) = tree.view_by_key("item-card-0").expect("component row");
+        assert!(
+            (slot_before.height - 40.0).abs() <= 0.5,
+            "slot must enforce 40px fixed row height, got {}",
+            slot_before.height
+        );
+
+        rev.set(1);
+        let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+            panic!("patch_subtree({k}) failed: {e}")
+        });
+        assert!(
+            patched >= 5,
+            "all mounted component rows must patch cleanly"
+        );
+        tree.compute_layout(320.0, 200.0)
+            .expect("post-patch layout");
+
+        let (_, slot_after) = tree.view_by_key("vl-card-row-0").expect("row slot after");
+        let (_, card_after) = tree
+            .view_by_key("item-card-0")
+            .expect("component row after");
+        assert_eq!(slot_after, slot_before);
+        assert_eq!(card_after, card_before);
     }
 }

@@ -403,7 +403,14 @@ fn build_editor_body(
         (focused, cursor_rev, vp, clip_key)
     };
 
-    let cursor_visible = focused && !read_only && state.cursor_visible(td.caret_blink_ms);
+    let cursor_visible = if focused && !read_only {
+        if td.caret_blink_ms > 0 {
+            crate::widgets::text_edit_common::track_caret_blink();
+        }
+        state.cursor_visible(td.caret_blink_ms)
+    } else {
+        false
+    };
     let line_h = td.line_height;
     let est_char_w = (td.font.size * 0.6).max(6.0);
 

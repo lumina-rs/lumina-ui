@@ -319,16 +319,35 @@ impl StandardResolver {
     /// the shared `InteractionContext`.
     fn overlay_tree(&self, overlay_key: &str, content: View) -> Option<ViewTree> {
         let theme = ThemeContext::current_theme();
-        let mut content = seed_theme_defaults(content, &*theme);
-        if crate::current_direction().is_rtl() {
-            content = content.with_style(|s| {
-                if s.direction.is_none() {
-                    s.direction(Direction::Rtl)
-                } else {
-                    s
-                }
-            });
-        }
+        let is_rtl = crate::current_direction().is_rtl();
+        let content = if crate::component::is_registered(&content) {
+            // Seed theme defaults and RTL direction on a non-component ancestor
+            // so `patch_subtree` on a bare `component(...)` overlay root does
+            // not strip inherited typography or direction.
+            let mut style = Style::new()
+                .column()
+                .text_color(theme.colors().text)
+                .font_family(theme.font_family());
+            if let Some(features) = theme.font_features() {
+                style = style.font_features(features);
+            }
+            if is_rtl {
+                style = style.direction(Direction::Rtl);
+            }
+            View::new().style(style).child(content)
+        } else {
+            let mut content = seed_theme_defaults(content, &*theme);
+            if is_rtl {
+                content = content.with_style(|s| {
+                    if s.direction.is_none() {
+                        s.direction(Direction::Rtl)
+                    } else {
+                        s
+                    }
+                });
+            }
+            content
+        };
         let mut tree = ViewTree::new_in_scope(content, format!("overlay:{overlay_key}")).ok()?;
         tree.set_design_tokens(self.design_tokens.get());
         Some(tree)
@@ -1027,6 +1046,8 @@ impl StandardResolver {
             let content = create_tooltip_text_view(text, shortcut, Some((edge, arrow_pos)));
             let content = if reg.interactive {
                 content
+            } else if crate::component::is_registered(&content) {
+                View::new().style(Style::new().inert()).child(content)
             } else {
                 content.with_style(|s| s.inert())
             };
@@ -1057,6 +1078,8 @@ impl StandardResolver {
             };
             let content = if reg.interactive {
                 content
+            } else if crate::component::is_registered(&content) {
+                View::new().style(Style::new().inert()).child(content)
             } else {
                 content.with_style(|s| s.inert())
             };
@@ -1437,7 +1460,13 @@ impl StandardResolver {
         };
         if reg.match_anchor_width && anchor_bounds.width > 0.0 {
             let anchor_w = anchor_bounds.width.min((viewport.0 - 16.0).max(0.0));
-            content = content.with_style(move |s| s.width(anchor_w));
+            if crate::component::is_registered(&content) {
+                content = View::new()
+                    .style(Style::new().column().width(anchor_w))
+                    .child(content);
+            } else {
+                content = content.with_style(move |s| s.width(anchor_w));
+            }
         }
 
         let mut overlay_tree = self.overlay_tree(key, content)?;
@@ -6699,6 +6728,102 @@ mod tests {
                 tree.overlay("interactive-tip")
                     .is_some_and(|o| !o.is_closing),
                 "interactive tooltip must remain active while its own content is hovered"
+            );
+        }
+
+        #[test]
+        fn bare_component_popover_keeps_theme_and_anchor_width_after_patch_subtree() {
+            use crate::overlay::{Popover, PopoverSurface};
+            use lumina::Signal;
+            use lumina::layout::{InteractionContext, ViewTree};
+
+            let theme_ctx = crate::theme::ThemeContext::new(
+                crate::theme::ObsidianTheme::new(),
+                crate::theme::FrostedTheme::new(),
+            );
+            crate::theme::ThemeContext::set_current(theme_ctx);
+            let expected_text_color = crate::theme::ThemeContext::current_theme().colors().text;
+
+            let open = Signal::new(true);
+            let rev = Signal::new(0_u32);
+            let rev_for_pop = rev.clone();
+            let pop = Popover::new(&open)
+                .key("bare-comp-pop")
+                .surface(PopoverSurface::Bare)
+                .match_anchor_width(true)
+                .trigger(
+                    View::new()
+                        .key("pop-anchor")
+                        .style(Style::new().width(220.0).height(32.0)),
+                )
+                .content(move || {
+                    let rev = rev_for_pop.clone();
+                    crate::component("pop-comp-root", move || {
+                        let n = rev.get();
+                        View::new()
+                            .style(Style::new().height(48.0))
+                            .text(format!("rev={n}"))
+                    })
+                })
+                .build();
+
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .child(pop);
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .expect("initial layout");
+            crate::component::sync_overlay_components(&tree);
+
+            let initial_bounds = {
+                let layer = tree.overlay("bare-comp-pop").expect("popover open");
+                let (_, b) = layer
+                    .tree
+                    .view_by_key("pop-comp-root")
+                    .expect("popover component");
+                assert!(
+                    (b.width - 220.0).abs() <= 0.5,
+                    "bare component popover must match anchor width 220px, got {}",
+                    b.width
+                );
+                assert_eq!(
+                    layer
+                        .tree
+                        .get_style(layer.tree.root().id())
+                        .and_then(|s| s.text_color),
+                    Some(expected_text_color),
+                    "overlay root ancestor must carry seeded theme text_color"
+                );
+                b
+            };
+
+            rev.set(1);
+            let patched = crate::component::process_partial_updates(&mut tree, |k, e| {
+                panic!("patch_subtree({k}) failed: {e}")
+            });
+            assert_eq!(patched, 1);
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .expect("post-patch layout");
+
+            let layer = tree.overlay("bare-comp-pop").expect("popover still open");
+            let (_, after_bounds) = layer
+                .tree
+                .view_by_key("pop-comp-root")
+                .expect("popover component after patch");
+            assert_eq!(
+                after_bounds, initial_bounds,
+                "patch_subtree must preserve match_anchor_width on bare component popover"
+            );
+            assert_eq!(
+                layer
+                    .tree
+                    .get_style(layer.tree.root().id())
+                    .and_then(|s| s.text_color),
+                Some(expected_text_color),
+                "patch_subtree must preserve seeded theme text_color on overlay root ancestor"
             );
         }
     }

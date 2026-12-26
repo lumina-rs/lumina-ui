@@ -360,6 +360,14 @@ impl TextFieldState {
         }
     }
 
+    #[cfg(test)]
+    pub(crate) fn backdate_activity_for_test(&self, age: std::time::Duration) {
+        let mut inner = self.inner.borrow_mut();
+        if let Some(earlier) = Instant::now().checked_sub(age) {
+            inner.last_activity = earlier;
+        }
+    }
+
     /// Applies a mutation to the inner TextField and syncs reactive signals.
     ///
     /// Always fires `revision` so cursor-only changes (arrow keys) trigger
@@ -1092,8 +1100,6 @@ impl TextInput {
         let focused = self.focused || state.focused_signal().get();
         let _revision = state.revision_signal().get();
 
-        let cursor_visible = focused && !disabled && state.cursor_visible(td.cursor_blink_ms);
-
         let (text, is_composing, display_text, preedit_range, preedit_cursor, preedit_style) =
             state.with_field_ref(|f| {
                 (
@@ -1253,22 +1259,25 @@ impl TextInput {
             .text_color(text_col)
             .flex_shrink(0.0)
             .pointer_events(false);
-        let mono_family = self
-            .use_monospace
-            .then_some(td.monospace_font_family.as_str());
-        let field_features = self.font_features.as_ref();
-        let decorate_text = |mut view: View| -> View {
-            if let Some(fam) = mono_family {
-                view = view.font_family(fam);
-            }
-            if let Some(feats) = field_features {
-                view = view.font_features(feats.clone());
-            }
-            view
-        };
+        let mono_family = self.use_monospace.then(|| td.monospace_font_family.clone());
+        let field_features = self.font_features.clone();
+        let decorate_text =
+            |mut view: View, fam: Option<&str>, feats: Option<&lumina::FontFeatures>| -> View {
+                if let Some(fam) = fam {
+                    view = view.font_family(fam);
+                }
+                if let Some(feats) = feats {
+                    view = view.font_features(feats.clone());
+                }
+                view
+            };
 
         // Declarative cursor/selection: the compositor renders them using
         // real text metrics from the shaped buffer — no text splitting needed.
+        // While focused with blinking enabled, the `{key}-text` leaf runs in
+        // its own `component(...)` subscribed to the scoped caret-blink signal
+        // so blink toggles patch only this leaf instead of rebuilding the root.
+        let text_key = format!("{key}-text");
         let children = if show_placeholder && !focused {
             // Placeholder text
             let ph_color = if disabled {
@@ -1284,6 +1293,8 @@ impl TextInput {
                     .typography(font)
                     .a11y_hidden(true)
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
+                mono_family.as_deref(),
+                field_features.as_ref(),
             )]
         } else if show_placeholder && focused {
             // The caret sits on the field's text, which is empty: the edit
@@ -1293,32 +1304,58 @@ impl TextInput {
             let ph_color = td
                 .placeholder_color
                 .with_alpha(td.placeholder_color.alpha() * 0.5);
-            let edit_info = if !disabled {
-                let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
-                Some(lumina::TextEditInfo {
-                    caret: Some(lumina::CaretInfo {
-                        byte_offset: 0,
-                        color: td
-                            .cursor_color
-                            .with_alpha(td.cursor_color.alpha() * caret_alpha),
-                        width: td.cursor_width,
-                        corner_radius: td.cursor_width / 2.0,
-                        height_padding: 2.0,
-                    }),
-                    selection: None,
-                })
+            let blink_ms = td.cursor_blink_ms;
+            let cursor_color = td.cursor_color;
+            let cursor_width = td.cursor_width;
+            let build_caret_view = {
+                let state = state.clone();
+                let text_key = text_key.clone();
+                let text_style = text_style.clone();
+                let mono_family = mono_family.clone();
+                let field_features = field_features.clone();
+                move || {
+                    let cursor_visible = if !disabled {
+                        if blink_ms > 0 {
+                            super::text_edit_common::track_caret_blink();
+                        }
+                        state.cursor_visible(blink_ms)
+                    } else {
+                        false
+                    };
+                    let edit_info = if !disabled {
+                        let caret_alpha = if cursor_visible { 1.0 } else { 0.0 };
+                        Some(lumina::TextEditInfo {
+                            caret: Some(lumina::CaretInfo {
+                                byte_offset: 0,
+                                color: cursor_color.with_alpha(cursor_color.alpha() * caret_alpha),
+                                width: cursor_width,
+                                corner_radius: cursor_width / 2.0,
+                                height_padding: 2.0,
+                            }),
+                            selection: None,
+                        })
+                    } else {
+                        None
+                    };
+                    decorate_text(
+                        View::new()
+                            .key(text_key.clone())
+                            .text("")
+                            .typography(font)
+                            .text_edit_info(edit_info)
+                            .style(text_style.clone()),
+                        mono_family.as_deref(),
+                        field_features.as_ref(),
+                    )
+                }
+            };
+            let caret_view = if !disabled && blink_ms > 0 {
+                crate::component(text_key, build_caret_view)
             } else {
-                None
+                build_caret_view()
             };
             vec![
-                decorate_text(
-                    View::new()
-                        .key(format!("{}-text", key))
-                        .text("")
-                        .typography(font)
-                        .text_edit_info(edit_info)
-                        .style(text_style.clone()),
-                ),
+                caret_view,
                 decorate_text(
                     View::new()
                         .text(&placeholder)
@@ -1326,49 +1363,77 @@ impl TextInput {
                         .typography(font)
                         .a11y_hidden(true)
                         .style(Style::new().text_color(ph_color).pointer_events(false)),
+                    mono_family.as_deref(),
+                    field_features.as_ref(),
                 ),
             ]
         } else {
-            let edit_info = field_edit_info(
-                &state,
-                (focused && !disabled).then_some(CaretPaint {
-                    color: td.cursor_color,
-                    width: td.cursor_width,
-                    visible: cursor_visible,
-                    selection: td.selection_color,
-                }),
-            );
-            // A masked field's text view holds only the mask, so the text
-            // reaches neither layout nor any cache; the caret and selection
-            // are moved onto it. Caller spans are suppressed while masked so
-            // token boundaries cannot leak through the mask.
-            let masked =
-                mask.map(|mask| MaskedText::new(&display_text, mask, state.current_echo()));
-            let (shown, edit_info, display_spans) = match &masked {
-                Some(masked) => (
-                    masked.shown(),
-                    masked.shown_edit_info(edit_info),
-                    Vec::new(),
-                ),
-                None => (
-                    display_text.as_str(),
-                    edit_info,
-                    map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style),
-                ),
+            // Caller spans are suppressed while masked so token boundaries
+            // cannot leak through the mask.
+            let mapped_spans = if mask.is_some() {
+                Vec::new()
+            } else {
+                map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style)
             };
-
-            let mut text_view = decorate_text(
-                View::new()
-                    .key(format!("{}-text", key))
-                    .text(shown)
-                    .text_overflow(TextOverflow::Clip)
-                    .typography(font)
-                    .text_edit_info(Some(edit_info))
-                    .style(text_style.clone()),
-            );
-            if !display_spans.is_empty() {
-                text_view = text_view.text_spans(display_spans);
-            }
+            let blink_ms = td.cursor_blink_ms;
+            let cursor_color = td.cursor_color;
+            let cursor_width = td.cursor_width;
+            let selection_color = td.selection_color;
+            let build_text_view = {
+                let state = state.clone();
+                let text_key = text_key.clone();
+                let text_style = text_style.clone();
+                let mono_family = mono_family.clone();
+                let field_features = field_features.clone();
+                move || {
+                    let cursor_visible = if focused && !disabled {
+                        if blink_ms > 0 {
+                            super::text_edit_common::track_caret_blink();
+                        }
+                        state.cursor_visible(blink_ms)
+                    } else {
+                        false
+                    };
+                    let edit_info = field_edit_info(
+                        &state,
+                        (focused && !disabled).then_some(CaretPaint {
+                            color: cursor_color,
+                            width: cursor_width,
+                            visible: cursor_visible,
+                            selection: selection_color,
+                        }),
+                    );
+                    // A masked field's text view holds only the mask, so the
+                    // text reaches neither layout nor any cache; the caret and
+                    // selection are moved onto it.
+                    let masked =
+                        mask.map(|mask| MaskedText::new(&display_text, mask, state.current_echo()));
+                    let (shown, edit_info) = match &masked {
+                        Some(masked) => (masked.shown(), masked.shown_edit_info(edit_info)),
+                        None => (display_text.as_str(), edit_info),
+                    };
+                    let mut text_view = decorate_text(
+                        View::new()
+                            .key(text_key.clone())
+                            .text(shown)
+                            .text_overflow(TextOverflow::Clip)
+                            .typography(font)
+                            .text_edit_info(Some(edit_info))
+                            .style(text_style.clone()),
+                        mono_family.as_deref(),
+                        field_features.as_ref(),
+                    );
+                    if !mapped_spans.is_empty() {
+                        text_view = text_view.text_spans(mapped_spans.clone());
+                    }
+                    text_view
+                }
+            };
+            let text_view = if focused && !disabled && blink_ms > 0 {
+                crate::component(text_key, build_text_view)
+            } else {
+                build_text_view()
+            };
             vec![text_view]
         };
 
