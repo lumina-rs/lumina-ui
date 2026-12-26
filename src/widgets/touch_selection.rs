@@ -155,15 +155,17 @@ pub(crate) struct TouchSelectionConfig {
 
 thread_local! {
     /// In-process clipboard fallback used on wasm32, builds without the
-    /// `clipboard` feature, and headless DRM/KMS environments without a
-    /// desktop clipboard daemon.
+    /// `clipboard` feature, headless DRM/KMS environments without a desktop
+    /// clipboard daemon, and unit tests (`cfg(test)`) so parallel tests stay
+    /// isolated and never clobber the host OS clipboard.
     static FALLBACK_CLIPBOARD: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
 // macOS `NSPasteboard` is a non-thread-safe process singleton; concurrent
-// `arboard::Clipboard` reads/writes from parallel test threads race inside
+// `arboard::Clipboard` reads/writes from parallel threads race inside
 // `-[NSPasteboard _updateTypeCacheIfNeeded]` and SIGSEGV.
 #[cfg(all(
+    not(test),
     feature = "clipboard",
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
 ))]
@@ -172,6 +174,7 @@ static SYSTEM_CLIPBOARD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub(crate) fn write_clipboard(text: &str) {
     FALLBACK_CLIPBOARD.with(|cell| *cell.borrow_mut() = text.to_string());
     #[cfg(all(
+        not(test),
         feature = "clipboard",
         not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
@@ -194,6 +197,7 @@ pub(crate) fn write_clipboard(text: &str) {
 
 pub(crate) fn read_clipboard() -> Option<String> {
     #[cfg(all(
+        not(test),
         feature = "clipboard",
         not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
