@@ -35,6 +35,7 @@ pub(crate) fn track_caret_blink() {
 
 /// Advances the caret blink tick, waking only the focused text widget's scoped
 /// caret component.
+#[cfg(any(feature = "app-runner", test))]
 pub(crate) fn advance_caret_blink() {
     CARET_BLINK_TICK.with(|sig| {
         sig.update(|t| *t = t.wrapping_add(1));
