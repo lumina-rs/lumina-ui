@@ -77,3 +77,21 @@ jobs:
           --test test_harness_suite
           --test fuzz_corpus_replay
       - run: cargo test --features test-harness --test alloc_budgets -- --test-threads=1
+
+  security:
+    name: Security & Licenses
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: security
+          cache-on-failure: true
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-audit
+      - run: cargo deny check
+      # Separate --db: cargo-audit's git cannot reuse the clone cargo-deny
+      # (gix) just made at the shared default path.
+      - run: cargo audit --db "$RUNNER_TEMP/advisory-db"

@@ -18,6 +18,7 @@ exclude = [
     ".mcp.json",
     "AGENTS.md",
     "clippy.toml",
+    "deny.toml",
     "docs/",
     "fuzz/",
     "scripts/",

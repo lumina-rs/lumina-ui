@@ -581,6 +581,10 @@ Licensed under either of
 
 at your option.
 
+### Third-party notices
+
+See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution notices covering the built-in Feather/Lucide-derived SVG icon set (`src/icons/`) and transitive bundled assets.
+
 ### Contribution
 
 Unless you explicitly state otherwise, any contribution intentionally submitted
