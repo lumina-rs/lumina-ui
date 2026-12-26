@@ -494,6 +494,12 @@ impl<R: Clone + PartialEq + 'static> NavPath<R> {
         self.entries.get().len() > 1
     }
 
+    /// Untracked variant of [`can_pop`](Self::can_pop) for readiness probes
+    /// that must not register reactive subscriptions.
+    pub(crate) fn can_pop_untracked(&self) -> bool {
+        self.entries.get_untracked().len() > 1
+    }
+
     /// The routes, bottom to top — convenience for serializing the stack.
     pub fn routes(&self) -> Vec<R> {
         self.entries.get().into_iter().map(|e| e.route).collect()

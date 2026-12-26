@@ -518,6 +518,108 @@ fn install_before_unload_listener(
     Some(BeforeUnloadGuard { window, closure })
 }
 
+#[cfg(target_arch = "wasm32")]
+struct BrowserBackGuard {
+    window: web_sys::Window,
+    closure: wasm_bindgen::closure::Closure<dyn FnMut(web_sys::PopStateEvent)>,
+}
+
+#[cfg(target_arch = "wasm32")]
+impl Drop for BrowserBackGuard {
+    fn drop(&mut self) {
+        use wasm_bindgen::JsCast;
+        let _ = self
+            .window
+            .remove_event_listener_with_callback("popstate", self.closure.as_ref().unchecked_ref());
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+struct WebBrowserBack {
+    machine: Rc<RefCell<crate::back::BrowserBackMachine>>,
+    pending_pops: Rc<Cell<u32>>,
+    _guard: Option<BrowserBackGuard>,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn current_history_state_is_sentinel() -> bool {
+    let Some(window) = web_sys::window() else {
+        return false;
+    };
+    let Ok(history) = window.history() else {
+        return false;
+    };
+    history
+        .state()
+        .ok()
+        .and_then(|value| value.as_string())
+        .as_deref()
+        == Some(crate::back::BROWSER_BACK_SENTINEL)
+}
+
+#[cfg(target_arch = "wasm32")]
+fn apply_browser_back_action(action: crate::back::BrowserBackAction) {
+    let Some(window) = web_sys::window() else {
+        return;
+    };
+    let Ok(history) = window.history() else {
+        return;
+    };
+    match action {
+        crate::back::BrowserBackAction::None => {}
+        crate::back::BrowserBackAction::PushSentinel => {
+            let state = wasm_bindgen::JsValue::from_str(crate::back::BROWSER_BACK_SENTINEL);
+            if let Err(err) = history.push_state_with_url(&state, "", None) {
+                tracing::debug!("failed to push browser back sentinel: {err:?}");
+            }
+        }
+        crate::back::BrowserBackAction::NavigateBack => {
+            if let Err(err) = history.back() {
+                tracing::debug!("failed to forward browser history.back(): {err:?}");
+            }
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn install_browser_back(active_window: Rc<RefCell<Option<Arc<Window>>>>) -> Option<WebBrowserBack> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen::closure::Closure;
+
+    let window = web_sys::window()?;
+    let mut initial_machine = crate::back::BrowserBackMachine::new(true);
+    initial_machine.adopt_initial_history_state(current_history_state_is_sentinel());
+    let machine = Rc::new(RefCell::new(initial_machine));
+    let pending_pops = Rc::new(Cell::new(0u32));
+
+    let listener_machine = Rc::clone(&machine);
+    let listener_pops = Rc::clone(&pending_pops);
+    let closure =
+        Closure::<dyn FnMut(web_sys::PopStateEvent)>::new(move |event: web_sys::PopStateEvent| {
+            let state_is_sentinel =
+                event.state().as_string().as_deref() == Some(crate::back::BROWSER_BACK_SENTINEL);
+            if listener_machine.borrow_mut().on_popstate(state_is_sentinel)
+                == crate::back::PopStateDirective::DispatchBack
+            {
+                listener_pops.set(listener_pops.get().saturating_add(1));
+                if let Some(win) = active_window.borrow().as_ref() {
+                    win.request_redraw();
+                }
+            }
+        });
+    if window
+        .add_event_listener_with_callback("popstate", closure.as_ref().unchecked_ref())
+        .is_err()
+    {
+        return None;
+    }
+    Some(WebBrowserBack {
+        machine,
+        pending_pops,
+        _guard: Some(BrowserBackGuard { window, closure }),
+    })
+}
+
 /// An OS-level file drag-and-drop event.
 ///
 /// Winit sends one event per file, so multi-file drops produce
@@ -1588,6 +1690,10 @@ pub struct AppBuilder {
     close_fn: Option<Box<dyn FnMut() -> bool>>,
     #[cfg(target_arch = "wasm32")]
     before_unload_fn: Option<Box<dyn FnMut() -> UnloadDecision>>,
+    /// Whether `wasm32` installs the `window` `popstate` sentinel bridge into
+    /// [`dispatch_back`](crate::dispatch_back). Defaults to `true`.
+    #[cfg_attr(not(target_arch = "wasm32"), allow(dead_code))]
+    browser_back_enabled: bool,
     #[cfg(not(target_arch = "wasm32"))]
     file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
     event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
@@ -1739,6 +1845,7 @@ impl AppBuilder {
             close_fn: None,
             #[cfg(target_arch = "wasm32")]
             before_unload_fn: None,
+            browser_back_enabled: true,
             #[cfg(not(target_arch = "wasm32"))]
             file_drop_fn: None,
             event_fn: None,
@@ -2368,6 +2475,23 @@ impl AppBuilder {
         {
             let _ = f;
         }
+        self
+    }
+
+    /// Controls whether the browser's Back button (`popstate`) routes into
+    /// [`dispatch_back`](crate::dispatch_back) on `wasm32` (default: `true`).
+    ///
+    /// When enabled, the `wasm32` runner arms a single `"__lumina_back"`
+    /// history sentinel whenever a dismissible overlay or active back handler
+    /// is mounted ([`has_back_targets`](crate::has_back_targets)). Pressing
+    /// Back dismisses the topmost overlay or pops the innermost navigation
+    /// scope; when nothing remains to handle, the sentinel is released and
+    /// `history.back()` forwards once so the user is never trapped on the page.
+    ///
+    /// Pass `false` for web applications that manage `window.history` or URL
+    /// routing themselves. No-op on native targets.
+    pub fn browser_back(mut self, enabled: bool) -> Self {
+        self.browser_back_enabled = enabled;
         self
     }
 
@@ -3074,6 +3198,10 @@ impl AppBuilder {
             web_pending_init: Rc::new(RefCell::new(None)),
             #[cfg(target_arch = "wasm32")]
             _before_unload_guard: before_unload_guard,
+            #[cfg(target_arch = "wasm32")]
+            browser_back_enabled: self.browser_back_enabled,
+            #[cfg(target_arch = "wasm32")]
+            web_browser_back: None,
         };
 
         #[cfg(not(target_arch = "wasm32"))]
@@ -3352,6 +3480,10 @@ struct RunnerState {
     web_pending_init: Rc<RefCell<Option<Renderer<'static>>>>,
     #[cfg(target_arch = "wasm32")]
     _before_unload_guard: Option<BeforeUnloadGuard>,
+    #[cfg(target_arch = "wasm32")]
+    browser_back_enabled: bool,
+    #[cfg(target_arch = "wasm32")]
+    web_browser_back: Option<WebBrowserBack>,
 }
 
 impl RunnerState {
@@ -4281,6 +4413,40 @@ impl RunnerState {
         self.create_build_effect();
         self.apply_pending_view();
         self.needs_rebuild.set(false);
+
+        #[cfg(target_arch = "wasm32")]
+        if self.browser_back_enabled && self.web_browser_back.is_none() {
+            self.web_browser_back = install_browser_back(Rc::clone(&self.active_window));
+        }
+    }
+
+    #[cfg(target_arch = "wasm32")]
+    fn drain_web_browser_back(&mut self) {
+        let Some(web_back) = self.web_browser_back.as_ref() else {
+            return;
+        };
+        let count = web_back.pending_pops.replace(0);
+        if count == 0 {
+            return;
+        }
+        let Some(tree) = self.view_tree.as_mut() else {
+            return;
+        };
+        for _ in 0..count {
+            let consumed = crate::back::dispatch_back(tree);
+            let (has_overlay, has_handler) = crate::back::back_target_flags(tree);
+            let action = web_back.machine.borrow_mut().on_dispatch_result(
+                consumed,
+                has_overlay,
+                has_handler,
+            );
+            apply_browser_back_action(action);
+            if consumed {
+                self.pacer.activity().request_frame();
+            } else {
+                break;
+            }
+        }
     }
 }
 
@@ -4918,6 +5084,8 @@ impl RunnerState {
         }
         lumina::drain_async_tasks();
         self.drain_pending_commands();
+        #[cfg(target_arch = "wasm32")]
+        self.drain_web_browser_back();
 
         // Replay input a devtools client (the MCP server) injected,
         // before this frame's rebuild and layout. Pointer events go
@@ -5267,6 +5435,16 @@ impl RunnerState {
         }
         #[cfg(feature = "profiler")]
         let pending_overlays_dur = pending_overlays_start.elapsed();
+
+        #[cfg(target_arch = "wasm32")]
+        if let Some(web_back) = self.web_browser_back.as_ref() {
+            let (has_overlay, has_handler) = crate::back::back_target_flags(tree);
+            let action = web_back
+                .machine
+                .borrow_mut()
+                .sync_targets(has_overlay, has_handler);
+            apply_browser_back_action(action);
+        }
 
         #[cfg(feature = "profiler")]
         let layout_dur = layout_start.elapsed();
@@ -5890,6 +6068,17 @@ mod tests {
         let _builder = crate::app("Test")
             .on_before_unload(|| UnloadDecision::Prompt)
             .build(|_cx| View::new());
+    }
+
+    #[test]
+    fn browser_back_defaults_true_and_allows_opt_out() {
+        let default_builder = crate::app("Test").build(|_cx| View::new());
+        assert!(default_builder.browser_back_enabled);
+
+        let opted_out = crate::app("Test")
+            .browser_back(false)
+            .build(|_cx| View::new());
+        assert!(!opted_out.browser_back_enabled);
     }
 
     #[test]

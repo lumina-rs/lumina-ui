@@ -121,6 +121,8 @@ web-sys = { version = "0.3", features = [
   "CssStyleDeclaration",
   "Event",
   "EventTarget",
+  "History",
+  "PopStateEvent",
   "Window",
   "console",
 ] }

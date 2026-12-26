@@ -117,7 +117,7 @@ pub use state_store::StateStore;
 
 // Navigation runtime (route stack + per-entry state)
 pub mod back;
-pub use back::{BackHandlerRegistration, dispatch_back};
+pub use back::{BackHandlerRegistration, dispatch_back, has_back_targets};
 
 pub mod nav;
 pub use nav::{

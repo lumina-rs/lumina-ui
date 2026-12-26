@@ -372,7 +372,7 @@ impl WidgetsDemoState {
             combobox_tags: crate::widgets::MultiComboboxState::new([0, 3]),
 
             demo_tab: Signal::new(1),
-            crumb_depth: Signal::new(3),
+            crumb_depth: Signal::new(5),
             menu_sidebar: Signal::new(true),
             menu_toolbar: Signal::new(true),
             menu_status_bar: Signal::new(false),

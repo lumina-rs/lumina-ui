@@ -824,15 +824,19 @@ fn build_list_detail_compact(
             // clears the selection (returning to the list) and consumes the
             // request; with nothing selected it declines so an enclosing
             // scope can take it.
+            let sel_ready = selection.clone();
             let sel = selection.clone();
-            let back = BackHandlerRegistration::new(move || {
-                if sel.get().is_some() {
-                    sel.set(None);
-                    true
-                } else {
-                    false
-                }
-            });
+            let back = BackHandlerRegistration::with_can_handle(
+                move || sel_ready.get_untracked().is_some(),
+                move || {
+                    if sel.get().is_some() {
+                        sel.set(None);
+                        true
+                    } else {
+                        false
+                    }
+                },
+            );
             let bg = ThemeContext::current_theme().colors().background;
             fill((detail)(id))
                 .key("ld-detail")

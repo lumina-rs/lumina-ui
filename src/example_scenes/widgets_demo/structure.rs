@@ -63,6 +63,7 @@ fn breadcrumb_specimen(state: &WidgetsDemoState) -> View {
     let segments = &CRUMB_PATH[..depth];
 
     let trail = breadcrumb(segments)
+        .truncate(3)
         .on_navigate({
             let crumb = state.crumb_depth.clone();
             move |index| crumb.set(index + 1)
@@ -80,7 +81,7 @@ fn breadcrumb_specimen(state: &WidgetsDemoState) -> View {
     specimen(
         "Breadcrumb",
         "Where you are in a hierarchy, and one click back to any ancestor. \
-         Click a segment to truncate the trail.",
+         Click a segment to jump back, or click … to pick a collapsed level.",
         vstack([trail, actions([deeper])]).gap(Space::Lg).build(),
     )
 }

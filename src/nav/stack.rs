@@ -409,17 +409,23 @@ impl<R: Clone + PartialEq + 'static> NavigationStack<R> {
             // the guard's owner is now showing its "discard?" UI. At the
             // root there is nothing to pop; decline so an enclosing scope
             // (an outer stack) can take the request.
-            let back = crate::back::BackHandlerRegistration::new({
-                let path = path.clone();
-                move || {
-                    if path.can_pop() {
-                        path.system_back();
-                        true
-                    } else {
-                        false
+            let back = crate::back::BackHandlerRegistration::with_can_handle(
+                {
+                    let path = path.clone();
+                    move || path.can_pop_untracked()
+                },
+                {
+                    let path = path.clone();
+                    move || {
+                        if path.can_pop() {
+                            path.system_back();
+                            true
+                        } else {
+                            false
+                        }
                     }
-                }
-            });
+                },
+            );
             // The interactive back-swipe: an edge pan on the screen container.
             // Begin arms only when a pop is possible and unblocked
             // (begin_interactive_pop consults the guard); declining leaves an

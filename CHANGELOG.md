@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Browser `popstate` back-button integration on `wasm32` (`AppBuilder::browser_back`, `has_back_targets`, `BackHandlerRegistration::with_can_handle`):** routes browser Back (`window` `popstate`) into `dispatch_back` (default `true`; pass `.browser_back(false)` for web apps managing their own URL router) using a single `"__lumina_back"` history sentinel armed only when dismissible overlays or active back handlers exist (`NavigationStack` at depth > 1, compact `ListDetail` detail panes, open modals/drawers/sheets), forwarding `history.back()` once with a re-entrancy guard when unconsumed so users are never trapped at the app root.
+- **Expandable `Breadcrumb` ellipsis dropdown (`Breadcrumb::expandable_ellipsis`):** truncated breadcrumbs with `.on_navigate(...)` (under the `overlays` feature, default `true`) now render the `"…"` segment as an interactive, keyboard-accessible `Role::Button` opening a dropdown menu of all collapsed middle segments in path order; pass `.expandable_ellipsis(false)` (or omit `.on_navigate`) to keep the static `Role::Label` ellipsis.
 - **Non-interactive `scroll_view_static` preview constructor (`widgets::scroll_view_static`, re-exported at crate root and in `prelude`):** renders clipping, content padding, scrollbar gutter, and static scrollbars without registering in `scroll_registry` or consuming pointer wheel and keyboard events (for design-canvas artboards and static previews).
 - **Third-party attribution & license audit (`THIRD_PARTY_NOTICES.md`, `deny.toml`):** added `THIRD_PARTY_NOTICES.md` documenting built-in icon attributions and a `cargo-deny` license/advisory CI gate.
 
