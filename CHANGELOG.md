@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-26
+
 ### Added
 - **Browser `popstate` back-button integration on `wasm32` (`AppBuilder::browser_back`, `has_back_targets`, `BackHandlerRegistration::with_can_handle`):** routes browser Back (`window` `popstate`) into `dispatch_back` (default `true`; pass `.browser_back(false)` for web apps managing their own URL router) using a single `"__lumina_back"` history sentinel armed only when dismissible overlays or active back handlers exist (`NavigationStack` at depth > 1, compact `ListDetail` detail panes, open modals/drawers/sheets), forwarding `history.back()` once with a re-entrancy guard when unconsumed so users are never trapped at the app root.
 - **Expandable `Breadcrumb` ellipsis dropdown (`Breadcrumb::expandable_ellipsis`):** truncated breadcrumbs with `.on_navigate(...)` (under the `overlays` feature, default `true`) now render the `"…"` segment as an interactive, keyboard-accessible `Role::Button` opening a dropdown menu of all collapsed middle segments in path order; pass `.expandable_ellipsis(false)` (or omit `.on_navigate`) to keep the static `Role::Label` ellipsis.
