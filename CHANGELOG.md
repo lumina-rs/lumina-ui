@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-27
+
+### Fixed
+- **Eliminated macOS DevTools wake-hook ABBA deadlock in multi-window apps (`src/app.rs`):** replaced the cross-thread `devtools_window: Arc<Mutex<Option<Arc<Window>>>>` wake hook (which called `Window::request_redraw()` — invoking `dispatch_sync` on the macOS main queue — while holding a lock also acquired on the main thread during `SelectWindow` and window lifecycle transitions) with a lock-free `AtomicBool` wake flag + `EventLoopProxy::send_event(())`. Incoming DevTools / MCP commands now wake the event loop asynchronously without blocking the WebSocket thread, and `about_to_wait` drains `SelectWindow` and requests a frame on the active `devtools_target` window directly on the main thread (also ensuring unfocused secondary windows wake reliably for remote inspection and screenshots).
+
 ## [0.3.4] - 2026-12-27
 
 ### Added

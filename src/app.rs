@@ -3346,7 +3346,7 @@ impl AppBuilder {
                 feature = "devtools",
                 not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
             ))]
-            devtools_window: Arc::new(std::sync::Mutex::new(None)),
+            devtools_wake_pending: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             #[cfg(all(
                 feature = "devtools",
                 not(any(target_os = "android", target_os = "ios"))
@@ -3805,11 +3805,16 @@ struct RunnerState {
     devtools_port: Option<u16>,
     #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
     devtools_url: Option<String>,
+    /// Set from the DevTools WebSocket thread when an inbound command or
+    /// disconnect needs the main thread to drain `SelectWindow` and redraw
+    /// `self.devtools_target`. Paired with `EventLoopProxy::send_event(())` so
+    /// the WS thread never calls `Window::request_redraw()` (`dispatch_sync` on
+    /// macOS) or acquires a main-thread-contended window mutex.
     #[cfg(all(
         feature = "devtools",
         not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
     ))]
-    devtools_window: Arc<std::sync::Mutex<Option<Arc<Window>>>>,
+    devtools_wake_pending: Arc<std::sync::atomic::AtomicBool>,
     #[cfg(all(
         feature = "devtools",
         not(any(target_os = "android", target_os = "ios"))
@@ -3862,25 +3867,6 @@ struct RunnerState {
 }
 
 impl RunnerState {
-    /// Updates the devtools cross-thread wake window slot and published window
-    /// inventory to track `self.devtools_target`.
-    fn sync_devtools_window(&self) {
-        #[cfg(all(
-            feature = "devtools",
-            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-        ))]
-        {
-            let target_win = self
-                .sessions
-                .get(&self.devtools_target)
-                .and_then(|s| s.window.clone());
-            if let Ok(mut slot) = self.devtools_window.lock() {
-                *slot = target_win;
-            }
-        }
-        self.sync_devtools_windows();
-    }
-
     /// Publishes the current open-window inventory to `DevToolsServer` /
     /// `WasmDevToolsClient` so `ListWindows` answers with fresh metadata.
     fn sync_devtools_windows(&self) {
@@ -4002,7 +3988,7 @@ impl RunnerState {
             return false;
         }
         self.devtools_target = id;
-        self.sync_devtools_window();
+        self.sync_devtools_windows();
         true
     }
 
@@ -4874,7 +4860,7 @@ impl RunnerState {
                 not(any(target_os = "android", target_os = "ios"))
             ))]
             {
-                self.sync_devtools_window();
+                self.sync_devtools_windows();
                 #[cfg(not(target_arch = "wasm32"))]
                 {
                     let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
@@ -4889,12 +4875,12 @@ impl RunnerState {
                     let start_res = dt.start_with_tracing();
                     match start_res {
                         Ok(()) => {
-                            let wake_slot = Arc::clone(&self.devtools_window);
+                            let wake_pending = Arc::clone(&self.devtools_wake_pending);
+                            let wake_proxy = self.main_thread_sender.proxy.clone();
                             dt.set_wake_hook(move || {
-                                if let Ok(slot) = wake_slot.lock()
-                                    && let Some(window) = slot.as_ref()
-                                {
-                                    window.request_redraw();
+                                wake_pending.store(true, std::sync::atomic::Ordering::Release);
+                                if let Some(ref proxy) = wake_proxy {
+                                    let _ = proxy.send_event(());
                                 }
                             });
                             let capture_slot = Arc::clone(&self.pending_frame_capture);
@@ -5098,7 +5084,7 @@ impl RunnerState {
                 .first()
                 .copied()
                 .unwrap_or(WindowId::PRIMARY);
-            self.sync_devtools_window();
+            self.sync_devtools_windows();
         }
     }
 
@@ -5205,7 +5191,7 @@ impl winit::application::ApplicationHandler for RunnerState {
             session.set_active_window(None);
         }
         self.winit_to_id.clear();
-        self.sync_devtools_window();
+        self.sync_devtools_windows();
         event_loop.set_control_flow(ControlFlow::Wait);
     }
 
@@ -5256,7 +5242,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                             session.set_active_window(Some(Arc::clone(&window)));
                             session.pacer.observe_resumed(Instant::now());
                             self.winit_to_id.insert(winit_id, WindowId::PRIMARY);
-                            self.sync_devtools_window();
+                            self.sync_devtools_windows();
                             window.request_redraw();
                         }
                         Err(err) => {
@@ -5729,6 +5715,26 @@ impl winit::application::ApplicationHandler for RunnerState {
         // Process queued open_window / close_window / focus_window / set_window_title calls.
         self.drain_window_commands(event_loop);
         self.drain_devtools_window_select();
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+        ))]
+        if self
+            .devtools_wake_pending
+            .swap(false, std::sync::atomic::Ordering::AcqRel)
+        {
+            let target = if self.sessions.contains_key(&self.devtools_target) {
+                self.devtools_target
+            } else {
+                self.window_order
+                    .first()
+                    .copied()
+                    .unwrap_or(WindowId::PRIMARY)
+            };
+            if let Some(session) = self.sessions.get_mut(&target) {
+                session.pacer.activity().request_frame();
+            }
+        }
         self.sync_devtools_windows();
 
         // Acted on here, not inside `request_close`: its caller is a handler
