@@ -1127,24 +1127,20 @@ fn build_header(
     let at_last = total_frames == 0 || selected_idx + 1 >= total_frames;
 
     items.push(
-        Tooltip::new(if at_first {
+        icon_button(
+            WidgetIcons::pick_or(|i| i.chevron_left, '\u{25C2}'),
+            "Previous frame",
+        )
+        .tooltip(if at_first {
             "Already at first frame"
         } else {
             "Previous frame"
         })
-        .shortcut("←")
-        .trigger(
-            icon_button(
-                WidgetIcons::pick_or(|i| i.chevron_left, '\u{25C2}'),
-                "Previous frame",
-            )
-            .no_tooltip()
-            .disabled(at_first)
-            .on_click(clone!([state => s], move || {
-                s.select_frame_index(s.selected_frame.get().saturating_sub(1));
-            }))
-            .build(),
-        )
+        .shortcut_hint("←")
+        .disabled(at_first)
+        .on_click(clone!([state => s], move || {
+            s.select_frame_index(s.selected_frame.get().saturating_sub(1));
+        }))
         .build(),
     );
     items.push(
@@ -1164,24 +1160,20 @@ fn build_header(
         .with_style(|s| s.padding_vh(Space::Px(0.0), Space::Xs).flex_shrink(0.0)),
     );
     items.push(
-        Tooltip::new(if at_last {
+        icon_button(
+            WidgetIcons::pick_or(|i| i.chevron_right, '\u{25B8}'),
+            "Next frame",
+        )
+        .tooltip(if at_last {
             "Already at last frame"
         } else {
             "Next frame"
         })
-        .shortcut("→")
-        .trigger(
-            icon_button(
-                WidgetIcons::pick_or(|i| i.chevron_right, '\u{25B8}'),
-                "Next frame",
-            )
-            .no_tooltip()
-            .disabled(at_last)
-            .on_click(clone!([state => s], move || {
-                s.select_frame_index(s.selected_frame.get() + 1);
-            }))
-            .build(),
-        )
+        .shortcut_hint("→")
+        .disabled(at_last)
+        .on_click(clone!([state => s], move || {
+            s.select_frame_index(s.selected_frame.get() + 1);
+        }))
         .build(),
     );
     items.push(

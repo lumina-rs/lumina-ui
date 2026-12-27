@@ -54,8 +54,9 @@
 #[cfg(feature = "svg")]
 use std::collections::HashMap;
 
-use lumina::{Color, Radius, TextureId, View};
+use lumina::{Color, Radius, Shortcut, TextureId, View};
 
+use crate::alignment::Alignment;
 use crate::theme::{
     ControlSize, ControlSizeSet, FocusIndicatorStyle, Theme, ThemeContext, current_control_size,
 };
@@ -287,7 +288,13 @@ fn white_filled(svg: &[u8]) -> Vec<u8> {
 pub struct IconButton {
     icon: Icon,
     label: String,
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     tooltip: Option<String>,
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+    tooltip_shortcut: Option<String>,
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+    tooltip_placement: Option<Alignment>,
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     suppress_tooltip: bool,
     active: bool,
     disabled: bool,
@@ -351,6 +358,8 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
         icon: icon(source),
         label: label.into(),
         tooltip: None,
+        tooltip_shortcut: None,
+        tooltip_placement: None,
         suppress_tooltip: false,
         active: false,
         disabled: false,
@@ -364,15 +373,46 @@ pub fn icon_button(source: IconSource, label: impl Into<String>) -> IconButton {
 
 impl IconButton {
     /// Sets tooltip text that differs from the accessibility label, e.g. to
-    /// add the shortcut: `"Save (⌘S)"`.
+    /// explain a precondition when disabled.
     pub fn tooltip(mut self, text: impl Into<String>) -> Self {
         self.tooltip = Some(text.into());
         self
     }
 
+    /// Displays a platform-aware keyboard shortcut hint in the button's hover
+    /// tooltip (e.g. `"⌘S"` on macOS, `"Ctrl+S"` on Windows/Linux).
+    pub fn shortcut(mut self, shortcut: Shortcut) -> Self {
+        self.tooltip_shortcut = Some(shortcut.display());
+        self
+    }
+
+    /// Optionally displays a platform-aware keyboard shortcut hint in the
+    /// button's hover tooltip.
+    pub fn shortcut_opt(mut self, shortcut: Option<Shortcut>) -> Self {
+        self.tooltip_shortcut = shortcut.map(|s| s.display());
+        self
+    }
+
+    /// Displays a pre-formatted keyboard shortcut hint in the button's hover
+    /// tooltip (e.g. `"←"` or `"Esc"`). An empty string clears the hint.
+    pub fn shortcut_hint(mut self, hint: impl Into<String>) -> Self {
+        let hint = hint.into();
+        self.tooltip_shortcut = (!hint.is_empty()).then_some(hint);
+        self
+    }
+
+    /// Sets the preferred placement for the built-in hover tooltip
+    /// (default: [`Alignment::Top`]).
+    pub fn tooltip_placement(mut self, placement: Alignment) -> Self {
+        self.tooltip_placement = Some(placement);
+        self
+    }
+
     /// Disables the automatic hover tooltip derived from the accessibility
-    /// label. Use when a caller wraps the built button in its own `Tooltip`
-    /// (for custom placement or shortcut hints) to avoid duplicate tooltips.
+    /// label. Use when the icon button should show no tooltip at all (for
+    /// example beside a visible text label or on a design canvas). Wrapping an
+    /// `IconButton` directly in `Tooltip` already replaces the built-in tooltip
+    /// in place without requiring `no_tooltip()`.
     pub fn no_tooltip(mut self) -> Self {
         self.suppress_tooltip = true;
         self
@@ -531,7 +571,14 @@ impl IconButton {
         #[cfg(feature = "overlays")]
         if !self.suppress_tooltip {
             let text = self.tooltip.as_deref().unwrap_or(&self.label);
-            view = crate::overlay::Tooltip::new(text).trigger(view).build();
+            let mut tip = crate::overlay::Tooltip::new(text).trigger(view);
+            if let Some(shortcut) = self.tooltip_shortcut {
+                tip = tip.shortcut(shortcut);
+            }
+            if let Some(placement) = self.tooltip_placement {
+                tip = tip.placement(placement);
+            }
+            view = tip.build();
         }
 
         view
@@ -748,6 +795,58 @@ mod tests {
                 .is_none(),
             "no_tooltip() must suppress the automatic tooltip registration"
         );
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn icon_button_shortcut_and_tooltip_placement_configure_builtin_tooltip() {
+        use crate::overlay::OverlayRegistration;
+        use lumina::{Key, Modifier, Shortcut};
+
+        let sc = Shortcut::new(Modifier::Primary, Key::S);
+        let expected = sc.display();
+        let with_shortcut = icon_button(IconSource::glyph('\u{2713}'), "Save")
+            .shortcut(sc)
+            .tooltip_placement(Alignment::Bottom)
+            .build();
+        let Some(OverlayRegistration::Tooltip(tip)) =
+            with_shortcut.get_user_data::<OverlayRegistration>()
+        else {
+            panic!("icon button must register a tooltip");
+        };
+        assert_eq!(tip.shortcut.as_deref(), Some(expected.as_str()));
+        assert_eq!(tip.placement, Alignment::Bottom);
+
+        let with_hint = icon_button(IconSource::glyph('\u{25C2}'), "Previous")
+            .shortcut_hint("←")
+            .build();
+        let Some(OverlayRegistration::Tooltip(hint_tip)) =
+            with_hint.get_user_data::<OverlayRegistration>()
+        else {
+            panic!("icon button must register a tooltip");
+        };
+        assert_eq!(hint_tip.shortcut.as_deref(), Some("←"));
+
+        let cleared_hint = icon_button(IconSource::glyph('\u{25C2}'), "Previous")
+            .shortcut_hint("←")
+            .shortcut_hint("")
+            .build();
+        let Some(OverlayRegistration::Tooltip(cleared_tip)) =
+            cleared_hint.get_user_data::<OverlayRegistration>()
+        else {
+            panic!("icon button must register a tooltip");
+        };
+        assert_eq!(cleared_tip.shortcut, None);
+
+        let opt_none = icon_button(IconSource::glyph('\u{2713}'), "Save")
+            .shortcut_opt(None)
+            .build();
+        let Some(OverlayRegistration::Tooltip(opt_tip)) =
+            opt_none.get_user_data::<OverlayRegistration>()
+        else {
+            panic!("icon button must register a tooltip");
+        };
+        assert_eq!(opt_tip.shortcut, None);
     }
 
     #[test]

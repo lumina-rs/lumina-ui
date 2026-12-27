@@ -400,6 +400,13 @@ impl Tooltip {
 
     /// Builds the tooltip container view.
     ///
+    /// If the trigger already carries a [`Tooltip`] registration (such as an
+    /// [`IconButton`](crate::widgets::IconButton)'s built-in label tooltip),
+    /// this replaces it in place rather than stacking a second tooltip. If the
+    /// trigger carries a different overlay registration (such as a [`Dropdown`]
+    /// or [`Popover`]), it is wrapped in a parent view so both overlays
+    /// survive.
+    ///
     /// If no trigger was set, returns an empty `View`.
     pub fn build(self) -> View {
         let Some(trigger) = self.trigger else {
@@ -421,24 +428,31 @@ impl Tooltip {
             theme_scope: crate::theme::current_scoped_theme(),
         });
 
-        // Triggers that already carry an overlay registration (e.g. Select's
-        // Dropdown or MenuButton) cannot share the same View slot without
+        // Triggers that already carry a non-tooltip overlay registration (e.g.
+        // Select's Dropdown or Popover) cannot share the same View slot without
         // clobbering their own overlay; wrap them so both registrations survive.
-        if trigger.get_user_data::<OverlayRegistration>().is_some() {
-            let wrapper_key = self
-                .key
-                .or_else(|| trigger.get_key().map(|k| format!("{k}__tooltip")));
-            let mut wrapper = View::new().user_data(registration).child(trigger);
-            if let Some(k) = wrapper_key {
-                wrapper = wrapper.key(k);
+        // An existing Tooltip registration (e.g. IconButton's built-in label
+        // tooltip or a closed MenuButton's outer tooltip) is replaced in place
+        // so wrapping an icon button in a custom Tooltip overrides it cleanly
+        // instead of emitting duplicate tooltips.
+        match trigger.get_user_data::<OverlayRegistration>() {
+            Some(OverlayRegistration::Tooltip(_)) | None => {
+                let trigger = match self.key {
+                    Some(k) => trigger.key(k),
+                    None => trigger,
+                };
+                trigger.user_data(registration)
             }
-            wrapper
-        } else {
-            let trigger = match self.key {
-                Some(k) => trigger.key(k),
-                None => trigger,
-            };
-            trigger.user_data(registration)
+            Some(_) => {
+                let wrapper_key = self
+                    .key
+                    .or_else(|| trigger.get_key().map(|k| format!("{k}__tooltip")));
+                let mut wrapper = View::new().user_data(registration).child(trigger);
+                if let Some(k) = wrapper_key {
+                    wrapper = wrapper.key(k);
+                }
+                wrapper
+            }
         }
     }
 }
@@ -1679,8 +1693,8 @@ mod tests {
             .build();
         assert_eq!(explicit.get_key(), Some("custom-tip-key"));
 
-        // Trigger that already owns an OverlayRegistration keeps its own key
-        // intact inside a distinctly-keyed wrapper.
+        // Trigger that already owns a non-tooltip OverlayRegistration keeps its
+        // own key intact inside a distinctly-keyed wrapper.
         let open = Signal::new(false);
         let dropdown = Dropdown::new(&open)
             .key("my-dropdown")
@@ -1690,5 +1704,96 @@ mod tests {
         let wrapped = Tooltip::new("Open menu").trigger(dropdown).build();
         assert_eq!(wrapped.get_key(), Some("my-dropdown__tooltip"));
         assert_eq!(wrapped.child_views()[0].get_key(), Some("my-dropdown"));
+    }
+
+    #[test]
+    fn tooltip_wrapping_icon_button_replaces_builtin_tooltip_in_place() {
+        crate::widgets::reset_widget_keys();
+
+        let btn =
+            crate::widgets::icon_button(crate::widgets::IconSource::glyph('\u{2715}'), "Close")
+                .build();
+        let btn_key = btn.get_key().expect("icon button key").to_string();
+
+        let wrapped = Tooltip::new("Close panel")
+            .shortcut("⌘W")
+            .placement(Alignment::Bottom)
+            .trigger(btn)
+            .build();
+
+        assert_eq!(
+            wrapped.get_key(),
+            Some(btn_key.as_str()),
+            "replacing an existing tooltip must keep the trigger key without adding a wrapper"
+        );
+
+        let tree = lumina::ViewTree::new(wrapped).expect("build tree");
+        let regs: Vec<_> = tree
+            .query_user_data::<OverlayRegistration>()
+            .map(|(_, _, r, _)| r)
+            .collect();
+        assert_eq!(
+            regs.len(),
+            1,
+            "wrapping icon_button in Tooltip must replace its built-in tooltip, not stack a second one"
+        );
+        let OverlayRegistration::Tooltip(tip) = &regs[0] else {
+            panic!("expected Tooltip registration");
+        };
+        match &tip.content {
+            TooltipContent::Text(text) => assert_eq!(text, "Close panel"),
+            TooltipContent::Custom(_) => panic!("expected text tooltip"),
+        }
+        assert_eq!(tip.shortcut.as_deref(), Some("⌘W"));
+        assert_eq!(tip.placement, Alignment::Bottom);
+    }
+
+    #[test]
+    fn tooltip_wrapping_menu_button_replaces_outer_tooltip_and_preserves_dropdown() {
+        crate::widgets::reset_widget_keys();
+
+        let mb =
+            crate::widgets::menu_button(crate::widgets::IconSource::glyph('\u{2699}'), "Options")
+                .entries(vec![crate::widgets::menu_item("Edit").into()])
+                .build();
+
+        let wrapped = Tooltip::new("Workspace options")
+            .shortcut("⌘,")
+            .trigger(mb)
+            .build();
+
+        let tree = lumina::ViewTree::new(wrapped).expect("build tree");
+        let regs: Vec<_> = tree
+            .query_user_data::<OverlayRegistration>()
+            .map(|(_, _, r, _)| r)
+            .collect();
+        let tooltip_count = regs
+            .iter()
+            .filter(|r| matches!(r, OverlayRegistration::Tooltip(_)))
+            .count();
+        let dropdown_count = regs
+            .iter()
+            .filter(|r| matches!(r, OverlayRegistration::Dropdown(_)))
+            .count();
+        assert_eq!(
+            tooltip_count, 1,
+            "wrapping menu_button in Tooltip must replace its outer tooltip"
+        );
+        assert_eq!(
+            dropdown_count, 1,
+            "wrapping menu_button in Tooltip must preserve its inner Dropdown registration"
+        );
+        let tip = regs
+            .iter()
+            .find_map(|r| match r {
+                OverlayRegistration::Tooltip(t) => Some(t),
+                _ => None,
+            })
+            .expect("tooltip registration");
+        match &tip.content {
+            TooltipContent::Text(text) => assert_eq!(text, "Workspace options"),
+            TooltipContent::Custom(_) => panic!("expected text tooltip"),
+        }
+        assert_eq!(tip.shortcut.as_deref(), Some("⌘,"));
     }
 }

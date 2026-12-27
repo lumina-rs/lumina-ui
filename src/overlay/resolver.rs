@@ -460,6 +460,24 @@ impl StandardResolver {
         chain
     }
 
+    /// Returns the innermost view in `hovered_ancestors` carrying a keyed
+    /// [`OverlayRegistration::Tooltip`].
+    ///
+    /// `hovered_ancestors` is ordered innermost-to-outermost, so picking the
+    /// first match ensures at most one tooltip activates for a pointer
+    /// position when tooltipped views are nested.
+    fn nearest_tooltip_anchor(tree: &ViewTree, hovered_ancestors: &[ViewId]) -> Option<ViewId> {
+        hovered_ancestors.iter().copied().find(|&id| {
+            tree.view_at(id).is_some_and(|view| {
+                view.get_key().is_some()
+                    && matches!(
+                        view.get_user_data::<OverlayRegistration>(),
+                        Some(OverlayRegistration::Tooltip(_))
+                    )
+            })
+        })
+    }
+
     /// Observes a previously released swipe gesture on `key` and returns `true`
     /// if the engine decided to dismiss it (finalizing the dismiss in place).
     fn check_pending_swipe_dismiss(
@@ -892,16 +910,14 @@ impl StandardResolver {
         key: &str,
         reg: &TooltipRegistration,
         anchor_bounds: impl FnOnce() -> Rect,
-        anchor_id: ViewId,
-        hovered_ancestors: &[ViewId],
+        is_anchor_hovered: bool,
         hovered_self: bool,
         measurer: &mut &mut dyn TextMeasurer,
         viewport: (f32, f32),
     ) -> Option<OverlayLayer> {
-        // Check if anchor is hovered (directly or via a descendant), or — for
-        // interactive tooltips — if the pointer moved onto the tooltip itself.
-        let is_hovered =
-            hovered_ancestors.contains(&anchor_id) || (reg.interactive && hovered_self);
+        // Active when this view is the nearest hovered tooltip anchor, or — for
+        // interactive tooltips — while the pointer rests on the tooltip itself.
+        let is_hovered = is_anchor_hovered || (reg.interactive && hovered_self);
 
         // Fast path for unhovered tooltips: avoid allocating a String key,
         // inserting an empty TooltipState, or computing anchor bounds when the
@@ -1680,6 +1696,7 @@ impl OverlayResolver for StandardResolver {
                 } else {
                     self.hovered_ancestors_in(tree, None)
                 };
+                let active_tooltip_anchor = Self::nearest_tooltip_anchor(tree, &hovered_ancestors);
                 for &view_id in overlay_views {
                     let Some(view) = tree.view_at(view_id) else {
                         continue;
@@ -1700,8 +1717,7 @@ impl OverlayResolver for StandardResolver {
                             key,
                             reg,
                             anchor_bounds,
-                            view_id,
-                            &hovered_ancestors,
+                            active_tooltip_anchor == Some(view_id),
                             hovered_self,
                             &mut measurer,
                             viewport,
@@ -1825,6 +1841,8 @@ impl OverlayResolver for StandardResolver {
                     } else {
                         self.hovered_ancestors_in(&parent_layer.tree, Some(parent_key.as_str()))
                     };
+                    let active_tooltip_anchor =
+                        Self::nearest_tooltip_anchor(&parent_layer.tree, &hovered_ancestors);
                     for (view_id, stable_key, registration) in parent_layer
                         .tree
                         .query_user_data_views::<OverlayRegistration>()
@@ -1852,8 +1870,7 @@ impl OverlayResolver for StandardResolver {
                                 key,
                                 reg,
                                 screen_bounds,
-                                view_id,
-                                &hovered_ancestors,
+                                active_tooltip_anchor == Some(view_id),
                                 hovered_self,
                                 &mut measurer,
                                 viewport,
@@ -1968,6 +1985,7 @@ impl OverlayResolver for StandardResolver {
                 } else {
                     self.hovered_ancestors_in(tree, None)
                 };
+                let active_tooltip_anchor = Self::nearest_tooltip_anchor(tree, &hovered_ancestors);
                 for &view_id in overlay_views {
                     let Some(view) = tree.view_at(view_id) else {
                         continue;
@@ -1988,8 +2006,7 @@ impl OverlayResolver for StandardResolver {
                             key,
                             reg,
                             anchor_bounds,
-                            view_id,
-                            &hovered_ancestors,
+                            active_tooltip_anchor == Some(view_id),
                             hovered_self,
                             &mut measurer,
                             viewport,
@@ -2124,6 +2141,8 @@ impl OverlayResolver for StandardResolver {
                     } else {
                         self.hovered_ancestors_in(&parent_layer.tree, Some(parent_key.as_str()))
                     };
+                    let active_tooltip_anchor =
+                        Self::nearest_tooltip_anchor(&parent_layer.tree, &hovered_ancestors);
                     for (view_id, stable_key, registration) in parent_layer
                         .tree
                         .query_user_data_views::<OverlayRegistration>()
@@ -2151,8 +2170,7 @@ impl OverlayResolver for StandardResolver {
                                 key,
                                 reg,
                                 screen_bounds,
-                                view_id,
-                                &hovered_ancestors,
+                                active_tooltip_anchor == Some(view_id),
                                 hovered_self,
                                 &mut measurer,
                                 viewport,
@@ -2924,7 +2942,6 @@ mod tests {
             width: 80.0,
             height: 30.0,
         };
-        let anchor_id = View::new().id();
         let mut m = MockMeasurer;
         let mut measurer: &mut dyn TextMeasurer = &mut m;
 
@@ -2936,8 +2953,7 @@ mod tests {
                 "tip",
                 &reg,
                 || anchor,
-                anchor_id,
-                &[anchor_id],
+                true,
                 false,
                 &mut measurer,
                 (800.0, 600.0),
@@ -4050,7 +4066,6 @@ mod tests {
             width: 80.0,
             height: 30.0,
         };
-        let anchor_id = View::new().id();
         let mut m = MockMeasurer;
         let mut measurer: &mut dyn TextMeasurer = &mut m;
         let mut layer = None;
@@ -4059,8 +4074,7 @@ mod tests {
                 "tip",
                 &reg,
                 || anchor,
-                anchor_id,
-                &[anchor_id],
+                true,
                 false,
                 &mut measurer,
                 (800.0, 600.0),
@@ -6824,6 +6838,271 @@ mod tests {
                     .and_then(|s| s.text_color),
                 Some(expected_text_color),
                 "patch_subtree must preserve seeded theme text_color on overlay root ancestor"
+            );
+        }
+
+        #[test]
+        fn tooltip_wrapping_icon_button_shows_single_overriding_tooltip_on_hover() {
+            use crate::overlay::{Alignment, Tooltip};
+            use crate::widgets::{IconSource, icon_button};
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind};
+
+            crate::widgets::reset_widget_keys();
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let btn = Tooltip::new("Close panel")
+                .shortcut("⌘W")
+                .placement(Alignment::Bottom)
+                .delay(Duration::ZERO)
+                .trigger(icon_button(IconSource::glyph('\u{2715}'), "Close").build())
+                .build();
+            let btn_key = btn.get_key().expect("keyed icon button").to_string();
+
+            let root = View::new()
+                .style(Style::new().width(400.0).height(200.0))
+                .child(btn);
+
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+
+            let (_, bounds) = tree.view_by_key(&btn_key).expect("icon button bounds");
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(
+                    bounds.x + bounds.width * 0.5,
+                    bounds.y + bounds.height * 0.5,
+                ),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
+                .unwrap();
+
+            let active: Vec<_> = tree.overlays().filter(|o| !o.is_closing).collect();
+            assert_eq!(
+                active.len(),
+                1,
+                "hovering an icon button wrapped in Tooltip must show exactly one tooltip"
+            );
+            assert_eq!(
+                active[0].tree.root().a11y().label.as_deref(),
+                Some("Close panel (⌘W)")
+            );
+        }
+
+        #[test]
+        fn nested_tooltips_activate_only_nearest_hovered_ancestor() {
+            use crate::overlay::{Alignment, Tooltip};
+            use crate::widgets::{IconSource, icon_button};
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind};
+
+            crate::widgets::reset_widget_keys();
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let inner_btn = Tooltip::new("Delete item")
+                .key("inner-delete-tip")
+                .delay(Duration::ZERO)
+                .placement(Alignment::Bottom)
+                .trigger(
+                    icon_button(IconSource::glyph('\u{2715}'), "Delete")
+                        .size(16.0)
+                        .build(),
+                )
+                .build();
+
+            let row = Tooltip::new("Inspect row details")
+                .key("outer-row-tip")
+                .delay(Duration::ZERO)
+                .placement(Alignment::Bottom)
+                .trigger(
+                    View::new()
+                        .style(Style::new().row().width(240.0).height(40.0))
+                        .child(
+                            View::new()
+                                .key("row-label-area")
+                                .style(Style::new().width(160.0).height(40.0)),
+                        )
+                        .child(inner_btn),
+                )
+                .build();
+
+            let root = View::new()
+                .style(Style::new().width(600.0).height(300.0))
+                .child(row);
+
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+
+            let (_, label_bounds) = tree.view_by_key("row-label-area").expect("row label");
+            let (_, btn_bounds) = tree.view_by_key("inner-delete-tip").expect("inner button");
+
+            // 1. Hovering the row outside the button activates only the outer tooltip.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(
+                    label_bounds.x + label_bounds.width * 0.5,
+                    label_bounds.y + label_bounds.height * 0.5,
+                ),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+
+            let active: Vec<&str> = tree
+                .overlays()
+                .filter(|o| !o.is_closing)
+                .map(|o| o.key.as_str())
+                .collect();
+            assert_eq!(active, vec!["outer-row-tip"]);
+
+            // 2. Moving onto the nested icon button dismisses the outer tooltip
+            //    and shows only the inner tooltip.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(
+                    btn_bounds.x + btn_bounds.width * 0.5,
+                    btn_bounds.y + btn_bounds.height * 0.5,
+                ),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+
+            let active: Vec<&str> = tree
+                .overlays()
+                .filter(|o| !o.is_closing)
+                .map(|o| o.key.as_str())
+                .collect();
+            assert_eq!(active, vec!["inner-delete-tip"]);
+
+            // 3. Moving back onto the row switches back to the outer tooltip only.
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(
+                    label_bounds.x + label_bounds.width * 0.5,
+                    label_bounds.y + label_bounds.height * 0.5,
+                ),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 600.0, 300.0, 0.016, &mut m)
+                .unwrap();
+
+            let active: Vec<&str> = tree
+                .overlays()
+                .filter(|o| !o.is_closing)
+                .map(|o| o.key.as_str())
+                .collect();
+            assert_eq!(active, vec!["outer-row-tip"]);
+        }
+
+        #[test]
+        fn nested_tooltips_inside_modal_activate_only_nearest_hovered_ancestor() {
+            use crate::overlay::{Alignment, Modal, Tooltip};
+            use crate::widgets::{IconSource, icon_button};
+            use lumina::Signal;
+            use lumina::layout::{InteractionContext, ViewTree};
+            use lumina::{PointerEvent, PointerEventKind};
+
+            crate::widgets::reset_widget_keys();
+            crate::theme::ThemeContext::set_current(crate::theme::ThemeContext::system());
+
+            let modal_open = Signal::new(true);
+            let modal = Modal::new(&modal_open)
+                .key("nested-tip-modal")
+                .content(|| {
+                    let inner_btn = Tooltip::new("Copy value")
+                        .key("modal-inner-tip")
+                        .delay(Duration::ZERO)
+                        .placement(Alignment::Bottom)
+                        .trigger(
+                            icon_button(IconSource::glyph('\u{2713}'), "Copy")
+                                .size(16.0)
+                                .build(),
+                        )
+                        .build();
+
+                    Tooltip::new("Modal row")
+                        .key("modal-outer-tip")
+                        .delay(Duration::ZERO)
+                        .placement(Alignment::Bottom)
+                        .trigger(
+                            View::new()
+                                .style(Style::new().row().width(240.0).height(40.0))
+                                .child(
+                                    View::new()
+                                        .key("modal-row-label")
+                                        .style(Style::new().width(160.0).height(40.0)),
+                                )
+                                .child(inner_btn),
+                        )
+                        .build()
+                })
+                .build();
+
+            let root = View::new()
+                .style(Style::new().width(800.0).height(600.0))
+                .child(modal);
+
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            let mut ctx = InteractionContext::new();
+            let mut m = MockMeasurer;
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            let (ox, oy, btn_bounds) = {
+                let layer = tree.overlay("nested-tip-modal").expect("modal open");
+                let (ox, oy) = layer
+                    .tree
+                    .transform()
+                    .map(|t| t.offset)
+                    .unwrap_or((0.0, 0.0));
+                let (_, b) = layer
+                    .tree
+                    .view_by_key("modal-inner-tip")
+                    .expect("inner button in modal");
+                (ox, oy, b)
+            };
+
+            tree.handle_pointer_event(
+                &mut ctx,
+                PointerEvent::new(
+                    ox + btn_bounds.x + btn_bounds.width * 0.5,
+                    oy + btn_bounds.y + btn_bounds.height * 0.5,
+                ),
+                PointerEventKind::Move,
+            );
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+            ctx.layout_frame(&mut tree, 800.0, 600.0, 0.016, &mut m)
+                .unwrap();
+
+            let active_tips: Vec<&str> = tree
+                .overlays()
+                .filter(|o| !o.is_closing && o.key != "nested-tip-modal")
+                .map(|o| o.key.as_str())
+                .collect();
+            assert_eq!(
+                active_tips,
+                vec!["modal-inner-tip"],
+                "hovering nested tooltip trigger inside a modal must activate only the innermost tooltip"
             );
         }
     }

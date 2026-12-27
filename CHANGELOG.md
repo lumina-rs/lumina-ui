@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **`IconButton` shortcut and tooltip-placement builders (`IconButton::{shortcut, shortcut_opt, shortcut_hint, tooltip_placement}`):** mirror `Button`'s shortcut API on `IconButton`, forwarding platform-aware or pre-formatted shortcut hints and preferred `Alignment` directly into the button's built-in hover tooltip without needing a manual `Tooltip` wrapper.
+
+### Fixed
+- **Eliminated duplicate tooltips when wrapping `icon_button` or nesting tooltipped views (`Tooltip::build`, `StandardResolver`):** `Tooltip::build()` now replaces an existing `OverlayRegistration::Tooltip` on its trigger in place (while still wrapping non-tooltip overlays such as `Dropdown` or `Popover` so both registrations survive), and `StandardResolver` activates only the nearest (innermost) hovered tooltip ancestor in both main and nested overlay trees so stacked tooltips can never fire simultaneously.
+
 ## [0.3.3] - 2026-12-26
 
 ### Added

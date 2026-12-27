@@ -527,7 +527,7 @@ Tooltips are not optional polish — they carry discoverability in dense UIs. At
 4. **Truncated text** (`.truncate()` on file paths, run titles, or error summaries) — hover must reveal the full string.
 5. **Controls backed by a keyboard shortcut** — surface the live platform-formatted shortcut via `Tooltip::shortcut(shortcut.display())` or `ActionRegistry`, never a hardcoded `"⌘R"` or `"Alt+S"` literal.
 
-`Tooltip::build()` preserves the trigger's explicit `.key(...)` automatically; avoid `.fill_width()` (`width: 100%`) on a tooltipped child inside an `hstack` with siblings — use `.flex_grow(1.0)` instead so siblings share the row.
+`Tooltip::build()` preserves the trigger's explicit `.key(...)` automatically, replaces an existing `Tooltip` registration in place (so wrapping an `icon_button` or `menu_button` in `Tooltip` overrides its built-in label tooltip cleanly without needing `.no_tooltip()`), and wraps non-tooltip overlays (`Dropdown`, `Popover`) so both survive; when tooltipped views are nested (e.g. an `icon_button` inside a tooltipped row), only the innermost hovered tooltip activates. For simple shortcut or placement overrides on an `icon_button`, prefer `.shortcut(...)`, `.shortcut_hint(...)`, and `.tooltip_placement(...)` directly on `IconButton`. Avoid `.fill_width()` (`width: 100%`) on a tooltipped child inside an `hstack` with siblings — use `.flex_grow(1.0)` instead so siblings share the row.
 
 ### Microcopy, formatting & terminology
 
