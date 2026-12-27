@@ -3862,7 +3862,8 @@ struct RunnerState {
 }
 
 impl RunnerState {
-    /// Updates the devtools cross-thread wake window slot to track `self.devtools_target`.
+    /// Updates the devtools cross-thread wake window slot and published window
+    /// inventory to track `self.devtools_target`.
     fn sync_devtools_window(&self) {
         #[cfg(all(
             feature = "devtools",
@@ -3875,6 +3876,96 @@ impl RunnerState {
                 .and_then(|s| s.window.clone());
             if let Ok(mut slot) = self.devtools_window.lock() {
                 *slot = target_win;
+            }
+        }
+        self.sync_devtools_windows();
+    }
+
+    /// Publishes the current open-window inventory to `DevToolsServer` /
+    /// `WasmDevToolsClient` so `ListWindows` answers with fresh metadata.
+    fn sync_devtools_windows(&self) {
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        ))]
+        if let Some(dt) = &self.devtools {
+            let summaries: Vec<lumina_devtools::WindowSummary> = self
+                .window_order
+                .iter()
+                .filter_map(|id| {
+                    let session = self.sessions.get(id)?;
+                    let (width, height) = session
+                        .renderer
+                        .as_ref()
+                        .map(Renderer::physical_size)
+                        .unwrap_or((session.width, session.height));
+                    let scale_factor = session
+                        .renderer
+                        .as_ref()
+                        .map(|r| f64::from(r.scale_factor()))
+                        .unwrap_or(1.0);
+                    Some(lumina_devtools::WindowSummary::new(
+                        id.to_string(),
+                        session.title.clone(),
+                        width,
+                        height,
+                        scale_factor,
+                        id.is_primary(),
+                        session.is_focused,
+                    ))
+                })
+                .collect();
+            dt.set_windows(summaries, Some(self.devtools_target.to_string()));
+        }
+    }
+
+    /// Processes any queued `SelectWindow` requests from remote devtools / MCP
+    /// clients, retargeting inspection, synthetic input, and swapchain
+    /// screenshots to the requested window.
+    fn drain_devtools_window_select(&mut self) {
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        ))]
+        loop {
+            let next_target = self
+                .devtools
+                .as_ref()
+                .and_then(|dt| dt.take_pending_window_select());
+            let Some(target_str) = next_target else {
+                break;
+            };
+            let parsed = parse_devtools_window_id(&target_str);
+            let old_target = self.devtools_target;
+            if let Some(id) = parsed
+                && self.sessions.contains_key(&id)
+            {
+                if old_target != id
+                    && let Some(tree) = self
+                        .sessions
+                        .get_mut(&old_target)
+                        .and_then(|s| s.view_tree.as_mut())
+                {
+                    if self.devtools_highlight.has_active_target() {
+                        self.devtools_highlight.clear_all(tree);
+                    }
+                    if let Some(old_session) = self.sessions.get_mut(&old_target) {
+                        old_session.pacer.activity().request_frame();
+                    }
+                }
+                self.select_devtools_target(id);
+                if let Some(session) = self.sessions.get_mut(&id) {
+                    session.pacer.activity().request_frame();
+                    if let Some(window) = &session.window {
+                        window.request_redraw();
+                    }
+                }
+                if let Some(dt) = &self.devtools {
+                    dt.send_window_selected(target_str);
+                }
+                self.sync_devtools_windows();
+            } else if let Some(dt) = &self.devtools {
+                dt.send_window_select_failed(target_str, "window is not open");
             }
         }
     }
@@ -4115,6 +4206,7 @@ impl RunnerState {
         let Some(session) = self.sessions.get_mut(&win_id) else {
             return;
         };
+
         #[cfg_attr(
             not(any(
                 feature = "inspector",
@@ -4822,6 +4914,7 @@ impl RunnerState {
                                 self.trace_recorder = Some(recorder);
                             }
                             self.devtools = Some(dt);
+                            self.sync_devtools_windows();
                         }
                         Err(e) => eprintln!("Failed to start devtools server: {e}"),
                     }
@@ -4861,6 +4954,7 @@ impl RunnerState {
                                 self.trace_recorder = Some(recorder);
                             }
                             self.devtools = Some(dt);
+                            self.sync_devtools_windows();
                         }
                         Err(e) => tracing::warn!("Failed to start browser devtools client: {e}"),
                     }
@@ -5316,6 +5410,8 @@ impl winit::application::ApplicationHandler for RunnerState {
         let _ambient_guard = crate::window_scope::enter_ambient(&ambient);
 
         let now = Instant::now();
+        self.drain_devtools_window_select();
+
         #[cfg_attr(
             not(any(
                 feature = "inspector",
@@ -5632,6 +5728,8 @@ impl winit::application::ApplicationHandler for RunnerState {
 
         // Process queued open_window / close_window / focus_window / set_window_title calls.
         self.drain_window_commands(event_loop);
+        self.drain_devtools_window_select();
+        self.sync_devtools_windows();
 
         // Acted on here, not inside `request_close`: its caller is a handler
         // still running, which may hold the app state `on_close` reads.
@@ -5819,6 +5917,8 @@ impl RunnerState {
         if win_id.is_primary() {
             self.drain_web_browser_back();
         }
+
+        self.drain_devtools_window_select();
 
         #[cfg_attr(
             not(any(
@@ -6401,6 +6501,26 @@ fn reveal_in_tree(tree: &ViewTree, key: &str, visible: lumina::Rect) {
         rect.x -= physical_dx;
         rect.y -= applied_y;
     }
+}
+
+/// Parses a `lumina-devtools` wire window identifier (`"primary"` or
+/// `"window-<n>"`, matching [`WindowId`]'s `Display` format).
+#[cfg_attr(
+    not(any(
+        test,
+        all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        )
+    )),
+    allow(dead_code)
+)]
+fn parse_devtools_window_id(wire_id: &str) -> Option<WindowId> {
+    if wire_id == "primary" {
+        return Some(WindowId::PRIMARY);
+    }
+    let raw = wire_id.strip_prefix("window-")?.parse::<u64>().ok()?;
+    (raw > 0).then(|| WindowId::from_raw(raw))
 }
 
 #[cfg(test)]
@@ -8267,5 +8387,22 @@ mod multi_window_tests {
         assert!(crate::dispatch_back(&mut tree_a));
         assert!(!open_a.get_untracked());
         assert!(open_b.get_untracked());
+    }
+
+    #[test]
+    fn parse_devtools_window_id_round_trips_display_format() {
+        assert_eq!(parse_devtools_window_id("primary"), Some(WindowId::PRIMARY));
+        assert_eq!(
+            parse_devtools_window_id(&WindowId::PRIMARY.to_string()),
+            Some(WindowId::PRIMARY)
+        );
+        let secondary = WindowId::from_raw(3);
+        assert_eq!(
+            parse_devtools_window_id(&secondary.to_string()),
+            Some(secondary)
+        );
+        assert_eq!(parse_devtools_window_id("window-0"), None);
+        assert_eq!(parse_devtools_window_id("window-abc"), None);
+        assert_eq!(parse_devtools_window_id(""), None);
     }
 }
