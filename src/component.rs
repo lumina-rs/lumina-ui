@@ -52,8 +52,6 @@ use lumina::{Effect, LayoutError, Owner, View, ViewTree, create_root};
 use crate::state_store::StateStore;
 
 thread_local! {
-    static REGISTRY: RefCell<ComponentRegistry> = RefCell::new(ComponentRegistry::default());
-    static REDRAW_REQUESTER: RefCell<Option<Rc<dyn Fn()>>> = const { RefCell::new(None) };
     static SUPPRESS_REDRAW: Cell<bool> = const { Cell::new(false) };
     static ACTIVE_COMPONENT_STORES: RefCell<Vec<StateStore>> = const { RefCell::new(Vec::new()) };
 }
@@ -101,18 +99,20 @@ pub fn component_state() -> StateStore {
 /// can wake the event loop via `window.request_redraw()`.
 #[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn set_redraw_requester(f: Rc<dyn Fn()>) {
-    REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = Some(f));
+    crate::window_scope::with_ambient(|ambient| {
+        *ambient.redraw_requester.borrow_mut() = Some(f);
+    });
 }
 
 pub(crate) fn request_redraw() {
     if SUPPRESS_REDRAW.with(Cell::get) {
         return;
     }
-    REDRAW_REQUESTER.with(|cell| {
-        if let Some(f) = cell.borrow().as_ref() {
-            f();
-        }
-    });
+    let requester =
+        crate::window_scope::with_ambient(|ambient| ambient.redraw_requester.borrow().clone());
+    if let Some(f) = requester {
+        f();
+    }
 }
 
 /// Runs `f` without forwarding component dirty notifications to the window
@@ -168,13 +168,21 @@ struct ComponentState {
 }
 
 #[derive(Default)]
-struct ComponentRegistry {
+pub(crate) struct ComponentRegistry {
     components: HashMap<Cow<'static, str>, ComponentState>,
     /// Persistent state stores keyed by component key. Stored separately from
     /// `components` so parent rebuilds reuse the same `StateStore` across
     /// effect recreations, while `sync_with_tree` evicts stores whose
     /// component key disappeared from the tree.
     stores: HashMap<Cow<'static, str>, StateStore>,
+}
+
+impl ComponentRegistry {
+    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+    pub(crate) fn clear(&mut self) {
+        self.components.clear();
+        self.stores.clear();
+    }
 }
 
 /// Creates (or refreshes) a component with isolated rebuild scope.
@@ -221,13 +229,16 @@ where
     let key: Cow<'static, str> = key.into();
     let pending_view: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
     let dirty: Rc<Cell<bool>> = Rc::new(Cell::new(false));
-    let store = REGISTRY.with(|reg| {
-        reg.borrow_mut()
+    let store = crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .components
+            .borrow_mut()
             .stores
             .entry(key.clone())
             .or_default()
             .clone()
     });
+    let inherited_ambient = Rc::downgrade(&crate::window_scope::current_ambient());
 
     // Construct the component's effect. `Effect::new` runs the callback
     // once synchronously under the new effect's tracking scope, which
@@ -256,6 +267,10 @@ where
         let first_run = Cell::new(true);
         create_root(move || {
             Effect::new(move || {
+                let Some(ambient) = inherited_ambient.upgrade() else {
+                    return;
+                };
+                let _window_ambient = crate::window_scope::enter_ambient(&ambient);
                 let view = {
                     let _scope = crate::widgets::enter_component_scope(scope_key.clone());
                     let _store = enter_component_store(store.clone());
@@ -296,8 +311,8 @@ where
     // Install in the registry, replacing any prior state for this key.
     // Dropping the prior `ComponentState` disposes its `Owner` (and `Effect`),
     // releasing all subscriptions, child effects, and `on_cleanup` callbacks.
-    REGISTRY.with(|reg| {
-        reg.borrow_mut().components.insert(
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.components.borrow_mut().components.insert(
             key.clone(),
             ComponentState {
                 _owner: owner,
@@ -339,7 +354,9 @@ pub(crate) fn is_registered(view: &View) -> bool {
     let Some(key) = view.get_key() else {
         return false;
     };
-    REGISTRY.with(|reg| reg.borrow().components.contains_key(key))
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.components.borrow().components.contains_key(key)
+    })
 }
 
 /// Drains the keys of installed, dirty components.
@@ -348,8 +365,8 @@ pub(crate) fn is_registered(view: &View) -> bool {
 /// to process partial component updates. The returned keys should be
 /// paired with [`take_pending_view`] and patched into the tree.
 pub(crate) fn take_dirty() -> Vec<Cow<'static, str>> {
-    REGISTRY.with(|reg| {
-        let reg = reg.borrow();
+    crate::window_scope::with_ambient(|ambient| {
+        let reg = ambient.components.borrow();
         let mut out = Vec::new();
         for (k, s) in reg.components.iter() {
             if s.installed.get() && s.dirty.get() {
@@ -363,8 +380,10 @@ pub(crate) fn take_dirty() -> Vec<Cow<'static, str>> {
 
 /// Takes the most recently stashed pending view for a component, if any.
 pub(crate) fn take_pending_view(key: &str) -> Option<View> {
-    REGISTRY.with(|reg| {
-        reg.borrow()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .components
+            .borrow()
             .components
             .get(key)
             .and_then(|s| s.pending_view.borrow_mut().take())
@@ -379,8 +398,8 @@ pub(crate) fn take_pending_view(key: &str) -> Option<View> {
 /// `true` if the key exists in the tree. Dropped components drop their
 /// `Effect`, releasing all signal subscriptions.
 pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
-    REGISTRY.with(|reg| {
-        let mut reg_guard = reg.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut reg_guard = ambient.components.borrow_mut();
         let reg = &mut *reg_guard;
         reg.components.retain(|k, s| {
             if present(k.as_ref()) {
@@ -532,8 +551,8 @@ pub fn sync_components(tree: &ViewTree) {
     all(test, feature = "overlays")
 ))]
 pub(crate) fn sync_overlay_components(tree: &ViewTree) {
-    REGISTRY.with(|reg| {
-        let mut reg_guard = reg.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut reg_guard = ambient.components.borrow_mut();
         let reg = &mut *reg_guard;
         reg.components.retain(|k, s| {
             if overlay_has_key(tree, k.as_ref()) {
@@ -552,25 +571,25 @@ pub(crate) fn sync_overlay_components(tree: &ViewTree) {
 /// Returns the number of live components. Test-only.
 #[cfg(test)]
 pub(crate) fn live_count() -> usize {
-    REGISTRY.with(|reg| reg.borrow().components.len())
+    crate::window_scope::with_ambient(|ambient| ambient.components.borrow().components.len())
 }
 
 /// Returns the number of live per-component state stores. Test-only.
 #[cfg(test)]
 pub(crate) fn live_store_count() -> usize {
-    REGISTRY.with(|reg| reg.borrow().stores.len())
+    crate::window_scope::with_ambient(|ambient| ambient.components.borrow().stores.len())
 }
 
 /// Clears the registry. Test-only — thread-locals are per-thread but
 /// serial tests reuse the same thread.
 #[cfg(test)]
 pub(crate) fn clear_for_test() {
-    REGISTRY.with(|reg| {
-        let mut reg = reg.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut reg = ambient.components.borrow_mut();
         reg.components.clear();
         reg.stores.clear();
+        *ambient.redraw_requester.borrow_mut() = None;
     });
-    REDRAW_REQUESTER.with(|cell| *cell.borrow_mut() = None);
 }
 
 #[cfg(test)]

@@ -22,6 +22,7 @@
 //! ```
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -34,7 +35,7 @@ use lumina::{
     Color, DecideInputs, Effect, Engine, FramePacer, Key, Modifiers, Pace, Renderer, Shortcut,
     ShortcutRegistry, Signal, View, ViewTree,
 };
-use winit::dpi::LogicalSize;
+use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::PhysicalKey;
@@ -66,6 +67,8 @@ mod macos_menu;
 pub(crate) mod menu_bar;
 #[cfg(feature = "overlays")]
 pub use menu_bar::MenuBarStyle;
+mod windows;
+pub use windows::{ClosePolicy, WindowId, WindowManager, WindowSpec};
 
 /// Android activity handle passed to [`AppBuilder::run_android`] from
 /// `android_main`. Re-exported from `winit` so application crates do not need
@@ -372,10 +375,6 @@ impl MainThreadSender {
 thread_local! {
     /// Set by [`request_close`], taken by the runner once per turn of its loop.
     static CLOSE_REQUESTED: Cell<bool> = const { Cell::new(false) };
-    /// Weak reference to the runner's active OS window on the UI thread,
-    /// backing [`drag_window`] and [`set_window_decorations`] without retaining
-    /// the window past exit or unwind.
-    static ACTIVE_WINDOW: RefCell<Option<std::sync::Weak<Window>>> = const { RefCell::new(None) };
 }
 
 /// Starts an interactive OS window drag on the active window.
@@ -403,8 +402,13 @@ thread_local! {
 /// ```
 #[cfg(not(target_arch = "wasm32"))]
 pub fn drag_window() {
-    ACTIVE_WINDOW.with(|slot| {
-        if let Some(window) = slot.borrow().as_ref().and_then(std::sync::Weak::upgrade) {
+    crate::window_scope::with_ambient(|ambient| {
+        if let Some(window) = ambient
+            .active_window
+            .borrow()
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+        {
             let _ = window.drag_window();
         }
     });
@@ -418,8 +422,13 @@ pub fn drag_window() {
 /// surface. No-op when no window is active.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn set_window_decorations(decorations: bool) {
-    ACTIVE_WINDOW.with(|slot| {
-        if let Some(window) = slot.borrow().as_ref().and_then(std::sync::Weak::upgrade) {
+    crate::window_scope::with_ambient(|ambient| {
+        if let Some(window) = ambient
+            .active_window
+            .borrow()
+            .as_ref()
+            .and_then(std::sync::Weak::upgrade)
+        {
             window.set_decorations(decorations);
         }
     });
@@ -1195,19 +1204,95 @@ impl ForeignTextureUpdater {
 }
 
 /// Context passed to the build function each frame.
+///
+/// Cheap to clone (`Rc`/`Arc` handles) so build closures can move a clone into
+/// button `on_click` or menu handlers to open, focus, or close windows.
+#[derive(Clone)]
 pub struct AppContext {
-    window: Option<Arc<Window>>,
-    clock: AppClock,
-    shortcut_registry: Rc<ShortcutRegistry<String>>,
-    actions: ActionRegistry,
-    foreign_textures: ForeignTextureUpdater,
+    pub(crate) window_id: WindowId,
+    pub(crate) window_manager: WindowManager,
+    pub(crate) window: Option<Arc<Window>>,
+    pub(crate) clock: AppClock,
+    pub(crate) shortcut_registry: Rc<ShortcutRegistry<String>>,
+    pub(crate) actions: ActionRegistry,
+    pub(crate) foreign_textures: ForeignTextureUpdater,
     #[cfg(not(target_arch = "wasm32"))]
-    main_thread_sender: MainThreadSender,
+    pub(crate) main_thread_sender: MainThreadSender,
     #[cfg(feature = "trace-capture")]
-    trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
+    pub(crate) trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
 }
 
 impl AppContext {
+    /// Returns the opaque [`WindowId`] of the window currently being built.
+    ///
+    /// Always [`WindowId::PRIMARY`] for the primary window.
+    pub fn window_id(&self) -> WindowId {
+        self.window_id
+    }
+
+    /// Returns a cloneable [`WindowManager`] handle for opening, focusing,
+    /// closing, or querying application windows from event handlers.
+    pub fn windows(&self) -> WindowManager {
+        self.window_manager.clone()
+    }
+
+    /// Queues creation of a new secondary window and wakes the event loop so
+    /// it materializes on the next turn.
+    ///
+    /// Returns the new window's [`WindowId`] immediately. Works from button
+    /// `on_click`, menu items, shortcuts, and `on_setup`.
+    pub fn open_window(
+        &self,
+        spec: WindowSpec,
+        build: impl FnMut(&AppContext) -> View + 'static,
+    ) -> WindowId {
+        self.window_manager.open_window(spec, build)
+    }
+
+    /// Requests closing the window identified by `id` (routes through its
+    /// `on_close` hook and honors [`ClosePolicy`]).
+    pub fn close_window(&self, id: WindowId) {
+        self.window_manager.close_window(id);
+    }
+
+    /// Requests OS focus for the window identified by `id`.
+    pub fn focus_window(&self, id: WindowId) {
+        self.window_manager.focus_window(id);
+    }
+
+    /// Updates the OS title of the window identified by `id`.
+    pub fn set_window_title(&self, id: WindowId, title: impl Into<String>) {
+        self.window_manager.set_window_title(id, title);
+    }
+
+    /// Returns `true` if `id` is currently open.
+    ///
+    /// Reactive: reading this inside `build`, `component()`, or `menu_bar()`
+    /// automatically updates when windows open or close.
+    pub fn is_window_open(&self, id: WindowId) -> bool {
+        self.window_manager.is_window_open(id)
+    }
+
+    /// Returns all currently open window IDs in creation order.
+    ///
+    /// Reactive: reading this inside `build`, `component()`, or `menu_bar()`
+    /// automatically updates when windows open or close.
+    pub fn open_window_ids(&self) -> Vec<WindowId> {
+        self.window_manager.open_window_ids()
+    }
+
+    /// Returns the reactive [`Signal<Vec<WindowId>>`] of currently open windows.
+    pub fn open_windows_signal(&self) -> Signal<Vec<WindowId>> {
+        self.window_manager.open_windows_signal()
+    }
+
+    /// Returns the current title of `id`, if open.
+    ///
+    /// Reactive: subscribes to title updates as well as window open/close.
+    pub fn window_title(&self, id: WindowId) -> Option<String> {
+        self.window_manager.window_title(id)
+    }
+
     /// Returns the OS window, or `None` when rendering headlessly without a window.
     pub fn window(&self) -> Option<&Window> {
         self.window.as_deref()
@@ -1218,6 +1303,8 @@ impl AppContext {
         if let Some(window) = &self.window {
             window.set_title(title);
         }
+        self.window_manager
+            .record_title(self.window_id, title.to_string());
     }
 
     /// Elapsed time since the app started, in seconds.
@@ -1289,7 +1376,11 @@ impl AppContext {
         foreign_textures: ForeignTextureUpdater,
         main_thread_sender: MainThreadSender,
     ) -> Self {
+        let window_manager = WindowManager::new();
+        window_manager.mark_opened(WindowId::PRIMARY, String::new());
         Self {
+            window_id: WindowId::PRIMARY,
+            window_manager,
             window: None,
             clock,
             shortcut_registry,
@@ -1321,6 +1412,8 @@ enum SetupBackend<'a> {
 /// before the first build — in both windowed and headless PNG runs).
 pub struct SetupContext<'a> {
     backend: SetupBackend<'a>,
+    window_id: WindowId,
+    window_manager: WindowManager,
     foreign_textures: ForeignTextureUpdater,
     #[cfg(feature = "trace-capture")]
     trace_recorder: Option<lumina_devtools::trace::TraceRecorderHandle>,
@@ -1330,6 +1423,8 @@ impl<'a> SetupContext<'a> {
     fn windowed(
         renderer: &'a mut Renderer<'static>,
         window: &'a Arc<Window>,
+        window_id: WindowId,
+        window_manager: WindowManager,
         foreign_textures: ForeignTextureUpdater,
         #[cfg(feature = "trace-capture")] trace_recorder: Option<
             lumina_devtools::trace::TraceRecorderHandle,
@@ -1337,6 +1432,8 @@ impl<'a> SetupContext<'a> {
     ) -> Self {
         Self {
             backend: SetupBackend::Windowed { renderer, window },
+            window_id,
+            window_manager,
             foreign_textures,
             #[cfg(feature = "trace-capture")]
             trace_recorder,
@@ -1352,12 +1449,39 @@ impl<'a> SetupContext<'a> {
         pre_render: &'a mut Vec<PreRenderFn>,
         foreign_textures: ForeignTextureUpdater,
     ) -> Self {
+        let window_manager = WindowManager::new();
+        window_manager.mark_opened(WindowId::PRIMARY, String::new());
         Self {
             backend: SetupBackend::Headless { ctx, pre_render },
+            window_id: WindowId::PRIMARY,
+            window_manager,
             foreign_textures,
             #[cfg(feature = "trace-capture")]
             trace_recorder: None,
         }
+    }
+
+    /// Returns the opaque [`WindowId`] of the window being initialized.
+    pub fn window_id(&self) -> WindowId {
+        self.window_id
+    }
+
+    /// Returns a cloneable [`WindowManager`] handle for opening, focusing, or
+    /// closing windows.
+    pub fn windows(&self) -> WindowManager {
+        self.window_manager.clone()
+    }
+
+    /// Queues creation of a secondary window from inside `on_setup`.
+    ///
+    /// The window materializes immediately after primary setup finishes and
+    /// its [`WindowId`] is returned synchronously.
+    pub fn open_window(
+        &self,
+        spec: WindowSpec,
+        build: impl FnMut(&AppContext) -> View + 'static,
+    ) -> WindowId {
+        self.window_manager.open_window(spec, build)
     }
 
     /// Returns the active flight-recorder handle, if initialized before setup
@@ -1669,12 +1793,17 @@ pub struct AppBuilder {
     height: u32,
     min_width: Option<u32>,
     min_height: Option<u32>,
+    max_width: Option<u32>,
+    max_height: Option<u32>,
+    position: Option<(i32, i32)>,
     maximized: bool,
     resizable: Option<bool>,
     decorations: bool,
     transparent: bool,
     window_attributes_fns:
         Vec<Box<dyn Fn(winit::window::WindowAttributes) -> winit::window::WindowAttributes>>,
+    initial_windows: Vec<(WindowSpec, windows::BuildFn)>,
+    close_policy: ClosePolicy,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
     build_fn: Option<Box<dyn FnMut(&AppContext) -> View>>,
@@ -1825,11 +1954,16 @@ impl AppBuilder {
             height: 600,
             min_width: None,
             min_height: None,
+            max_width: None,
+            max_height: None,
+            position: None,
             maximized: false,
             resizable: None,
             decorations: true,
             transparent: false,
             window_attributes_fns: Vec::new(),
+            initial_windows: Vec::new(),
+            close_policy: ClosePolicy::default(),
             background: None,
             setup_fn: None,
             build_fn: None,
@@ -1984,6 +2118,47 @@ impl AppBuilder {
     pub fn min_size(mut self, width: u32, height: u32) -> Self {
         self.min_width = Some(width);
         self.min_height = Some(height);
+        self
+    }
+
+    /// Sets the maximum window size in logical pixels.
+    pub fn max_size(mut self, width: u32, height: u32) -> Self {
+        self.max_width = Some(width);
+        self.max_height = Some(height);
+        self
+    }
+
+    /// Sets the initial outer window position in logical screen coordinates.
+    pub fn position(mut self, x: i32, y: i32) -> Self {
+        self.position = Some((x, y));
+        self
+    }
+
+    /// Declares an additional secondary window to open at startup alongside the
+    /// primary window.
+    ///
+    /// May be called multiple times to open several windows at launch. Shared
+    /// [`Signal`]s captured by both build closures synchronize across windows
+    /// automatically, while per-window ambient state (`viewport()`, overlays,
+    /// scroll containers, `component()` scopes) stays isolated per window.
+    ///
+    /// Ignored during single-window headless PNG capture (`--snap`) and on
+    /// `wasm32` (single-canvas browser tabs).
+    pub fn with_window(
+        mut self,
+        spec: WindowSpec,
+        build: impl FnMut(&AppContext) -> View + 'static,
+    ) -> Self {
+        self.initial_windows.push((spec, Box::new(build)));
+        self
+    }
+
+    /// Sets the application's [`ClosePolicy`] controlling whether closing
+    /// [`WindowId::PRIMARY`] exits immediately
+    /// ([`ClosePolicy::ExitOnPrimaryClose`], the default) or waits until the
+    /// last open window closes ([`ClosePolicy::ExitWhenAllClosed`]).
+    pub fn close_policy(mut self, policy: ClosePolicy) -> Self {
+        self.close_policy = policy;
         self
     }
 
@@ -3006,6 +3181,8 @@ impl AppBuilder {
             event_loop.set_control_flow(ControlFlow::Wait);
         }
 
+        let window_manager = WindowManager::new();
+
         // Main-thread callback channel for background tasks (desktop only)
         #[cfg(not(target_arch = "wasm32"))]
         let (main_tx, main_rx) = std::sync::mpsc::channel();
@@ -3013,6 +3190,7 @@ impl AppBuilder {
         let proxy = event_loop.create_proxy();
         #[cfg(not(target_arch = "wasm32"))]
         {
+            window_manager.set_event_loop_proxy(proxy.clone());
             let wake_proxy = proxy.clone();
             lumina::set_task_waker(Some(std::sync::Arc::new(move || {
                 let _ = wake_proxy.send_event(());
@@ -3025,12 +3203,79 @@ impl AppBuilder {
         };
 
         let shortcut_registry = build_shortcut_registry(&self.shortcuts);
-        let scroll_signal = register_root_scroller(self.scrollable);
 
         // Hoist `now` so `start_time` and the per-interval `next_wake`
         // values share the same reference instant — keeps the first
         // fire of every registered interval anchored to runner startup.
         let now = Instant::now();
+
+        let primary_ambient = crate::window_scope::default_ambient();
+        let scroll_signal = {
+            let _ambient = crate::window_scope::enter_ambient(&primary_ambient);
+            register_root_scroller(self.scrollable)
+        };
+
+        let primary_session = WindowSession {
+            title: self.title.clone(),
+            width: self.width,
+            height: self.height,
+            min_width: self.min_width,
+            min_height: self.min_height,
+            max_width: self.max_width,
+            max_height: self.max_height,
+            position: self.position,
+            maximized: self.maximized,
+            resizable: self.resizable,
+            decorations: self.decorations,
+            transparent: self.transparent,
+            window_attributes_fns: self.window_attributes_fns,
+            background: self.background,
+            setup_fn: self.setup_fn,
+            build_fn,
+            command_fn: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            close_fn: self.close_fn,
+            #[cfg(not(target_arch = "wasm32"))]
+            file_drop_fn: self.file_drop_fn,
+            event_fn: self.event_fn,
+            key_event_fns: self.key_event_fns,
+            modifiers: winit::keyboard::ModifiersState::empty(),
+            tick_fns: self.tick_fns,
+            after_tick_fns: self.after_tick_fns,
+            after_build_fns: self.after_build_fns,
+            after_layout_fns: self.after_layout_fns,
+            frame_fns: self.frame_fns,
+            renderer_config: self.renderer_config,
+            scroll_signal,
+            direction: self.direction,
+            continuous_redraw: self.continuous_redraw,
+            foreign_textures: ForeignTextureUpdater::default(),
+            ambient: primary_ambient,
+            pacer: FramePacer::new(now),
+            last_timer_tick: None,
+            animations_active: false,
+            has_continuous_animations: false,
+            ime_active: false,
+            reveal_insets: lumina::api::SafeAreaInsets::ZERO,
+            reveal_focused: None,
+            last_blink_phase: false,
+            pending_resize: None,
+            rendering: false,
+            is_focused: false,
+            window: None,
+            active_window: Rc::new(RefCell::new(None)),
+            renderer: None,
+            engine: Engine::new(240),
+            view_tree: None,
+            shared_on_complete: None,
+            pending_view: Rc::new(RefCell::new(None)),
+            needs_rebuild: Rc::new(Cell::new(false)),
+            wake_requested: Rc::new(Cell::new(false)),
+            _build_effect: None,
+        };
+
+        let mut sessions = HashMap::new();
+        sessions.insert(WindowId::PRIMARY, primary_session);
 
         let intervals: Vec<IntervalCallback> = self
             .intervals
@@ -3048,19 +3293,16 @@ impl AppBuilder {
             .and_then(install_before_unload_listener);
 
         let runner = RunnerState {
-            title: self.title,
-            width: self.width,
-            height: self.height,
-            min_width: self.min_width,
-            min_height: self.min_height,
-            maximized: self.maximized,
-            resizable: self.resizable,
-            decorations: self.decorations,
-            transparent: self.transparent,
-            window_attributes_fns: self.window_attributes_fns,
-            background: self.background,
-            setup_fn: self.setup_fn,
-            build_fn,
+            app_title: self.title,
+            sessions,
+            winit_to_id: HashMap::new(),
+            window_order: vec![WindowId::PRIMARY],
+            initial_windows: self.initial_windows,
+            close_policy: self.close_policy,
+            window_manager,
+            focused_window: WindowId::PRIMARY,
+            devtools_target: WindowId::PRIMARY,
+            started: false,
             #[cfg(feature = "overlays")]
             menu_bar_fn: self.menu_bar_fn.map(|f| Rc::new(RefCell::new(f))),
             #[cfg(feature = "overlays")]
@@ -3080,50 +3322,14 @@ impl AppBuilder {
             actions: self.actions,
             shortcut_interceptors: self.shortcut_interceptors,
             shortcut_registry,
-            foreign_textures: ForeignTextureUpdater::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            close_fn: self.close_fn,
-            #[cfg(not(target_arch = "wasm32"))]
-            file_drop_fn: self.file_drop_fn,
-            event_fn: self.event_fn,
-            key_event_fns: self.key_event_fns,
-            modifiers: winit::keyboard::ModifiersState::empty(),
-            tick_fns: self.tick_fns,
-            after_tick_fns: self.after_tick_fns,
-            after_build_fns: self.after_build_fns,
-            after_layout_fns: self.after_layout_fns,
-            frame_fns: self.frame_fns,
             intervals,
-            renderer_config: self.renderer_config,
-            scroll_signal,
-            direction: self.direction,
-            pending_resize: None,
-            rendering: false,
+            start_time: now,
             #[cfg(not(target_arch = "wasm32"))]
             startup_error: None,
-            window: None,
-            active_window: Rc::new(RefCell::new(None)),
-            renderer: None,
-            engine: Engine::new(240),
-            view_tree: None,
-            start_time: now,
-            shared_on_complete: None,
-            pending_view: Rc::new(RefCell::new(None)),
-            needs_rebuild: Rc::new(Cell::new(false)),
-            pacer: FramePacer::new(now),
-            last_timer_tick: None,
-            animations_active: false,
-            has_continuous_animations: false,
-            ime_active: false,
-            reveal_insets: lumina::api::SafeAreaInsets::ZERO,
-            reveal_focused: None,
-            continuous_redraw: self.continuous_redraw,
-            last_blink_phase: false,
             #[cfg(not(target_arch = "wasm32"))]
             main_thread_sender,
             #[cfg(not(target_arch = "wasm32"))]
             main_thread_rx: main_rx,
-            _build_effect: None,
             #[cfg(all(
                 feature = "devtools",
                 not(any(target_os = "android", target_os = "ios"))
@@ -3283,8 +3489,8 @@ pub fn app(title: impl Into<String>) -> AppBuilder {
 // Internal runner state
 // ---------------------------------------------------------------------------
 
-struct RunnerState {
-    // Config
+/// Per-window runtime state owned by [`RunnerState`].
+struct WindowSession {
     title: String,
     #[cfg_attr(target_os = "ios", allow(dead_code))]
     width: u32,
@@ -3292,15 +3498,270 @@ struct RunnerState {
     height: u32,
     min_width: Option<u32>,
     min_height: Option<u32>,
+    max_width: Option<u32>,
+    max_height: Option<u32>,
+    position: Option<(i32, i32)>,
     maximized: bool,
     resizable: Option<bool>,
     decorations: bool,
     transparent: bool,
-    window_attributes_fns:
-        Vec<Box<dyn Fn(winit::window::WindowAttributes) -> winit::window::WindowAttributes>>,
+    window_attributes_fns: Vec<windows::WindowAttributesFn>,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
-    build_fn: Rc<RefCell<Box<dyn FnMut(&AppContext) -> View>>>,
+    build_fn: Rc<RefCell<windows::BuildFn>>,
+    command_fn: Option<Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    close_fn: Option<Box<dyn FnMut() -> bool>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
+    event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
+    key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
+    modifiers: winit::keyboard::ModifiersState,
+    tick_fns: Vec<Box<dyn FnMut(f32)>>,
+    after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
+    frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
+    renderer_config: lumina::RendererConfig,
+    scroll_signal: Option<Signal<crate::ScrollState>>,
+    direction: Option<lumina::Direction>,
+    continuous_redraw: bool,
+    foreign_textures: ForeignTextureUpdater,
+    ambient: Rc<crate::window_scope::WindowAmbient>,
+
+    pacer: FramePacer,
+    last_timer_tick: Option<Instant>,
+    animations_active: bool,
+    has_continuous_animations: bool,
+    ime_active: bool,
+    reveal_insets: lumina::api::SafeAreaInsets,
+    reveal_focused: Option<String>,
+    last_blink_phase: bool,
+    pending_resize: Option<(u32, u32)>,
+    rendering: bool,
+    is_focused: bool,
+
+    window: Option<Arc<Window>>,
+    active_window: Rc<RefCell<Option<Arc<Window>>>>,
+    renderer: Option<Renderer<'static>>,
+    engine: Engine,
+    view_tree: Option<ViewTree>,
+    shared_on_complete: Option<crate::shared_transition::OnComplete>,
+    pending_view: Rc<RefCell<Option<View>>>,
+    needs_rebuild: Rc<Cell<bool>>,
+    wake_requested: Rc<Cell<bool>>,
+    _build_effect: Option<Effect>,
+}
+
+impl WindowSession {
+    #[cfg(not(target_arch = "wasm32"))]
+    fn from_spec(spec: WindowSpec, build: windows::BuildFn, now: Instant) -> Self {
+        let ambient = Rc::new(crate::window_scope::WindowAmbient::new());
+        let scroll_signal = {
+            let _guard = crate::window_scope::enter_ambient(&ambient);
+            register_root_scroller(spec.scrollable)
+        };
+        Self {
+            title: spec.title,
+            width: spec.width,
+            height: spec.height,
+            min_width: spec.min_width,
+            min_height: spec.min_height,
+            max_width: spec.max_width,
+            max_height: spec.max_height,
+            position: spec.position,
+            maximized: spec.maximized,
+            resizable: spec.resizable,
+            decorations: spec.decorations,
+            transparent: spec.transparent,
+            window_attributes_fns: spec.window_attributes_fns,
+            background: spec.background,
+            setup_fn: spec.setup_fn,
+            build_fn: Rc::new(RefCell::new(build)),
+            command_fn: spec.command_fn,
+            close_fn: spec.close_fn,
+            file_drop_fn: spec.file_drop_fn,
+            event_fn: spec.event_fn,
+            key_event_fns: spec.key_event_fns,
+            modifiers: winit::keyboard::ModifiersState::empty(),
+            tick_fns: spec.tick_fns,
+            after_tick_fns: spec.after_tick_fns,
+            after_build_fns: spec.after_build_fns,
+            after_layout_fns: spec.after_layout_fns,
+            frame_fns: spec.frame_fns,
+            renderer_config: spec.renderer_config,
+            scroll_signal,
+            direction: spec.direction,
+            continuous_redraw: spec.continuous_redraw,
+            foreign_textures: ForeignTextureUpdater::default(),
+            ambient,
+            pacer: FramePacer::new(now),
+            last_timer_tick: None,
+            animations_active: false,
+            has_continuous_animations: false,
+            ime_active: false,
+            reveal_insets: lumina::api::SafeAreaInsets::ZERO,
+            reveal_focused: None,
+            last_blink_phase: false,
+            pending_resize: None,
+            rendering: false,
+            is_focused: false,
+            window: None,
+            active_window: Rc::new(RefCell::new(None)),
+            renderer: None,
+            engine: Engine::new(240),
+            view_tree: None,
+            shared_on_complete: None,
+            pending_view: Rc::new(RefCell::new(None)),
+            needs_rebuild: Rc::new(Cell::new(false)),
+            wake_requested: Rc::new(Cell::new(false)),
+            _build_effect: None,
+        }
+    }
+
+    fn set_active_window(&mut self, window: Option<Arc<Window>>) {
+        *self.active_window.borrow_mut() = window.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            *self.ambient.active_window.borrow_mut() = window.as_ref().map(Arc::downgrade);
+        }
+        self.window = window;
+    }
+
+    fn window_attributes(&self) -> winit::window::WindowAttributes {
+        let attrs = Window::default_attributes()
+            .with_title(&self.title)
+            .with_maximized(self.maximized)
+            .with_resizable(self.resizable.unwrap_or(true))
+            .with_decorations(self.decorations)
+            .with_transparent(self.transparent);
+        // On iOS, let UIKit / the active `UIWindowScene` own the window bounds
+        // rather than clamping the root `UIWindow` to desktop's 800×600 default.
+        #[cfg(not(target_os = "ios"))]
+        let attrs = attrs.with_inner_size(LogicalSize::new(self.width, self.height));
+        let attrs = if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
+            attrs.with_min_inner_size(LogicalSize::new(w, h))
+        } else {
+            attrs
+        };
+        let attrs = if let (Some(w), Some(h)) = (self.max_width, self.max_height) {
+            attrs.with_max_inner_size(LogicalSize::new(w, h))
+        } else {
+            attrs
+        };
+        let attrs = if let Some((x, y)) = self.position {
+            attrs.with_position(LogicalPosition::new(x, y))
+        } else {
+            attrs
+        };
+        self.window_attributes_fns
+            .iter()
+            .fold(attrs, |acc, configure| configure(acc))
+    }
+
+    fn apply_pending_view(&mut self) {
+        let _ambient = crate::window_scope::enter_ambient(&self.ambient);
+        install_pending_view(
+            &self.pending_view,
+            &mut self.view_tree,
+            &mut self.shared_on_complete,
+            &mut self.after_build_fns,
+            self.renderer.as_mut().map(|r| r.interaction_state_mut()),
+        );
+    }
+
+    fn cursor_blink_next_wake(&self, start_time: Instant, now: Instant) -> Option<Instant> {
+        if !self.ime_active {
+            return None;
+        }
+        let elapsed_ms = start_time.elapsed().as_millis() as u64;
+        let phase = (elapsed_ms / 500).is_multiple_of(2);
+        if phase != self.last_blink_phase {
+            return Some(now);
+        }
+        let next_phase_ms = ((elapsed_ms / 500) + 1) * 500;
+        let wait_ms = next_phase_ms.saturating_sub(elapsed_ms);
+        Some(now + Duration::from_millis(wait_ms))
+    }
+
+    fn tooltip_next_wake(&self) -> Option<Instant> {
+        #[cfg(feature = "overlays")]
+        {
+            self.view_tree
+                .as_ref()
+                .and_then(|t| t.overlay_resolver())
+                .and_then(|r| r.next_wake())
+        }
+        #[cfg(not(feature = "overlays"))]
+        None
+    }
+
+    fn widget_timer_next_wake(&self, now: Instant) -> Option<Instant> {
+        self.renderer
+            .as_ref()?
+            .interaction_state()
+            .next_timer_deadline()
+            .map(|remaining| now + remaining)
+    }
+
+    fn animated_texture_next_wake(&self, now: Instant) -> Option<Instant> {
+        self.renderer
+            .as_ref()?
+            .next_animated_texture_wake()
+            .map(|remaining| now + remaining)
+    }
+
+    fn next_external_deadline(
+        &self,
+        start_time: Instant,
+        now: Instant,
+        interval_wake: Option<Instant>,
+        profiler_wake: Option<Instant>,
+    ) -> Option<Instant> {
+        let deadlines = [
+            self.cursor_blink_next_wake(start_time, now),
+            self.tooltip_next_wake(),
+            self.widget_timer_next_wake(now),
+            self.animated_texture_next_wake(now),
+            interval_wake,
+            profiler_wake,
+        ];
+        earliest_wake(&deadlines)
+    }
+
+    /// Drops this window's build Effect, ambient component/scroll/cache state,
+    /// `ViewTree`, `Renderer`, and OS `Window` handle.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn teardown(&mut self) {
+        self._build_effect = None;
+        self.ambient.clear();
+        self.pending_view.borrow_mut().take();
+        self.needs_rebuild.set(false);
+        self.wake_requested.set(false);
+        self.view_tree = None;
+        self.renderer = None;
+        self.set_active_window(None);
+    }
+}
+
+struct RunnerState {
+    #[cfg_attr(
+        not(any(target_os = "macos", feature = "trace-capture")),
+        allow(dead_code)
+    )]
+    app_title: String,
+    sessions: HashMap<WindowId, WindowSession>,
+    winit_to_id: HashMap<winit::window::WindowId, WindowId>,
+    window_order: Vec<WindowId>,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    initial_windows: Vec<(WindowSpec, windows::BuildFn)>,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    close_policy: ClosePolicy,
+    window_manager: WindowManager,
+    focused_window: WindowId,
+    devtools_target: WindowId,
+    started: bool,
+
     #[cfg(feature = "overlays")]
     menu_bar_fn:
         Option<Rc<RefCell<Box<dyn FnMut(&AppContext) -> Vec<crate::widgets::MenuBarItem>>>>>,
@@ -3321,97 +3782,16 @@ struct RunnerState {
     actions: ActionRegistry,
     shortcut_interceptors: Vec<Box<dyn FnMut(Key, Modifiers) -> bool>>,
     shortcut_registry: Rc<ShortcutRegistry<String>>,
-    foreign_textures: ForeignTextureUpdater,
-    #[cfg(not(target_arch = "wasm32"))]
-    close_fn: Option<Box<dyn FnMut() -> bool>>,
-    #[cfg(not(target_arch = "wasm32"))]
-    file_drop_fn: Option<Box<dyn FnMut(FileDropEvent)>>,
-    event_fn: Option<Box<dyn FnMut(&WindowEvent)>>,
-    key_event_fns: Vec<Box<dyn FnMut(Key, bool, Modifiers)>>,
-    modifiers: winit::keyboard::ModifiersState,
-    tick_fns: Vec<Box<dyn FnMut(f32)>>,
-    after_tick_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
-    after_build_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
-    after_layout_fns: Vec<Box<dyn FnMut(&mut ViewTree)>>,
-    frame_fns: Vec<Box<dyn FnMut(&ViewTree)>>,
     /// Recurring callbacks scheduled via [`AppBuilder::on_interval`].
-    /// Each entry's `next_wake` is the absolute deadline for its next
-    /// fire; `about_to_wait` schedules `ControlFlow::WaitUntil` for the
-    /// earliest deadline so the loop sleeps until something is due.
     intervals: Vec<IntervalCallback>,
-
-    /// What the renderer is built with (see the builder's renderer options).
-    renderer_config: lumina::RendererConfig,
-
-    // Occlusion-aware idle frame suppression
-    pacer: FramePacer,
-    /// When widget timers were last advanced. `None` until the first frame,
-    /// which then falls back to one tick rather than inventing an interval.
-    last_timer_tick: Option<Instant>,
-    animations_active: bool,
-    has_continuous_animations: bool,
-    ime_active: bool,
-    /// Edge-detection state for focused-widget reveal (keyboard avoidance):
-    /// last seen safe-area insets and focused key. Adjustments fire only on
-    /// changes, so users can scroll a focused field back under the keyboard
-    /// without the runner fighting them.
-    reveal_insets: lumina::api::SafeAreaInsets,
-    reveal_focused: Option<String>,
-    continuous_redraw: bool,
-
-    // Cursor blink
-    last_blink_phase: bool,
-
-    // Auto-scroll: `Some` exactly when the builder's `scroll` was on.
-    scroll_signal: Option<Signal<crate::ScrollState>>,
-    direction: Option<lumina::Direction>,
-
-    // Pending resize — stored in Resized, applied in RedrawRequested.
-    // surface.configure() panics if a SurfaceTexture is alive, so we can't
-    // resize during Resized (a render may be in-flight on macOS).
-    pending_resize: Option<(u32, u32)>,
-
-    // Re-entrancy guard: macOS can fire frame_did_change → Resized →
-    // RedrawRequested while a render is in progress. Prevents calling
-    // surface.configure() while a SurfaceTexture is alive.
-    rendering: bool,
-
-    // A fatal error raised inside a winit callback (renderer init), stashed
-    // so `run()` can return it after the loop exits — callbacks return `()`.
-    #[cfg(not(target_arch = "wasm32"))]
-    startup_error: Option<AppRunError>,
-
-    // Framework
-    window: Option<Arc<Window>>,
-    /// Live window mirror shared with the build Effect and component redraw
-    /// requester so `suspended()` can release the old OS window without
-    /// rebuilding subscriptions and `resumed()` swaps in the new one.
-    active_window: Rc<RefCell<Option<Arc<Window>>>>,
-    renderer: Option<Renderer<'static>>,
-    engine: Engine,
-    view_tree: Option<ViewTree>,
     start_time: Instant,
 
-    // The completion callback of the in-flight shared-element transition,
-    // parked at arm time and fired by the post-layout handshake.
-    shared_on_complete: Option<crate::shared_transition::OnComplete>,
-
-    // Build tracking — Effect-based dependency tracking.
-    //
-    // The build function runs inside an Effect, which tracks which signals
-    // it reads (via Signal::get()). Only those signals trigger rebuilds.
-    // Overlay content is built later in the frame by the resolver, outside
-    // the Effect: a read there registers nothing, and the content rebuilt
-    // every resolve carries the new value instead. A widget built into the
-    // main tree reads its state here, so moving that state — a menu's
-    // highlight, a submenu's visibility — does rebuild.
-    pending_view: Rc<RefCell<Option<View>>>,
-    needs_rebuild: Rc<Cell<bool>>,
+    #[cfg(not(target_arch = "wasm32"))]
+    startup_error: Option<AppRunError>,
     #[cfg(not(target_arch = "wasm32"))]
     main_thread_sender: MainThreadSender,
     #[cfg(not(target_arch = "wasm32"))]
     main_thread_rx: std::sync::mpsc::Receiver<Box<dyn FnOnce() + Send>>,
-    _build_effect: Option<Effect>,
 
     #[cfg(all(
         feature = "devtools",
@@ -3425,8 +3805,6 @@ struct RunnerState {
     devtools_port: Option<u16>,
     #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
     devtools_url: Option<String>,
-    /// Window mirror for the devtools server's cross-thread wake hook so
-    /// `suspended()` releases the old OS window cleanly.
     #[cfg(all(
         feature = "devtools",
         not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
@@ -3444,8 +3822,6 @@ struct RunnerState {
     devtools_highlight: devtools_highlight::DevToolsHighlightState,
     #[cfg(all(feature = "devtools", feature = "inspector"))]
     last_broadcast_selection: Option<u64>,
-    /// Set when element picking consumes a left-button press so the matching
-    /// release is also swallowed instead of reaching the app tree.
     #[cfg(any(feature = "inspector", feature = "devtools"))]
     inspector_consumed_press: bool,
     #[cfg(feature = "inspector")]
@@ -3475,7 +3851,6 @@ struct RunnerState {
     #[cfg(target_os = "macos")]
     macos_app_menu: Rc<RefCell<Option<macos_menu::MacOsAppMenu>>>,
 
-    // Web: async renderer initialization result
     #[cfg(target_arch = "wasm32")]
     web_pending_init: Rc<RefCell<Option<Renderer<'static>>>>,
     #[cfg(target_arch = "wasm32")]
@@ -3487,53 +3862,60 @@ struct RunnerState {
 }
 
 impl RunnerState {
-    /// Updates the active OS window across the runner, build Effect, component
-    /// redraw requester, and (when enabled) devtools wake hook.
-    fn set_active_window(&mut self, window: Option<Arc<Window>>) {
-        *self.active_window.borrow_mut() = window.clone();
-        #[cfg(not(target_arch = "wasm32"))]
-        ACTIVE_WINDOW.with(|slot| {
-            *slot.borrow_mut() = window.as_ref().map(Arc::downgrade);
-        });
+    /// Updates the devtools cross-thread wake window slot to track `self.devtools_target`.
+    fn sync_devtools_window(&self) {
         #[cfg(all(
             feature = "devtools",
             not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
         ))]
-        if let Ok(mut slot) = self.devtools_window.lock() {
-            *slot = window.clone();
+        {
+            let target_win = self
+                .sessions
+                .get(&self.devtools_target)
+                .and_then(|s| s.window.clone());
+            if let Ok(mut slot) = self.devtools_window.lock() {
+                *slot = target_win;
+            }
         }
-        self.window = window;
     }
 
-    /// Builds `WindowAttributes` matching the `AppBuilder` configuration.
-    fn window_attributes(&self) -> winit::window::WindowAttributes {
-        let attrs = Window::default_attributes()
-            .with_title(&self.title)
-            .with_maximized(self.maximized)
-            .with_resizable(self.resizable.unwrap_or(true))
-            .with_decorations(self.decorations)
-            .with_transparent(self.transparent);
-        // On iOS, let UIKit / the active `UIWindowScene` own the window bounds
-        // rather than clamping the root `UIWindow` to desktop's 800×600 default.
-        #[cfg(not(target_os = "ios"))]
-        let attrs = attrs.with_inner_size(LogicalSize::new(self.width, self.height));
-        let attrs = if let (Some(w), Some(h)) = (self.min_width, self.min_height) {
-            attrs.with_min_inner_size(LogicalSize::new(w, h))
-        } else {
-            attrs
-        };
-        self.window_attributes_fns
+    /// Snapshot summaries of all currently open windows, ready for future
+    /// `lumina-devtools` multi-window inspection (`ListWindows` / `SelectWindow`).
+    #[allow(dead_code)]
+    pub(crate) fn window_summaries(&self) -> Vec<windows::WindowSummary> {
+        self.window_order
             .iter()
-            .fold(attrs, |acc, configure| configure(acc))
+            .filter_map(|id| {
+                let session = self.sessions.get(id)?;
+                let (width, height) = session
+                    .renderer
+                    .as_ref()
+                    .map(Renderer::size)
+                    .unwrap_or((session.width as f32, session.height as f32));
+                Some(windows::WindowSummary {
+                    id: *id,
+                    title: session.title.clone(),
+                    width,
+                    height,
+                    focused: session.is_focused,
+                    is_primary: id.is_primary(),
+                })
+            })
+            .collect()
+    }
+
+    /// Retargets devtools inspection/capture to another open window.
+    #[allow(dead_code)]
+    pub(crate) fn select_devtools_target(&mut self, id: WindowId) -> bool {
+        if !self.sessions.contains_key(&id) {
+            return false;
+        }
+        self.devtools_target = id;
+        self.sync_devtools_window();
+        true
     }
 
     /// Creates the reactive menu bar Effect when `.menu_bar(...)` was configured.
-    ///
-    /// Keeps the native macOS menu bar synced via targeted `muda` diffs under
-    /// [`MenuBarStyle::Platform`], or updates the drawn menu bar's items and
-    /// revision signal under [`MenuBarStyle::Drawn`] and on non-macOS targets.
-    /// Also refreshes the flattened menu shortcut table and checks for shortcut
-    /// collisions with `AppBuilder::shortcut` / `global_shortcut` / `action`.
     #[cfg(feature = "overlays")]
     fn create_menu_bar_effect(&mut self) {
         self._menu_bar_effect = None;
@@ -3541,11 +3923,20 @@ impl RunnerState {
             return;
         };
 
-        let active_window = self.active_window.clone();
+        let primary_active_window = self
+            .sessions
+            .get(&WindowId::PRIMARY)
+            .map(|s| Rc::clone(&s.active_window))
+            .unwrap_or_else(|| Rc::new(RefCell::new(None)));
+        let primary_foreign_textures = self
+            .sessions
+            .get(&WindowId::PRIMARY)
+            .map(|s| s.foreign_textures.clone())
+            .unwrap_or_default();
+        let window_manager = self.window_manager.clone();
         let start_time = self.start_time;
         let shortcut_registry = self.shortcut_registry.clone();
         let actions = self.actions.clone();
-        let foreign_textures = self.foreign_textures.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
         #[cfg(feature = "trace-capture")]
@@ -3566,11 +3957,13 @@ impl RunnerState {
 
         self._menu_bar_effect = Some(Effect::new(move || {
             let cx = AppContext {
-                window: active_window.borrow().clone(),
+                window_id: WindowId::PRIMARY,
+                window_manager: window_manager.clone(),
+                window: primary_active_window.borrow().clone(),
                 clock: AppClock::Real(start_time),
                 shortcut_registry: shortcut_registry.clone(),
                 actions: actions.clone(),
-                foreign_textures: foreign_textures.clone(),
+                foreign_textures: primary_foreign_textures.clone(),
                 #[cfg(not(target_arch = "wasm32"))]
                 main_thread_sender: main_thread_sender.clone(),
                 #[cfg(feature = "trace-capture")]
@@ -3601,65 +3994,66 @@ impl RunnerState {
         }));
     }
 
-    /// Creates (or recreates) the build Effect.
-    ///
-    /// The Effect runs the build function immediately (producing a pending View)
-    /// and tracks which signals were read. When those signals change later, the
-    /// Effect re-runs automatically, producing a new pending View.
-    ///
-    /// This is the key mechanism for selective rebuilds: only signals read
-    /// during the build function trigger rebuilds. Widget state that only
-    /// overlay content reads — an open dropdown's rows — is invisible here,
-    /// because the resolver builds that content during layout, outside this
-    /// Effect. Such a write still wakes the loop through the activity latch,
-    /// and the resolve it wakes rebuilds the content.
-    fn create_build_effect(&mut self) {
-        // Drop old effect first (cleans up signal subscriptions)
-        self._build_effect = None;
+    /// Creates (or recreates) the reactive build Effect for the window `id`.
+    fn create_build_effect_for(&mut self, id: WindowId) {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return;
+        };
+        session._build_effect = None;
 
-        let build_fn = self.build_fn.clone();
-        let pending_view = self.pending_view.clone();
-        let needs_rebuild = self.needs_rebuild.clone();
-        let active_window = self.active_window.clone();
+        let build_fn = session.build_fn.clone();
+        let pending_view = session.pending_view.clone();
+        let needs_rebuild = session.needs_rebuild.clone();
+        let wake_requested = session.wake_requested.clone();
+        let active_window = session.active_window.clone();
+        let ambient = Rc::clone(&session.ambient);
 
-        // Install the component system's redraw requester so that
-        // `component()` effects can wake the event loop when they
-        // fire outside of the normal build cycle. Reads through the
-        // shared slot so suspend/resume swaps windows cleanly.
         let redraw_waker: Rc<dyn Fn()> = Rc::new({
             let active_window = active_window.clone();
+            let wake_requested = wake_requested.clone();
             move || {
+                wake_requested.set(true);
                 if let Some(window) = active_window.borrow().as_ref() {
                     window.request_redraw();
                 }
             }
         });
-        crate::component::set_redraw_requester(Rc::clone(&redraw_waker));
-        self.foreign_textures.set_wake(redraw_waker);
+        {
+            let _guard = crate::window_scope::enter_ambient(&ambient);
+            crate::component::set_redraw_requester(Rc::clone(&redraw_waker));
+        }
+        session.foreign_textures.set_wake(Rc::clone(&redraw_waker));
+
         let start_time = self.start_time;
+        let window_manager = self.window_manager.clone();
         let shortcut_registry = self.shortcut_registry.clone();
         let actions = self.actions.clone();
-        let foreign_textures = self.foreign_textures.clone();
+        let foreign_textures = session.foreign_textures.clone();
         #[cfg(not(target_arch = "wasm32"))]
         let main_thread_sender = self.main_thread_sender.clone();
         #[cfg(feature = "trace-capture")]
         let trace_recorder = self.trace_recorder.clone();
-        let scroll_signal = self.scroll_signal.clone();
-        let direction = self.direction;
+        let scroll_signal = session.scroll_signal.clone();
+        let direction = session.direction;
         #[cfg(feature = "overlays")]
-        let draw_menu_bar = self.menu_bar_fn.is_some() && self.menu_bar_style.draws_in_window();
+        let draw_menu_bar =
+            id.is_primary() && self.menu_bar_fn.is_some() && self.menu_bar_style.draws_in_window();
         #[cfg(feature = "overlays")]
         let drawn_menu_items = self.drawn_menu_items.clone();
         #[cfg(feature = "overlays")]
         let drawn_menu_revision = self.drawn_menu_revision.clone();
 
-        self._build_effect = Some(Effect::new(move || {
+        let first_run = Cell::new(true);
+        session._build_effect = Some(Effect::new(move || {
+            let _guard = crate::window_scope::enter_ambient(&ambient);
             // Every build reads the ambient theme — tracking it here subscribes
-            // the app to display preferences, `ThemeContext::set_current(...)`,
+            // the window to display preferences, `ThemeContext::set_current(...)`,
             // and `ctx.set(...)` on the ambient context.
             let _ = crate::theme::ThemeContext::current_theme();
             crate::reset_build_ids();
             let cx = AppContext {
+                window_id: id,
+                window_manager: window_manager.clone(),
                 window: active_window.borrow().clone(),
                 clock: AppClock::Real(start_time),
                 shortcut_registry: shortcut_registry.clone(),
@@ -3700,25 +4094,47 @@ impl RunnerState {
             };
             *pending_view.borrow_mut() = Some(view);
             needs_rebuild.set(true);
+            if first_run.get() {
+                first_run.set(false);
+            } else {
+                redraw_waker();
+            }
         }));
     }
 
-    /// Dispatches app-level key callbacks, inspector/profiler toggles, shortcuts,
-    /// and system-back for both physical `WindowEvent::KeyboardInput` events and
-    /// devtools-injected key events.
-    fn dispatch_app_key(&mut self, key: Key, pressed: bool, mods: Modifiers, tree_consumed: bool) {
-        if pressed {
-            // F12 toggles inspector (works even during text editing)
+    /// Dispatches window + app key callbacks, devtools/inspector/profiler
+    /// toggles, shortcuts, and system-back for `win_id`.
+    fn dispatch_app_key(
+        &mut self,
+        win_id: WindowId,
+        key: Key,
+        pressed: bool,
+        mods: Modifiers,
+        tree_consumed: bool,
+    ) {
+        let Some(session) = self.sessions.get_mut(&win_id) else {
+            return;
+        };
+        #[cfg_attr(
+            not(any(
+                feature = "inspector",
+                feature = "devtools",
+                feature = "profiler",
+                feature = "trace-capture"
+            )),
+            allow(unused_variables)
+        )]
+        let is_devtools_target = win_id == self.devtools_target;
+
+        if pressed && is_devtools_target {
             #[cfg(feature = "inspector")]
             if key == Key::F12 {
-                for f in &mut self.key_event_fns {
+                for f in &mut session.key_event_fns {
                     f(key, pressed, mods);
                 }
                 self.inspector_panel.toggle();
                 return;
             }
-            // Without the full inspector panel, F12 toggles one-shot remote
-            // picking while a devtools client is connected.
             #[cfg(all(feature = "devtools", not(feature = "inspector")))]
             if key == Key::F12
                 && self
@@ -3726,25 +4142,21 @@ impl RunnerState {
                     .as_ref()
                     .is_some_and(|dt| dt.connected_clients() > 0)
             {
-                for f in &mut self.key_event_fns {
+                for f in &mut session.key_event_fns {
                     f(key, pressed, mods);
                 }
                 self.devtools_highlight.toggle_picking();
-                self.pacer.activity().request_frame();
+                session.pacer.activity().request_frame();
                 return;
             }
-            // F9 toggles profiler
             #[cfg(feature = "profiler")]
             if key == Key::F9 {
-                for f in &mut self.key_event_fns {
+                for f in &mut session.key_event_fns {
                     f(key, pressed, mods);
                 }
                 self.profiler_panel.toggle();
                 return;
             }
-            // Configurable Trace Scope hotkey (default F10, remappable via
-            // ACTION_TRACE_SCOPE) toggles the frozen overlay (`trace-viewer`) or
-            // dumps the flight-recorder ring directly to disk (`trace-capture`).
             #[cfg(feature = "trace-viewer")]
             if self.trace_hotkey_enabled
                 && self.actions.matches_action(
@@ -3756,19 +4168,19 @@ impl RunnerState {
                     mods.meta,
                 )
             {
-                for f in &mut self.key_event_fns {
+                for f in &mut session.key_event_fns {
                     f(key, pressed, mods);
                 }
                 if let Some(ref recorder) = self.trace_recorder {
                     self.trace_scope_panel.toggle_frozen(recorder);
-                    self.pacer.activity().request_frame();
+                    session.pacer.activity().request_frame();
                 }
                 return;
             }
             #[cfg(feature = "trace-viewer")]
             if key == Key::Escape && self.trace_scope_panel.is_visible() {
                 self.trace_scope_panel.close();
-                self.pacer.activity().request_frame();
+                session.pacer.activity().request_frame();
                 return;
             }
             #[cfg(all(
@@ -3786,7 +4198,7 @@ impl RunnerState {
                     mods.meta,
                 )
             {
-                for f in &mut self.key_event_fns {
+                for f in &mut session.key_event_fns {
                     f(key, pressed, mods);
                 }
                 if let Some(ref recorder) = self.trace_recorder {
@@ -3808,44 +4220,63 @@ impl RunnerState {
         #[cfg(feature = "overlays")]
         let menu_shortcuts = self.menu_shortcuts.borrow().clone();
         dispatch_app_key_core(
-            &mut self.key_event_fns,
+            &mut session.key_event_fns,
             &mut self.shortcut_interceptors,
             &mut self.shortcuts,
             &self.actions,
             #[cfg(feature = "overlays")]
             &menu_shortcuts,
-            self.view_tree.as_mut(),
-            self.renderer.as_ref().map(|r| r.interaction_state()),
+            session.view_tree.as_mut(),
+            session.renderer.as_ref().map(|r| r.interaction_state()),
             key,
             pressed,
             mods,
             tree_consumed,
         );
-        self.drain_pending_commands();
+        self.drain_pending_commands_for(win_id);
     }
 
-    fn drain_pending_commands(&mut self) -> bool {
-        let ran = drain_commands(
-            self.view_tree.as_mut(),
-            self.renderer.as_mut().map(|r| r.interaction_state_mut()),
+    fn drain_pending_commands_for(&mut self, win_id: WindowId) -> bool {
+        let Some(session) = self.sessions.get_mut(&win_id) else {
+            return false;
+        };
+        let _ambient = crate::window_scope::enter_ambient(&session.ambient);
+        let ran = drain_commands_with_fallback(
+            session.view_tree.as_mut(),
+            session.renderer.as_mut().map(|r| r.interaction_state_mut()),
+            session.command_fn.as_mut(),
             self.command_fn.as_mut(),
         );
         if ran {
-            self.pacer.activity().request_frame();
+            session.pacer.activity().request_frame();
         }
         ran
     }
+}
 
-    /// Installs the pending view (produced by the build Effect) into the ViewTree.
-    fn apply_pending_view(&mut self) {
-        install_pending_view(
-            &self.pending_view,
-            &mut self.view_tree,
-            &mut self.shared_on_complete,
-            &mut self.after_build_fns,
-            self.renderer.as_mut().map(|r| r.interaction_state_mut()),
-        );
+fn drain_commands_with_fallback(
+    mut view_tree: Option<&mut ViewTree>,
+    mut interaction_state: Option<&mut lumina::InteractionContext>,
+    mut window_command_fn: Option<&mut Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
+    mut app_command_fn: Option<&mut Box<dyn FnMut(lumina::StandardCommand) -> bool>>,
+) -> bool {
+    let cmds = crate::drain_pending_commands();
+    if cmds.is_empty() {
+        return false;
     }
+    for cmd in cmds {
+        let mut consumed = match (view_tree.as_deref_mut(), interaction_state.as_deref_mut()) {
+            (Some(tree), Some(state)) => tree.handle_command(state, cmd),
+            _ => false,
+        };
+        if !consumed && let Some(handler) = window_command_fn.as_deref_mut() {
+            consumed = handler(cmd);
+        }
+        if !consumed && let Some(handler) = app_command_fn.as_deref_mut() {
+            let _ = handler(cmd);
+        }
+    }
+    true
 }
 
 /// Classifies whether a winit key event is a discrete system-back press.
@@ -3899,6 +4330,7 @@ fn exit_or_background_app(
 /// and then to the application's `on_command` fallback.
 ///
 /// Returns `true` if at least one command was drained.
+#[cfg(any(feature = "headless", feature = "test-harness"))]
 pub(crate) fn drain_commands(
     mut view_tree: Option<&mut ViewTree>,
     mut interaction_state: Option<&mut lumina::InteractionContext>,
@@ -4238,17 +4670,21 @@ pub(crate) fn resolve_clear_color(
 }
 
 impl RunnerState {
-    /// Completes initialization after the renderer is available.
+    /// Completes initialization for window `id` after its renderer is available.
     ///
-    /// On desktop this runs synchronously in `resumed()`. On web it runs in
-    /// `RedrawRequested` once the async GPU initialization finishes.
-    fn finish_init(&mut self, mut renderer: Renderer<'static>) {
-        // Both call sites set `self.window = Some(_)` immediately before this.
-        #[allow(clippy::expect_used)]
-        let window = self
-            .window
-            .clone()
-            .expect("window must be set before finish_init");
+    /// On desktop this runs synchronously in `resumed()` (for primary and
+    /// initial secondary windows) or in `about_to_wait()` (for dynamically
+    /// opened windows). On web it runs in `RedrawRequested` once async GPU
+    /// initialization finishes.
+    fn finish_init_session(&mut self, id: WindowId, mut renderer: Renderer<'static>) {
+        let Some(ambient) = self.sessions.get(&id).map(|s| Rc::clone(&s.ambient)) else {
+            return;
+        };
+        let _ambient_guard = crate::window_scope::enter_ambient(&ambient);
+
+        let Some(window) = self.sessions.get(&id).and_then(|s| s.window.clone()) else {
+            return;
+        };
 
         // Before user setup, so an app can override the bundled font's
         // disambiguation defaults from `on_setup`.
@@ -4263,12 +4699,20 @@ impl RunnerState {
         // created: publish it before user setup, which may read it.
         crate::follow_renderer(&mut renderer);
 
-        // Run user setup (icon loading, theme configuration, etc.)
-        if let Some(setup) = self.setup_fn.take() {
+        // Run user setup (icon loading, theme configuration, secondary window opens, etc.)
+        let setup_fn = self.sessions.get_mut(&id).and_then(|s| s.setup_fn.take());
+        let foreign_textures = self
+            .sessions
+            .get(&id)
+            .map(|s| s.foreign_textures.clone())
+            .unwrap_or_default();
+        if let Some(setup) = setup_fn {
             let mut ctx = SetupContext::windowed(
                 &mut renderer,
                 &window,
-                self.foreign_textures.clone(),
+                id,
+                self.window_manager.clone(),
+                foreign_textures,
                 #[cfg(feature = "trace-capture")]
                 self.trace_recorder.clone(),
             );
@@ -4287,9 +4731,8 @@ impl RunnerState {
         // create_window_with_config does this automatically, but with_config does not.
         renderer.set_window(window.clone());
 
-        // Publish the real window size before the first build runs. The
-        // configured AppBuilder size is not authoritative — `.maximized(true)`
-        // and window-manager clamping both produce a different actual size.
+        // Publish this window's real logical size to its own ambient viewport
+        // signal before its first build runs.
         {
             let size = window.inner_size();
             let scale = window.scale_factor() as f32;
@@ -4297,15 +4740,14 @@ impl RunnerState {
                 width: size.width as f32 / scale,
                 height: size.height as f32 / scale,
             });
-            // Seed safe-area insets before the first build so edge-to-edge
-            // mobile layouts clear the status and navigation bars on frame 0.
             crate::set_safe_area_insets(renderer.safe_area_insets());
         }
 
         // Auto-detect display refresh rate for the profiler's budget line
         // unless the caller explicitly configured `profiler_target_fps`.
         #[cfg(all(feature = "profiler", not(target_arch = "wasm32")))]
-        if !self.profiler_target_fps_override
+        if id == self.devtools_target
+            && !self.profiler_target_fps_override
             && let Some(mh) = window
                 .current_monitor()
                 .and_then(|mon| mon.refresh_rate_millihertz())
@@ -4313,111 +4755,314 @@ impl RunnerState {
             self.profiler_panel.set_target_fps(mh as f32 / 1000.0);
         }
 
-        // Set up ambient timer for hover delays (menus, tooltips)
+        // Set up this window's ambient timer for hover delays (menus, tooltips).
         crate::set_timer(renderer.interaction_state().timer_handle());
 
-        self.renderer = Some(renderer);
-        self.start_time = Instant::now();
+        let title = if let Some(session) = self.sessions.get_mut(&id) {
+            session.renderer = Some(renderer);
+            session.title.clone()
+        } else {
+            return;
+        };
 
-        // Set system theme if user didn't configure one in on_setup
+        if id.is_primary() {
+            self.start_time = Instant::now();
+        }
+
+        // Set system theme if user didn't configure one in on_setup.
         ThemeContext::ensure_current();
 
-        #[cfg(all(
-            feature = "devtools",
-            not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
-        ))]
-        {
-            let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
-            let mut dt = lumina_devtools::DevToolsServer::new(port);
-            #[cfg(feature = "trace-capture")]
-            if let Some(ref existing) = self.trace_recorder {
-                dt.set_trace_recorder(existing.clone());
-            }
-            #[cfg(feature = "trace-capture")]
-            let start_res = dt.start_with_trace_config(self.trace_ring_config.clone());
-            #[cfg(not(feature = "trace-capture"))]
-            let start_res = dt.start_with_tracing();
-            match start_res {
-                Ok(()) => {
-                    // Inbound tool commands (resize, snapshot requests) must
-                    // wake the loop — an idle app (ControlFlow::Wait) would
-                    // otherwise leave them queued until the next OS event.
-                    let wake_slot = Arc::clone(&self.devtools_window);
+        // Mark open before the first build so `cx.open_window_ids()` and
+        // `cx.is_window_open(id)` already see this window on frame 0.
+        self.window_manager.mark_opened(id, title);
+
+        if id.is_primary() {
+            #[cfg(all(
+                feature = "devtools",
+                not(any(target_os = "android", target_os = "ios"))
+            ))]
+            {
+                self.sync_devtools_window();
+                #[cfg(not(target_arch = "wasm32"))]
+                {
+                    let port = devtools_highlight::resolve_devtools_port(self.devtools_port);
+                    let mut dt = lumina_devtools::DevToolsServer::new(port);
+                    #[cfg(feature = "trace-capture")]
+                    if let Some(ref existing) = self.trace_recorder {
+                        dt.set_trace_recorder(existing.clone());
+                    }
+                    #[cfg(feature = "trace-capture")]
+                    let start_res = dt.start_with_trace_config(self.trace_ring_config.clone());
+                    #[cfg(not(feature = "trace-capture"))]
+                    let start_res = dt.start_with_tracing();
+                    match start_res {
+                        Ok(()) => {
+                            let wake_slot = Arc::clone(&self.devtools_window);
+                            dt.set_wake_hook(move || {
+                                if let Ok(slot) = wake_slot.lock()
+                                    && let Some(window) = slot.as_ref()
+                                {
+                                    window.request_redraw();
+                                }
+                            });
+                            let capture_slot = Arc::clone(&self.pending_frame_capture);
+                            if let Some(renderer) =
+                                self.sessions.get_mut(&id).and_then(|s| s.renderer.as_mut())
+                            {
+                                renderer.compositor_mut().on_frame_capture(move |capture| {
+                                    if let Ok(mut slot) = capture_slot.lock() {
+                                        *slot = Some(capture.clone());
+                                    }
+                                });
+                            }
+                            #[cfg(feature = "trace-capture")]
+                            if let Some(recorder) = dt.trace_recorder() {
+                                recorder.set_app_name(self.app_title.clone());
+                                recorder.set_armed(true);
+                                self.trace_recorder = Some(recorder);
+                            }
+                            self.devtools = Some(dt);
+                        }
+                        Err(e) => eprintln!("Failed to start devtools server: {e}"),
+                    }
+                }
+                #[cfg(target_arch = "wasm32")]
+                if let Some(url) = lumina_devtools::wasm_websocket::current_browser_devtools_url(
+                    self.devtools_url.as_deref(),
+                    self.devtools_port,
+                ) {
+                    let dt = lumina_devtools::WasmDevToolsClient::new(url);
+                    let wake_slot = self
+                        .sessions
+                        .get(&id)
+                        .map(|s| Rc::clone(&s.active_window))
+                        .unwrap_or_else(|| Rc::new(RefCell::new(None)));
                     dt.set_wake_hook(move || {
-                        if let Ok(slot) = wake_slot.lock()
-                            && let Some(window) = slot.as_ref()
-                        {
+                        if let Some(window) = wake_slot.borrow().as_ref() {
                             window.request_redraw();
                         }
                     });
-                    let capture_slot = Arc::clone(&self.pending_frame_capture);
-                    if let Some(renderer) = &mut self.renderer {
-                        renderer.compositor_mut().on_frame_capture(move |capture| {
-                            if let Ok(mut slot) = capture_slot.lock() {
-                                *slot = Some(capture.clone());
+                    match dt.start() {
+                        Ok(()) => {
+                            let capture_slot = Arc::clone(&self.pending_frame_capture);
+                            if let Some(renderer) =
+                                self.sessions.get_mut(&id).and_then(|s| s.renderer.as_mut())
+                            {
+                                renderer.compositor_mut().on_frame_capture(move |capture| {
+                                    if let Ok(mut slot) = capture_slot.lock() {
+                                        *slot = Some(capture.clone());
+                                    }
+                                });
                             }
-                        });
+                            #[cfg(feature = "trace-capture")]
+                            if let Some(recorder) = dt.trace_recorder() {
+                                recorder.set_app_name(self.app_title.clone());
+                                recorder.set_armed(true);
+                                self.trace_recorder = Some(recorder);
+                            }
+                            self.devtools = Some(dt);
+                        }
+                        Err(e) => tracing::warn!("Failed to start browser devtools client: {e}"),
                     }
-                    #[cfg(feature = "trace-capture")]
-                    if let Some(recorder) = dt.trace_recorder() {
-                        recorder.set_app_name(self.title.clone());
-                        recorder.set_armed(true);
-                        self.trace_recorder = Some(recorder);
-                    }
-                    self.devtools = Some(dt);
                 }
-                Err(e) => eprintln!("Failed to start devtools server: {e}"),
             }
+
+            // Create the menu bar Effect before the primary build Effect so initial
+            // drawn menu items and native macOS menus are ready on frame 0.
+            #[cfg(feature = "overlays")]
+            self.create_menu_bar_effect();
         }
 
-        #[cfg(all(feature = "devtools", target_arch = "wasm32"))]
-        if let Some(url) = lumina_devtools::wasm_websocket::current_browser_devtools_url(
-            self.devtools_url.as_deref(),
-            self.devtools_port,
-        ) {
-            let dt = lumina_devtools::WasmDevToolsClient::new(url);
-            let wake_slot = Rc::clone(&self.active_window);
-            dt.set_wake_hook(move || {
-                if let Some(window) = wake_slot.borrow().as_ref() {
-                    window.request_redraw();
-                }
-            });
-            match dt.start() {
-                Ok(()) => {
-                    let capture_slot = Arc::clone(&self.pending_frame_capture);
-                    if let Some(renderer) = &mut self.renderer {
-                        renderer.compositor_mut().on_frame_capture(move |capture| {
-                            if let Ok(mut slot) = capture_slot.lock() {
-                                *slot = Some(capture.clone());
-                            }
-                        });
-                    }
-                    #[cfg(feature = "trace-capture")]
-                    if let Some(recorder) = dt.trace_recorder() {
-                        recorder.set_app_name(self.title.clone());
-                        recorder.set_armed(true);
-                        self.trace_recorder = Some(recorder);
-                    }
-                    self.devtools = Some(dt);
-                }
-                Err(e) => tracing::warn!("Failed to start browser devtools client: {e}"),
-            }
+        // Create the build Effect for this window — runs build_fn immediately
+        // inside its own WindowAmbient and tracks signal dependencies.
+        self.create_build_effect_for(id);
+        if let Some(session) = self.sessions.get_mut(&id) {
+            session.apply_pending_view();
+            session.needs_rebuild.set(false);
         }
-
-        // Create the menu bar Effect before the build Effect so initial drawn
-        // menu items and native macOS menus are ready on frame 0.
-        #[cfg(feature = "overlays")]
-        self.create_menu_bar_effect();
-
-        // Create the build Effect — runs build_fn immediately, tracks signal deps
-        self.create_build_effect();
-        self.apply_pending_view();
-        self.needs_rebuild.set(false);
 
         #[cfg(target_arch = "wasm32")]
-        if self.browser_back_enabled && self.web_browser_back.is_none() {
-            self.web_browser_back = install_browser_back(Rc::clone(&self.active_window));
+        if id.is_primary()
+            && self.browser_back_enabled
+            && self.web_browser_back.is_none()
+            && let Some(active_window) = self.sessions.get(&id).map(|s| Rc::clone(&s.active_window))
+        {
+            self.web_browser_back = install_browser_back(active_window);
         }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn materialize_secondary_window(
+        &mut self,
+        event_loop: &ActiveEventLoop,
+        id: WindowId,
+        spec: WindowSpec,
+        build: windows::BuildFn,
+    ) {
+        let attrs = spec.to_window_attributes();
+        let renderer_config = spec.renderer_config.clone();
+        let (renderer, window) = match pollster::block_on(Renderer::create_window_with_config(
+            attrs,
+            event_loop,
+            renderer_config,
+        )) {
+            Ok(pair) => pair,
+            Err(err) => {
+                tracing::error!(window = %id, "secondary window initialization failed: {err}");
+                return;
+            }
+        };
+        let winit_id = window.id();
+        let mut session = WindowSession::from_spec(spec, build, Instant::now());
+        session.set_active_window(Some(Arc::clone(&window)));
+        self.sessions.insert(id, session);
+        self.winit_to_id.insert(winit_id, id);
+        if !self.window_order.contains(&id) {
+            self.window_order.push(id);
+        }
+        self.finish_init_session(id, renderer);
+        window.request_redraw();
+    }
+
+    /// Processes queued `open_window`, `close_window`, `focus_window`, and
+    /// `set_window_title` commands emitted from callbacks or `on_setup`.
+    #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
+    fn drain_window_commands(&mut self, event_loop: &ActiveEventLoop) {
+        const MAX_ROUNDS: usize = 16;
+        for _ in 0..MAX_ROUNDS {
+            let commands = self.window_manager.drain_commands();
+            if commands.is_empty() {
+                break;
+            }
+            for cmd in commands {
+                match cmd {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    windows::WindowCommand::Open { id, spec, build } => {
+                        self.materialize_secondary_window(event_loop, id, *spec, build);
+                    }
+                    windows::WindowCommand::Close(id) => {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        self.request_window_close(event_loop, id);
+                        #[cfg(target_arch = "wasm32")]
+                        {
+                            let _ = id;
+                        }
+                    }
+                    windows::WindowCommand::Focus(id) => {
+                        if let Some(session) = self.sessions.get(&id)
+                            && let Some(window) = &session.window
+                        {
+                            if window.is_minimized().unwrap_or(false) {
+                                window.set_minimized(false);
+                            }
+                            window.focus_window();
+                        }
+                    }
+                    windows::WindowCommand::SetTitle(id, title) => {
+                        if let Some(session) = self.sessions.get_mut(&id) {
+                            session.title = title.clone();
+                            if let Some(window) = &session.window {
+                                window.set_title(&title);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn check_window_close_allowed(&mut self, id: WindowId) -> bool {
+        let Some(session) = self.sessions.get_mut(&id) else {
+            return true;
+        };
+        let _ambient = crate::window_scope::enter_ambient(&session.ambient);
+        close_allowed(&mut session.close_fn)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn close_window_now(&mut self, id: WindowId) {
+        if let Some(mut session) = self.sessions.remove(&id) {
+            if let Some(winit_id) = session.window.as_ref().map(|w| w.id()) {
+                self.winit_to_id.remove(&winit_id);
+            }
+            session.teardown();
+        }
+        self.window_order.retain(|&existing| existing != id);
+        self.window_manager.mark_closed(id);
+
+        if self.focused_window == id {
+            self.focused_window = self
+                .window_order
+                .first()
+                .copied()
+                .unwrap_or(WindowId::PRIMARY);
+        }
+        if self.devtools_target == id {
+            self.devtools_target = self
+                .window_order
+                .first()
+                .copied()
+                .unwrap_or(WindowId::PRIMARY);
+            self.sync_devtools_window();
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn request_window_close(&mut self, event_loop: &ActiveEventLoop, id: WindowId) {
+        if !self.sessions.contains_key(&id) {
+            return;
+        }
+        if !self.check_window_close_allowed(id) {
+            return;
+        }
+
+        let exits_app = id.is_primary() && self.close_policy == ClosePolicy::ExitOnPrimaryClose;
+        if exits_app {
+            let other_ids: Vec<WindowId> = self
+                .window_order
+                .iter()
+                .copied()
+                .filter(|&other| other != id)
+                .collect();
+            for other_id in &other_ids {
+                if !self.check_window_close_allowed(*other_id) {
+                    return;
+                }
+            }
+            for other_id in other_ids {
+                self.close_window_now(other_id);
+            }
+            let primary_renderer = self
+                .sessions
+                .get(&WindowId::PRIMARY)
+                .and_then(|s| s.renderer.as_ref());
+            exit_or_background_app(event_loop, primary_renderer);
+            return;
+        }
+
+        self.close_window_now(id);
+        if self.sessions.is_empty() {
+            exit_or_background_app(event_loop, None);
+        }
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn request_app_quit(&mut self, event_loop: &ActiveEventLoop) {
+        let ids: Vec<WindowId> = self.window_order.clone();
+        for id in &ids {
+            if !self.check_window_close_allowed(*id) {
+                return;
+            }
+        }
+        for id in ids.into_iter().filter(|id| !id.is_primary()) {
+            self.close_window_now(id);
+        }
+        let primary_renderer = self
+            .sessions
+            .get(&WindowId::PRIMARY)
+            .and_then(|s| s.renderer.as_ref());
+        exit_or_background_app(event_loop, primary_renderer);
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -4429,7 +5074,10 @@ impl RunnerState {
         if count == 0 {
             return;
         }
-        let Some(tree) = self.view_tree.as_mut() else {
+        let Some(session) = self.sessions.get_mut(&WindowId::PRIMARY) else {
+            return;
+        };
+        let Some(tree) = session.view_tree.as_mut() else {
             return;
         };
         for _ in 0..count {
@@ -4442,7 +5090,7 @@ impl RunnerState {
             );
             apply_browser_back_action(action);
             if consumed {
-                self.pacer.activity().request_frame();
+                session.pacer.activity().request_frame();
             } else {
                 break;
             }
@@ -4450,86 +5098,20 @@ impl RunnerState {
     }
 }
 
-/// Wall-clock wake-up sources used by `about_to_wait` to schedule
-/// a single `ControlFlow::WaitUntil` deadline. Each helper returns
-/// the next instant at which its subsystem needs the loop to wake,
-/// or `None` if the subsystem has nothing pending. A returned
-/// instant in the past means "redraw immediately" — `about_to_wait`
-/// detects that case after taking the minimum across all sources.
-impl RunnerState {
-    /// Returns the next wake-up needed by the IME cursor blink, or
-    /// `None` if no text field is currently accepting IME input.
-    ///
-    /// When the blink phase has already crossed a 500 ms boundary
-    /// since the last redraw (`phase != last_blink_phase`), this
-    /// returns `now` so the unified deadline check fires a redraw
-    /// on the spot — `last_blink_phase` is then updated inside
-    /// `RedrawRequested`. Otherwise it returns the next phase
-    /// boundary so the loop sleeps exactly long enough to flip the
-    /// cursor at the right time.
-    fn cursor_blink_next_wake(&self, now: Instant) -> Option<Instant> {
-        if !self.ime_active {
-            return None;
-        }
-        let elapsed_ms = self.start_time.elapsed().as_millis() as u64;
-        let phase = (elapsed_ms / 500).is_multiple_of(2);
-        if phase != self.last_blink_phase {
-            // Phase already crossed — caller will redraw this frame.
-            return Some(now);
-        }
-        let next_phase_ms = ((elapsed_ms / 500) + 1) * 500;
-        let wait_ms = next_phase_ms.saturating_sub(elapsed_ms);
-        Some(now + Duration::from_millis(wait_ms))
-    }
-
-    /// Returns the next wake-up needed by a pending tooltip delay,
-    /// delegating to the overlay resolver. `None` if no tooltip is
-    /// waiting on its hover delay.
-    fn tooltip_next_wake(&self) -> Option<Instant> {
-        #[cfg(feature = "overlays")]
-        {
-            self.view_tree
-                .as_ref()
-                .and_then(|t| t.overlay_resolver())
-                .and_then(|r| r.next_wake())
-        }
-        #[cfg(not(feature = "overlays"))]
-        None
-    }
-
-    /// When the soonest widget timer scheduled through [`crate::current_timer`]
-    /// comes due.
-    ///
-    /// Timers only advance on a frame, so an idle loop has to be woken for
-    /// them: a submenu whose open delay elapses while the pointer rests still
-    /// has no other reason to render.
-    fn widget_timer_next_wake(&self, now: Instant) -> Option<Instant> {
-        self.renderer
-            .as_ref()?
-            .interaction_state()
-            .next_timer_deadline()
-            .map(|remaining| now + remaining)
-    }
-
-    /// When the soonest playing animated texture (GIF, APNG, animated WebP, or
-    /// procedural frame sequence) needs its next frame uploaded.
-    fn animated_texture_next_wake(&self, now: Instant) -> Option<Instant> {
-        self.renderer
-            .as_ref()?
-            .next_animated_texture_wake()
-            .map(|remaining| now + remaining)
-    }
-}
-
 impl winit::application::ApplicationHandler for RunnerState {
     fn suspended(&mut self, event_loop: &ActiveEventLoop) {
-        self.pacer.observe_suspended(Instant::now());
-        self.pending_resize = None;
-        self.rendering = false;
-        if let Some(renderer) = &mut self.renderer {
-            renderer.release_surface();
+        let now = Instant::now();
+        for session in self.sessions.values_mut() {
+            session.pacer.observe_suspended(now);
+            session.pending_resize = None;
+            session.rendering = false;
+            if let Some(renderer) = &mut session.renderer {
+                renderer.release_surface();
+            }
+            session.set_active_window(None);
         }
-        self.set_active_window(None);
+        self.winit_to_id.clear();
+        self.sync_devtools_window();
         event_loop.set_control_flow(ControlFlow::Wait);
     }
 
@@ -4537,48 +5119,69 @@ impl winit::application::ApplicationHandler for RunnerState {
     // built here are only consumed by the native path.
     #[cfg_attr(target_arch = "wasm32", allow(unused_variables))]
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
-        if self.window.is_some() {
+        let has_live_window = self.sessions.values().any(|s| s.window.is_some());
+        if has_live_window {
             return;
         }
 
-        let attrs = self.window_attributes();
+        let Some(attrs) = self
+            .sessions
+            .get(&WindowId::PRIMARY)
+            .map(WindowSession::window_attributes)
+        else {
+            return;
+        };
 
         #[cfg(not(target_arch = "wasm32"))]
         {
-            if let Some(renderer) = self.renderer.as_mut() {
-                match renderer.resume_window(attrs, event_loop) {
-                    Ok(window) => {
-                        let size = window.inner_size();
-                        let scale = window.scale_factor() as f32;
-                        if size.width > 0 && size.height > 0 && scale > 0.0 {
-                            crate::viewport().set(crate::layout::Viewport {
-                                width: size.width as f32 / scale,
-                                height: size.height as f32 / scale,
-                            });
+            if self.started {
+                if let Some(session) = self.sessions.get_mut(&WindowId::PRIMARY)
+                    && let Some(renderer) = session.renderer.as_mut()
+                {
+                    let _ambient = crate::window_scope::enter_ambient(&session.ambient);
+                    match renderer.resume_window(attrs, event_loop) {
+                        Ok(window) => {
+                            let size = window.inner_size();
+                            let scale = window.scale_factor() as f32;
+                            if size.width > 0 && size.height > 0 && scale > 0.0 {
+                                crate::viewport().set(crate::layout::Viewport {
+                                    width: size.width as f32 / scale,
+                                    height: size.height as f32 / scale,
+                                });
+                            }
+                            crate::set_safe_area_insets(renderer.safe_area_insets());
+                            #[cfg(feature = "profiler")]
+                            if !self.profiler_target_fps_override
+                                && let Some(mh) = window
+                                    .current_monitor()
+                                    .and_then(|mon| mon.refresh_rate_millihertz())
+                            {
+                                self.profiler_panel.set_target_fps(mh as f32 / 1000.0);
+                            }
+                            let winit_id = window.id();
+                            session.set_active_window(Some(Arc::clone(&window)));
+                            session.pacer.observe_resumed(Instant::now());
+                            self.winit_to_id.insert(winit_id, WindowId::PRIMARY);
+                            self.sync_devtools_window();
+                            window.request_redraw();
                         }
-                        crate::set_safe_area_insets(renderer.safe_area_insets());
-                        #[cfg(feature = "profiler")]
-                        if !self.profiler_target_fps_override
-                            && let Some(mh) = window
-                                .current_monitor()
-                                .and_then(|mon| mon.refresh_rate_millihertz())
-                        {
-                            self.profiler_panel.set_target_fps(mh as f32 / 1000.0);
+                        Err(err) => {
+                            tracing::error!("renderer resume failed: {err}");
+                            self.startup_error = Some(err.into());
+                            event_loop.exit();
                         }
-                        self.set_active_window(Some(Arc::clone(&window)));
-                        self.pacer.observe_resumed(Instant::now());
-                        window.request_redraw();
-                    }
-                    Err(err) => {
-                        tracing::error!("renderer resume failed: {err}");
-                        self.startup_error = Some(err.into());
-                        event_loop.exit();
                     }
                 }
                 return;
             }
 
-            let renderer_config = self.renderer_config.clone();
+            let Some(renderer_config) = self
+                .sessions
+                .get(&WindowId::PRIMARY)
+                .map(|s| s.renderer_config.clone())
+            else {
+                return;
+            };
             let (renderer, window) = match pollster::block_on(Renderer::create_window_with_config(
                 attrs,
                 event_loop,
@@ -4592,23 +5195,42 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
             };
-            self.set_active_window(Some(window));
+            let winit_id = window.id();
+            if let Some(primary) = self.sessions.get_mut(&WindowId::PRIMARY) {
+                primary.set_active_window(Some(window));
+            }
+            self.winit_to_id.insert(winit_id, WindowId::PRIMARY);
             #[cfg(target_os = "macos")]
             if self.macos_app_menu.borrow().is_none() {
-                match macos_menu::MacOsAppMenu::install(&self.title) {
+                match macos_menu::MacOsAppMenu::install(&self.app_title) {
                     Ok(menu) => *self.macos_app_menu.borrow_mut() = Some(menu),
                     Err(err) => tracing::warn!("failed to install macOS app menu: {err}"),
                 }
             }
-            self.finish_init(renderer);
+            self.started = true;
+            self.finish_init_session(WindowId::PRIMARY, renderer);
+
+            // Materialize declarative initial secondary windows alongside the primary
+            // window, plus any windows queued by primary `on_setup`.
+            let initial_windows = std::mem::take(&mut self.initial_windows);
+            for (spec, build) in initial_windows {
+                let id = self.window_manager.alloc_id();
+                self.materialize_secondary_window(event_loop, id, spec, build);
+            }
+            self.drain_window_commands(event_loop);
         }
 
         #[cfg(target_arch = "wasm32")]
         {
             use winit::platform::web::WindowAttributesExtWebSys;
-            let renderer_config = self.renderer_config.clone();
+            let Some((title, renderer_config)) = self
+                .sessions
+                .get(&WindowId::PRIMARY)
+                .map(|s| (s.title.clone(), s.renderer_config.clone()))
+            else {
+                return;
+            };
 
-            // Use the browser viewport size instead of the AppBuilder default
             let dpr = web_sys::window()
                 .map(|w| w.device_pixel_ratio())
                 .unwrap_or(1.0);
@@ -4629,7 +5251,7 @@ impl winit::application::ApplicationHandler for RunnerState {
                 .unwrap_or((800, 600));
 
             let attrs = Window::default_attributes()
-                .with_title(&self.title)
+                .with_title(&title)
                 .with_inner_size(LogicalSize::new(vp_w, vp_h))
                 .with_append(true);
 
@@ -4641,9 +5263,13 @@ impl winit::application::ApplicationHandler for RunnerState {
                     return;
                 }
             };
-            self.set_active_window(Some(window.clone()));
+            let winit_id = window.id();
+            if let Some(primary) = self.sessions.get_mut(&WindowId::PRIMARY) {
+                primary.set_active_window(Some(window.clone()));
+            }
+            self.winit_to_id.insert(winit_id, WindowId::PRIMARY);
+            self.started = true;
 
-            // Style the canvas for full-viewport rendering
             {
                 use winit::platform::web::WindowExtWebSys;
                 if let Some(canvas) = window.canvas() {
@@ -4654,7 +5280,6 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
             }
 
-            // Spawn async GPU initialization at the correct physical size
             let phys_w = (vp_w as f64 * dpr) as u32;
             let phys_h = (vp_h as f64 * dpr) as u32;
             let pending = self.web_pending_init.clone();
@@ -4679,154 +5304,164 @@ impl winit::application::ApplicationHandler for RunnerState {
     fn window_event(
         &mut self,
         event_loop: &ActiveEventLoop,
-        _id: winit::window::WindowId,
+        winit_id: winit::window::WindowId,
         event: WindowEvent,
     ) {
-        // Feed the pacer: this marks input for interactive events, tracks
-        // window occlusion (Occluded, and reveal via input/focus), and
-        // requests a frame on resize/scale/theme changes.
+        let Some(win_id) = self.winit_to_id.get(&winit_id).copied() else {
+            return;
+        };
+        let Some(ambient) = self.sessions.get(&win_id).map(|s| Rc::clone(&s.ambient)) else {
+            return;
+        };
+        let _ambient_guard = crate::window_scope::enter_ambient(&ambient);
+
         let now = Instant::now();
-        self.pacer.observe_window_event(&event, now);
-        // A focus change should also wake a frame (focus rings appear/clear,
-        // tooltips dismiss) without altering visibility — the pacer treats
-        // focus as reveal-evidence at most, not as a frame driver.
-        if matches!(&event, WindowEvent::Focused(_)) {
-            self.pacer.activity().request_frame();
+        #[cfg_attr(
+            not(any(
+                feature = "inspector",
+                feature = "devtools",
+                feature = "profiler",
+                feature = "trace-capture"
+            )),
+            allow(unused_variables)
+        )]
+        let is_devtools_target = win_id == self.devtools_target;
+
+        if let WindowEvent::Focused(focused) = event {
+            if let Some(session) = self.sessions.get_mut(&win_id) {
+                session.is_focused = focused;
+            }
+            if focused {
+                self.focused_window = win_id;
+            }
         }
 
-        // User event hook — observes all events before built-in handling
-        if let Some(f) = &mut self.event_fn {
-            f(&event);
-        }
-
-        // Whether a view or engine interaction consumed the event during
-        // dispatch — an overlay taking Escape, a drag cancel, a focused
-        // widget. Gates the app-level Escape fallbacks below so closing a
-        // sheet (or cancelling a drag) can't also trigger them.
         let mut tree_consumed = false;
-
-        // The renderer's own part of the event (surface size, scale factor,
-        // cursor, theme) is the runner's, tree or not; the tree gets the rest.
-        if let Some(renderer) = &mut self.renderer {
-            renderer.handle_window_event(&event);
-        }
-        if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            #[cfg(any(feature = "inspector", feature = "devtools"))]
-            if matches!(event, WindowEvent::CursorMoved { .. }) {
-                let (cx, cy) = renderer.cursor().read();
-                #[cfg(feature = "inspector")]
-                self.inspector_panel.set_cursor_position(cx, cy);
-                #[cfg(all(feature = "devtools", not(feature = "inspector")))]
-                if self.devtools_highlight.is_picking() {
-                    self.devtools_highlight.set_cursor_position(cx, cy, tree);
-                }
+        let key_press_info = if let Some(session) = self.sessions.get_mut(&win_id) {
+            session.pacer.observe_window_event(&event, now);
+            if matches!(&event, WindowEvent::Focused(_)) {
+                session.pacer.activity().request_frame();
             }
 
-            #[cfg_attr(
-                not(any(feature = "inspector", feature = "devtools")),
-                allow(unused_mut)
-            )]
-            let mut inspector_consumed = false;
-            #[cfg(any(feature = "inspector", feature = "devtools"))]
-            match event {
-                WindowEvent::MouseInput {
-                    state: ElementState::Pressed,
-                    button: winit::event::MouseButton::Left,
-                    ..
-                } => {
+            if let Some(f) = &mut session.event_fn {
+                f(&event);
+            }
+
+            if let Some(renderer) = &mut session.renderer {
+                renderer.handle_window_event(&event);
+            }
+
+            if let (Some(renderer), Some(tree)) = (&mut session.renderer, &mut session.view_tree) {
+                #[cfg(any(feature = "inspector", feature = "devtools"))]
+                if is_devtools_target && matches!(event, WindowEvent::CursorMoved { .. }) {
+                    let (cx, cy) = renderer.cursor().read();
                     #[cfg(feature = "inspector")]
-                    if self.inspector_panel.handle_click(tree, &mut self.inspector) {
-                        inspector_consumed = true;
-                        self.inspector_consumed_press = true;
-                        self.pacer.activity().request_frame();
-                        #[cfg(feature = "devtools")]
-                        {
-                            let sel = self.inspector_panel.selected();
-                            self.last_broadcast_selection = sel;
-                            self.devtools_highlight.set_local_selection(sel);
-                            if let Some(dt) = &self.devtools {
-                                dt.broadcast_selection(sel);
-                            }
-                        }
-                    }
+                    self.inspector_panel.set_cursor_position(cx, cy);
                     #[cfg(all(feature = "devtools", not(feature = "inspector")))]
                     if self.devtools_highlight.is_picking() {
-                        let picked = self.devtools_highlight.pick_at_cursor(tree);
-                        inspector_consumed = true;
-                        self.inspector_consumed_press = true;
-                        self.pacer.activity().request_frame();
-                        if let Some(dt) = &self.devtools {
-                            dt.broadcast_selection(picked);
-                        }
+                        self.devtools_highlight.set_cursor_position(cx, cy, tree);
                     }
                 }
-                WindowEvent::MouseInput {
-                    state: ElementState::Released,
-                    button: winit::event::MouseButton::Left,
-                    ..
-                } if std::mem::take(&mut self.inspector_consumed_press) => {
-                    inspector_consumed = true;
+
+                #[cfg_attr(
+                    not(any(feature = "inspector", feature = "devtools")),
+                    allow(unused_mut)
+                )]
+                let mut inspector_consumed = false;
+                #[cfg(any(feature = "inspector", feature = "devtools"))]
+                if is_devtools_target {
+                    match event {
+                        WindowEvent::MouseInput {
+                            state: ElementState::Pressed,
+                            button: winit::event::MouseButton::Left,
+                            ..
+                        } => {
+                            #[cfg(feature = "inspector")]
+                            if self.inspector_panel.handle_click(tree, &mut self.inspector) {
+                                inspector_consumed = true;
+                                self.inspector_consumed_press = true;
+                                session.pacer.activity().request_frame();
+                                #[cfg(feature = "devtools")]
+                                {
+                                    let sel = self.inspector_panel.selected();
+                                    self.last_broadcast_selection = sel;
+                                    self.devtools_highlight.set_local_selection(sel);
+                                    if let Some(dt) = &self.devtools {
+                                        dt.broadcast_selection(sel);
+                                    }
+                                }
+                            }
+                            #[cfg(all(feature = "devtools", not(feature = "inspector")))]
+                            if self.devtools_highlight.is_picking() {
+                                let picked = self.devtools_highlight.pick_at_cursor(tree);
+                                inspector_consumed = true;
+                                self.inspector_consumed_press = true;
+                                session.pacer.activity().request_frame();
+                                if let Some(dt) = &self.devtools {
+                                    dt.broadcast_selection(picked);
+                                }
+                            }
+                        }
+                        WindowEvent::MouseInput {
+                            state: ElementState::Released,
+                            button: winit::event::MouseButton::Left,
+                            ..
+                        } if std::mem::take(&mut self.inspector_consumed_press) => {
+                            inspector_consumed = true;
+                        }
+                        _ => {}
+                    }
                 }
-                _ => {}
+
+                if inspector_consumed {
+                    tree_consumed = true;
+                } else {
+                    let timer_now = Instant::now();
+                    if let Some(prev) = session.last_timer_tick.replace(timer_now)
+                        && renderer.interaction_state().next_timer_deadline().is_some()
+                    {
+                        let elapsed = (timer_now - prev).as_secs_f32();
+                        renderer.interaction_state_mut().tick_timers(elapsed);
+                    }
+                    tree_consumed = renderer.dispatch_to_tree(tree, &event);
+                    crate::sync_focus_visibility(renderer.interaction_state_mut());
+                }
             }
 
-            if inspector_consumed {
-                tree_consumed = true;
+            if let WindowEvent::KeyboardInput {
+                event: ref key_event,
+                ..
+            } = event
+                && let PhysicalKey::Code(code) = key_event.physical_key
+                && let Some(key) = Key::from_winit(code)
+            {
+                let pressed = key_event.state == ElementState::Pressed;
+                let mods = Modifiers {
+                    shift: session.modifiers.shift_key(),
+                    ctrl: session.modifiers.control_key(),
+                    alt: session.modifiers.alt_key(),
+                    meta: session.modifiers.super_key(),
+                };
+                Some((key, pressed, mods))
             } else {
-                // Flush the timer wall-clock before input handlers run so a
-                // timer newly scheduled during this event (touch long-press,
-                // hover delay, password echo) never inherits the idle gap that
-                // elapsed before the event arrived.
-                let timer_now = Instant::now();
-                if let Some(prev) = self.last_timer_tick.replace(timer_now)
-                    && renderer.interaction_state().next_timer_deadline().is_some()
-                {
-                    let elapsed = (timer_now - prev).as_secs_f32();
-                    renderer.interaction_state_mut().tick_timers(elapsed);
-                }
-                tree_consumed = renderer.dispatch_to_tree(tree, &event);
-                crate::sync_focus_visibility(renderer.interaction_state_mut());
+                None
             }
-        }
-        // Any widget click (e.g. a drawn Edit menu item) may have enqueued a
-        // StandardCommand; deliver it before the turn finishes.
-        self.drain_pending_commands();
+        } else {
+            return;
+        };
 
-        // Global key event callbacks — fire for both press and release
-        if let WindowEvent::KeyboardInput {
-            event: ref key_event,
-            ..
-        } = event
-            && let PhysicalKey::Code(code) = key_event.physical_key
-            && let Some(key) = Key::from_winit(code)
-        {
-            let pressed = key_event.state == ElementState::Pressed;
-            let mods = Modifiers {
-                shift: self.modifiers.shift_key(),
-                ctrl: self.modifiers.control_key(),
-                alt: self.modifiers.alt_key(),
-                meta: self.modifiers.super_key(),
-            };
-            self.dispatch_app_key(key, pressed, mods, tree_consumed);
+        self.drain_pending_commands_for(win_id);
+
+        if let Some((key, pressed, mods)) = key_press_info {
+            self.dispatch_app_key(win_id, key, pressed, mods, tree_consumed);
         }
 
         match event {
             WindowEvent::CloseRequested => {
                 #[cfg(not(target_arch = "wasm32"))]
-                {
-                    if close_allowed(&mut self.close_fn) {
-                        exit_or_background_app(event_loop, self.renderer.as_ref());
-                    }
-                }
+                self.request_window_close(event_loop, win_id);
             }
 
-            // System-back keys (Android Back button/gesture arrives as
-            // `NamedKey::BrowserBack` with `PhysicalKey::Unidentified`;
-            // desktop/web keyboards may emit `BrowserBack` or `GoBack`):
-            // full dispatch — topmost open overlay first, then the innermost
-            // registered back scope. On Android, an unconsumed root-back moves
-            // the task to the background (gated by `on_close`) so the user is
-            // never trapped by winit marking `Keycode::Back` as handled.
             WindowEvent::KeyboardInput {
                 event: ref key_event,
                 ..
@@ -4838,89 +5473,98 @@ impl winit::application::ApplicationHandler for RunnerState {
             ) =>
             {
                 let consumed = self
-                    .view_tree
-                    .as_mut()
+                    .sessions
+                    .get_mut(&win_id)
+                    .and_then(|s| s.view_tree.as_mut())
                     .is_some_and(crate::back::dispatch_back);
                 if consumed {
-                    self.pacer.activity().request_frame();
+                    if let Some(session) = self.sessions.get_mut(&win_id) {
+                        session.pacer.activity().request_frame();
+                    }
                 } else {
                     #[cfg(target_os = "android")]
-                    if close_allowed(&mut self.close_fn) {
-                        exit_or_background_app(event_loop, self.renderer.as_ref());
-                    }
+                    self.request_window_close(event_loop, win_id);
                 }
             }
 
             WindowEvent::KeyboardInput { .. } => {}
 
-            // The mouse back button (thumb button) is a discrete system-back
-            // source: full dispatch — topmost open overlay first, then the
-            // innermost registered back scope.
             WindowEvent::MouseInput {
                 state: ElementState::Pressed,
                 button: winit::event::MouseButton::Back,
                 ..
             } => {
-                if self
-                    .view_tree
-                    .as_mut()
-                    .is_some_and(crate::back::dispatch_back)
+                if let Some(session) = self.sessions.get_mut(&win_id)
+                    && session
+                        .view_tree
+                        .as_mut()
+                        .is_some_and(crate::back::dispatch_back)
                 {
-                    self.pacer.activity().request_frame();
+                    session.pacer.activity().request_frame();
                 }
             }
 
             WindowEvent::Resized(size) => {
-                if size.width > 0 && size.height > 0 {
-                    self.pending_resize = Some((size.width, size.height));
-                    #[cfg(not(target_arch = "wasm32"))]
-                    if !self.rendering
-                        && self.window.is_some()
-                        && self.renderer.is_some()
-                        && self.view_tree.is_some()
-                    {
-                        // Render synchronously on resize so macOS live-resize
-                        // frames commit inside AppKit's CoreAnimation
-                        // transaction and Wayland configure/ack cycles present
-                        // a matching-sized buffer on the same display refresh.
-                        if let Some(renderer) = &mut self.renderer {
-                            renderer.sync_live_resize();
+                #[cfg_attr(target_arch = "wasm32", allow(unused_mut))]
+                let mut sync_render = false;
+                if let Some(session) = self.sessions.get_mut(&win_id) {
+                    if size.width > 0 && size.height > 0 {
+                        session.pending_resize = Some((size.width, size.height));
+                        #[cfg(not(target_arch = "wasm32"))]
+                        if !session.rendering
+                            && session.window.is_some()
+                            && session.renderer.is_some()
+                            && session.view_tree.is_some()
+                        {
+                            if let Some(renderer) = &mut session.renderer {
+                                renderer.sync_live_resize();
+                            }
+                            session.pacer.activity().clear_pending();
+                            sync_render = true;
                         }
-                        self.pacer.activity().clear_pending();
-                        self.render_frame(event_loop, now);
-                        return;
+                    }
+                    if !sync_render && let Some(window) = &session.window {
+                        window.request_redraw();
                     }
                 }
-                if let Some(window) = &self.window {
-                    window.request_redraw();
+                if sync_render {
+                    self.render_frame(event_loop, win_id, now);
                 }
             }
 
             WindowEvent::RedrawRequested => {
-                self.render_frame(event_loop, now);
+                self.render_frame(event_loop, win_id, now);
             }
 
             WindowEvent::ModifiersChanged(mods) => {
-                self.modifiers = mods.state();
+                if let Some(session) = self.sessions.get_mut(&win_id) {
+                    session.modifiers = mods.state();
+                }
             }
 
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::HoveredFile(path) => {
-                if let Some(f) = &mut self.file_drop_fn {
+                if let Some(session) = self.sessions.get_mut(&win_id)
+                    && let Some(f) = &mut session.file_drop_fn
+                {
                     f(FileDropEvent::Hovered { path });
                 }
             }
 
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::DroppedFile(path) => {
-                if let Some(f) = &mut self.file_drop_fn {
+                if let Some(session) = self.sessions.get_mut(&win_id)
+                    && let Some(f) = &mut session.file_drop_fn
+                {
                     f(FileDropEvent::Dropped { path });
                 }
             }
 
             #[cfg(not(target_arch = "wasm32"))]
             WindowEvent::HoveredFileCancelled => {
-                if let Some(f) = &mut self.file_drop_fn {
+                if let Some(session) = self.sessions.get_mut(&win_id)
+                    && let Some(f) = &mut session.file_drop_fn
+                {
                     f(FileDropEvent::Cancelled);
                 }
             }
@@ -4931,9 +5575,19 @@ impl winit::application::ApplicationHandler for RunnerState {
 
     #[cfg(not(target_arch = "wasm32"))]
     fn user_event(&mut self, _event_loop: &ActiveEventLoop, _event: ()) {
-        // Woken by MainThreadSender — a background task posted a callback.
-        // Request a frame so RedrawRequested fires and drains the channel.
-        self.pacer.activity().request_frame();
+        // Woken by MainThreadSender, async Resource completion, or WindowManager.
+        // Request a frame on the focused (or first open) window so RedrawRequested
+        // drains main_thread_rx / async tasks and about_to_wait drains window commands.
+        let target = if self.sessions.contains_key(&self.focused_window) {
+            Some(self.focused_window)
+        } else {
+            self.window_order.first().copied()
+        };
+        if let Some(id) = target
+            && let Some(session) = self.sessions.get_mut(&id)
+        {
+            session.pacer.activity().request_frame();
+        }
     }
 
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
@@ -4950,52 +5604,61 @@ impl winit::application::ApplicationHandler for RunnerState {
                 }
                 #[cfg(feature = "overlays")]
                 if !events.actions.is_empty() {
+                    let focus_ambient = self
+                        .sessions
+                        .get(&self.focused_window)
+                        .or_else(|| self.sessions.values().next())
+                        .map(|s| Rc::clone(&s.ambient));
+                    let _guard = focus_ambient
+                        .as_ref()
+                        .map(crate::window_scope::enter_ambient);
                     for action in events.actions {
                         action();
                     }
-                    self.pacer.activity().request_frame();
+                    if let Some(session) = self.sessions.get_mut(&self.focused_window) {
+                        session.pacer.activity().request_frame();
+                    } else if let Some(session) = self.sessions.values_mut().next() {
+                        session.pacer.activity().request_frame();
+                    }
                 }
             }
         }
 
-        self.drain_pending_commands();
+        // Drain any commands queued in the focused window's (or any open window's) ambient.
+        let open_ids: Vec<WindowId> = self.window_order.clone();
+        for id in &open_ids {
+            self.drain_pending_commands_for(*id);
+        }
+
+        // Process queued open_window / close_window / focus_window / set_window_title calls.
+        self.drain_window_commands(event_loop);
 
         // Acted on here, not inside `request_close`: its caller is a handler
         // still running, which may hold the app state `on_close` reads.
         #[cfg(not(target_arch = "wasm32"))]
-        if take_close_request() && close_allowed(&mut self.close_fn) {
-            exit_or_background_app(event_loop, self.renderer.as_ref());
+        if take_close_request() {
+            self.request_app_quit(event_loop);
         }
 
-        if self.window.is_none() {
+        let live_ids: Vec<WindowId> = self
+            .window_order
+            .iter()
+            .copied()
+            .filter(|id| {
+                self.sessions
+                    .get(id)
+                    .is_some_and(|session| session.window.is_some())
+            })
+            .collect();
+
+        if live_ids.is_empty() {
             event_loop.set_control_flow(ControlFlow::Wait);
             return;
         }
 
-        // Restore pipelined presentation as soon as an interactive live-resize
-        // modal loop exits (AppKit emits no `Resized` event on mouse release).
-        if let Some(renderer) = &mut self.renderer {
-            renderer.sync_live_resize();
-        }
-
         let now = Instant::now();
+        let interval_wake = next_interval_wake(&self.intervals);
 
-        // Signal-driven rebuilds (e.g. cursor moved via arrow key) need an
-        // immediate redraw so the updated view is applied this frame — latch
-        // a frame request the pacer will honour below.
-        if self.needs_rebuild.get() {
-            self.pacer.activity().request_frame();
-        }
-
-        // Wall-clock wake-up sources: cursor blink, tooltip delays, widget
-        // timers, and periodic intervals all need the loop to wake at a
-        // specific instant even when idle (`ControlFlow::Wait` pauses on
-        // native and web alike until `WaitUntil` schedules a timer).
-        let external_deadline = self.next_external_deadline(now);
-
-        // While a connected devtools client is actively streaming frame
-        // captures (`get_frame_stats`), keep rendering so an idle app still
-        // satisfies the requested capture burst instead of timing out.
         #[cfg(feature = "devtools")]
         let devtools_capturing = self
             .devtools
@@ -5004,62 +5667,118 @@ impl winit::application::ApplicationHandler for RunnerState {
         #[cfg(not(feature = "devtools"))]
         let devtools_capturing = false;
 
-        // continuous_redraw is expressed as a perpetual continuous animation
-        // so the pacer still gates it on visibility — unlike the old
-        // unconditional bypass, a hidden window now stops rendering.
-        let pace = self.pacer.decide(
-            now,
-            DecideInputs {
-                animations_active: self.animations_active,
-                has_continuous: self.has_continuous_animations
-                    || self.continuous_redraw
-                    || devtools_capturing,
-                external_deadline,
-            },
-        );
+        #[cfg(feature = "profiler")]
+        let profiler_wake = self.profiler_panel.next_refresh_deadline();
+        #[cfg(not(feature = "profiler"))]
+        let profiler_wake: Option<Instant> = None;
 
-        match pace {
-            Pace::Render => {
-                if let Some(window) = &self.window {
-                    window.request_redraw();
+        let mut any_render = false;
+        let mut earliest_deadline: Option<Instant> = None;
+
+        for (idx, id) in live_ids.iter().copied().enumerate() {
+            let Some(session) = self.sessions.get_mut(&id) else {
+                continue;
+            };
+            let _ambient = crate::window_scope::enter_ambient(&session.ambient);
+
+            // Restore pipelined presentation as soon as an interactive live-resize
+            // modal loop exits (AppKit emits no `Resized` event on mouse release).
+            if let Some(renderer) = &mut session.renderer {
+                renderer.sync_live_resize();
+            }
+
+            if session.needs_rebuild.get() || session.wake_requested.replace(false) {
+                session.pacer.activity().request_frame();
+            }
+
+            let is_devtools_target = id == self.devtools_target;
+            // Assign app-level `on_interval` wake to the first live window so
+            // due intervals always wake the loop even if primary closed under
+            // `ExitWhenAllClosed`.
+            let win_interval_wake = if idx == 0 { interval_wake } else { None };
+            let win_profiler_wake = if is_devtools_target {
+                profiler_wake
+            } else {
+                None
+            };
+            let external_deadline = session.next_external_deadline(
+                self.start_time,
+                now,
+                win_interval_wake,
+                win_profiler_wake,
+            );
+
+            let pace = session.pacer.decide(
+                now,
+                DecideInputs {
+                    animations_active: session.animations_active,
+                    has_continuous: session.has_continuous_animations
+                        || session.continuous_redraw
+                        || (is_devtools_target && devtools_capturing),
+                    external_deadline,
+                },
+            );
+
+            match pace {
+                Pace::Render => {
+                    any_render = true;
+                    if let Some(window) = &session.window {
+                        window.request_redraw();
+                    }
                 }
+                Pace::WakeAt(deadline) => {
+                    earliest_deadline = Some(match earliest_deadline {
+                        Some(prev) => prev.min(deadline),
+                        None => deadline,
+                    });
+                }
+                Pace::Sleep => {}
             }
-            Pace::WakeAt(deadline) => {
-                event_loop.set_control_flow(ControlFlow::WaitUntil(deadline));
-            }
-            Pace::Sleep => {
-                event_loop.set_control_flow(ControlFlow::Wait);
+        }
+
+        if !any_render {
+            match earliest_deadline {
+                Some(deadline) => event_loop.set_control_flow(ControlFlow::WaitUntil(deadline)),
+                None => event_loop.set_control_flow(ControlFlow::Wait),
             }
         }
     }
 }
 
 impl RunnerState {
-    /// Executes the full frame pipeline (ingest, rebuild, tick, layout, render,
-    /// and post-present bookkeeping). Invoked from `WindowEvent::RedrawRequested`
-    /// and synchronously from `WindowEvent::Resized` on native targets so
-    /// live-resize frames commit inside the platform's resize transaction.
+    /// Executes the full frame pipeline for window `win_id` (ingest, rebuild,
+    /// tick, layout, render, and post-present bookkeeping).
     #[cfg_attr(
         any(not(feature = "devtools"), target_os = "android", target_os = "ios"),
         allow(unused_variables)
     )]
-    fn render_frame(&mut self, event_loop: &ActiveEventLoop, now: Instant) {
-        // On web, pick up async-initialized renderer
+    fn render_frame(&mut self, event_loop: &ActiveEventLoop, win_id: WindowId, now: Instant) {
+        // On web, pick up async-initialized renderer for the primary window.
         #[cfg(target_arch = "wasm32")]
-        {
-            if self.renderer.is_none() {
+        if win_id.is_primary() {
+            let needs_renderer = self
+                .sessions
+                .get(&win_id)
+                .is_some_and(|s| s.renderer.is_none());
+            if needs_renderer {
                 let pending = self.web_pending_init.borrow_mut().take();
                 if let Some(renderer) = pending {
-                    self.finish_init(renderer);
-                    // Force the renderer to match the actual canvas size
-                    if let (Some(window), Some(renderer)) = (&self.window, &mut self.renderer) {
+                    self.finish_init_session(win_id, renderer);
+                    if let Some(session) = self.sessions.get_mut(&win_id)
+                        && let (Some(window), Some(renderer)) =
+                            (&session.window, &mut session.renderer)
+                    {
                         let size = window.inner_size();
                         renderer.resize(size.width, size.height);
                     }
                 }
-                if self.renderer.is_none() {
-                    // Still waiting for GPU init — request another frame
-                    if let Some(window) = &self.window {
+                let still_missing = self
+                    .sessions
+                    .get(&win_id)
+                    .is_some_and(|s| s.renderer.is_none());
+                if still_missing {
+                    if let Some(window) = self.sessions.get(&win_id).and_then(|s| s.window.as_ref())
+                    {
                         window.request_redraw();
                     }
                     return;
@@ -5067,12 +5786,24 @@ impl RunnerState {
             }
         }
 
-        // Skip redraws while suspended with no active window/surface.
-        if self.window.is_none() {
+        let Some(ambient) = self.sessions.get(&win_id).map(|s| Rc::clone(&s.ambient)) else {
+            return;
+        };
+        let _ambient_guard = crate::window_scope::enter_ambient(&ambient);
+
+        if self
+            .sessions
+            .get(&win_id)
+            .is_none_or(|s| s.window.is_none())
+        {
             return;
         }
 
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = self
+            .sessions
+            .get_mut(&win_id)
+            .and_then(|s| s.renderer.as_mut())
+        {
             renderer.sync_live_resize();
         }
 
@@ -5083,22 +5814,42 @@ impl RunnerState {
             f();
         }
         lumina::drain_async_tasks();
-        self.drain_pending_commands();
+        self.drain_pending_commands_for(win_id);
         #[cfg(target_arch = "wasm32")]
-        self.drain_web_browser_back();
+        if win_id.is_primary() {
+            self.drain_web_browser_back();
+        }
+
+        #[cfg_attr(
+            not(any(
+                feature = "inspector",
+                feature = "devtools",
+                feature = "profiler",
+                feature = "trace-capture"
+            )),
+            allow(unused_variables)
+        )]
+        let is_devtools_target = win_id == self.devtools_target;
 
         // Replay input a devtools client (the MCP server) injected,
-        // before this frame's rebuild and layout. Pointer events go
-        // through `window_event` so they take exactly the path a
-        // real mouse does; key events enter at the renderer, since
-        // winit's key events cannot be constructed outside winit.
+        // before this frame's rebuild and layout.
         #[cfg(all(
             feature = "devtools",
             not(any(target_os = "android", target_os = "ios"))
         ))]
-        if let Some(window_id) = self.window.as_ref().map(|w| w.id()) {
+        if is_devtools_target
+            && let Some(window_id) = self
+                .sessions
+                .get(&win_id)
+                .and_then(|s| s.window.as_ref())
+                .map(|w| w.id())
+        {
             let injected = match &self.devtools {
-                Some(dt) => dt.drain_input(self.renderer.as_mut()),
+                Some(dt) => dt.drain_input(
+                    self.sessions
+                        .get_mut(&win_id)
+                        .and_then(|s| s.renderer.as_mut()),
+                ),
                 None => Vec::new(),
             };
             for input in injected {
@@ -5120,15 +5871,16 @@ impl RunnerState {
                             }) => Some((*key, false, *modifiers)),
                             _ => None,
                         };
-                        let tree_consumed = if let (Some(renderer), Some(tree)) =
-                            (&mut self.renderer, &mut self.view_tree)
+                        let tree_consumed = if let Some(session) = self.sessions.get_mut(&win_id)
+                            && let (Some(renderer), Some(tree)) =
+                                (&mut session.renderer, &mut session.view_tree)
                         {
                             renderer.dispatch_text_input(tree, event)
                         } else {
                             false
                         };
                         if let Some((key, pressed, mods)) = key_info {
-                            self.dispatch_app_key(key, pressed, mods, tree_consumed);
+                            self.dispatch_app_key(win_id, key, pressed, mods, tree_consumed);
                         }
                     }
                     _ => {}
@@ -5143,10 +5895,14 @@ impl RunnerState {
             feature = "devtools",
             not(any(target_os = "android", target_os = "ios"))
         ))]
-        if let Some(dt) = &self.devtools {
+        if is_devtools_target && let Some(dt) = &self.devtools {
             for cmd in dt.drain_inspector_commands() {
                 let selection_change = self.devtools_highlight.apply_command(&cmd);
-                if let Some(tree) = &mut self.view_tree {
+                if let Some(tree) = self
+                    .sessions
+                    .get_mut(&win_id)
+                    .and_then(|s| s.view_tree.as_mut())
+                {
                     devtools_highlight::handle_live_edit_command(
                         &cmd,
                         tree,
@@ -5166,7 +5922,10 @@ impl RunnerState {
                 let _ = selection_change;
             }
             if dt.connected_clients() == 0
-                && let Some(tree) = &mut self.view_tree
+                && let Some(tree) = self
+                    .sessions
+                    .get_mut(&win_id)
+                    .and_then(|s| s.view_tree.as_mut())
             {
                 if self.devtools_highlight.has_active_target() {
                     self.devtools_highlight.clear_all(tree);
@@ -5175,10 +5934,11 @@ impl RunnerState {
             }
         }
 
-        // Open the canonical root `lumina.frame` tracing span covering
-        // rebuild, tick, layout, and render so flight-recorder dumps
-        // correlate every engine/UI/user span under one frame boundary.
-        let _trace_frame_span = self.renderer.as_ref().map(|r| {
+        let Some(session) = self.sessions.get_mut(&win_id) else {
+            return;
+        };
+
+        let _trace_frame_span = session.renderer.as_ref().map(|r| {
             let (rw, rh) = r.size();
             lumina::trace_frame_span(
                 r.compositor().frame_number(),
@@ -5188,36 +5948,30 @@ impl RunnerState {
             .entered()
         });
 
-        // Start profiler wall-clock timing before rebuild/tick/layout so
-        // FrameProfile::wall_time_us and budget percentages cover the
-        // full frame (Renderer::frame excludes passive vsync wait).
         #[cfg(feature = "profiler")]
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut session.renderer {
             renderer.begin_profiler_frame();
         }
 
-        // Before the rebuild check: an override the app just set, or
-        // a system change the renderer read on a window event, re-runs
-        // the build here and is installed in this frame.
-        if let Some(renderer) = &mut self.renderer {
+        if let Some(renderer) = &mut session.renderer {
             crate::follow_renderer(renderer);
         }
 
         #[cfg(feature = "profiler")]
         let rebuild_start = Instant::now();
         #[cfg(feature = "profiler")]
-        let did_rebuild = self.needs_rebuild.get();
+        let did_rebuild = session.needs_rebuild.get();
 
-        if self.needs_rebuild.get() {
-            self.needs_rebuild.set(false);
-            self.apply_pending_view();
+        if session.needs_rebuild.get() {
+            session.needs_rebuild.set(false);
+            session.apply_pending_view();
         }
 
         #[cfg(feature = "profiler")]
         let rebuild_dur = rebuild_start.elapsed();
 
         #[cfg(feature = "inspector")]
-        if let Some(tree) = &mut self.view_tree {
+        if is_devtools_target && let Some(tree) = &mut session.view_tree {
             self.inspector_panel.update(tree, &mut self.inspector);
             #[cfg(feature = "devtools")]
             {
@@ -5233,162 +5987,110 @@ impl RunnerState {
         }
 
         #[cfg(feature = "profiler")]
-        if let (Some(renderer), Some(tree)) = (&self.renderer, &mut self.view_tree) {
+        if is_devtools_target
+            && let (Some(renderer), Some(tree)) = (&session.renderer, &mut session.view_tree)
+        {
             self.profiler_panel
                 .update(tree, renderer.compositor().profiler());
         }
 
         #[cfg(feature = "trace-viewer")]
-        if let Some(tree) = &mut self.view_tree {
+        if is_devtools_target && let Some(tree) = &mut session.view_tree {
             self.trace_scope_panel.update(tree);
         }
 
-        // Reset engine timing after an idle period — or after the
-        // window was revealed from hidden — to avoid a burst of
-        // catch-up ticks from accumulated time. take_resume_pending
-        // is called unconditionally so the reveal flag is always
-        // cleared, even when we were also idle.
-        let resumed = self.pacer.take_resume_pending();
-        if self.pacer.activity().was_idle() || resumed {
-            self.engine.reset_after_idle();
+        let resumed = session.pacer.take_resume_pending();
+        if session.pacer.activity().was_idle() || resumed {
+            session.engine.reset_after_idle();
         }
 
-        // Tick animations and user callbacks
         #[cfg(feature = "profiler")]
         let tick_start = Instant::now();
 
-        // Simulated time consumed by this frame's tick loop. Size
-        // springs and presence advance by the same amount, but inside
-        // and after layout: both read the bounds it produces.
         let mut frame_dt = 0.0_f32;
 
-        if let (Some(renderer), Some(tree)) = (&mut self.renderer, &mut self.view_tree) {
-            self.engine.update_timing();
-            let dt = self.engine.tick_rate().as_secs_f32();
+        if let (Some(renderer), Some(tree)) = (&mut session.renderer, &mut session.view_tree) {
+            session.engine.update_timing();
+            let dt = session.engine.tick_rate().as_secs_f32();
 
-            // Widget timers run on real elapsed time, outside the
-            // fixed-timestep loop below. That loop's clock is reset
-            // after an idle period so springs do not replay a burst of
-            // catch-up ticks, and a timer sharing it would lose the
-            // very seconds it was waiting on: the loop would wake at
-            // the deadline, reset, advance nothing, and sleep again.
-            // A hover-delayed submenu would then open only while the
-            // pointer kept moving.
             let timer_now = Instant::now();
-            let timer_dt = self
+            let timer_dt = session
                 .last_timer_tick
                 .replace(timer_now)
                 .map_or(dt, |prev| (timer_now - prev).as_secs_f32());
-            // The return (timers still pending) deliberately does not
-            // feed `animations_active`: a pending timer is a deadline
-            // the pacer already wakes for, not a reason to render every
-            // frame until it fires.
             renderer.interaction_state_mut().tick_timers(timer_dt);
 
-            // Snapshot scroll offsets as "prev" for interpolation
             tree.tick_scroll_offsets();
 
             let mut animations_active = false;
-            while self.engine.consume_tick() {
+            while session.engine.consume_tick() {
                 animations_active |= step_fixed_tick(
                     dt,
                     renderer.interaction_state_mut(),
                     tree,
-                    &mut self.tick_fns,
+                    &mut session.tick_fns,
                 );
                 frame_dt += dt;
             }
-            // A scroll container mid-motion — momentum, an animated
-            // target, a bounce back from the edge, a bar due to fade
-            // — needs the next tick, which a wake-for-work loop would
-            // otherwise never schedule after a lone input event.
-            self.animations_active = animations_active || crate::scroll_registry::any_animating();
-            self.has_continuous_animations = tree.has_continuous_animations();
+            session.animations_active =
+                animations_active || crate::scroll_registry::any_animating();
+            session.has_continuous_animations = tree.has_continuous_animations();
 
-            // Fire any periodic callbacks whose deadlines have
-            // been reached. Reschedules each fired entry from
-            // `now` (drops missed intervals) — see the doc on
-            // `fire_due_intervals` for the rationale.
             fire_due_intervals(&mut self.intervals, Instant::now());
 
-            // Advance the scoped caret-blink signal right before draining
-            // partial component updates so only the focused text widget's
-            // caret component patches on this frame, with zero root rebuilds
-            // and no extra wake frame.
-            if self.ime_active {
+            if session.ime_active {
                 let elapsed = self.start_time.elapsed().as_millis() as u64;
                 let phase = (elapsed / 500).is_multiple_of(2);
-                if phase != self.last_blink_phase {
-                    self.last_blink_phase = phase;
+                if phase != session.last_blink_phase {
+                    session.last_blink_phase = phase;
                     crate::component::without_redraw_request(
                         crate::widgets::text_edit_common::advance_caret_blink,
                     );
                 }
             }
 
-            run_post_tick(tree, &mut self.after_tick_fns, &mut self.frame_fns);
+            run_post_tick(tree, &mut session.after_tick_fns, &mut session.frame_fns);
         }
 
         #[cfg(feature = "profiler")]
         let tick_dur = tick_start.elapsed();
 
-        // Guard against re-entrancy: macOS can fire frame_did_change
-        // during a render, causing a nested RedrawRequested. Skip if
-        // a SurfaceTexture is already alive from an in-flight render.
-        if self.rendering {
+        if session.rendering {
             return;
         }
 
-        // Apply pending resize: publish the new logical size to the
-        // ambient viewport signal. Builds that read viewport() are
-        // re-run synchronously by set() through normal dependency
-        // tracking; builds that don't are left alone — the per-frame
-        // layout pass below adapts pure flex layouts to the new
-        // dimensions on its own. Surface was already configured in
-        // the Resized handler; scene cache is auto-invalidated by
-        // compute_layout.
-        if let Some((w, h)) = self.pending_resize.take() {
-            if let Some(window) = &self.window {
+        if let Some((w, h)) = session.pending_resize.take() {
+            if let Some(window) = &session.window {
                 let scale = window.scale_factor() as f32;
                 crate::viewport().set(crate::layout::Viewport {
                     width: w as f32 / scale,
                     height: h as f32 / scale,
                 });
             }
-            // If the viewport write re-ran the build, install the
-            // fresh view now so this frame lays out the adapted tree.
-            if self.needs_rebuild.get() {
-                self.needs_rebuild.set(false);
-                self.apply_pending_view();
+            if session.needs_rebuild.get() {
+                session.needs_rebuild.set(false);
+                session.apply_pending_view();
             }
         }
 
-        // Sync safe-area insets before layout so keyboard appearance/
-        // dismissal or rotation updates layouts that read
-        // `safe_area_insets()` on this exact frame with zero lag.
-        if let Some(renderer) = &self.renderer {
+        if let Some(renderer) = &session.renderer {
             crate::set_safe_area_insets(renderer.safe_area_insets());
-            if self.needs_rebuild.get() {
-                self.needs_rebuild.set(false);
-                self.apply_pending_view();
+            if session.needs_rebuild.get() {
+                session.needs_rebuild.set(false);
+                session.apply_pending_view();
             }
         }
 
-        let Some(renderer) = &mut self.renderer else {
+        let Some(renderer) = &mut session.renderer else {
             return;
         };
-        let Some(tree) = &mut self.view_tree else {
+        let Some(tree) = &mut session.view_tree else {
             return;
         };
 
-        // Layout (resolves overlays, measures text)
         #[cfg(feature = "profiler")]
         let layout_start = Instant::now();
 
-        // The theme's tokens are what views resolve against, and its
-        // motion profile is the ambient spring for every interactive
-        // view that doesn't set its own; reading them per frame keeps
-        // a theme switch in step without an extra effect.
         renderer.set_design_tokens(ThemeContext::current_theme_untracked().tokens());
         let (w, h) = renderer.size();
         #[cfg(feature = "profiler")]
@@ -5398,9 +6100,7 @@ impl RunnerState {
         }
         #[cfg(feature = "profiler")]
         let view_tree_layout_dur = view_tree_layout_start.elapsed();
-        // Image sources (raster bytes, SVGs at their laid-out size)
-        // become textures here, so this must run after layout and
-        // before quads are generated.
+
         #[cfg(feature = "profiler")]
         let resolve_images_start = Instant::now();
         renderer.resolve_images(tree);
@@ -5410,22 +6110,25 @@ impl RunnerState {
         #[cfg(feature = "profiler")]
         let post_layout_start = Instant::now();
         let scale_factor = renderer.scale_factor();
-        self.animations_active |= run_post_layout(
+        session.animations_active |= run_post_layout(
             tree,
             renderer.interaction_state_mut(),
             frame_dt,
             scale_factor,
-            &mut self.shared_on_complete,
-            &mut self.after_layout_fns,
+            &mut session.shared_on_complete,
+            &mut session.after_layout_fns,
         );
         #[cfg(feature = "profiler")]
         let post_layout_dur = post_layout_start.elapsed();
-        #[cfg(feature = "devtools")]
-        self.devtools_highlight.sync_overlay(tree, (w, h));
-        // Any manual overlay installed inside an `after_layout` hook
-        // (e.g. canvas selection frames/badges) or remote devtools
-        // highlight still needs layout and image resolution before this
-        // frame renders.
+
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        ))]
+        if is_devtools_target {
+            self.devtools_highlight.sync_overlay(tree, (w, h));
+        }
+
         #[cfg(feature = "profiler")]
         let pending_overlays_start = Instant::now();
         match renderer.layout_pending_overlays(tree, w, h) {
@@ -5437,7 +6140,9 @@ impl RunnerState {
         let pending_overlays_dur = pending_overlays_start.elapsed();
 
         #[cfg(target_arch = "wasm32")]
-        if let Some(web_back) = self.web_browser_back.as_ref() {
+        if win_id.is_primary()
+            && let Some(web_back) = self.web_browser_back.as_ref()
+        {
             let (has_overlay, has_handler) = crate::back::back_target_flags(tree);
             let action = web_back
                 .machine
@@ -5450,16 +6155,14 @@ impl RunnerState {
         let layout_dur = layout_start.elapsed();
 
         #[cfg(feature = "trace-capture")]
-        if let Some(ref recorder) = self.trace_recorder
+        if is_devtools_target
+            && let Some(ref recorder) = self.trace_recorder
             && recorder.is_armed()
-            && (self.needs_rebuild.get() || renderer.compositor().frame_number() % 15 == 0)
+            && (session.needs_rebuild.get() || renderer.compositor().frame_number() % 15 == 0)
         {
             recorder.record_wireframe(tree);
         }
 
-        // Record app-level phase timings into the profiler's span
-        // collector. These are drained alongside compositor spans
-        // when end_frame() runs inside present().
         #[cfg(feature = "profiler")]
         {
             let profiler = renderer.compositor().profiler();
@@ -5471,16 +6174,14 @@ impl RunnerState {
             profiler.record_phase("layout:post_layout", post_layout_dur);
             profiler.record_phase("layout:pending_overlays", pending_overlays_dur);
 
-            // Drain sub-phase measurements recorded by build closures
-            // via the thread-local accumulator.
             let build_phases = crate::drain_build_phases();
             for &(label, dur) in &build_phases {
                 profiler.record_phase(label, dur);
             }
 
-            // Log all phases on rebuild frames.
             if did_rebuild {
                 tracing::debug!(
+                    window = %win_id,
                     rebuild_us = rebuild_dur.as_micros() as u64,
                     tick_us = tick_dur.as_micros() as u64,
                     layout_us = layout_dur.as_micros() as u64,
@@ -5492,82 +6193,50 @@ impl RunnerState {
             }
         }
 
-        // Flush any foreign texture updates queued during layout/resize
-        // callbacks before pre-render hooks and compositing run.
-        self.foreign_textures.flush_renderer(renderer);
+        session.foreign_textures.flush_renderer(renderer);
 
-        // Render
+        let clear_color = resolve_clear_color(session.background.as_ref(), session.transparent);
 
-        let clear_color = resolve_clear_color(self.background.as_ref(), self.transparent);
-
-        // Paced animation time: frozen across any interval the window
-        // was hidden, so continuous animations resume in place rather
-        // than jumping forward on reveal.
-        let time = self.pacer.time(now);
-        let alpha = self.engine.interpolation_alpha();
-        self.rendering = true;
+        let time = session.pacer.time(now);
+        let alpha = session.engine.interpolation_alpha();
+        session.rendering = true;
         let frame_result = renderer.frame(clear_color, time);
-        // Observe the acquire outcome for occlusion inference: a
-        // SurfaceOccluded/timeout here is how a hidden window is
-        // detected on platforms without an Occluded event.
-        self.pacer.observe_frame_result(&frame_result, now);
+        session.pacer.observe_frame_result(&frame_result, now);
         let result = frame_result.map(|frame| {
             frame
                 .interpolation_alpha(alpha)
                 .animated_view_tree(tree)
                 .present()
         });
-        self.rendering = false;
+        session.rendering = false;
 
-        // The renderer reads the system again as a frame starts, so
-        // this frame may have drawn under preferences the build has
-        // not seen. Following them now re-runs the build, which asks
-        // for the frame that shows it.
         crate::follow_renderer(renderer);
 
         match result {
             Ok(Ok(output)) => {
-                // Update text hit-test cache for click-to-position
                 crate::sync_text_hit_cache_from(renderer.text_hit_caches());
-
-                // Publish keyboard-occlusion insets to build closures
                 crate::set_safe_area_insets(renderer.safe_area_insets());
 
-                // Keep the focused widget clear of the on-screen
-                // keyboard (and reveal it when focus moves offscreen)
                 reveal_focused_widget(
                     renderer,
                     tree,
-                    &mut self.reveal_insets,
-                    &mut self.reveal_focused,
+                    &mut session.reveal_insets,
+                    &mut session.reveal_focused,
                 );
 
-                // A screen reader asked for a view to be brought into
-                // sight. The engine recorded the request during the
-                // frame rather than scrolling, because scroll position
-                // is ours — the registered containers' signals — so it
-                // is performed here, the same way as above.
                 if let Some(key) = tree.take_reveal_request()
                     && let Some(visible) = unobscured_region(renderer, tree)
                 {
                     reveal_in_tree(tree, &key, visible);
                 }
 
-                // Track IME state for cursor blink scheduling. On the false ->
-                // true transition, anchor `last_blink_phase` to the current
-                // 500 ms window so `cursor_blink_next_wake` sleeps to the next
-                // boundary instead of firing an immediate no-op blink frame.
-                let was_ime_active = self.ime_active;
-                self.ime_active = output.ime_allowed;
+                let was_ime_active = session.ime_active;
+                session.ime_active = output.ime_allowed;
                 if !was_ime_active && output.ime_allowed {
                     let elapsed = self.start_time.elapsed().as_millis() as u64;
-                    self.last_blink_phase = (elapsed / 500).is_multiple_of(2);
+                    session.last_blink_phase = (elapsed / 500).is_multiple_of(2);
                 }
             }
-            // Transient surface states (hidden window, reconfiguring
-            // surface) are not real errors — the pacer has already
-            // recorded any occlusion and the renderer recovers next
-            // frame. Only genuine failures are worth logging.
             Ok(Err(e)) if !is_transient_surface_error(&e) => {
                 eprintln!("Render error: {e}")
             }
@@ -5577,22 +6246,22 @@ impl RunnerState {
             Ok(Err(_)) | Err(_) => {}
         }
 
-        // If a re-entrant Resized arrived during rendering (from
-        // surface.configure() triggering frame_did_change), request
-        // another frame so it gets applied in the next Phase 1.
-        if self.pending_resize.is_some()
-            && let Some(window) = &self.window
+        if session.pending_resize.is_some()
+            && let Some(window) = &session.window
         {
             window.request_redraw();
         }
 
-        #[cfg(feature = "devtools")]
-        if let (Some(dt), Some(tree)) = (&self.devtools, &self.view_tree) {
+        #[cfg(all(
+            feature = "devtools",
+            not(any(target_os = "android", target_os = "ios"))
+        ))]
+        if is_devtools_target && let (Some(dt), Some(tree)) = (&self.devtools, &session.view_tree) {
             if let Ok(mut slot) = self.pending_frame_capture.lock()
                 && let Some(capture) = slot.take()
             {
                 #[cfg(feature = "profiler")]
-                let profile = self
+                let profile = session
                     .renderer
                     .as_ref()
                     .and_then(|r| r.compositor().profiler().latest());
@@ -5600,29 +6269,8 @@ impl RunnerState {
                 let profile: Option<&lumina::FrameProfile> = None;
                 dt.broadcast_frame_capture_with_profile(&capture, profile);
             }
-            dt.tick(tree, self.renderer.as_mut());
+            dt.tick(tree, session.renderer.as_mut());
         }
-    }
-
-    /// The earliest wall-clock instant a timing subsystem needs the loop to
-    /// wake at — cursor blink, tooltip delay, a widget timer, or a periodic
-    /// interval — regardless of input or animation. `None` when nothing is
-    /// scheduled.
-    fn next_external_deadline(&self, now: Instant) -> Option<Instant> {
-        #[cfg(feature = "profiler")]
-        let profiler_wake = self.profiler_panel.next_refresh_deadline();
-        #[cfg(not(feature = "profiler"))]
-        let profiler_wake = None;
-
-        let deadlines = [
-            self.cursor_blink_next_wake(now),
-            self.tooltip_next_wake(),
-            self.widget_timer_next_wake(now),
-            self.animated_texture_next_wake(now),
-            next_interval_wake(&self.intervals),
-            profiler_wake,
-        ];
-        earliest_wake(&deadlines)
     }
 }
 
@@ -7140,5 +7788,484 @@ mod tests {
                 "consumed Primary+A must not bubble from {focus_key}"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod multi_window_tests {
+    use super::*;
+    use crate::window_scope::{WindowAmbient, enter_ambient};
+
+    #[test]
+    fn window_id_primary_and_monotonic_allocation() {
+        assert!(WindowId::PRIMARY.is_primary());
+        assert_eq!(WindowId::PRIMARY.raw(), 0);
+        assert_eq!(WindowId::PRIMARY.to_string(), "primary");
+
+        let mgr = WindowManager::new();
+        let a = mgr.alloc_id();
+        let b = mgr.alloc_id();
+        assert!(!a.is_primary());
+        assert!(!b.is_primary());
+        assert_ne!(a, b);
+        assert!(a < b);
+        assert_eq!(a.to_string(), format!("window-{}", a.raw()));
+    }
+
+    #[test]
+    fn window_spec_configures_attributes_and_close_policy() {
+        let spec = WindowSpec::new("Live Inspector")
+            .size(420, 520)
+            .min_size(320, 360)
+            .max_size(900, 1200)
+            .position(748, 100)
+            .resizable(false)
+            .decorations(false)
+            .transparent(true)
+            .color_gamut(lumina::ColorGamut::DisplayP3)
+            .scroll(true);
+
+        assert_eq!(spec.title(), "Live Inspector");
+        assert_eq!(spec.configured_size(), (420, 520));
+        assert_eq!(spec.configured_position(), Some((748, 100)));
+        assert!(spec.transparent);
+        assert!(spec.renderer_config.transparent);
+        assert_eq!(
+            spec.renderer_config.color_gamut,
+            lumina::ColorGamut::DisplayP3
+        );
+        assert_eq!(spec.renderer_config.blend_space, lumina::BlendSpace::Linear);
+
+        let attrs = spec.to_window_attributes();
+        assert_eq!(attrs.title, "Live Inspector");
+        assert!(!attrs.resizable);
+        assert!(!attrs.decorations);
+        assert!(attrs.transparent);
+        assert!(attrs.min_inner_size.is_some());
+        assert!(attrs.max_inner_size.is_some());
+        assert!(attrs.position.is_some());
+
+        let builder = crate::app("Primary")
+            .size(640, 520)
+            .max_size(1400, 1000)
+            .position(80, 100)
+            .close_policy(ClosePolicy::ExitWhenAllClosed)
+            .with_window(spec, |_cx| View::new())
+            .build(|_cx| View::new());
+
+        assert_eq!(builder.close_policy, ClosePolicy::ExitWhenAllClosed);
+        assert_eq!(builder.position, Some((80, 100)));
+        assert_eq!(builder.max_width, Some(1400));
+        assert_eq!(builder.max_height, Some(1000));
+        assert_eq!(builder.initial_windows.len(), 1);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn window_spec_on_close_veto_works() {
+        let locked = Signal::new(true);
+        let lock_clone = locked.clone();
+        let mut spec = WindowSpec::new("Guarded").on_close(move || !lock_clone.get_untracked());
+
+        assert!(!close_allowed(&mut spec.close_fn));
+        locked.set(false);
+        assert!(close_allowed(&mut spec.close_fn));
+    }
+
+    #[test]
+    fn window_manager_tracks_open_windows_and_titles_reactively() {
+        let mgr = WindowManager::new();
+        let observed_count = Rc::new(Cell::new(0usize));
+        let observed_runs = Rc::new(Cell::new(0u32));
+
+        let _eff = Effect::new({
+            let mgr = mgr.clone();
+            let observed_count = Rc::clone(&observed_count);
+            let observed_runs = Rc::clone(&observed_runs);
+            move || {
+                let ids = mgr.open_window_ids();
+                for id in &ids {
+                    let _ = mgr.window_title(*id);
+                }
+                observed_count.set(ids.len());
+                observed_runs.set(observed_runs.get() + 1);
+            }
+        });
+        assert_eq!(observed_count.get(), 0);
+        assert_eq!(observed_runs.get(), 1);
+
+        mgr.mark_opened(WindowId::PRIMARY, "Workspace".to_string());
+        assert!(mgr.is_window_open(WindowId::PRIMARY));
+        assert_eq!(
+            mgr.window_title(WindowId::PRIMARY).as_deref(),
+            Some("Workspace")
+        );
+        assert_eq!(observed_count.get(), 1);
+
+        let sec_id = mgr.open_window(WindowSpec::new("Inspector"), |_cx| View::new());
+        // Command is queued for the runner; window is not open until materialized.
+        assert!(!mgr.is_window_open(sec_id));
+        let cmds = mgr.drain_commands();
+        assert_eq!(cmds.len(), 1);
+
+        mgr.mark_opened(sec_id, "Inspector".to_string());
+        assert!(mgr.is_window_open(sec_id));
+        assert_eq!(mgr.open_window_ids(), vec![WindowId::PRIMARY, sec_id]);
+        assert_eq!(observed_count.get(), 2);
+
+        let runs_before_retitle = observed_runs.get();
+        mgr.set_window_title(sec_id, "Inspector (Edited)");
+        assert_eq!(
+            mgr.window_title(sec_id).as_deref(),
+            Some("Inspector (Edited)")
+        );
+        assert!(observed_runs.get() > runs_before_retitle);
+
+        mgr.close_window(sec_id);
+        mgr.focus_window(WindowId::PRIMARY);
+        let follow_up = mgr.drain_commands();
+        assert_eq!(follow_up.len(), 3); // SetTitle, Close, Focus
+
+        mgr.mark_closed(sec_id);
+        assert!(!mgr.is_window_open(sec_id));
+        assert_eq!(mgr.open_window_ids(), vec![WindowId::PRIMARY]);
+        assert_eq!(mgr.window_title(sec_id), None);
+        assert_eq!(observed_count.get(), 1);
+    }
+
+    #[test]
+    fn per_window_viewport_width_class_and_safe_area_are_isolated() {
+        let amb_a = Rc::new(WindowAmbient::new());
+        let amb_b = Rc::new(WindowAmbient::new());
+
+        let runs_a = Rc::new(Cell::new(0u32));
+        let runs_b = Rc::new(Cell::new(0u32));
+        let class_a = Rc::new(Cell::new(crate::SizeClass::Regular));
+        let class_b = Rc::new(Cell::new(crate::SizeClass::Regular));
+
+        let _eff_a = {
+            let _g = enter_ambient(&amb_a);
+            let amb = Rc::clone(&amb_a);
+            let runs = Rc::clone(&runs_a);
+            let cls = Rc::clone(&class_a);
+            Effect::new(move || {
+                let _g = enter_ambient(&amb);
+                let _ = crate::viewport().get();
+                let _ = crate::safe_area_insets();
+                cls.set(crate::width_class());
+                runs.set(runs.get() + 1);
+            })
+        };
+
+        let _eff_b = {
+            let _g = enter_ambient(&amb_b);
+            let amb = Rc::clone(&amb_b);
+            let runs = Rc::clone(&runs_b);
+            let cls = Rc::clone(&class_b);
+            Effect::new(move || {
+                let _g = enter_ambient(&amb);
+                let _ = crate::viewport().get();
+                let _ = crate::safe_area_insets();
+                cls.set(crate::width_class());
+                runs.set(runs.get() + 1);
+            })
+        };
+
+        assert_eq!(runs_a.get(), 1);
+        assert_eq!(runs_b.get(), 1);
+
+        // Resize Window A to Expanded (1280x800): only Window A's Effect fires.
+        {
+            let _g = enter_ambient(&amb_a);
+            crate::viewport().set(crate::Viewport {
+                width: 1280.0,
+                height: 800.0,
+            });
+        }
+        assert_eq!(runs_a.get(), 2);
+        assert_eq!(
+            runs_b.get(),
+            1,
+            "resizing Window A must not rebuild Window B"
+        );
+        assert_eq!(class_a.get(), crate::SizeClass::Expanded);
+        assert_eq!(class_b.get(), crate::SizeClass::Regular);
+
+        // Resize Window B to Compact (420x520) and change its safe area: only B fires.
+        {
+            let _g = enter_ambient(&amb_b);
+            crate::viewport().set(crate::Viewport {
+                width: 420.0,
+                height: 520.0,
+            });
+            crate::set_safe_area_insets(lumina::api::SafeAreaInsets {
+                top: 24.0,
+                bottom: 0.0,
+                left: 0.0,
+                right: 0.0,
+            });
+        }
+        assert_eq!(
+            runs_a.get(),
+            2,
+            "resizing Window B must not rebuild Window A"
+        );
+        assert_eq!(runs_b.get(), 3);
+        assert_eq!(class_a.get(), crate::SizeClass::Expanded);
+        assert_eq!(class_b.get(), crate::SizeClass::Compact);
+    }
+
+    #[test]
+    fn shared_signal_notifies_both_windows_with_isolated_component_registries_and_clean_teardown() {
+        let amb_a = Rc::new(WindowAmbient::new());
+        let amb_b = Rc::new(WindowAmbient::new());
+
+        let wakes_a = Rc::new(Cell::new(0u32));
+        let wakes_b = Rc::new(Cell::new(0u32));
+        let runs_a = Rc::new(Cell::new(0u32));
+        let runs_b = Rc::new(Cell::new(0u32));
+        let shared = Signal::new(1i32);
+
+        // Install distinct redraw requesters per window.
+        {
+            let _g = enter_ambient(&amb_a);
+            let w = Rc::clone(&wakes_a);
+            crate::component::set_redraw_requester(Rc::new(move || w.set(w.get() + 1)));
+        }
+        {
+            let _g = enter_ambient(&amb_b);
+            let w = Rc::clone(&wakes_b);
+            crate::component::set_redraw_requester(Rc::new(move || w.set(w.get() + 1)));
+        }
+
+        // Both windows register a component with the SAME key ("counter-badge")
+        // reading the same shared Signal.
+        let mut tree_a = {
+            let _g = enter_ambient(&amb_a);
+            let view = crate::component("counter-badge", {
+                let shared = shared.clone();
+                let runs = Rc::clone(&runs_a);
+                move || {
+                    let val = shared.get();
+                    runs.set(runs.get() + 1);
+                    View::new().text(format!("A:{val}"))
+                }
+            });
+            let tree = ViewTree::new(view).expect("tree_a");
+            crate::sync_components(&tree);
+            tree
+        };
+        assert!(tree_a.id_for_key("counter-badge").is_some());
+        let mut tree_b = {
+            let _g = enter_ambient(&amb_b);
+            let view = crate::component("counter-badge", {
+                let shared = shared.clone();
+                let runs = Rc::clone(&runs_b);
+                move || {
+                    let val = shared.get();
+                    runs.set(runs.get() + 1);
+                    View::new().text(format!("B:{val}"))
+                }
+            });
+            let tree = ViewTree::new(view).expect("tree_b");
+            crate::sync_components(&tree);
+            tree
+        };
+
+        assert_eq!(runs_a.get(), 1);
+        assert_eq!(runs_b.get(), 1);
+
+        // Syncing Window A against an empty tree must NOT evict Window B's component!
+        {
+            let _g = enter_ambient(&amb_a);
+            let empty = ViewTree::new(View::new()).expect("empty");
+            crate::sync_components(&empty);
+            // Re-mount Window A's component so both stay live for the cross-window test.
+            let view = crate::component("counter-badge", {
+                let shared = shared.clone();
+                let runs = Rc::clone(&runs_a);
+                move || {
+                    let val = shared.get();
+                    runs.set(runs.get() + 1);
+                    View::new().text(format!("A:{val}"))
+                }
+            });
+            tree_a = ViewTree::new(view).expect("tree_a");
+            crate::sync_components(&tree_a);
+        }
+
+        // Writing the shared Signal from Window B wakes BOTH Window A and Window B
+        // and runs each component inside its own ambient!
+        let runs_a_before = runs_a.get();
+        let runs_b_before = runs_b.get();
+        {
+            let _g = enter_ambient(&amb_b);
+            shared.set(2);
+        }
+        assert_eq!(runs_a.get(), runs_a_before + 1);
+        assert_eq!(runs_b.get(), runs_b_before + 1);
+        assert_eq!(wakes_a.get(), 1, "Window A redraw requester must fire");
+        assert_eq!(wakes_b.get(), 1, "Window B redraw requester must fire");
+
+        // Partial updates patch cleanly into each window's own tree.
+        {
+            let _g = enter_ambient(&amb_a);
+            assert_eq!(crate::process_partial_updates(&mut tree_a, |_, _| {}), 1);
+        }
+        {
+            let _g = enter_ambient(&amb_b);
+            assert_eq!(crate::process_partial_updates(&mut tree_b, |_, _| {}), 1);
+        }
+
+        // Teardown Window B: its component Effect drops and stops firing on future writes.
+        amb_b.clear();
+        let runs_a_before = runs_a.get();
+        let runs_b_before = runs_b.get();
+        {
+            let _g = enter_ambient(&amb_a);
+            shared.set(3);
+        }
+        assert_eq!(runs_a.get(), runs_a_before + 1);
+        assert_eq!(
+            runs_b.get(),
+            runs_b_before,
+            "closed Window B component must not fire after teardown"
+        );
+        assert_eq!(wakes_b.get(), 1);
+    }
+
+    #[test]
+    fn scroll_registry_and_build_caches_are_isolated_per_window() {
+        let amb_a = Rc::new(WindowAmbient::new());
+        let amb_b = Rc::new(WindowAmbient::new());
+
+        let sig_a = {
+            let _g = enter_ambient(&amb_a);
+            register_root_scroller(true).expect("root scroller a")
+        };
+        let _sig_b = {
+            let _g = enter_ambient(&amb_b);
+            register_root_scroller(true).expect("root scroller b")
+        };
+
+        // Window A and Window B both use key "app-scroll-viewport" without colliding.
+        {
+            let _g = enter_ambient(&amb_a);
+            let mut s = sig_a.get_untracked();
+            s.set_vertical_bounds(1000.0, 400.0);
+            s.scroll_to(120.0, false);
+            sig_a.set(s);
+            assert_eq!(
+                crate::scroll_container_signal("app-scroll-viewport")
+                    .expect("a")
+                    .get_untracked()
+                    .offset(),
+                120.0
+            );
+            // Evicting scroll containers in Window A must not touch Window B.
+            crate::scroll_registry::sync_with_tree(|_| false);
+            assert!(crate::scroll_container_signal("app-scroll-viewport").is_none());
+        }
+        {
+            let _g = enter_ambient(&amb_b);
+            assert_eq!(
+                crate::scroll_container_signal("app-scroll-viewport")
+                    .expect("Window B scroll container must survive Window A sync")
+                    .get_untracked()
+                    .offset(),
+                0.0
+            );
+        }
+
+        // Uncontrolled widget cache in Window B survives GC sweeps (`reset_build_ids`) in Window A.
+        let b_cached = {
+            let _g = enter_ambient(&amb_b);
+            let s = crate::widgets::cached_uncontrolled_f32("split-0", 0.35);
+            s.set(0.65);
+            s
+        };
+        {
+            let _g = enter_ambient(&amb_a);
+            // Two full GC cycles in Window A would evict untouched entries if shared.
+            crate::reset_build_ids();
+            crate::reset_build_ids();
+        }
+        {
+            let _g = enter_ambient(&amb_b);
+            let again = crate::widgets::cached_uncontrolled_f32("split-0", 0.35);
+            assert!(
+                (again.get_untracked() - 0.65).abs() < 1e-6,
+                "Window B uncontrolled cache must not be evicted by Window A rebuilds"
+            );
+            assert_eq!(again.id(), b_cached.id());
+        }
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn overlays_remain_isolated_between_two_window_trees() {
+        struct FixedMeasurer;
+        impl lumina::layout::TextMeasurer for FixedMeasurer {
+            fn measure_text(
+                &mut self,
+                text: &str,
+                font_size: f32,
+                line_height: f32,
+                _max_width: Option<f32>,
+                _font_weight: Option<u16>,
+                _font_family: Option<&str>,
+            ) -> (f32, f32) {
+                (text.len() as f32 * font_size * 0.6, line_height)
+            }
+        }
+
+        let open_a = Signal::new(true);
+        let open_b = Signal::new(false);
+
+        let build_tree = |open: &Signal<bool>, title: &'static str| {
+            let root = crate::Modal::new(open)
+                .content(move || crate::label(title).build())
+                .trigger(
+                    View::new()
+                        .key("trigger")
+                        .style(lumina::Style::new().size(100.0, 40.0)),
+                )
+                .build();
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.set_overlay_resolver(Some(Box::new(StandardResolver::new())));
+            tree
+        };
+
+        let mut tree_a = build_tree(&open_a, "Modal A");
+        let mut tree_b = build_tree(&open_b, "Modal B");
+        let mut ctx_a = lumina::InteractionContext::new();
+        let mut ctx_b = lumina::InteractionContext::new();
+        let mut measurer = FixedMeasurer;
+
+        ctx_a
+            .layout_frame(&mut tree_a, 600.0, 400.0, 0.0, &mut measurer)
+            .expect("layout a");
+        ctx_b
+            .layout_frame(&mut tree_b, 400.0, 400.0, 0.0, &mut measurer)
+            .expect("layout b");
+
+        assert_eq!(
+            tree_a.overlays().count(),
+            1,
+            "Window A modal should be open"
+        );
+        assert_eq!(tree_b.overlays().count(), 0, "Window B must have no modal");
+
+        open_b.set(true);
+        ctx_b
+            .layout_frame(&mut tree_b, 400.0, 400.0, 0.0, &mut measurer)
+            .expect("layout b 2");
+        assert_eq!(tree_a.overlays().count(), 1);
+        assert_eq!(tree_b.overlays().count(), 1);
+
+        // Dismissing Window A's modal via back dispatch does not affect Window B.
+        assert!(crate::dispatch_back(&mut tree_a));
+        assert!(!open_a.get_untracked());
+        assert!(open_b.get_untracked());
     }
 }

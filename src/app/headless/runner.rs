@@ -19,9 +19,9 @@ use super::script::{ScriptAction, load_script_file};
 use super::{SnapConfig, SnapError};
 use crate::app::{
     AppBuilder, AppClock, AppContext, AppRunError, BackgroundSource, MainThreadSender,
-    SetupContext, ShortcutEntry, build_shortcut_registry, dispatch_app_key_core, drain_commands,
-    install_pending_view, register_root_scroller, resolve_clear_color, run_post_layout,
-    run_post_tick, step_fixed_tick,
+    SetupContext, ShortcutEntry, WindowId, WindowManager, build_shortcut_registry,
+    dispatch_app_key_core, drain_commands, install_pending_view, register_root_scroller,
+    resolve_clear_color, run_post_layout, run_post_tick, step_fixed_tick,
 };
 use crate::theme::ThemeContext;
 
@@ -205,6 +205,8 @@ impl HeadlessSession {
         let main_thread_sender = MainThreadSender::headless(main_tx);
         let virtual_elapsed = Rc::new(Cell::new(Duration::ZERO));
         let clock = AppClock::Virtual(virtual_elapsed.clone());
+        let window_manager = WindowManager::new();
+        window_manager.mark_opened(WindowId::PRIMARY, builder.title.clone());
 
         let build_fn = Rc::new(RefCell::new(build_fn));
         let pending_view: Rc<RefCell<Option<View>>> = Rc::new(RefCell::new(None));
@@ -229,6 +231,7 @@ impl HeadlessSession {
             let foreign_textures = foreign_textures.clone();
             let main_thread_sender = main_thread_sender.clone();
             let clock = clock.clone();
+            let window_manager = window_manager.clone();
             let drawn_menu_items = drawn_menu_items.clone();
             let drawn_menu_revision = drawn_menu_revision.clone();
             let menu_shortcuts = menu_shortcuts.clone();
@@ -242,6 +245,8 @@ impl HeadlessSession {
             );
             Effect::new(move || {
                 let cx = AppContext {
+                    window_id: WindowId::PRIMARY,
+                    window_manager: window_manager.clone(),
                     window: None,
                     clock: clock.clone(),
                     shortcut_registry: shortcut_registry.clone(),
@@ -288,6 +293,7 @@ impl HeadlessSession {
             let scroll_signal = scroll_signal.clone();
             let direction = builder.direction;
             let clock = clock.clone();
+            let window_manager = window_manager.clone();
             #[cfg(feature = "overlays")]
             let drawn_menu_items = drawn_menu_items.clone();
             #[cfg(feature = "overlays")]
@@ -296,6 +302,8 @@ impl HeadlessSession {
                 let _ = crate::preferences();
                 crate::reset_build_ids();
                 let cx = AppContext {
+                    window_id: WindowId::PRIMARY,
+                    window_manager: window_manager.clone(),
                     window: None,
                     clock: clock.clone(),
                     shortcut_registry: shortcut_registry.clone(),

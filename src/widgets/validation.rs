@@ -30,14 +30,6 @@ use lumina::{Color, Live, Role, Signal, Space, Style, View};
 use crate::theme::{StyledText, TextMetrics};
 use crate::widgets::collapsible::collapsible;
 
-thread_local! {
-    /// Remembers the last non-empty validation message per field key so a
-    /// clearing error/warning clips its text smoothly to `0px` instead of
-    /// shrinking an empty void.
-    static LAST_VALIDATION_MESSAGE: RefCell<HashMap<String, (String, bool)>> =
-        RefCell::new(HashMap::new());
-}
-
 /// Builds a height-animated validation message drawer beneath a form control.
 ///
 /// While `validation` carries an error or warning, the drawer springs open to
@@ -54,15 +46,17 @@ pub(crate) fn validation_message_drawer(
     let open = validation.message().is_some();
     let (display_text, is_error) = if let Some(msg) = validation.message() {
         let is_err = validation.is_error();
-        LAST_VALIDATION_MESSAGE.with(|cache| {
-            cache
+        crate::window_scope::with_ambient(|ambient| {
+            ambient
+                .last_validation_message
                 .borrow_mut()
                 .insert(key.to_string(), (msg.to_string(), is_err));
         });
         (msg.to_string(), is_err)
     } else {
-        LAST_VALIDATION_MESSAGE.with(|cache| {
-            cache
+        crate::window_scope::with_ambient(|ambient| {
+            ambient
+                .last_validation_message
                 .borrow()
                 .get(key)
                 .cloned()

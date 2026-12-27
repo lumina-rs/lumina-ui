@@ -410,6 +410,10 @@ name = "transparent_hud_demo"
 required-features = ["app-runner", "default-fonts"]
 
 [[example]]
+name = "multi_window_demo"
+required-features = ["app-runner", "default-fonts"]
+
+[[example]]
 name = "code_editor_demo"
 required-features = ["app-runner", "default-fonts"]
 

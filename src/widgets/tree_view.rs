@@ -44,8 +44,7 @@
 //! .build();
 //! ```
 
-use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -169,16 +168,6 @@ impl TreeThemeColors {
             focus_offset: focus.offset,
         }
     }
-}
-
-thread_local! {
-    /// Previously expanded node IDs per tree scope, so a branch transitioning
-    /// from expanded -> collapsed keeps its children mounted on the collapse
-    /// frame (driving the drawer height spring from natural height to 0). On
-    /// subsequent rebuilds during the close animation, `is_size_animating_key`
-    /// keeps the closing subtree mounted until the spring settles at 0px.
-    static LAST_EXPANDED: RefCell<HashMap<String, HashSet<u64>>> =
-        RefCell::new(HashMap::new());
 }
 
 // =============================================================================
@@ -599,9 +588,14 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             (None, Some(sig)) => format!("tree-{:?}-", sig.id()),
             (None, None) => "tree-".to_string(),
         };
-        let prev_expanded = LAST_EXPANDED
-            .with(|cell| cell.borrow().get(&key_prefix).cloned())
-            .unwrap_or_default();
+        let prev_expanded = crate::window_scope::with_ambient(|ambient| {
+            ambient
+                .tree_last_expanded
+                .borrow()
+                .get(&key_prefix)
+                .cloned()
+        })
+        .unwrap_or_default();
         let mut rendered_expanded = HashSet::new();
 
         let expanded_signal = self.expanded_signal;
@@ -642,8 +636,11 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             &self.pool,
         );
 
-        LAST_EXPANDED.with(|cell| {
-            cell.borrow_mut().insert(key_prefix, rendered_expanded);
+        crate::window_scope::with_ambient(|ambient| {
+            ambient
+                .tree_last_expanded
+                .borrow_mut()
+                .insert(key_prefix, rendered_expanded);
         });
 
         let mut container_style = Style::new()

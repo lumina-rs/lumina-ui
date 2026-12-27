@@ -4,7 +4,7 @@
 use lumina::text::{
     TextEditAction, line_end, line_start, next_grapheme, next_word, prev_grapheme, prev_word,
 };
-use lumina::{Color, EventResult, ImeEvent, Key, Modifiers, Radius, Signal, Style};
+use lumina::{Color, EventResult, ImeEvent, Key, Modifiers, Radius, Style};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::theme::{Gloss, TextFieldVariant};
@@ -15,21 +15,11 @@ use crate::widgets::validation::ValidationResult;
 // Scoped caret blink tick
 // =============================================================================
 
-thread_local! {
-    /// Caret-blink tick bumped by the runner when a focused text widget crosses
-    /// a blink phase boundary.
-    ///
-    /// Scoped caret `component(...)` subtrees inside focused text widgets
-    /// subscribe to this signal instead of the app's root build Effect, so
-    /// blinking patches only the focused text leaf without rebuilding the root.
-    static CARET_BLINK_TICK: Signal<u32> = Signal::new(0);
-}
-
 /// Subscribes the current reactive scope (a focused text widget's caret
 /// component) to caret blink phase updates.
 pub(crate) fn track_caret_blink() {
-    CARET_BLINK_TICK.with(|sig| {
-        let _ = sig.get();
+    crate::window_scope::with_ambient(|ambient| {
+        let _ = ambient.caret_blink_tick.get();
     });
 }
 
@@ -37,8 +27,8 @@ pub(crate) fn track_caret_blink() {
 /// caret component.
 #[cfg(any(feature = "app-runner", test))]
 pub(crate) fn advance_caret_blink() {
-    CARET_BLINK_TICK.with(|sig| {
-        sig.update(|t| *t = t.wrapping_add(1));
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.caret_blink_tick.update(|t| *t = t.wrapping_add(1));
     });
 }
 

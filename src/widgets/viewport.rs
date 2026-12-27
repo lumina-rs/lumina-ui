@@ -37,7 +37,7 @@
 //!     .build();
 //! ```
 
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -224,21 +224,26 @@ struct ViewportRegistration {
     bounds: Rc<Cell<Rect>>,
 }
 
-thread_local! {
-    /// Active interactive viewports registered during the latest build, keyed
-    /// by view key.
-    static VIEWPORT_REGISTRY: RefCell<HashMap<String, ViewportRegistration>> =
-        RefCell::new(HashMap::new());
+#[derive(Default)]
+pub(crate) struct ViewportRegistryState {
+    registry: HashMap<String, ViewportRegistration>,
+    last_sizes: HashMap<String, ViewportResizeEvent>,
+}
 
-    /// Last reported resize per active viewport key so unrelated rebuilds never
-    /// emit spurious `ViewportEvent::Resize` notifications.
-    static VIEWPORT_LAST_SIZES: RefCell<HashMap<String, ViewportResizeEvent>> =
-        RefCell::new(HashMap::new());
+impl ViewportRegistryState {
+    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+    pub(crate) fn clear(&mut self) {
+        self.registry.clear();
+        self.last_sizes.clear();
+    }
 }
 
 fn register_viewport(key: String, handler: ViewportInputHandler, bounds: Rc<Cell<Rect>>) {
-    VIEWPORT_REGISTRY.with(|cell| {
-        cell.borrow_mut()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .viewport_registry
+            .borrow_mut()
+            .registry
             .insert(key, ViewportRegistration { handler, bounds });
     });
 }
@@ -249,8 +254,11 @@ fn register_viewport(key: String, handler: ViewportInputHandler, bounds: Rc<Cell
 /// tests never leak viewport registrations across runs.
 #[cfg(any(feature = "test-harness", test))]
 pub(crate) fn clear_viewport_registry() {
-    VIEWPORT_REGISTRY.with(|cell| cell.borrow_mut().clear());
-    VIEWPORT_LAST_SIZES.with(|cell| cell.borrow_mut().clear());
+    crate::window_scope::with_ambient(|ambient| {
+        let mut state = ambient.viewport_registry.borrow_mut();
+        state.registry.clear();
+        state.last_sizes.clear();
+    });
 }
 
 /// Updates cached on-screen bounds for every mounted interactive viewport and
@@ -276,8 +284,11 @@ pub fn sync_viewports(tree: &ViewTree, scale_factor: f32) -> bool {
     // may write a signal that triggers a synchronous rebuild and re-registers
     // into `VIEWPORT_REGISTRY`.
     let entries: Vec<(String, ViewportInputHandler, Rc<Cell<Rect>>)> =
-        VIEWPORT_REGISTRY.with(|cell| {
-            cell.borrow()
+        crate::window_scope::with_ambient(|ambient| {
+            ambient
+                .viewport_registry
+                .borrow()
+                .registry
                 .iter()
                 .map(|(k, reg)| (k.clone(), Rc::clone(&reg.handler), Rc::clone(&reg.bounds)))
                 .collect()
@@ -322,8 +333,9 @@ pub fn sync_viewports(tree: &ViewTree, scale_factor: f32) -> bool {
             scale_factor: valid_scale,
         };
 
-        let changed = VIEWPORT_LAST_SIZES.with(|cell| {
-            let mut last_sizes = cell.borrow_mut();
+        let changed = crate::window_scope::with_ambient(|ambient| {
+            let mut state = ambient.viewport_registry.borrow_mut();
+            let last_sizes = &mut state.last_sizes;
             let should_emit = match last_sizes.get(&key) {
                 None => true,
                 Some(prev) => {
@@ -356,16 +368,11 @@ pub fn sync_viewports(tree: &ViewTree, scale_factor: f32) -> bool {
 
     if !missing_keys.is_empty() {
         tracing::trace!(count = missing_keys.len(), "pruned unmounted viewports");
-        VIEWPORT_REGISTRY.with(|cell| {
-            let mut map = cell.borrow_mut();
+        crate::window_scope::with_ambient(|ambient| {
+            let mut state = ambient.viewport_registry.borrow_mut();
             for key in &missing_keys {
-                map.remove(key);
-            }
-        });
-        VIEWPORT_LAST_SIZES.with(|cell| {
-            let mut map = cell.borrow_mut();
-            for key in &missing_keys {
-                map.remove(key);
+                state.registry.remove(key);
+                state.last_sizes.remove(key);
             }
         });
     }
@@ -496,8 +503,8 @@ impl ViewportConfig {
                 // Seed bounds from any previous layout pass if already known so
                 // scroll/magnify arriving before the next layout still have
                 // valid local coordinates.
-                VIEWPORT_REGISTRY.with(|cell| {
-                    if let Some(prev) = cell.borrow().get(&key) {
+                crate::window_scope::with_ambient(|ambient| {
+                    if let Some(prev) = ambient.viewport_registry.borrow().registry.get(&key) {
                         bounds.set(prev.bounds.get());
                     }
                 });
@@ -733,6 +740,7 @@ impl From<ForeignViewport> for View {
 mod tests {
     use super::*;
     use lumina::{InteractionContext, Key};
+    use std::cell::RefCell;
 
     #[test]
     fn viewport_scroll_and_magnify_translate_to_local_coords() {
@@ -844,7 +852,10 @@ mod tests {
         // Unmounting prunes registry entries cleanly.
         let empty = ViewTree::new(View::new()).expect("empty");
         assert!(!sync_viewports(&empty, 1.0));
-        VIEWPORT_REGISTRY.with(|c| assert!(c.borrow().is_empty()));
-        VIEWPORT_LAST_SIZES.with(|c| assert!(c.borrow().is_empty()));
+        crate::window_scope::with_ambient(|a| {
+            let state = a.viewport_registry.borrow();
+            assert!(state.registry.is_empty());
+            assert!(state.last_sizes.is_empty());
+        });
     }
 }

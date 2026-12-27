@@ -41,34 +41,23 @@ use crate::widgets::icon::{IconSource, icon};
 use crate::overlay::{Alignment, Dropdown};
 
 #[cfg(feature = "overlays")]
-
-thread_local! {
-
-    /// Per-frame cache of submenu state, keyed by `(menu_id, item_index)`.
-    ///
-    /// Overlay content closures rebuild every frame, creating fresh
-    /// `SubmenuState` signals each time. Without caching, hover/visibility
-    /// signals reset to `false` on the next frame and submenus never open.
-    ///
-    /// The cache preserves `SubmenuState` across rebuilds so the same
-    /// signals are reused. Entries are evicted when not looked up for one
-    /// full frame (see [`gc_menu_caches`]).
-    static SUBMENU_CACHE: RefCell<HashMap<(String, usize), Cached<SubmenuState>>> =
-        RefCell::new(HashMap::new());
-
-    /// Root-menu highlight signals by stable menu id, so a menu whose host
-    /// is rebuilt every resolve (a select inside a modal) keeps the row the
-    /// pointer is on instead of starting from `None` each frame.
-    static HIGHLIGHT_CACHE: RefCell<HashMap<String, Cached<Signal<Option<usize>>>>> =
-        RefCell::new(HashMap::new());
-
-    /// Whether the menu with this stable id is open, for a trigger that owns
-    /// its menu rather than taking a signal from its caller.
-    static OPEN_CACHE: RefCell<HashMap<String, Cached<Signal<bool>>>> =
-        RefCell::new(HashMap::new());
+#[derive(Default)]
+pub(crate) struct MenuCaches {
+    submenu: HashMap<(String, usize), Cached<SubmenuState>>,
+    highlight: HashMap<String, Cached<Signal<Option<usize>>>>,
+    open: HashMap<String, Cached<Signal<bool>>>,
 }
 
-use std::cell::RefCell;
+#[cfg(feature = "overlays")]
+impl MenuCaches {
+    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+    pub(crate) fn clear(&mut self) {
+        self.submenu.clear();
+        self.highlight.clear();
+        self.open.clear();
+    }
+}
+
 use std::collections::HashMap;
 
 /// A cached value with the flag that keeps it alive.
@@ -106,10 +95,12 @@ fn gc<K, T>(cache: &mut HashMap<K, Cached<T>>) {
 /// The highlight signal for the menu with this stable id, created on first
 /// use and kept while some build touches it each frame.
 pub(crate) fn cached_highlight(menu_id: &str) -> Signal<Option<usize>> {
-    HIGHLIGHT_CACHE.with(|cache| {
-        cached(&mut cache.borrow_mut(), menu_id.to_owned(), || {
-            Signal::new(None)
-        })
+    crate::window_scope::with_ambient(|ambient| {
+        cached(
+            &mut ambient.menu_caches.borrow_mut().highlight,
+            menu_id.to_owned(),
+            || Signal::new(None),
+        )
     })
 }
 
@@ -120,10 +111,12 @@ pub(crate) fn cached_highlight(menu_id: &str) -> Signal<Option<usize>> {
 /// build that made it: a fresh `Signal::new(false)` each build would shut the
 /// menu the moment anything rebuilt the tree under it.
 pub(crate) fn cached_open(menu_id: &str) -> Signal<bool> {
-    OPEN_CACHE.with(|cache| {
-        cached(&mut cache.borrow_mut(), menu_id.to_owned(), || {
-            Signal::new(false)
-        })
+    crate::window_scope::with_ambient(|ambient| {
+        cached(
+            &mut ambient.menu_caches.borrow_mut().open,
+            menu_id.to_owned(),
+            || Signal::new(false),
+        )
     })
 }
 
@@ -135,17 +128,20 @@ pub(crate) fn cached_open(menu_id: &str) -> Signal<bool> {
 /// entry only one phase touches must survive the others, so the overlay
 /// resolver's per-content counter reset never collects.
 pub(crate) fn gc_menu_caches() {
-    SUBMENU_CACHE.with(|cache| gc(&mut cache.borrow_mut()));
-    HIGHLIGHT_CACHE.with(|cache| gc(&mut cache.borrow_mut()));
-    OPEN_CACHE.with(|cache| gc(&mut cache.borrow_mut()));
+    crate::window_scope::with_ambient(|ambient| {
+        let mut caches = ambient.menu_caches.borrow_mut();
+        gc(&mut caches.submenu);
+        gc(&mut caches.highlight);
+        gc(&mut caches.open);
+    });
 }
 
 /// Returns a cached `SubmenuState` for the given menu + item index,
 /// creating a new one if no entry exists.
 fn cached_submenu_state(menu_id: &str, item_index: usize) -> SubmenuState {
-    SUBMENU_CACHE.with(|cache| {
+    crate::window_scope::with_ambient(|ambient| {
         cached(
-            &mut cache.borrow_mut(),
+            &mut ambient.menu_caches.borrow_mut().submenu,
             (menu_id.to_owned(), item_index),
             || SubmenuState {
                 key: format!("{menu_id}__submenu_{item_index}"),
@@ -3620,7 +3616,7 @@ mod tests {
         ])
         .build();
         // Clean up ambient state
-        crate::AMBIENT_TIMER.with(|cell| *cell.borrow_mut() = None);
+        crate::window_scope::with_ambient(|a| *a.timer.borrow_mut() = None);
     }
 
     #[test]
@@ -3632,7 +3628,7 @@ mod tests {
         let timer2 = ctx2.timer_handle();
         let _view = menu(vec![menu_item("Test").into()]).timer(timer2).build();
         // Clean up
-        crate::AMBIENT_TIMER.with(|cell| *cell.borrow_mut() = None);
+        crate::window_scope::with_ambient(|a| *a.timer.borrow_mut() = None);
     }
 
     #[cfg(feature = "overlays")]

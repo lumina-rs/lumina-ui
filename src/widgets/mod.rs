@@ -82,7 +82,6 @@
 // are globally unique by contract, so the innermost key is sufficient scope.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use lumina::Signal;
@@ -107,16 +106,20 @@ pub(crate) enum KeySpace {
 
 const KEY_SPACES: usize = 5;
 
-thread_local! {
-    /// Counters for keys generated at the root (outside any scope).
-    static ROOT_COUNTERS: RefCell<[u64; KEY_SPACES]> = const { RefCell::new([0; KEY_SPACES]) };
+#[derive(Default)]
+pub(crate) struct WidgetKeyState {
+    root_counters: [u64; KEY_SPACES],
+    root_claimed: HashSet<String>,
+    scopes: Vec<KeyScope>,
+}
 
-    /// Named keys already claimed in the current root build cycle.
-    static ROOT_CLAIMED: RefCell<HashSet<String>> = RefCell::new(HashSet::new());
-
-    /// Active scope stack. Each entry owns its own counters and claimed-key
-    /// set so nested scopes don't leak counts into their parent.
-    static SCOPES: RefCell<Vec<KeyScope>> = const { RefCell::new(Vec::new()) };
+impl WidgetKeyState {
+    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+    pub(crate) fn clear(&mut self) {
+        self.root_counters = [0; KEY_SPACES];
+        self.root_claimed.clear();
+        self.scopes.clear();
+    }
 }
 
 struct KeyScope {
@@ -132,20 +135,15 @@ struct KeyScope {
 /// (`slider-0`, `dropdown-0`).
 pub(crate) fn generate_scoped_key(space: KeySpace, prefix: &str) -> String {
     let space = space as usize;
-    SCOPES.with(|scopes| {
-        let mut scopes = scopes.borrow_mut();
-        if let Some(scope) = scopes.last_mut() {
+    crate::window_scope::with_ambient(|ambient| {
+        let mut keys = ambient.widget_keys.borrow_mut();
+        if let Some(scope) = keys.scopes.last_mut() {
             let id = scope.counters[space];
             scope.counters[space] += 1;
             format!("{}::{prefix}-{id}", scope.key)
         } else {
-            drop(scopes);
-            let id = ROOT_COUNTERS.with(|c| {
-                let mut counters = c.borrow_mut();
-                let v = counters[space];
-                counters[space] = v + 1;
-                v
-            });
+            let id = keys.root_counters[space];
+            keys.root_counters[space] = id + 1;
             format!("{prefix}-{id}")
         }
     })
@@ -162,7 +160,9 @@ pub(crate) fn generate_widget_key(prefix: &str) -> String {
 /// Resets the root counter of one key family for a new build cycle.
 #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
 pub(crate) fn reset_scoped_keys(space: KeySpace) {
-    ROOT_COUNTERS.with(|c| c.borrow_mut()[space as usize] = 0);
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.widget_keys.borrow_mut().root_counters[space as usize] = 0;
+    });
 }
 
 /// Claims a unique key in the current scope based on `base`.
@@ -193,21 +193,27 @@ pub(crate) fn claim_scoped_key(base: &str, hint: Option<&str>) -> String {
         }
     };
 
-    SCOPES.with(|scopes| {
-        let mut scopes = scopes.borrow_mut();
-        if let Some(scope) = scopes.last_mut() {
+    crate::window_scope::with_ambient(|ambient| {
+        let mut keys = ambient.widget_keys.borrow_mut();
+        if let Some(scope) = keys.scopes.last_mut() {
             let candidate = format!("{}::{base}", scope.key);
             claim_in(&mut scope.claimed, candidate)
         } else {
-            drop(scopes);
-            ROOT_CLAIMED.with(|root| claim_in(&mut root.borrow_mut(), base.to_string()))
+            claim_in(&mut keys.root_claimed, base.to_string())
         }
     })
 }
 
 /// Returns the active component/overlay scope key, if inside one.
 pub(crate) fn current_scope_key() -> Option<String> {
-    SCOPES.with(|scopes| scopes.borrow().last().map(|s| s.key.as_ref().to_owned()))
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .widget_keys
+            .borrow()
+            .scopes
+            .last()
+            .map(|s| s.key.as_ref().to_owned())
+    })
 }
 
 /// Resets every root counter for a new full build cycle.
@@ -218,9 +224,12 @@ pub(crate) fn current_scope_key() -> Option<String> {
 /// clearing here provides a hard reset in case a prior build panicked
 /// before guards dropped.
 pub(crate) fn reset_widget_keys() {
-    ROOT_COUNTERS.with(|c| *c.borrow_mut() = [0; KEY_SPACES]);
-    ROOT_CLAIMED.with(|c| c.borrow_mut().clear());
-    SCOPES.with(|s| s.borrow_mut().clear());
+    crate::window_scope::with_ambient(|ambient| {
+        let mut keys = ambient.widget_keys.borrow_mut();
+        keys.root_counters = [0; KEY_SPACES];
+        keys.root_claimed.clear();
+        keys.scopes.clear();
+    });
 }
 
 /// Enters a key scope for a component build or an overlay's content build.
@@ -234,8 +243,8 @@ pub(crate) fn reset_widget_keys() {
 /// pops the scope, preventing the stack from leaking entries into
 /// subsequent builds.
 pub(crate) fn enter_component_scope(scope_key: Cow<'static, str>) -> KeyScopeGuard {
-    SCOPES.with(|scopes| {
-        scopes.borrow_mut().push(KeyScope {
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.widget_keys.borrow_mut().scopes.push(KeyScope {
             key: scope_key,
             counters: [0; KEY_SPACES],
             claimed: HashSet::new(),
@@ -255,8 +264,8 @@ pub(crate) struct KeyScopeGuard {
 
 impl Drop for KeyScopeGuard {
     fn drop(&mut self) {
-        SCOPES.with(|scopes| {
-            scopes.borrow_mut().pop();
+        crate::window_scope::with_ambient(|ambient| {
+            ambient.widget_keys.borrow_mut().scopes.pop();
         });
     }
 }
@@ -286,13 +295,20 @@ struct CachedVirtualList {
     touched: bool,
 }
 
-thread_local! {
-    static UNCONTROLLED_F32: RefCell<HashMap<String, CachedSignal<f32>>> =
-        RefCell::new(HashMap::new());
-    static UNCONTROLLED_BOOL: RefCell<HashMap<String, CachedSignal<bool>>> =
-        RefCell::new(HashMap::new());
-    static UNCONTROLLED_VIRTUAL_LIST: RefCell<HashMap<String, CachedVirtualList>> =
-        RefCell::new(HashMap::new());
+#[derive(Default)]
+pub(crate) struct UncontrolledCaches {
+    f32_signals: HashMap<String, CachedSignal<f32>>,
+    bool_signals: HashMap<String, CachedSignal<bool>>,
+    virtual_lists: HashMap<String, CachedVirtualList>,
+}
+
+impl UncontrolledCaches {
+    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
+    pub(crate) fn clear(&mut self) {
+        self.f32_signals.clear();
+        self.bool_signals.clear();
+        self.virtual_lists.clear();
+    }
 }
 
 fn cached_signal<T: Clone + 'static>(
@@ -325,14 +341,26 @@ fn gc_signal_map<T>(map: &mut HashMap<String, CachedSignal<T>>) {
 /// Returns a persistent uncontrolled `Signal<f32>` for `key`, initializing it
 /// to `initial` on first build and reusing the same signal across rebuilds.
 pub(crate) fn cached_uncontrolled_f32(key: &str, initial: f32) -> Signal<f32> {
-    UNCONTROLLED_F32.with(|cache| cached_signal(&mut cache.borrow_mut(), key, initial))
+    crate::window_scope::with_ambient(|ambient| {
+        cached_signal(
+            &mut ambient.uncontrolled_caches.borrow_mut().f32_signals,
+            key,
+            initial,
+        )
+    })
 }
 
 /// Returns a persistent uncontrolled `Signal<bool>` for `key`, initializing it
 /// to `initial` on first build and reusing the same signal across rebuilds.
 #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
 pub(crate) fn cached_uncontrolled_bool(key: &str, initial: bool) -> Signal<bool> {
-    UNCONTROLLED_BOOL.with(|cache| cached_signal(&mut cache.borrow_mut(), key, initial))
+    crate::window_scope::with_ambient(|ambient| {
+        cached_signal(
+            &mut ambient.uncontrolled_caches.borrow_mut().bool_signals,
+            key,
+            initial,
+        )
+    })
 }
 
 /// Returns a persistent uncontrolled `VirtualListState` for `key`,
@@ -342,14 +370,14 @@ pub(crate) fn cached_uncontrolled_virtual_list(
     key: &str,
     init: impl FnOnce() -> virtual_list::VirtualListState,
 ) -> virtual_list::VirtualListState {
-    UNCONTROLLED_VIRTUAL_LIST.with(|cache| {
-        let mut map = cache.borrow_mut();
-        if let Some(entry) = map.get_mut(key) {
+    crate::window_scope::with_ambient(|ambient| {
+        let mut caches = ambient.uncontrolled_caches.borrow_mut();
+        if let Some(entry) = caches.virtual_lists.get_mut(key) {
             entry.touched = true;
             return entry.state.clone();
         }
         let state = init();
-        map.insert(
+        caches.virtual_lists.insert(
             key.to_owned(),
             CachedVirtualList {
                 state: state.clone(),
@@ -363,12 +391,12 @@ pub(crate) fn cached_uncontrolled_virtual_list(
 /// Evicts uncontrolled widget signals no build touched since the last frame and
 /// resets touch flags for the next frame. Called from [`crate::reset_build_ids`].
 pub(crate) fn gc_uncontrolled_caches() {
-    UNCONTROLLED_F32.with(|cache| gc_signal_map(&mut cache.borrow_mut()));
-    UNCONTROLLED_BOOL.with(|cache| gc_signal_map(&mut cache.borrow_mut()));
-    UNCONTROLLED_VIRTUAL_LIST.with(|cache| {
-        let mut map = cache.borrow_mut();
-        map.retain(|_, entry| entry.touched);
-        for entry in map.values_mut() {
+    crate::window_scope::with_ambient(|ambient| {
+        let mut caches = ambient.uncontrolled_caches.borrow_mut();
+        gc_signal_map(&mut caches.f32_signals);
+        gc_signal_map(&mut caches.bool_signals);
+        caches.virtual_lists.retain(|_, entry| entry.touched);
+        for entry in caches.virtual_lists.values_mut() {
             entry.touched = false;
         }
     });
@@ -516,8 +544,8 @@ mod widget_key_scope_tests {
     fn reset_clears_root_and_scopes() {
         reset();
         // Leak a scope on purpose (no guard drop).
-        SCOPES.with(|s| {
-            s.borrow_mut().push(KeyScope {
+        crate::window_scope::with_ambient(|ambient| {
+            ambient.widget_keys.borrow_mut().scopes.push(KeyScope {
                 key: Cow::Borrowed("leaked"),
                 counters: [5; KEY_SPACES],
                 claimed: HashSet::new(),
@@ -582,7 +610,7 @@ pub(crate) mod selectable_text;
 mod shortcut_label;
 mod skeleton;
 mod slider;
-mod split_view;
+pub(crate) mod split_view;
 mod status_bar;
 mod table;
 mod tabs;
@@ -601,7 +629,7 @@ pub(crate) mod touch_selection;
 mod tree_view;
 pub mod validation;
 pub(crate) mod viewport;
-mod virtual_list;
+pub(crate) mod virtual_list;
 mod xy_pad;
 
 pub use crate::theme::{ControlSize, ControlSizeMetrics, current_control_size, with_control_size};

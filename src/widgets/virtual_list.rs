@@ -439,20 +439,17 @@ impl MeasuredStore {
 }
 
 #[derive(Clone)]
-struct MeasuredListEntry {
+pub(crate) struct MeasuredListEntry {
     measured: Weak<RefCell<MeasuredStore>>,
     scroll: Signal<ScrollState>,
     measure_rev: Signal<u64>,
 }
 
-thread_local! {
-    static MEASURED_LISTS: RefCell<HashMap<String, MeasuredListEntry>> =
-        RefCell::new(HashMap::new());
-}
+pub(crate) type MeasuredListMap = HashMap<String, MeasuredListEntry>;
 
 fn register_measured_list(viewport_key: String, state: &VirtualListState) {
-    MEASURED_LISTS.with(|cell| {
-        cell.borrow_mut().insert(
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.measured_lists.borrow_mut().insert(
             viewport_key,
             MeasuredListEntry {
                 measured: Rc::downgrade(&state.measured),
@@ -464,8 +461,8 @@ fn register_measured_list(viewport_key: String, state: &VirtualListState) {
 }
 
 fn unregister_measured_list(viewport_key: &str) {
-    MEASURED_LISTS.with(|cell| {
-        cell.borrow_mut().remove(viewport_key);
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.measured_lists.borrow_mut().remove(viewport_key);
     });
 }
 
@@ -523,8 +520,8 @@ pub(crate) fn apply_measured_row_heights(tree: &ViewTree) -> (bool, Vec<String>)
         Rc<RefCell<MeasuredStore>>,
         Signal<ScrollState>,
         Signal<u64>,
-    )> = MEASURED_LISTS.with(|cell| {
-        let mut map = cell.borrow_mut();
+    )> = crate::window_scope::with_ambient(|ambient| {
+        let mut map = ambient.measured_lists.borrow_mut();
         map.retain(|_, entry| entry.measured.strong_count() > 0);
         map.iter()
             .filter_map(|(key, entry)| {

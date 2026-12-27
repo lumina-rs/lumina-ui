@@ -156,7 +156,7 @@ struct QueuedToast {
     duration: Duration,
 }
 
-struct ToastHostState {
+pub(crate) struct ToastHostState {
     /// The visible toasts, in show order (oldest first). A `Signal` so a
     /// change schedules the app's normal reactive rebuild.
     active: Signal<Vec<ActiveToast>>,
@@ -525,12 +525,6 @@ impl ToastHost {
 // Keyboard focus
 // =============================================================================
 
-thread_local! {
-    /// The host whose stack was last built: the one on screen.
-    static SHOWN: RefCell<std::rc::Weak<RefCell<ToastHostState>>> =
-        const { RefCell::new(std::rc::Weak::new()) };
-}
-
 /// Whether `key` is one a hosted card gives a button of its own.
 fn is_toast_stop(key: &str) -> bool {
     key.strip_prefix("toast-")
@@ -551,7 +545,9 @@ pub(crate) fn handle_focus_shortcut(
     alt: bool,
     cmd: bool,
 ) -> bool {
-    let Some(inner) = SHOWN.with(|shown| shown.borrow().upgrade()) else {
+    let Some(inner) =
+        crate::window_scope::with_ambient(|ambient| ambient.shown_toast_host.borrow().upgrade())
+    else {
         return false;
     };
     let host = ToastHost { inner };
@@ -585,7 +581,9 @@ pub(crate) fn build_stack(host: &ToastHost) -> lumina::View {
     // Read so that asking for focus schedules this build, which hands the
     // host the interaction state once the stack is laid out.
     host.inner.borrow().focus_toggle.get();
-    SHOWN.with(|shown| *shown.borrow_mut() = Rc::downgrade(&host.inner));
+    crate::window_scope::with_ambient(|ambient| {
+        *ambient.shown_toast_host.borrow_mut() = Rc::downgrade(&host.inner);
+    });
     crate::register_post_build({
         let host = host.clone();
         move |ctx| host.settle(ctx)

@@ -9,7 +9,7 @@
 //! *class*, not the raw width, so a resize drag only re-runs them when it
 //! actually crosses a breakpoint.
 
-use std::cell::{Cell, OnceCell};
+use std::cell::Cell;
 
 use lumina::{Computed, View};
 
@@ -70,9 +70,6 @@ thread_local! {
             expanded: 1024.0,
         })
     };
-    /// Lazily-created derived signal over the ambient viewport — same
-    /// once-per-thread pattern as `AMBIENT_VIEWPORT` in `lib.rs`.
-    static AMBIENT_WIDTH_CLASS: OnceCell<Computed<SizeClass>> = const { OnceCell::new() };
 }
 
 /// Returns the current horizontal size class of the viewport.
@@ -102,15 +99,17 @@ thread_local! {
 /// }
 /// ```
 pub fn width_class() -> SizeClass {
-    AMBIENT_WIDTH_CLASS.with(|cell| {
-        cell.get_or_init(|| {
-            let vp = crate::viewport();
-            Computed::new(move || {
-                let breakpoints = AMBIENT_BREAKPOINTS.with(Cell::get);
-                breakpoints.classify(vp.get().width)
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .width_class
+            .get_or_init(|| {
+                let vp = ambient.viewport.clone();
+                Computed::new(move || {
+                    let breakpoints = AMBIENT_BREAKPOINTS.with(Cell::get);
+                    breakpoints.classify(vp.get().width)
+                })
             })
-        })
-        .get()
+            .get()
     })
 }
 

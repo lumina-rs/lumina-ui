@@ -397,6 +397,8 @@ cargo run --example starter
 
 For floating transparent or borderless launcher-style HUD windows, chain `.transparent(true)`, `.decorations(false)`, and `.window_attributes(...)` on `lumina_ui::app(...)` alongside desktop `lumina_ui::drag_window()` and `lumina_ui::set_window_decorations(bool)` (see `cargo run --example transparent_hud_demo`).
 
+For multi-window desktop applications with shared reactive state and isolated per-window viewports, overlays, and scroll containers, chain `.with_window(WindowSpec::new(...), build)` and `.close_policy(ClosePolicy::...)` on `lumina_ui::app(...)` or open/focus/close windows dynamically via `cx.open_window(...)` / `cx.focus_window(...)` / `cx.close_window(...)` (see `cargo ex multi_window_demo`).
+
 ## Why Not Just Use Native Platform Toolkits?
 
 Platform-native toolkits (SwiftUI, WinUI, GTK) are strong choices when targeting a single OS. Lumina UI makes a different trade-off:

@@ -24,7 +24,6 @@
 //! overlay tree drives its own containers by calling the two `drive_*`
 //! functions with that tree.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 use lumina::{NodeTransform, Signal, ViewTree};
@@ -149,19 +148,17 @@ impl ScrollContainer {
 }
 
 #[derive(Clone)]
-struct RegisteredScroll {
+pub(crate) struct RegisteredScroll {
     container: ScrollContainer,
     in_overlay: bool,
     auto_managed: bool,
 }
 
-thread_local! {
-    static CONTAINERS: RefCell<HashMap<String, RegisteredScroll>> = RefCell::new(HashMap::new());
-}
+pub(crate) type ScrollContainerMap = HashMap<String, RegisteredScroll>;
 
 fn register_scroll_container_inner(container: ScrollContainer, auto_managed: bool) {
-    CONTAINERS.with(|cell| {
-        let mut map = cell.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut map = ambient.scroll_containers.borrow_mut();
         let in_overlay = map
             .get(&container.viewport_key)
             .is_some_and(|existing| existing.in_overlay);
@@ -201,8 +198,11 @@ pub(crate) fn register_auto_scroll_container(container: ScrollContainer) {
 /// `scroll_view` containers do not accumulate in the thread-local registry or
 /// continue ticking physics after unmount.
 pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
-    CONTAINERS.with(|cell| {
-        cell.borrow_mut().retain(|k, _| present(k.as_str()));
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow_mut()
+            .retain(|k, _| present(k.as_str()));
     });
 }
 
@@ -215,8 +215,8 @@ pub(crate) fn sync_with_tree<P: Fn(&str) -> bool>(present: P) {
     all(test, feature = "overlays")
 ))]
 pub(crate) fn sync_overlay_with_tree<P: Fn(&str) -> bool>(in_overlay_tree: P) {
-    CONTAINERS.with(|cell| {
-        cell.borrow_mut().retain(|k, entry| {
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.scroll_containers.borrow_mut().retain(|k, entry| {
             if in_overlay_tree(k.as_str()) {
                 entry.in_overlay = true;
                 true
@@ -235,8 +235,8 @@ pub(crate) fn update_scroll_chrome(
     thumbs: Vec<ThumbDrive>,
     fades: Vec<BarFade>,
 ) {
-    CONTAINERS.with(|cell| {
-        if let Some(entry) = cell.borrow_mut().get_mut(viewport_key) {
+    crate::window_scope::with_ambient(|ambient| {
+        if let Some(entry) = ambient.scroll_containers.borrow_mut().get_mut(viewport_key) {
             entry.container.thumbs = thumbs;
             entry.container.fades = fades;
         }
@@ -245,8 +245,10 @@ pub(crate) fn update_scroll_chrome(
 
 /// Looks up a registered scroll container's state signal by viewport key.
 pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>> {
-    CONTAINERS.with(|cell| {
-        cell.borrow()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow()
             .get(viewport_key)
             .map(|entry| entry.container.signal().clone())
     })
@@ -257,8 +259,10 @@ pub fn scroll_container_signal(viewport_key: &str) -> Option<Signal<ScrollState>
 /// A `scroll_view` bound to a bare scroll signal reuses it across rebuilds so
 /// the scrollbar state it synthesized (fade timing, drag) persists.
 pub fn scroll_container_controller(viewport_key: &str) -> Option<ScrollController> {
-    CONTAINERS.with(|cell| {
-        cell.borrow()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow()
             .get(viewport_key)
             .map(|entry| entry.container.controller.clone())
     })
@@ -269,8 +273,10 @@ pub fn scroll_container_controller(viewport_key: &str) -> Option<ScrollControlle
 /// Returns `None` when the key holds a caller-owned controller or signal so an
 /// uncontrolled `scroll_view` never silently reuses external state.
 pub(crate) fn scroll_container_auto_controller(viewport_key: &str) -> Option<ScrollController> {
-    CONTAINERS.with(|cell| {
-        cell.borrow()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow()
             .get(viewport_key)
             .filter(|entry| entry.auto_managed)
             .map(|entry| entry.container.controller.clone())
@@ -292,8 +298,10 @@ pub fn drive_physics(dt: f32) {
 /// touching signals: a `set` runs dependent effects synchronously, which may
 /// build and re-register.
 fn snapshot() -> Vec<ScrollContainer> {
-    CONTAINERS.with(|cell| {
-        cell.borrow()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow()
             .values()
             .map(|entry| entry.container.clone())
             .collect()
@@ -304,8 +312,10 @@ fn snapshot() -> Vec<ScrollContainer> {
 /// the runner keeps ticking at the physics rate instead of sleeping on the
 /// frame after an input event.
 pub fn any_animating() -> bool {
-    CONTAINERS.with(|cell| {
-        cell.borrow()
+    crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow()
             .values()
             .any(|entry| entry.container.controller.is_animating())
     })
@@ -497,8 +507,10 @@ fn drive_bounds_inner(tree: &ViewTree) -> Vec<ScrollContainer> {
 
 #[cfg(any(feature = "app-runner", feature = "test-harness", test))]
 pub(crate) fn snap_container_by_key(tree: &mut ViewTree, viewport_key: &str) {
-    let container = CONTAINERS.with(|cell| {
-        cell.borrow()
+    let container = crate::window_scope::with_ambient(|ambient| {
+        ambient
+            .scroll_containers
+            .borrow()
             .get(viewport_key)
             .map(|entry| entry.container.clone())
     });

@@ -25,7 +25,6 @@ use lumina::{
 
 use lumina::Role;
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 use crate::theme::{Theme, ThemeContext};
@@ -41,7 +40,7 @@ const DEFAULT_MIN_DIVIDER_HIT_WIDTH: f32 = 8.0;
 const THIN_DIVIDER_BLOOM_WIDTH: f32 = 3.0;
 
 #[derive(Clone, Copy)]
-struct DividerDragState {
+pub(crate) struct DividerDragState {
     /// Split-axis local coordinate (`local_x` or `local_y`) captured on
     /// `pointer_down`, preserving the pointer's grab offset inside the
     /// hit-slop overhang so dragging moves 1:1 with zero initial jump.
@@ -51,17 +50,11 @@ struct DividerDragState {
     dragging: bool,
 }
 
-thread_local! {
-    /// Active divider presses/drags, keyed by divider key. A drag rebuilds the
-    /// split on every move; those builds leave the panes' size transition off,
-    /// so the divider stays under the pointer instead of the panes chasing it.
-    static DIVIDER_DRAGS: RefCell<HashMap<String, DividerDragState>> =
-        RefCell::new(HashMap::new());
-}
+pub(crate) type DividerDragMap = HashMap<String, DividerDragState>;
 
 fn begin_press(divider: &str, grab_offset: f32) {
-    DIVIDER_DRAGS.with(|drags| {
-        drags.borrow_mut().insert(
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.divider_drags.borrow_mut().insert(
             divider.to_owned(),
             DividerDragState {
                 grab_offset,
@@ -72,8 +65,8 @@ fn begin_press(divider: &str, grab_offset: f32) {
 }
 
 fn update_drag(divider: &str, primary_down: bool, fallback_offset: f32) -> Option<f32> {
-    DIVIDER_DRAGS.with(|drags| {
-        let mut drags = drags.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut drags = ambient.divider_drags.borrow_mut();
         if !primary_down {
             drags.remove(divider);
             return None;
@@ -88,13 +81,15 @@ fn update_drag(divider: &str, primary_down: bool, fallback_offset: f32) -> Optio
 }
 
 fn end_drag(divider: &str) {
-    DIVIDER_DRAGS.with(|drags| {
-        drags.borrow_mut().remove(divider);
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.divider_drags.borrow_mut().remove(divider);
     });
 }
 
 fn any_dragged() -> bool {
-    DIVIDER_DRAGS.with(|drags| drags.borrow().values().any(|s| s.dragging))
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.divider_drags.borrow().values().any(|s| s.dragging)
+    })
 }
 
 // =============================================================================

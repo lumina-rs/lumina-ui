@@ -70,6 +70,8 @@
 
 // Construction-time developer diagnostics (warn_once! macro)
 mod diagnostics;
+// Per-window ambient state isolation (multi-window runner + single-window default)
+pub(crate) mod window_scope;
 
 // Anchored alignment vocabulary (shared by ContextMenuTheme and overlays)
 mod alignment;
@@ -137,7 +139,8 @@ pub use app::MenuBarStyle;
 #[cfg(feature = "app-runner")]
 pub use app::{
     ACTION_TRACE_SCOPE, ActionBinding, ActionId, ActionRegistry, ActionSpec, AppBuilder,
-    AppContext, AppRunError, ForeignTextureUpdater, SetupContext, UnloadDecision, app,
+    AppContext, AppRunError, ClosePolicy, ForeignTextureUpdater, SetupContext, UnloadDecision,
+    WindowId, WindowManager, WindowSpec, app,
 };
 #[cfg(any(feature = "app-runner", feature = "test-harness"))]
 mod app_root;
@@ -400,11 +403,7 @@ pub fn with_resolved_direction<R>(direction: ResolvedDirection, f: impl FnOnce()
 // ============================================================================
 
 use lumina::TimerHandle;
-use std::cell::{OnceCell, RefCell};
-
-thread_local! {
-    static AMBIENT_TIMER: RefCell<Option<TimerHandle>> = const { RefCell::new(None) };
-}
+use std::cell::RefCell;
 
 /// Sets the ambient [`TimerHandle`] for widgets that need deferred callbacks.
 ///
@@ -420,14 +419,14 @@ thread_local! {
 /// lumina_ui::set_timer(ctx.timer_handle());
 /// ```
 pub fn set_timer(handle: TimerHandle) {
-    AMBIENT_TIMER.with(|cell| {
-        *cell.borrow_mut() = Some(handle);
+    window_scope::with_ambient(|ambient| {
+        *ambient.timer.borrow_mut() = Some(handle);
     });
 }
 
 /// Returns the ambient [`TimerHandle`], if one has been set via [`set_timer()`].
 pub fn current_timer() -> Option<TimerHandle> {
-    AMBIENT_TIMER.with(|cell| cell.borrow().clone())
+    window_scope::with_ambient(|ambient| ambient.timer.borrow().clone())
 }
 
 // ---------------------------------------------------------------------------
@@ -447,19 +446,6 @@ pub use preferences::{
 use lumina::TextHitCache;
 use std::collections::HashMap;
 
-thread_local! {
-    static TEXT_HIT_CACHE: RefCell<HashMap<String, TextHitCache>> = RefCell::new(HashMap::new());
-    /// One revision per key whose geometry a caller has read, bumped when
-    /// that key's rows change.
-    static TEXT_GEOMETRY_REVISIONS: RefCell<HashMap<String, Signal<u64>>> =
-        RefCell::new(HashMap::new());
-    /// One revision per key read through [`text_caret_rect`], bumped when
-    /// either `text_origin` or rows change so active touch-selection overlays
-    /// track scrolled text without waking `with_text_geometry`.
-    static TEXT_ORIGIN_REVISIONS: RefCell<HashMap<String, Signal<u64>>> =
-        RefCell::new(HashMap::new());
-}
-
 /// Sets the ambient text hit-test cache (called by the app after each render frame).
 ///
 /// The cache maps view keys to grapheme boundary positions, enabling
@@ -468,53 +454,49 @@ thread_local! {
 /// does not, since an ancestor scrolling moves it and changes nothing a build
 /// reads from it.
 pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
-    let previous = TEXT_HIT_CACHE.with(|cell| std::mem::replace(&mut *cell.borrow_mut(), cache));
-
-    // Cloned out before any is bumped: a bump runs the effects that read the
-    // revision, and they read both maps.
-    let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) = TEXT_HIT_CACHE.with(|cell| {
-        let current = cell.borrow();
-        let rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
-            (Some(was), Some(now)) => {
-                was.rows != now.rows || was.line_height != now.line_height || was.rtl != now.rtl
-            }
-            (None, None) => false,
-            _ => true,
-        };
-        let origin_or_rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
-            (Some(was), Some(now)) => {
-                was.text_origin != now.text_origin
-                    || was.rows != now.rows
-                    || was.line_height != now.line_height
-                    || was.rtl != now.rtl
-            }
-            (None, None) => false,
-            _ => true,
-        };
-        let woken = TEXT_GEOMETRY_REVISIONS.with(|cell| {
-            let mut revisions = cell.borrow_mut();
-            let woken = revisions
-                .iter()
-                .filter(|(key, _)| rows_changed(key))
-                .map(|(_, revision)| revision.clone())
-                .collect();
-            // A key the frame drew no edit state for has nothing to wake; the
-            // next read registers it again.
-            revisions.retain(|key, _| current.contains_key(key));
-            woken
+    let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) =
+        window_scope::with_ambient(|ambient| {
+            let previous = std::mem::replace(&mut *ambient.text_hit_cache.borrow_mut(), cache);
+            let current = ambient.text_hit_cache.borrow();
+            let rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
+                (Some(was), Some(now)) => {
+                    was.rows != now.rows || was.line_height != now.line_height || was.rtl != now.rtl
+                }
+                (None, None) => false,
+                _ => true,
+            };
+            let origin_or_rows_changed = |key: &str| match (previous.get(key), current.get(key)) {
+                (Some(was), Some(now)) => {
+                    was.text_origin != now.text_origin
+                        || was.rows != now.rows
+                        || was.line_height != now.line_height
+                        || was.rtl != now.rtl
+                }
+                (None, None) => false,
+                _ => true,
+            };
+            let woken = {
+                let mut revisions = ambient.text_geometry_revisions.borrow_mut();
+                let woken = revisions
+                    .iter()
+                    .filter(|(key, _)| rows_changed(key))
+                    .map(|(_, revision)| revision.clone())
+                    .collect();
+                revisions.retain(|key, _| current.contains_key(key));
+                woken
+            };
+            let woken_origin = {
+                let mut revisions = ambient.text_origin_revisions.borrow_mut();
+                let woken = revisions
+                    .iter()
+                    .filter(|(key, _)| origin_or_rows_changed(key))
+                    .map(|(_, revision)| revision.clone())
+                    .collect();
+                revisions.retain(|key, _| current.contains_key(key));
+                woken
+            };
+            (woken, woken_origin)
         });
-        let woken_origin = TEXT_ORIGIN_REVISIONS.with(|cell| {
-            let mut revisions = cell.borrow_mut();
-            let woken = revisions
-                .iter()
-                .filter(|(key, _)| origin_or_rows_changed(key))
-                .map(|(_, revision)| revision.clone())
-                .collect();
-            revisions.retain(|key, _| current.contains_key(key));
-            woken
-        });
-        (woken, woken_origin)
-    });
     for revision in woken.into_iter().chain(woken_origin) {
         revision.update(|r| *r = r.wrapping_add(1));
     }
@@ -524,76 +506,74 @@ pub fn set_text_hit_cache(cache: HashMap<String, TextHitCache>) {
 /// without allocating in steady state or during pure scroll-origin shifts.
 #[cfg_attr(not(feature = "app-runner"), allow(dead_code))]
 pub(crate) fn sync_text_hit_cache_from(source: &HashMap<String, TextHitCache>) {
-    if source.is_empty()
-        && TEXT_HIT_CACHE.with(|c| c.borrow().is_empty())
-        && TEXT_GEOMETRY_REVISIONS.with(|c| c.borrow().is_empty())
-        && TEXT_ORIGIN_REVISIONS.with(|c| c.borrow().is_empty())
-    {
-        return;
-    }
-
-    // Collect woken revision signals and update TEXT_HIT_CACHE in place before
-    // dropping all thread-local borrows so woken effects can re-entrantly read
-    // both maps.
-    let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) = TEXT_HIT_CACHE.with(|cell| {
-        let mut current = cell.borrow_mut();
-        let rows_changed = |key: &str| match (current.get(key), source.get(key)) {
-            (Some(was), Some(now)) => {
-                was.rows != now.rows || was.line_height != now.line_height || was.rtl != now.rtl
+    let (woken, woken_origin): (Vec<Signal<u64>>, Vec<Signal<u64>>) =
+        window_scope::with_ambient(|ambient| {
+            if source.is_empty()
+                && ambient.text_hit_cache.borrow().is_empty()
+                && ambient.text_geometry_revisions.borrow().is_empty()
+                && ambient.text_origin_revisions.borrow().is_empty()
+            {
+                return (Vec::new(), Vec::new());
             }
-            (None, None) => false,
-            _ => true,
-        };
-        let origin_or_rows_changed = |key: &str| match (current.get(key), source.get(key)) {
-            (Some(was), Some(now)) => {
-                was.text_origin != now.text_origin
-                    || was.rows != now.rows
-                    || was.row_bounds != now.row_bounds
-                    || was.line_height != now.line_height
-                    || was.rtl != now.rtl
-            }
-            (None, None) => false,
-            _ => true,
-        };
-        let woken = TEXT_GEOMETRY_REVISIONS.with(|cell| {
-            let mut revisions = cell.borrow_mut();
-            let woken = revisions
-                .iter()
-                .filter(|(key, _)| rows_changed(key))
-                .map(|(_, revision)| revision.clone())
-                .collect();
-            revisions.retain(|key, _| source.contains_key(key));
-            woken
-        });
-        let woken_origin = TEXT_ORIGIN_REVISIONS.with(|cell| {
-            let mut revisions = cell.borrow_mut();
-            let woken = revisions
-                .iter()
-                .filter(|(key, _)| origin_or_rows_changed(key))
-                .map(|(_, revision)| revision.clone())
-                .collect();
-            revisions.retain(|key, _| source.contains_key(key));
-            woken
-        });
 
-        current.retain(|k, _| source.contains_key(k));
-        for (k, now) in source {
-            if let Some(was) = current.get_mut(k) {
-                if was.rows == now.rows
-                    && was.row_bounds == now.row_bounds
-                    && was.line_height == now.line_height
-                {
-                    was.text_origin = now.text_origin;
-                } else {
-                    *was = now.clone();
+            let mut current = ambient.text_hit_cache.borrow_mut();
+            let rows_changed = |key: &str| match (current.get(key), source.get(key)) {
+                (Some(was), Some(now)) => {
+                    was.rows != now.rows || was.line_height != now.line_height || was.rtl != now.rtl
                 }
-            } else {
-                current.insert(k.clone(), now.clone());
-            }
-        }
+                (None, None) => false,
+                _ => true,
+            };
+            let origin_or_rows_changed = |key: &str| match (current.get(key), source.get(key)) {
+                (Some(was), Some(now)) => {
+                    was.text_origin != now.text_origin
+                        || was.rows != now.rows
+                        || was.row_bounds != now.row_bounds
+                        || was.line_height != now.line_height
+                        || was.rtl != now.rtl
+                }
+                (None, None) => false,
+                _ => true,
+            };
+            let woken = {
+                let mut revisions = ambient.text_geometry_revisions.borrow_mut();
+                let woken = revisions
+                    .iter()
+                    .filter(|(key, _)| rows_changed(key))
+                    .map(|(_, revision)| revision.clone())
+                    .collect();
+                revisions.retain(|key, _| source.contains_key(key));
+                woken
+            };
+            let woken_origin = {
+                let mut revisions = ambient.text_origin_revisions.borrow_mut();
+                let woken = revisions
+                    .iter()
+                    .filter(|(key, _)| origin_or_rows_changed(key))
+                    .map(|(_, revision)| revision.clone())
+                    .collect();
+                revisions.retain(|key, _| source.contains_key(key));
+                woken
+            };
 
-        (woken, woken_origin)
-    });
+            current.retain(|k, _| source.contains_key(k));
+            for (k, now) in source {
+                if let Some(was) = current.get_mut(k) {
+                    if was.rows == now.rows
+                        && was.row_bounds == now.row_bounds
+                        && was.line_height == now.line_height
+                    {
+                        was.text_origin = now.text_origin;
+                    } else {
+                        *was = now.clone();
+                    }
+                } else {
+                    current.insert(k.clone(), now.clone());
+                }
+            }
+
+            (woken, woken_origin)
+        });
 
     for revision in woken.into_iter().chain(woken_origin) {
         revision.update(|r| *r = r.wrapping_add(1));
@@ -605,8 +585,10 @@ pub(crate) fn sync_text_hit_cache_from(source: &HashMap<String, TextHitCache>) {
 /// Returns `None` if no cache exists for the key or the coordinates
 /// don't resolve to a valid position.
 pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
-    TEXT_HIT_CACHE.with(|cell| {
-        cell.borrow()
+    window_scope::with_ambient(|ambient| {
+        ambient
+            .text_hit_cache
+            .borrow()
             .get(key)
             .and_then(|cache| cache.hit_test(window_x, window_y))
     })
@@ -620,15 +602,17 @@ pub fn text_hit_test(key: &str, window_x: f32, window_y: f32) -> Option<usize> {
 /// translations). Read inside a build or overlay closure, subscribes to
 /// origin and row updates for `key`.
 pub fn text_caret_rect(key: &str, byte_offset: usize) -> Option<lumina::Rect> {
-    let revision = TEXT_ORIGIN_REVISIONS.with(|cell| {
-        cell.borrow_mut()
+    let revision = window_scope::with_ambient(|ambient| {
+        ambient
+            .text_origin_revisions
+            .borrow_mut()
             .entry(key.to_string())
             .or_insert_with(|| Signal::new(0))
             .clone()
     });
     revision.get();
-    TEXT_HIT_CACHE.with(|cell| {
-        let cache = cell.borrow();
+    window_scope::with_ambient(|ambient| {
+        let cache = ambient.text_hit_cache.borrow();
         let hit = cache.get(key)?;
         let (row, x) = hit.caret_position(byte_offset).unwrap_or((0, 0.0));
         let (y_top, height) = hit
@@ -666,37 +650,31 @@ pub fn text_selection_rects(
 /// widget that sized or scrolled itself from a stale layout corrects itself
 /// on the next frame.
 pub fn with_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> Option<R> {
-    let revision = TEXT_GEOMETRY_REVISIONS.with(|cell| {
-        cell.borrow_mut()
+    let revision = window_scope::with_ambient(|ambient| {
+        ambient
+            .text_geometry_revisions
+            .borrow_mut()
             .entry(key.to_string())
             .or_insert_with(|| Signal::new(0))
             .clone()
     });
     revision.get();
-    TEXT_HIT_CACHE.with(|cell| cell.borrow().get(key).map(f))
+    window_scope::with_ambient(|ambient| ambient.text_hit_cache.borrow().get(key).map(f))
 }
 
 /// Non-reactive snapshot read of the text geometry cached for `key` on the
 /// last presented frame. Safe to call inside pointer/click handlers without
 /// subscribing to or allocating a reactive revision signal.
 pub(crate) fn read_text_geometry<R>(key: &str, f: impl FnOnce(&TextHitCache) -> R) -> Option<R> {
-    TEXT_HIT_CACHE.with(|cell| cell.borrow().get(key).map(f))
+    window_scope::with_ambient(|ambient| ambient.text_hit_cache.borrow().get(key).map(f))
 }
 
 // ---------------------------------------------------------------------------
-// Safe-area insets (thread-local reactive ambient signal)
+// Safe-area insets (per-window reactive ambient signal)
 // ---------------------------------------------------------------------------
-
-thread_local! {
-    static SAFE_AREA_INSETS: OnceCell<Signal<lumina::api::SafeAreaInsets>> =
-        const { OnceCell::new() };
-}
 
 fn safe_area_insets_signal() -> Signal<lumina::api::SafeAreaInsets> {
-    SAFE_AREA_INSETS.with(|cell| {
-        cell.get_or_init(|| Signal::new(lumina::api::SafeAreaInsets::ZERO))
-            .clone()
-    })
+    window_scope::with_ambient(|ambient| ambient.safe_area_insets.clone())
 }
 
 /// Sets the ambient safe-area insets (called by the app runner each frame).
@@ -725,14 +703,10 @@ pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
 // Ambient Viewport Signal
 // ---------------------------------------------------------------------------
 
-thread_local! {
-    static AMBIENT_VIEWPORT: OnceCell<Signal<Viewport>> = const { OnceCell::new() };
-}
-
-/// Returns the ambient viewport signal.
+/// Returns the ambient viewport signal for the active window.
 ///
 /// Reading it inside a build closure creates a reactive dependency: the
-/// build re-runs when the window resizes. Outside an app runner (visual
+/// build re-runs when that window resizes. Outside an app runner (visual
 /// tests, headless rendering) the signal holds [`Viewport::FALLBACK`]
 /// until someone writes to it — tests set real values with
 /// `viewport().set(...)`.
@@ -749,7 +723,7 @@ thread_local! {
 /// }
 /// ```
 pub fn viewport() -> Signal<Viewport> {
-    AMBIENT_VIEWPORT.with(|cell| cell.get_or_init(|| Signal::new(Viewport::FALLBACK)).clone())
+    window_scope::with_ambient(|ambient| ambient.viewport.clone())
 }
 
 pub mod scroll_registry;
@@ -760,37 +734,15 @@ pub use scroll_registry::{
 
 use lumina::Signal;
 
-struct SlotBoundsEntry {
+pub(crate) struct SlotBoundsEntry {
     signal: Signal<u64>,
     slot_keys: Vec<String>,
     bounds: Vec<(f32, f32)>,
 }
 
-thread_local! {
-    /// View keys whose laid-out size is pushed into a signal after each layout
-    /// pass — the backing of any widget that has to size itself from the box it
-    /// landed in rather than from its own content.
-    static MEASURED_SIZES: RefCell<HashMap<String, Signal<Viewport>>> =
-        RefCell::new(HashMap::new());
-
-    /// Measured `(relative_x, width)` slot geometry per bar key (segmented
-    /// controls, tab bars) so a single sliding indicator can glide across
-    /// variable-width slots without a caller-owned state struct.
-    static MEASURED_SLOTS: RefCell<HashMap<String, SlotBoundsEntry>> =
-        RefCell::new(HashMap::new());
-
-    /// Keys of views whose size springs were still animating after the most
-    /// recent layout pass (across the main tree and all overlays). Widgets
-    /// with lazy-mounted collapsible drawers (such as `tree_view`) query this
-    /// so closing drawers keep their children mounted across rebuilds until
-    /// their height spring lands at zero.
-    static ANIMATING_SIZE_KEYS: RefCell<std::collections::HashSet<String>> =
-        RefCell::new(std::collections::HashSet::new());
-}
-
 /// Whether `key` had an active size spring after the most recent layout pass.
 pub(crate) fn is_size_animating_key(key: &str) -> bool {
-    ANIMATING_SIZE_KEYS.with(|cell| cell.borrow().contains(key))
+    window_scope::with_ambient(|ambient| ambient.animating_size_keys.borrow().contains(key))
 }
 
 /// Registers a bar's slot keys for post-layout measurement and returns the last
@@ -803,8 +755,8 @@ pub(crate) fn register_slot_bounds(
     bar_key: &str,
     slot_keys: Vec<String>,
 ) -> Option<Vec<(f32, f32)>> {
-    let (signal, cached) = MEASURED_SLOTS.with(|cell| {
-        let mut map = cell.borrow_mut();
+    let (signal, cached) = window_scope::with_ambient(|ambient| {
+        let mut map = ambient.measured_slots.borrow_mut();
         let entry = map
             .entry(bar_key.to_string())
             .or_insert_with(|| SlotBoundsEntry {
@@ -843,8 +795,11 @@ pub(crate) fn register_slot_bounds(
 /// widget's state object: a fresh signal each build would oscillate between the
 /// seed and the measurement forever.
 pub fn register_measured_size(view_key: impl Into<String>, signal: &Signal<Viewport>) {
-    MEASURED_SIZES.with(|cell| {
-        cell.borrow_mut().insert(view_key.into(), signal.clone());
+    window_scope::with_ambient(|ambient| {
+        ambient
+            .measured_sizes
+            .borrow_mut()
+            .insert(view_key.into(), signal.clone());
     });
 }
 
@@ -899,16 +854,18 @@ pub(crate) fn apply_measured_sizes_and_sync(tree: &mut lumina::ViewTree) -> bool
 /// `MEASURED_SLOTS`) when tearing down an isolated test harness.
 #[cfg(feature = "test-harness")]
 pub(crate) fn clear_measured_registries() {
-    MEASURED_SIZES.with(|cell| cell.borrow_mut().clear());
-    MEASURED_SLOTS.with(|cell| cell.borrow_mut().clear());
-    ANIMATING_SIZE_KEYS.with(|cell| cell.borrow_mut().clear());
+    window_scope::with_ambient(|ambient| {
+        ambient.measured_sizes.borrow_mut().clear();
+        ambient.measured_slots.borrow_mut().clear();
+        ambient.animating_size_keys.borrow_mut().clear();
+    });
 }
 
 fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
     let mut any_changed = false;
 
-    ANIMATING_SIZE_KEYS.with(|cell| {
-        let mut keys = cell.borrow_mut();
+    window_scope::with_ambient(|ambient| {
+        let mut keys = ambient.animating_size_keys.borrow_mut();
         keys.clear();
         tree.collect_animating_size_keys(&mut keys);
     });
@@ -917,8 +874,8 @@ fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
     // frames allocate nothing while still releasing the registry borrow before
     // `signal.set(...)` runs synchronous effects that may re-register keys.
     let mut size_updates: Vec<(Signal<Viewport>, Viewport)> = Vec::new();
-    MEASURED_SIZES.with(|cell| {
-        for (key, signal) in cell.borrow().iter() {
+    window_scope::with_ambient(|ambient| {
+        for (key, signal) in ambient.measured_sizes.borrow().iter() {
             if let Some((_, _, rect)) = find_tree_with_key(tree, key) {
                 let current = signal.get_untracked();
                 // Half a pixel: layout jitters below that and a set would rebuild
@@ -943,8 +900,8 @@ fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
     }
 
     let mut slot_bumps: Vec<Signal<u64>> = Vec::new();
-    MEASURED_SLOTS.with(|cell| {
-        for (bar_key, entry) in cell.borrow_mut().iter_mut() {
+    window_scope::with_ambient(|ambient| {
+        for (bar_key, entry) in ambient.measured_slots.borrow_mut().iter_mut() {
             let Some((owner_tree, _, bar_rect)) = find_tree_with_key(tree, bar_key) else {
                 continue;
             };
@@ -995,19 +952,14 @@ fn apply_measured_sizes_inner(tree: &lumina::ViewTree) -> (bool, Vec<String>) {
 }
 
 // ---------------------------------------------------------------------------
-// Build Phase Profiling (thread-local accumulator)
+// Build Phase Profiling (per-window accumulator)
 // ---------------------------------------------------------------------------
-
-#[cfg(feature = "profiler")]
-thread_local! {
-    static BUILD_PHASES: RefCell<Vec<(&'static str, std::time::Duration)>> = const { RefCell::new(Vec::new()) };
-}
 
 /// Records a named phase duration from inside a build closure.
 ///
 /// Build closures run inside an `Effect` and don't have access to the
 /// renderer's profiler. When the `profiler` feature is enabled, this pushes
-/// the measurement into a thread-local accumulator that the app runner drains
+/// the measurement into a per-window accumulator that the app runner drains
 /// and feeds into the profiler's span collector. When the `profiler` feature
 /// is disabled, this compiles to a zero-cost no-op so callers never need
 /// `#[cfg(feature = "profiler")]` guards around instrumentation calls.
@@ -1024,8 +976,8 @@ thread_local! {
 #[inline]
 pub fn record_build_phase(label: &'static str, duration: std::time::Duration) {
     #[cfg(feature = "profiler")]
-    BUILD_PHASES.with(|phases| {
-        phases.borrow_mut().push((label, duration));
+    window_scope::with_ambient(|ambient| {
+        ambient.build_phases.borrow_mut().push((label, duration));
     });
     #[cfg(not(feature = "profiler"))]
     {
@@ -1040,16 +992,12 @@ pub fn record_build_phase(label: &'static str, duration: std::time::Duration) {
 /// `profiler.record_phase(label, duration)`.
 #[cfg(feature = "profiler")]
 pub fn drain_build_phases() -> Vec<(&'static str, std::time::Duration)> {
-    BUILD_PHASES.with(|phases| phases.borrow_mut().drain(..).collect())
+    window_scope::with_ambient(|ambient| ambient.build_phases.borrow_mut().drain(..).collect())
 }
 
 // ---------------------------------------------------------------------------
 // Pending standard commands (responder chain queue)
 // ---------------------------------------------------------------------------
-
-thread_local! {
-    static PENDING_COMMANDS: RefCell<Vec<lumina::StandardCommand>> = const { RefCell::new(Vec::new()) };
-}
 
 /// Enqueues a [`StandardCommand`](lumina::StandardCommand) to be dispatched
 /// through the focused view's responder chain and then to
@@ -1059,8 +1007,8 @@ thread_local! {
 /// commands target whichever text input, text area, number input, selectable
 /// text, list, table, or document currently holds focus.
 pub fn dispatch_command(command: lumina::StandardCommand) {
-    PENDING_COMMANDS.with(|queue| {
-        queue.borrow_mut().push(command);
+    window_scope::with_ambient(|ambient| {
+        ambient.pending_commands.borrow_mut().push(command);
     });
     component::request_redraw();
 }
@@ -1068,26 +1016,22 @@ pub fn dispatch_command(command: lumina::StandardCommand) {
 /// Drains all commands queued via [`dispatch_command`] in FIFO order.
 #[cfg(any(feature = "app-runner", feature = "test-harness", test))]
 pub(crate) fn drain_pending_commands() -> Vec<lumina::StandardCommand> {
-    PENDING_COMMANDS.with(|queue| queue.borrow_mut().drain(..).collect())
+    window_scope::with_ambient(|ambient| ambient.pending_commands.borrow_mut().drain(..).collect())
 }
 
 // ---------------------------------------------------------------------------
 // Post-build animation sync callbacks
 // ---------------------------------------------------------------------------
 
-type AnimSyncFn = Box<dyn Fn(&mut lumina::InteractionContext)>;
-
-thread_local! {
-    static POST_BUILD_CALLBACKS: RefCell<Vec<AnimSyncFn>> = const { RefCell::new(Vec::new()) };
-}
+pub(crate) type AnimSyncFn = Box<dyn Fn(&mut lumina::InteractionContext)>;
 
 /// Registers a callback to run after each UI rebuild.
 ///
 /// Widgets call this during `build()` to sync animation state (e.g., toggle
 /// knob position) without leaking internal keys into user code.
 pub fn register_post_build(f: impl Fn(&mut lumina::InteractionContext) + 'static) {
-    POST_BUILD_CALLBACKS.with(|cbs| {
-        cbs.borrow_mut().push(Box::new(f));
+    window_scope::with_ambient(|ambient| {
+        ambient.post_build_callbacks.borrow_mut().push(Box::new(f));
     });
 }
 
@@ -1121,12 +1065,16 @@ pub fn reset_build_counters() {
 ///
 /// Called by the app runner after `set_root()`.
 pub fn run_post_build(ctx: &mut lumina::InteractionContext) {
-    POST_BUILD_CALLBACKS.with(|cbs| {
-        let callbacks: Vec<_> = cbs.borrow_mut().drain(..).collect();
-        for cb in &callbacks {
-            cb(ctx);
-        }
+    let callbacks: Vec<_> = window_scope::with_ambient(|ambient| {
+        ambient
+            .post_build_callbacks
+            .borrow_mut()
+            .drain(..)
+            .collect()
     });
+    for cb in &callbacks {
+        cb(ctx);
+    }
     widgets::sync_focus_visibility(ctx);
 }
 
@@ -1428,10 +1376,15 @@ pub mod prelude {
 
     #[cfg(all(feature = "app-runner", feature = "overlays"))]
     pub use crate::MenuBarStyle;
-    #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
-    pub use crate::{AppContext, ForeignTextureUpdater};
     #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-    pub use crate::{AppContext, ForeignTextureUpdater, MainThreadSender, SignalSender};
+    pub use crate::{
+        AppContext, ClosePolicy, ForeignTextureUpdater, MainThreadSender, SignalSender, WindowId,
+        WindowManager, WindowSpec,
+    };
+    #[cfg(all(feature = "app-runner", target_arch = "wasm32"))]
+    pub use crate::{
+        AppContext, ClosePolicy, ForeignTextureUpdater, WindowId, WindowManager, WindowSpec,
+    };
 
     // Re-export commonly used lumina types
     pub use lumina::{
@@ -1669,9 +1622,11 @@ mod text_geometry_tests {
         set_text_hit_cache(HashMap::new());
         let empty = HashMap::new();
         sync_text_hit_cache_from(&empty);
-        assert!(TEXT_HIT_CACHE.with(|c| c.borrow().is_empty()));
-        assert!(TEXT_GEOMETRY_REVISIONS.with(|c| c.borrow().is_empty()));
-        assert!(TEXT_ORIGIN_REVISIONS.with(|c| c.borrow().is_empty()));
+        window_scope::with_ambient(|a| {
+            assert!(a.text_hit_cache.borrow().is_empty());
+            assert!(a.text_geometry_revisions.borrow().is_empty());
+            assert!(a.text_origin_revisions.borrow().is_empty());
+        });
     }
 
     #[test]
@@ -1704,15 +1659,17 @@ mod text_geometry_tests {
             Some(lumina::Rect::new(18.0, 20.0, 1.0, 20.0))
         );
 
-        let rows_ptr = TEXT_HIT_CACHE.with(|c| c.borrow()["field"].rows.as_ptr());
-        let bounds_ptr = TEXT_HIT_CACHE.with(|c| c.borrow()["field"].row_bounds.as_ptr());
+        let rows_ptr =
+            window_scope::with_ambient(|a| a.text_hit_cache.borrow()["field"].rows.as_ptr());
+        let bounds_ptr =
+            window_scope::with_ambient(|a| a.text_hit_cache.borrow()["field"].row_bounds.as_ptr());
 
         // Identical frame: neither revision wakes, existing Vec buffers stay in place.
         sync_text_hit_cache_from(&initial);
         assert_eq!(geom_runs.get(), 1);
         assert_eq!(caret_runs.get(), 1);
         assert_eq!(
-            TEXT_HIT_CACHE.with(|c| c.borrow()["field"].rows.as_ptr()),
+            window_scope::with_ambient(|a| a.text_hit_cache.borrow()["field"].rows.as_ptr()),
             rows_ptr
         );
 
@@ -1738,12 +1695,12 @@ mod text_geometry_tests {
             Some(lumina::Rect::new(18.0, 120.0, 1.0, 20.0))
         );
         assert_eq!(
-            TEXT_HIT_CACHE.with(|c| c.borrow()["field"].rows.as_ptr()),
+            window_scope::with_ambient(|a| a.text_hit_cache.borrow()["field"].rows.as_ptr()),
             rows_ptr,
             "origin-only sync must reuse existing rows allocation"
         );
         assert_eq!(
-            TEXT_HIT_CACHE.with(|c| c.borrow()["field"].row_bounds.as_ptr()),
+            window_scope::with_ambient(|a| a.text_hit_cache.borrow()["field"].row_bounds.as_ptr()),
             bounds_ptr,
             "origin-only sync must reuse existing row_bounds allocation"
         );
@@ -1780,13 +1737,22 @@ mod text_geometry_tests {
         assert_eq!(rm_geom_runs.get(), 3);
         assert_eq!(rm_caret_runs.get(), 3);
         assert_eq!(rm_caret.get(), None);
-        assert!(TEXT_HIT_CACHE.with(|c| c.borrow().is_empty()));
+        assert!(window_scope::with_ambient(|a| a
+            .text_hit_cache
+            .borrow()
+            .is_empty()));
 
         drop(_rm_geom_effect);
         drop(_rm_caret_effect);
         sync_text_hit_cache_from(&empty);
-        assert!(TEXT_GEOMETRY_REVISIONS.with(|c| c.borrow().is_empty()));
-        assert!(TEXT_ORIGIN_REVISIONS.with(|c| c.borrow().is_empty()));
+        assert!(window_scope::with_ambient(|a| a
+            .text_geometry_revisions
+            .borrow()
+            .is_empty()));
+        assert!(window_scope::with_ambient(|a| a
+            .text_origin_revisions
+            .borrow()
+            .is_empty()));
     }
 }
 

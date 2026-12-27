@@ -108,27 +108,16 @@ struct RotatableCacheEntry {
     gesture: Rc<RefCell<GestureState>>,
 }
 
-struct CachedEntry {
+pub(crate) struct CachedEntry {
     value: RotatableCacheEntry,
     touched: bool,
 }
 
-thread_local! {
-    /// Per-signal rotatable state surviving reactive rebuilds, keyed by the
-    /// caller's `angle` [`SignalId`].
-    ///
-    /// Reactive views rebuild on every `on_focus` or `angle.set(...)` write.
-    /// Without caching across rebuilds, `focused` resets to `false` (hiding the
-    /// handle) and `GestureState` resets to inactive (stopping a drag on the
-    /// first rebuild frame). Untouched entries are evicted in
-    /// [`gc_rotatable_caches`] from [`crate::reset_build_ids`].
-    static ROTATABLE_CACHE: RefCell<HashMap<SignalId, CachedEntry>> =
-        RefCell::new(HashMap::new());
-}
+pub(crate) type RotatableCache = HashMap<SignalId, CachedEntry>;
 
 fn cached_state(id: SignalId) -> RotatableCacheEntry {
-    ROTATABLE_CACHE.with(|cache| {
-        let mut map = cache.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut map = ambient.rotatable_cache.borrow_mut();
         let entry = map.entry(id).or_insert_with(|| CachedEntry {
             value: RotatableCacheEntry {
                 focused: Signal::new(false),
@@ -144,8 +133,8 @@ fn cached_state(id: SignalId) -> RotatableCacheEntry {
 /// Evicts rotatable state entries no build touched since the last collection
 /// and clears the touch flags for the next frame.
 pub(crate) fn gc_rotatable_caches() {
-    ROTATABLE_CACHE.with(|cache| {
-        let mut map = cache.borrow_mut();
+    crate::window_scope::with_ambient(|ambient| {
+        let mut map = ambient.rotatable_cache.borrow_mut();
         map.retain(|_, entry| entry.touched);
         for entry in map.values_mut() {
             entry.touched = false;

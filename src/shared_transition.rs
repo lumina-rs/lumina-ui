@@ -37,7 +37,6 @@
 //! immediately, so `on_complete` fires unconditionally: completion observation
 //! is uniform.
 
-use std::cell::RefCell;
 use std::time::Duration;
 
 use lumina::Transition;
@@ -127,7 +126,9 @@ impl SharedTransition {
     ///
     /// [`transition_group`] wraps `begin` and the state change in one call.
     pub fn begin(self) {
-        PENDING.with(|slot| *slot.borrow_mut() = Some(self));
+        crate::window_scope::with_ambient(|ambient| {
+            *ambient.pending_shared_transition.borrow_mut() = Some(self);
+        });
     }
 
     #[cfg(any(feature = "app-runner", feature = "test-harness"))]
@@ -164,16 +165,12 @@ pub fn transition_group(transition: SharedTransition, swap: impl FnOnce()) {
     swap();
 }
 
-thread_local! {
-    /// The transition armed for the next rebuild, parked between the event
-    /// handler that begins it and the runner's next `set_root`.
-    static PENDING: RefCell<Option<SharedTransition>> = const { RefCell::new(None) };
-}
-
 /// Takes the ambient armed transition, if any.
 #[cfg(any(feature = "app-runner", feature = "test-harness"))]
 pub(crate) fn take_pending() -> Option<SharedTransition> {
-    PENDING.with(|slot| slot.borrow_mut().take())
+    crate::window_scope::with_ambient(|ambient| {
+        ambient.pending_shared_transition.borrow_mut().take()
+    })
 }
 
 /// Arms the ambient pending transition (if any) on `tree`, immediately before
@@ -274,18 +271,26 @@ mod tests {
     #[test]
     fn begin_parks_in_the_ambient_slot() {
         shared_transition().begin();
-        assert!(PENDING.with(|slot| slot.borrow_mut().take()).is_some());
-        assert!(PENDING.with(|slot| slot.borrow().is_none()));
+        assert!(
+            crate::window_scope::with_ambient(|a| a.pending_shared_transition.borrow_mut().take())
+                .is_some()
+        );
+        assert!(crate::window_scope::with_ambient(|a| a
+            .pending_shared_transition
+            .borrow()
+            .is_none()));
     }
 
     #[test]
     fn transition_group_arms_before_swap() {
         let armed_during_swap = Cell::new(false);
         transition_group(shared_transition(), || {
-            armed_during_swap.set(PENDING.with(|slot| slot.borrow().is_some()));
+            armed_during_swap.set(crate::window_scope::with_ambient(|a| {
+                a.pending_shared_transition.borrow().is_some()
+            }));
         });
         assert!(armed_during_swap.get(), "swap must observe the armed slot");
-        PENDING.with(|slot| slot.borrow_mut().take());
+        crate::window_scope::with_ambient(|a| a.pending_shared_transition.borrow_mut().take());
     }
 
     /// A minimal opaque two-view tree; `hero` tags the inner box.
