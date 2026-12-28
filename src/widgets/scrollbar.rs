@@ -28,6 +28,7 @@ fn part_key(key_prefix: Option<&str>, part: &str) -> String {
 ///
 /// Tracks hover state, visibility timing, and drag state for scrollbars.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ScrollbarState {
     /// Whether the scrollbar is currently visible (opacity > 0).
     pub visible: bool,
@@ -189,6 +190,7 @@ pub fn bar_build_state(scrollbar: Option<&Signal<ScrollbarState>>) -> BarBuildSt
 
 /// Configuration for scrollbar rendering.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScrollbarConfig {
     /// Width of the scrollbar.
     pub width: f32,
@@ -279,6 +281,8 @@ impl ScrollbarConfig {
         Self::default()
     }
 }
+
+crate::theme::impl_config_builders!(ScrollbarState, ScrollbarConfig);
 
 /// One built scrollbar: the view, plus the two handles that let the app
 /// runner move and fade it without a rebuild.

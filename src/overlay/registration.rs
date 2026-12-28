@@ -139,6 +139,7 @@ pub struct PresentationRegistration {
 
 /// Content for a tooltip - either simple text or custom View.
 #[derive(Clone)]
+#[non_exhaustive]
 pub enum TooltipContent {
     /// Simple text tooltip.
     Text(String),

@@ -449,16 +449,14 @@ fn date_picker_button_mode_a11y_and_clear_shortcut() {
 fn calendar_theme_round_trips_through_theme_config() {
     use lumina_ui::theme::{CalendarRangeStyle, CalendarTheme, Theme, ThemeConfig};
 
-    let cfg = ThemeConfig {
-        calendar: CalendarTheme {
-            cell_size: 36.0,
-            cell_gap: 4.0,
-            border_width: 2.0,
-            range_style: CalendarRangeStyle::Separated,
-            ..CalendarTheme::default()
-        },
-        ..ThemeConfig::default()
-    };
+    let cfg = ThemeConfig::build(|c| {
+        c.calendar = CalendarTheme::build(|cal| {
+            cal.cell_size = 36.0;
+            cal.cell_gap = 4.0;
+            cal.border_width = 2.0;
+            cal.range_style = CalendarRangeStyle::Separated;
+        });
+    });
     let json = serde_json::to_string(&cfg).expect("serialize ThemeConfig");
     let back: ThemeConfig = serde_json::from_str(&json).expect("deserialize ThemeConfig");
     assert_eq!(back.calendar.cell_size, 36.0);
@@ -484,15 +482,13 @@ fn calendar_connected_vs_separated_range_geometry() {
 
     // 1. Default Connected mode: adjacent range bands meet with 0.0px horizontal gap
     //    while unselected cell spacing and vertical week gaps stay at cell_gap.
-    let connected_theme = DefaultTheme {
-        calendar: CalendarTheme {
-            cell_size: 32.0,
-            cell_gap: 4.0,
-            range_style: CalendarRangeStyle::Connected,
-            ..CalendarTheme::default()
-        },
-        ..DefaultTheme::default()
-    };
+    let connected_theme = DefaultTheme::build(|t| {
+        t.calendar = CalendarTheme::build(|cal| {
+            cal.cell_size = 32.0;
+            cal.cell_gap = 4.0;
+            cal.range_style = CalendarRangeStyle::Connected;
+        });
+    });
     let view = calendar(&state)
         .key("cal-conn")
         .theme(&connected_theme)
@@ -567,15 +563,13 @@ fn calendar_connected_vs_separated_range_geometry() {
     );
 
     // 2. Separated mode: no connected range bands, cells separated by cell_gap.
-    let separated_theme = DefaultTheme {
-        calendar: CalendarTheme {
-            cell_size: 32.0,
-            cell_gap: 4.0,
-            range_style: CalendarRangeStyle::Separated,
-            ..CalendarTheme::default()
-        },
-        ..DefaultTheme::default()
-    };
+    let separated_theme = DefaultTheme::build(|t| {
+        t.calendar = CalendarTheme::build(|cal| {
+            cal.cell_size = 32.0;
+            cal.cell_gap = 4.0;
+            cal.range_style = CalendarRangeStyle::Separated;
+        });
+    });
     let sep_view = calendar(&state)
         .key("cal-sep")
         .theme(&separated_theme)

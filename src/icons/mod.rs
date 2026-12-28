@@ -643,6 +643,8 @@ impl Default for WidgetIcons {
     }
 }
 
+crate::theme::impl_config_builders!(WidgetIcons);
+
 /// All SVG constants for iteration in tests.
 #[cfg(test)]
 const ALL_SVGS: &[(&str, &[u8])] = &[

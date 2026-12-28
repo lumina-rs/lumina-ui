@@ -21,6 +21,7 @@ use crate::Viewport;
 /// Lowest folds first; within one priority the item nearest the trailing end
 /// folds first, since that is the end the ⋯ takes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default)]
+#[non_exhaustive]
 pub enum ToolbarPriority {
     /// Folds first: a readout, a count — what a reader can do without.
     Low,

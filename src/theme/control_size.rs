@@ -36,6 +36,7 @@ pub enum ControlSize {
 /// every tier from the theme's base dimensions and type ramp so all controls
 /// in a row share exact heights.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ControlSizeMetrics {
     /// Multiplier applied to row-height controls (`Button`, `Select`,
     /// `TextInput`, `NumberInput`, `SegmentedControl`, `Tabs`, `Chip`,
@@ -56,6 +57,14 @@ pub struct ControlSizeMetrics {
 }
 
 impl ControlSizeMetrics {
+    /// Applies `f` to `self` in place and returns the updated metrics.
+    #[inline]
+    #[must_use]
+    pub fn with(mut self, f: impl FnOnce(&mut Self)) -> Self {
+        f(&mut self);
+        self
+    }
+
     /// Default sizing parameters for `size`.
     pub const fn default_for(size: ControlSize) -> Self {
         match size {

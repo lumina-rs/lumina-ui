@@ -118,6 +118,8 @@ struct SplitViewThemeColors {
     divider_drag_color: Color,
     handle_color: Color,
     divider_width: f32,
+    divider_hit_width: f32,
+    divider_inset: f32,
     show_handle: bool,
     handle_length: f32,
     background: Color,
@@ -137,6 +139,16 @@ impl SplitViewThemeColors {
             divider_drag_color: sv.divider_drag_color.unwrap_or(colors.primary),
             handle_color: sv.handle_color.unwrap_or(colors.text_secondary),
             divider_width: sv.divider_width,
+            divider_hit_width: if sv.divider_hit_width.is_finite() {
+                sv.divider_hit_width.max(0.0)
+            } else {
+                DEFAULT_MIN_DIVIDER_HIT_WIDTH
+            },
+            divider_inset: if sv.divider_inset.is_finite() {
+                sv.divider_inset.max(0.0)
+            } else {
+                0.0
+            },
             show_handle: sv.show_handle,
             handle_length: sv.handle_length,
             background: colors.background,
@@ -273,7 +285,7 @@ pub struct SplitView {
     resizable: bool,
     divider_width: Option<f32>,
     divider_hit_width: Option<f32>,
-    divider_inset: f32,
+    divider_inset: Option<f32>,
     background: Option<Color>,
     first_collapsed: Option<bool>,
     second_collapsed: Option<bool>,
@@ -296,7 +308,7 @@ impl SplitView {
             resizable: true,
             divider_width: None,
             divider_hit_width: None,
-            divider_inset: 0.0,
+            divider_inset: None,
             background: None,
             first_collapsed: None,
             second_collapsed: None,
@@ -492,11 +504,11 @@ impl SplitView {
     /// Sets the pointer reaction zone width along the split axis (in logical
     /// pixels), decoupled from the divider's visual thickness.
     ///
-    /// Defaults to `visual_width.max(8.0)`, expanding symmetrically onto both
-    /// adjacent panes via [`Style::hit_slop`](lumina::Style::hit_slop) without
-    /// changing layout or pane spacing. Values smaller than the visual width
-    /// clamp up to the visual width; non-finite values clamp to the visual
-    /// width.
+    /// Overrides `theme.split_view().divider_hit_width` (which defaults to
+    /// `8.0`). Expands symmetrically onto both adjacent panes via
+    /// [`Style::hit_slop`](lumina::Style::hit_slop) without changing layout or
+    /// pane spacing. Values smaller than the visual width clamp up to the
+    /// visual width; non-finite values clamp to the visual width.
     pub fn divider_hit_width(mut self, width: f32) -> Self {
         self.divider_hit_width = Some(if width.is_finite() {
             width.max(0.0)
@@ -509,19 +521,20 @@ impl SplitView {
     /// Insets both ends of the divider bar along its cross-axis (in logical
     /// pixels).
     ///
+    /// Overrides `theme.split_view().divider_inset` (which defaults to `0.0`).
     /// In a horizontal split (`left | right`), this shortens the top and bottom
     /// of the vertical divider bar so it stops cleanly short of rounded pane
     /// corners; in a vertical split (`top / bottom`), it insets the left and
     /// right ends of the horizontal divider bar. When greater than `0.0`, the
     /// inset bar uses pill-rounded end caps (`Radius::Full`).
     ///
-    /// Negative or non-finite values clamp to `0.0` (the default full-span bar).
+    /// Negative or non-finite values clamp to `0.0` (a full-span bar).
     pub fn divider_inset(mut self, inset: f32) -> Self {
-        self.divider_inset = if inset.is_finite() {
+        self.divider_inset = Some(if inset.is_finite() {
             inset.max(0.0)
         } else {
             0.0
-        };
+        });
         self
     }
 
@@ -584,7 +597,7 @@ impl SplitView {
         let visual_width = self.divider_width.unwrap_or(tc.divider_width);
         let hit_width = self
             .divider_hit_width
-            .unwrap_or_else(|| visual_width.max(DEFAULT_MIN_DIVIDER_HIT_WIDTH))
+            .unwrap_or(tc.divider_hit_width)
             .max(visual_width);
         let use_hover_bloom =
             self.resizable && !any_collapsed && visual_width < THIN_DIVIDER_BLOOM_WIDTH;
@@ -617,7 +630,7 @@ impl SplitView {
         // divider springs to 0px and becomes inert so it disappears cleanly
         // alongside the pane instead of snapping or lingering at the edge.
         let divider_extent = if any_collapsed { 0.0 } else { visual_width };
-        let divider_inset = self.divider_inset;
+        let divider_inset = self.divider_inset.unwrap_or(tc.divider_inset);
         let mut divider_style = if is_horizontal {
             let mut style = Style::new()
                 .width(divider_extent)
@@ -2400,5 +2413,88 @@ mod tests {
         let sd = static_tree.get_bounds(static_id).expect("bounds");
         assert_ne!(static_tree.node_at(sd.x + 0.5, 100.0), Some(static_id));
         assert_ne!(static_tree.node_at(sd.x - 2.0, 100.0), Some(static_id));
+    }
+
+    #[test]
+    fn split_view_theme_divider_inset_and_hit_width_apply_and_can_be_overridden() {
+        use crate::theme::{DefaultTheme, SplitViewTheme};
+
+        let custom_theme = DefaultTheme::build(|t| {
+            t.split_view = SplitViewTheme::build(|sv| {
+                sv.divider_width = 1.0;
+                sv.divider_hit_width = 15.0; // ±7.0px hit slop on 1px bar
+                sv.divider_inset = 16.0;
+            });
+        });
+
+        let ratio = Signal::new(0.5);
+        let divider_key = format!("__split_divider_{:?}", ratio.id());
+        let root = View::new()
+            .style(Style::new().width(401.0).height(200.0))
+            .child(
+                split_view(
+                    View::new()
+                        .key("left")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    View::new()
+                        .key("right")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                )
+                .ratio(&ratio)
+                .theme(&custom_theme)
+                .build(),
+            );
+        let mut tree = lumina::ViewTree::new(root).expect("tree");
+        tree.compute_layout(401.0, 200.0).expect("layout");
+
+        let divider_id = tree.find_view_by_key(&divider_key).expect("divider");
+        let d = tree.get_bounds(divider_id).expect("divider bounds");
+        assert!(
+            (d.width - 1.0).abs() < 0.01,
+            "visual width from theme: {d:?}"
+        );
+        assert!(
+            (d.y - 16.0).abs() < 0.5 && (d.height - 168.0).abs() < 0.5,
+            "divider_inset from theme must shorten vertical bar by 16px on each end, got {d:?}"
+        );
+        // Hit slop from theme's 15px hit width extends ±7px from the 1px bar.
+        assert_eq!(tree.node_at(d.x - 6.5, 100.0), Some(divider_id));
+        assert_eq!(tree.node_at(d.x + 7.5, 100.0), Some(divider_id));
+        assert_ne!(tree.node_at(d.x - 8.0, 100.0), Some(divider_id));
+
+        // Explicit builder overrides (including `.divider_inset(0.0)`) replace theme values.
+        let override_ratio = Signal::new(0.5);
+        let override_key = format!("__split_divider_{:?}", override_ratio.id());
+        let override_root = View::new()
+            .style(Style::new().width(401.0).height(200.0))
+            .child(
+                split_view(
+                    View::new()
+                        .key("left")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                    View::new()
+                        .key("right")
+                        .style(Style::new().width_percent(100.0).height_percent(100.0)),
+                )
+                .ratio(&override_ratio)
+                .theme(&custom_theme)
+                .divider_inset(0.0)
+                .divider_hit_width(5.0)
+                .build(),
+            );
+        let mut override_tree = lumina::ViewTree::new(override_root).expect("override tree");
+        override_tree.compute_layout(401.0, 200.0).expect("layout");
+
+        let ov_id = override_tree
+            .find_view_by_key(&override_key)
+            .expect("override divider");
+        let ov = override_tree.get_bounds(ov_id).expect("override bounds");
+        assert!(
+            ov.y.abs() < 0.5 && (ov.height - 200.0).abs() < 0.5,
+            "explicit .divider_inset(0.0) must override non-zero theme inset, got {ov:?}"
+        );
+        // Hit width overridden to 5px (±2px slop on 1px bar): 6.5px away must miss.
+        assert_eq!(override_tree.node_at(ov.x - 1.5, 100.0), Some(ov_id));
+        assert_ne!(override_tree.node_at(ov.x - 4.0, 100.0), Some(ov_id));
     }
 }

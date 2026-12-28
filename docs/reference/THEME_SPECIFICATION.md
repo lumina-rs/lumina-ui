@@ -456,6 +456,19 @@ Toast variant backgrounds (`info_background`, `success_background`, `warning_bac
 | `auto_hide` | true |
 | `fade_duration` | 0.3 |
 
+### SplitViewTheme
+
+Serialized under `[split_view]` in `ThemeConfig` (`serde` feature). `Option` color fields inherit from `ThemeColors` (`divider`, `primary`, `text_secondary`).
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `divider_width` | `4.0` | Visual and layout thickness along the split axis (`px`) |
+| `divider_hit_width` | `8.0` | Decoupled pointer reaction zone along the split axis via `Style::hit_slop`; clamps up to `divider_width`. Overridable per widget via `SplitView::divider_hit_width` |
+| `divider_inset` | `0.0` | Cross-axis inset on both ends of the divider bar (`px`); `> 0.0` shortens the bar away from rounded pane corners with pill end caps. Overridable per widget via `SplitView::divider_inset` |
+| `show_handle` | `true` | Draws a centered 2 px grip pill when `divider_width >= 3.0` |
+| `handle_length` | `24.0` | Grip pill length along the cross-axis (`px`) |
+| `divider_color` / `divider_hover_color` / `divider_drag_color` / `handle_color` | `None` | Fall back to `divider`, `primary @ 0.3`, `primary`, and `text_secondary` |
+
 ### IconButtonMetrics
 
 | Field | Default | Notes |
@@ -655,17 +668,33 @@ pub enum ThumbMaterial {
 
 ### DefaultTheme
 
-Customizable baseline. All fields public, `#[derive(Default)]`. Supports `dark()` variant.
+Customizable baseline. Every widget `*Theme` struct, core token struct (`ThemeColors`, `ThemeTiming`, `ShadowPreset`, `ShadowScale`, `IconButtonMetrics`, `ThumbVisuals`, `SurfaceLabel`, `SyntaxPalette`, `ButtonSurface`, `SurfaceHighlight`, `Gloss`, `InteractionStates`, `ControlSizeMetrics`), and config struct (`DefaultTheme`, `ThemeConfig`, `ThemeSeed`) is `#[non_exhaustive]` with `pub` fields for direct reading and ergonomic `::build(|t| ...)` / `.with(|t| ...)` helpers for external construction and customization (in place of struct-update syntax `..Default::default()`, which `#[non_exhaustive]` reserves for forward-compatible field additions).
 
 ```rust
-let theme = DefaultTheme {
-    colors: ThemeColors {
-        primary: Color::from_hex(0x7C3AED),  // Custom purple
-        ..Default::default()
-    },
-    ..Default::default()
-};
+use lumina::Color;
+use lumina_ui::theme::{ButtonTheme, DefaultTheme, SplitViewTheme, ThemeColors};
+
+let theme = DefaultTheme::build(|t| {
+    t.colors = ThemeColors::build(|c| {
+        c.primary = Color::hex(0x7C3AED); // Custom purple
+    });
+    t.button = ButtonTheme::build(|b| {
+        b.corner_radius = 12.0;
+    });
+    t.split_view = SplitViewTheme::build(|sv| {
+        sv.divider_width = 1.0;
+        sv.divider_hit_width = 12.0;
+        sv.divider_inset = 16.0;
+    });
+});
+
+// Or customize an existing theme value in place:
+let compact = theme.clone().with(|t| {
+    t.button = t.button.clone().with(|b| b.corner_radius = 6.0);
+});
 ```
+
+Structs without `Default` (`ButtonSurface`, `SurfaceHighlight`, `Gloss`, `InteractionStates`, `ControlSizeMetrics`) provide constructors (`::new(...)` / `::uniform(...)` / `::default_for(...)`) paired with `.with(|s| ...)`.
 
 `DefaultTheme::dark()` overrides only `ThemeColors` and `icon_button.hover_opacity` — all widget themes auto-derive correct dark-mode values from the dark palette.
 

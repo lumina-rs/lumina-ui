@@ -90,6 +90,7 @@ const STEM_WIDTH: f32 = 1.5;
 
 /// Controls when the rotation handle is displayed on a [`Rotatable`] view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum HandleVisibility {
     /// Show the handle only while the view has keyboard or pointer focus.
     #[default]

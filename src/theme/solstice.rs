@@ -524,6 +524,7 @@ impl SolsticeTheme {
                     show_handle: false, // Clean — no handle dots, the divider is the handle
                     handle_color: None,
                     handle_length: 24.0,
+                    ..Default::default()
                 },
 
                 // ─── Table ──────────────────────────────────────────────

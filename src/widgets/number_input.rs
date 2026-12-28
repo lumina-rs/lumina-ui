@@ -61,6 +61,7 @@ use crate::widgets::validation::ValidationResult;
 /// Controls when wheel or trackpad scrolling over a [`NumberInput`] steps its
 /// value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum ScrollToStep {
     /// Wheel and trackpad scrolling never steps the value; events always
     /// propagate to enclosing scroll containers.

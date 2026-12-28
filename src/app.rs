@@ -1526,7 +1526,7 @@ impl<'a> SetupContext<'a> {
     }
 
     /// Returns the active flight-recorder handle, if initialized before setup
-    /// (for example via [`App::trace_recorder`] or `trace-capture` without `devtools`).
+    /// (for example via [`AppBuilder::trace_recorder`] or `trace-capture` without `devtools`).
     #[cfg(feature = "trace-capture")]
     pub fn trace_recorder(&self) -> Option<&lumina_devtools::trace::TraceRecorderHandle> {
         self.trace_recorder.as_ref()

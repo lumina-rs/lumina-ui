@@ -517,6 +517,7 @@ impl EmberTheme {
                     show_handle: true,
                     handle_color: Some(palette::TEXT_TERTIARY),
                     handle_length: 24.0,
+                    ..Default::default()
                 },
 
                 // ─── Table ──────────────────────────────────────────────

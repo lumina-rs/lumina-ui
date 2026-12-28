@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Breaking
+- **Marked theme, token, tool, and scrollbar structs and extensible enums `#[non_exhaustive]` with ergonomic `::build` / `.with` helpers:**
+  - Marked all remaining 32 widget `*Theme` structs (completing all 34 widget `*Theme` structs alongside `CodeEditorTheme` and `MarkdownTheme`), `DefaultTheme`, `ThemeConfig`, `ThemeColors`, `ThemeSeed`, `ShadowScale`, `ShadowPreset`, `ThemeTiming`, `IconButtonMetrics`, `ThumbVisuals`, `SurfaceLabel`, `ButtonSurface`, `SurfaceHighlight`, `Gloss`, `InteractionStates`, `ControlSizeMetrics`, `TraceScopeConfig`, `TraceScopeCallbacks`, `ScrollbarConfig`, and `ScrollbarState` `#[non_exhaustive]`.
+  - Marked extensible enums `TooltipContent`, `PopoverSurface`, `ScrollToStep`, `HandleVisibility`, `ToolbarPriority`, `FlamegraphViewMode`, and `WireframeLayer` `#[non_exhaustive]` (keeping closed geometry/axis/2-state/calendar enums such as `SplitDirection`, `ScrollAxis`, `Weekday`, `Alignment`, and `DrawerEdge` exhaustive).
+  - External callers constructing or customizing these structs replace struct-update syntax (`..Default::default()`) with `Type::build(|t| ...)` and `value.with(|t| ...)` (or `::new(...)` / `::uniform(...)` / `::default_for(...)` chained with `.with(|t| ...)` on non-`Default` types).
 - **Updated for `lumina-engine` `#[non_exhaustive]` `SystemPreferences` and `PreferenceOverrides`:** callers constructing `SystemPreferences` or `PreferenceOverrides` now use `::new()` / `::default()` and fluent builders (`.with_color_scheme(...)`, `.with_motion(...)`, `.with_text_scale(...)`, `.with_accent_color(...)`, `.clear_accent_color()`).
 - **Retired legacy unscoped `StandardResolver::set_hovered`:** removed the 1-argument `StandardResolver::set_hovered(Option<ViewId>)` and renamed `StandardResolver::set_hovered_target(Option<&str>, Option<ViewId>)` to `StandardResolver::set_hovered(Option<&str>, Option<ViewId>)` to match `lumina::layout::OverlayResolver::set_hovered`.
 
@@ -15,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Eliminated `unused_variables` warning on `is_devtools_target` in `src/app.rs`** when building with `trace-capture` or `profiler` enabled without `inspector` or `devtools`.
 
 ### Added
+- **Theme-level `SplitViewTheme::{divider_hit_width, divider_inset}` tokens (`src/theme/mod.rs`, `src/widgets/split_view.rs`):** added `divider_hit_width: f32` (default `8.0`) and `divider_inset: f32` (default `0.0`) to `SplitViewTheme` (with `#[serde(default)]` backward-compatible TOML/JSON serialization) and wired `split_view(...)` to inherit them from the active theme while still allowing per-widget overrides via `.divider_hit_width(...)` and `.divider_inset(...)` (including overriding a non-zero theme inset back to `0.0`).
+- **Ergonomic `::build` / `.with` helpers across `#[non_exhaustive]` theme, token, tool, and scrollbar structs** (plus `ShadowPreset::new`, `ButtonSurface::new`, and `SurfaceHighlight::new`, and `WidgetIcons::{build, with}`).
 - **`ColorPicker::width(f32)` explicit width builder (`src/widgets/color_picker.rs`):** allows setting an explicit outer width in logical pixels when overriding the default responsive sizing.
 - **System `text_scale` & `accent_color` cascade through `ThemeContext` and `AppContext` (`ThemeContext::{follow_system_text_scale, follow_system_accent, follows_system_text_scale, follows_system_accent, effective_text_scale, effective_accent_color}`, `AppContext::{preferences, system_preferences, preference_overrides, set_preference_overrides, set_text_scale_override, set_accent_color_override}`):**
   - `ThemeContext` cascades `SystemPreferences::text_scale` through `Theme::type_scale()` and `DesignTokens` by default (opt-out via `.follow_system_text_scale(false)`), keeping an exact zero-allocation identity path at `1.0`.

@@ -62,6 +62,7 @@ impl ModalBackdrop {
 /// [`PopoverTheme`](crate::theme::PopoverTheme), so a color picker, an
 /// xy pad, and a date picker all read as one design language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum PopoverSurface {
     /// Wrap the content in the theme's popover panel.
     #[default]

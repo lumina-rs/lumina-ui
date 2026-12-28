@@ -48,15 +48,59 @@
 //! let theme = FrostedTheme::new();
 //!
 //! // Or customize the default theme
-//! let theme = DefaultTheme {
-//!     button: ButtonTheme {
-//!         corner_radius: 20.0,  // Pill-shaped buttons
-//!         primary_background: Some(Color::hex(0x7C3AED)),  // Purple
-//!         ..Default::default()
-//!     },
-//!     ..Default::default()
-//! };
+//! let theme = DefaultTheme::build(|t| {
+//!     t.button = ButtonTheme::build(|b| {
+//!         b.corner_radius = 20.0; // Pill-shaped buttons
+//!         b.primary_background = Some(Color::hex(0x7C3AED)); // Purple
+//!     });
+//! });
 //! ```
+
+/// Generates ergonomic `::build(|v| ...)` and `.with(|v| ...)` helpers for
+/// `#[non_exhaustive]` configuration and theme structs, replacing struct-update
+/// syntax (`..Default::default()`) across crate boundaries.
+macro_rules! impl_config_builders {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            impl $ty {
+                /// Constructs a value from [`Default::default`] and applies `f` to customize fields.
+                ///
+                /// Use this in place of struct-update syntax (`..Default::default()`),
+                /// which `#[non_exhaustive]` reserves for forward-compatible field additions.
+                #[inline]
+                #[must_use]
+                pub fn build(f: impl FnOnce(&mut Self)) -> Self {
+                    let mut value = Self::default();
+                    f(&mut value);
+                    value
+                }
+
+                /// Applies `f` to `self` in place and returns the updated value.
+                #[inline]
+                #[must_use]
+                pub fn with(mut self, f: impl FnOnce(&mut Self)) -> Self {
+                    f(&mut self);
+                    self
+                }
+            }
+        )+
+    };
+    (@with_only $($ty:ty),+ $(,)?) => {
+        $(
+            impl $ty {
+                /// Applies `f` to `self` in place and returns the updated value.
+                #[inline]
+                #[must_use]
+                pub fn with(mut self, f: impl FnOnce(&mut Self)) -> Self {
+                    f(&mut self);
+                    self
+                }
+            }
+        )+
+    };
+}
+
+pub(crate) use impl_config_builders;
 
 mod adwaita;
 mod aqua;
@@ -1193,6 +1237,7 @@ impl std::fmt::Debug for ThemeContext {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct InteractionStates<T: Clone> {
     /// Default/resting appearance.
     pub idle: T,
@@ -1232,6 +1277,14 @@ impl<T: Clone> InteractionStates<T> {
             disabled: None,
             focused: None,
         }
+    }
+
+    /// Applies `f` to `self` in place and returns the updated states.
+    #[inline]
+    #[must_use]
+    pub fn with(mut self, f: impl FnOnce(&mut Self)) -> Self {
+        f(&mut self);
+        self
     }
 
     /// Resolves the visuals for the current interaction state.
@@ -1290,6 +1343,7 @@ pub enum ThumbMaterial {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ThumbVisuals {
     /// Thumb diameter in logical pixels.
     pub size: f32,
@@ -1387,6 +1441,7 @@ impl ThumbVisuals {
 /// ```
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct Gloss {
     /// Vertical gradient stops `(color, position 0..=1)`, top → bottom.
     /// Two stops at the same position give the hard mid-split of a classic
@@ -1642,6 +1697,7 @@ pub enum HighlightAnchor {
 /// gradient dissolves against the button edge instead of bleeding past it.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct SurfaceHighlight {
     /// Horizontal inset from each side edge, logical px. The highlight's
     /// width follows the button's content-driven width minus both insets.
@@ -1664,10 +1720,36 @@ pub struct SurfaceHighlight {
     pub above_label: bool,
 }
 
+impl SurfaceHighlight {
+    /// Creates a sharp highlight band anchored beneath the button's label.
+    ///
+    /// Chain [`.with(...)`](Self::with) to configure `corner_radii`, `blur`,
+    /// or `above_label`.
+    #[inline]
+    #[must_use]
+    pub fn new(
+        inset_x: f32,
+        height: f32,
+        anchor: HighlightAnchor,
+        fill: impl Into<Vec<(Color, f32)>>,
+    ) -> Self {
+        Self {
+            inset_x,
+            height,
+            anchor,
+            corner_radii: [0.0; 4],
+            fill: fill.into(),
+            blur: 0.0,
+            above_label: false,
+        }
+    }
+}
+
 /// Label ink treatment for a [`ButtonSurface`].
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct SurfaceLabel {
     /// Outline color and width, logical px. The outline grows outward from
     /// the glyph edge.
@@ -1711,6 +1793,7 @@ pub struct SurfaceLabel {
 /// smoothing when a surface is active.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct ButtonSurface {
     /// Vertical fill gradient stops `(color, position 0..=1)`, top → bottom.
     /// Translucent stops are intentional — classic gel fills sit around 62%
@@ -1794,6 +1877,30 @@ pub struct ButtonSurface {
 }
 
 impl ButtonSurface {
+    /// Creates a decorated button surface from its resting vertical gradient
+    /// stops, with empty shadow/highlight stacks and neutral interaction
+    /// deltas.
+    ///
+    /// Chain [`.with(...)`](Self::with) to populate `shadows`, `highlights`,
+    /// `focus_shadow`, per-state fills, brightness deltas, or `label`.
+    #[inline]
+    #[must_use]
+    pub fn new(fill: impl Into<Vec<(Color, f32)>>) -> Self {
+        Self {
+            fill: fill.into(),
+            shadows: Vec::new(),
+            highlights: Vec::new(),
+            focus_shadow: None,
+            hover_fill: None,
+            pressed_fill: None,
+            hover_brightness: 0.0,
+            pressed_brightness: 0.0,
+            hover_shadows: None,
+            pressed_shadows: None,
+            label: None,
+        }
+    }
+
     /// Returns a copy with every geometric quantity — shadow offsets, blurs,
     /// spreads, highlight boxes, label metrics — multiplied by `k`. Colors
     /// and stop positions are untouched. The button widget uses this to apply
@@ -1856,6 +1963,7 @@ impl ButtonSurface {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ThemeColors {
     /// Primary brand color (buttons, selections).
     #[cfg_attr(feature = "serde", serde(with = "config::theme_color"))]
@@ -2034,6 +2142,7 @@ impl Default for ThemeColors {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ThemeTiming {
     /// Barely a pause — a hint that the interface waited at all.
     #[cfg_attr(feature = "serde", serde(with = "config::duration_ms"))]
@@ -2076,17 +2185,16 @@ impl Default for ThemeTiming {
 /// use lumina_ui::theme::FocusRingTheme;
 /// use lumina::Color;
 ///
-/// let focus = FocusRingTheme {
-///     width: 3.0,
-///     offset: 2.0,
-///     color: Color::hex(0x007AFF).with_alpha(0.5),
-///     corner_radius_offset: 2.0,
-///     ..Default::default()
-/// };
+/// let focus = FocusRingTheme::build(|f| {
+///     f.width = 3.0;
+///     f.offset = 2.0;
+///     f.color = Color::hex(0x007AFF).with_alpha(0.5);
+/// });
 /// ```
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct FocusRingTheme {
     /// How the focus indicator is rendered.
     pub style: FocusIndicatorStyle,
@@ -2335,6 +2443,7 @@ pub enum ShadowLevel {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ShadowPreset {
     /// Blur radius in logical pixels.
     pub softness: f32,
@@ -2358,6 +2467,17 @@ impl ShadowPreset {
         color: Color::TRANSPARENT,
         offset: [0.0, 0.0],
     };
+
+    /// Creates a shadow preset from blur softness, color, and `[x, y]` offset.
+    #[inline]
+    #[must_use]
+    pub const fn new(softness: f32, color: Color, offset: [f32; 2]) -> Self {
+        Self {
+            softness,
+            color,
+            offset,
+        }
+    }
 }
 
 /// Behavior when scrolling past content boundaries.
@@ -2526,6 +2646,7 @@ macro_rules! assert_unit {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ButtonTheme {
     /// Button height in logical pixels.
     pub height: f32,
@@ -2813,6 +2934,7 @@ impl Default for ButtonTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct TextInputTheme {
     /// Input height in logical pixels.
     pub height: f32,
@@ -3357,6 +3479,7 @@ pub enum HandleStyle {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct HandleTheme {
     /// Visual handle shape and touch-selection gesture idiom.
     pub style: HandleStyle,
@@ -3440,6 +3563,7 @@ pub enum MagnifierStyle {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct MagnifierTheme {
     /// Loupe geometry (`Round` ellipse or `Bar` rounded rectangle).
     pub style: MagnifierStyle,
@@ -3511,6 +3635,7 @@ impl Default for MagnifierTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct CheckboxTheme {
     /// Size of the checkbox box.
     pub size: f32,
@@ -3611,6 +3736,7 @@ impl Default for CheckboxTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ToggleTheme {
     /// Track width.
     pub track_width: f32,
@@ -3783,6 +3909,7 @@ impl Default for ToggleTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct RadioTheme {
     /// Outer circle diameter.
     pub circle_size: f32,
@@ -3948,6 +4075,7 @@ impl Default for SpinnerStyle {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ProgressTheme {
     /// Height of the progress bar track.
     pub bar_height: f32,
@@ -4045,30 +4173,25 @@ impl Default for ProgressTheme {
 ///
 /// ```ignore
 /// // Flat theme: same thumb in all states
-/// SliderTheme {
-///     thumb: InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE)),
-///     ..Default::default()
-/// }
+/// SliderTheme::build(|s| {
+///     s.thumb = InteractionStates::uniform(ThumbVisuals::solid(16.0, Color::WHITE));
+/// })
 /// ```
 ///
 /// # Glass-on-Press
 ///
 /// ```ignore
 /// // Thumb grows and becomes glass on press
-/// SliderTheme {
-///     thumb: InteractionStates {
-///         idle: ThumbVisuals::solid(20.0, Color::WHITE),
-///         hover: None,
-///         pressed: Some(ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3))),
-///         disabled: None,
-///         focused: None,
-///     },
-///     ..Default::default()
-/// }
+/// SliderTheme::build(|s| {
+///     s.thumb = InteractionStates::uniform(ThumbVisuals::solid(20.0, Color::WHITE)).with(|t| {
+///         t.pressed = Some(ThumbVisuals::glass(26.0, 10.0, Color::srgba(1.0, 1.0, 1.0, 0.3)));
+///     });
+/// })
 /// ```
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct SliderTheme {
     /// Track height.
     pub track_height: f32,
@@ -4149,6 +4272,7 @@ impl Default for SliderTheme {
 #[derive(Debug, Clone, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct LabelTheme {
     /// Primary text color.
     #[cfg_attr(
@@ -4176,6 +4300,7 @@ pub struct LabelTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct PanelTheme {
     /// Default padding.
     pub padding: f32,
@@ -4312,6 +4437,7 @@ impl Default for PanelTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ListTheme {
     /// Item height.
     pub item_height: f32,
@@ -4470,6 +4596,7 @@ impl Default for ListTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct MenuTheme {
     // Container
     /// Corner radius of the menu container.
@@ -4772,6 +4899,7 @@ impl Default for MenuTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ContextMenuTheme {
     /// Preferred placement relative to the click position.
     ///
@@ -4803,6 +4931,7 @@ impl Default for ContextMenuTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct MenuBarTheme {
     /// Height of the menu bar.
     pub height: f32,
@@ -4916,6 +5045,7 @@ impl Default for MenuBarTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct SelectTheme {
     /// Minimum width of the trigger in its field form, so a short value
     /// still reads as a field beside the inputs around it. A trigger built
@@ -4962,6 +5092,7 @@ impl Default for SelectTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct TabsTheme {
     /// Tab bar height.
     pub height: f32,
@@ -5129,6 +5260,7 @@ impl Default for TabsTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ToastTheme {
     /// Toast height (minimum).
     pub min_height: f32,
@@ -5262,6 +5394,7 @@ impl Default for ToastTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ScrollViewTheme {
     /// Scrollbar width.
     pub scrollbar_width: f32,
@@ -5376,6 +5509,7 @@ pub enum ControlPlacement {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct SplitViewTheme {
     /// Width of the divider bar in logical pixels.
     pub divider_width: f32,
@@ -5423,6 +5557,18 @@ pub struct SplitViewTheme {
     pub handle_color: Option<Color>,
     /// Handle length (height for horizontal divider, width for vertical).
     pub handle_length: f32,
+    /// Pointer reaction zone width along the split axis in logical pixels.
+    ///
+    /// Decoupled from [`divider_width`](Self::divider_width) so thin dividers
+    /// stay comfortable to grab via hit slop. Values smaller than the visual
+    /// width clamp up to the visual width. Defaults to `8.0`.
+    pub divider_hit_width: f32,
+    /// Cross-axis inset applied to both ends of the divider bar in logical
+    /// pixels (`0.0` = full span).
+    ///
+    /// When greater than `0.0`, the divider bar stops cleanly short of rounded
+    /// pane corners and uses pill-rounded end caps. Defaults to `0.0`.
+    pub divider_inset: f32,
 }
 
 impl Default for SplitViewTheme {
@@ -5435,6 +5581,8 @@ impl Default for SplitViewTheme {
             show_handle: true,
             handle_color: None, // Falls back to theme.colors.text_secondary
             handle_length: 24.0,
+            divider_hit_width: 8.0,
+            divider_inset: 0.0,
         }
     }
 }
@@ -5443,6 +5591,7 @@ impl Default for SplitViewTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct TableTheme {
     /// Background color for the header row.
     #[cfg_attr(
@@ -5553,6 +5702,7 @@ impl Default for TableTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct DragTheme {
     /// Opacity of the drag preview overlay (0.0–1.0).
     pub preview_opacity: f32,
@@ -5610,6 +5760,7 @@ impl Default for DragTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct DialogTheme {
     /// Dialog panel width.
     pub width: f32,
@@ -5999,6 +6150,7 @@ pub enum CalendarRangeStyle {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct CalendarTheme {
     /// Typography tier for the month/year navigation title.
     pub header_text: TextTier,
@@ -6174,6 +6326,7 @@ impl Default for CalendarTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct BadgeTheme {
     /// Badge height.
     pub height: f32,
@@ -6228,6 +6381,7 @@ impl Default for BadgeTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ToolbarTheme {
     /// Toolbar height.
     pub height: f32,
@@ -6343,6 +6497,7 @@ impl Default for ToolbarTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct StatusBarTheme {
     /// Bar height.
     pub height: f32,
@@ -6418,6 +6573,7 @@ impl Default for StatusBarTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct TooltipTheme {
     /// Background color (falls back to `ThemeColors::surface_elevated`).
     #[cfg_attr(
@@ -6520,6 +6676,7 @@ impl Default for TooltipTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct PopoverTheme {
     /// Background color (falls back to `ThemeColors::surface_elevated`).
     #[cfg_attr(
@@ -6584,6 +6741,7 @@ impl Default for PopoverTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct ShortcutTheme {
     /// Ramp tier for shortcut labels.
     pub text: TextTier,
@@ -6627,6 +6785,7 @@ impl Default for ShortcutTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct BreadcrumbTheme {
     /// Ramp tier for segments.
     pub text: TextTier,
@@ -6657,6 +6816,7 @@ impl Default for BreadcrumbTheme {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
 pub struct IconButtonMetrics {
     /// Visual size of the button (width and height).
     pub visual_size: f32,
@@ -7002,6 +7162,7 @@ impl ScrollViewTheme {
 impl SplitViewTheme {
     pub(crate) fn debug_validate(&self) {
         assert_positive!(self.divider_width, self.handle_length);
+        assert_non_negative!(self.divider_hit_width, self.divider_inset);
     }
 }
 
@@ -7812,19 +7973,17 @@ pub(crate) use delegate_theme_fields;
 /// use lumina_ui::theme::{DefaultTheme, ButtonTheme, ThemeColors};
 /// use lumina::Color;
 ///
-/// let theme = DefaultTheme {
-///     colors: ThemeColors {
-///         primary: Color::hex(0x7C3AED),  // Purple brand
-///         ..Default::default()
-///     },
-///     button: ButtonTheme {
-///         corner_radius: 20.0,  // Pill-shaped buttons
-///         ..Default::default()
-///     },
-///     ..Default::default()
-/// };
+/// let theme = DefaultTheme::build(|t| {
+///     t.colors = ThemeColors::build(|c| {
+///         c.primary = Color::hex(0x7C3AED); // Purple brand
+///     });
+///     t.button = ButtonTheme::build(|b| {
+///         b.corner_radius = 20.0; // Pill-shaped buttons
+///     });
+/// });
 /// ```
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct DefaultTheme {
     /// Colors for this theme.
     pub colors: ThemeColors,
@@ -8317,6 +8476,53 @@ impl Theme for DefaultTheme {
         self.motion_profile
     }
 }
+
+impl_config_builders!(
+    DefaultTheme,
+    ThemeColors,
+    ThemeTiming,
+    ShadowPreset,
+    IconButtonMetrics,
+    ThumbVisuals,
+    SurfaceLabel,
+    SyntaxPalette,
+    FocusRingTheme,
+    ButtonTheme,
+    TextInputTheme,
+    CodeEditorTheme,
+    HandleTheme,
+    MagnifierTheme,
+    CheckboxTheme,
+    ToggleTheme,
+    RadioTheme,
+    ProgressTheme,
+    SliderTheme,
+    LabelTheme,
+    PanelTheme,
+    ListTheme,
+    MenuTheme,
+    ContextMenuTheme,
+    MenuBarTheme,
+    SelectTheme,
+    TabsTheme,
+    ToastTheme,
+    ScrollViewTheme,
+    SplitViewTheme,
+    TableTheme,
+    DragTheme,
+    DialogTheme,
+    MarkdownTheme,
+    CalendarTheme,
+    BadgeTheme,
+    ToolbarTheme,
+    StatusBarTheme,
+    TooltipTheme,
+    PopoverTheme,
+    ShortcutTheme,
+    BreadcrumbTheme,
+);
+
+impl_config_builders!(@with_only ButtonSurface, SurfaceHighlight, Gloss);
 
 /// Every built-in theme, for tests that must hold in each.
 #[cfg(test)]

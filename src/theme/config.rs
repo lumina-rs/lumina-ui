@@ -579,6 +579,7 @@ pub(crate) mod serde_material {
 /// Concrete shadow parameters for all six [`ShadowLevel`] elevations.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct ShadowScale {
     /// No shadow (`ShadowLevel::None`).
     pub none: ShadowPreset,
@@ -683,6 +684,7 @@ mod motion_serde {
 /// takes precedence over the synthesized value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct ThemeSeed {
     /// Light or dark polarity (drives surface ramp and hover/press direction).
     pub polarity: ThemePolarity,
@@ -791,6 +793,7 @@ impl ThemeSeed {
 /// theme with [`ThemeConfig::from_theme`].
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
+#[non_exhaustive]
 pub struct ThemeConfig {
     /// Optional human-readable display name for this theme.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -924,6 +927,8 @@ impl Default for ThemeConfig {
         Self::from_theme(&DefaultTheme::new())
     }
 }
+
+crate::theme::impl_config_builders!(ShadowScale, ThemeSeed, ThemeConfig);
 
 impl ThemeConfig {
     /// Captures a complete, serializable snapshot of any [`Theme`].

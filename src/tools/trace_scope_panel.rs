@@ -49,6 +49,7 @@ const OVERLAY_KEY: &str = "__trace_scope_panel";
 
 /// Active view mode inside the Flamegraph lens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FlamegraphViewMode {
     /// Hierarchical CPU/GPU flamegraph for the currently selected frame.
     Frame,
@@ -82,6 +83,7 @@ impl FlamegraphViewMode {
 
 /// Customization options for [`TraceScopePanel`].
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct TraceScopeConfig {
     /// Whether to display the Spatial Wireframe Heatmap lens (default: `true`).
     pub show_wireframe: bool,
@@ -147,6 +149,7 @@ impl TraceScopeConfig {
 
 /// Active spatial overlay layer projected onto the wireframe lens.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WireframeLayer {
     /// Highlight `DamageTracker::mark_damaged` rectangles.
     Damage,
@@ -157,7 +160,7 @@ pub enum WireframeLayer {
 }
 
 impl WireframeLayer {
-    /// Ordered variants matching [`segmented_control_controlled`] indices.
+    /// Ordered variants matching [`crate::widgets::segmented_control_controlled`] indices.
     pub const ALL: [Self; 3] = [Self::Damage, Self::DiffChurn, Self::RenderCost];
 
     /// Ordered labels matching [`Self::ALL`].
@@ -310,6 +313,7 @@ impl TraceScopeColors {
 /// Optional host callbacks for saving `.lumina-trace` captures or exporting
 /// Perfetto/Chrome Trace JSON (e.g. native file dialogs or browser downloads).
 #[derive(Clone, Default)]
+#[non_exhaustive]
 pub struct TraceScopeCallbacks {
     /// Invoked when the user clicks "Save Trace" with encoded bytes.
     pub on_save_trace: Option<Rc<dyn Fn(&[u8]) -> Result<String, String>>>,
@@ -319,6 +323,8 @@ pub struct TraceScopeCallbacks {
     /// jump to Live Connect's Inspector).
     pub on_select_view: Option<Rc<dyn Fn(u64)>>,
 }
+
+crate::theme::impl_config_builders!(TraceScopeConfig, TraceScopeCallbacks);
 
 /// Shared reactive state backing both the in-app overlay and embedded workspace
 /// views of [`TraceScopePanel`].
