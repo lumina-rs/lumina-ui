@@ -106,6 +106,7 @@ pub struct WindowSpec {
     pub(crate) resizable: Option<bool>,
     pub(crate) decorations: bool,
     pub(crate) transparent: bool,
+    pub(crate) macos_chrome: Option<lumina::MacosWindowChrome>,
     pub(crate) window_attributes_fns: Vec<WindowAttributesFn>,
     pub(crate) background: Option<BackgroundSource>,
     pub(crate) scrollable: bool,
@@ -146,6 +147,7 @@ impl WindowSpec {
             resizable: None,
             decorations: true,
             transparent: false,
+            macos_chrome: None,
             window_attributes_fns: Vec::new(),
             background: None,
             scrollable: false,
@@ -233,6 +235,66 @@ impl WindowSpec {
     pub fn transparent(mut self, transparent: bool) -> Self {
         self.transparent = transparent;
         self.renderer_config.transparent = transparent;
+        self
+    }
+
+    /// Configures native macOS window chrome (unified transparent titlebar,
+    /// relocated traffic lights, behind-window vibrancy, and floating utility
+    /// window styling) for this secondary window.
+    ///
+    /// Automatically enables [`transparent`](Self::transparent)`(true)` when
+    /// `chrome.vibrancy` is `Some` so behind-window blur shows through
+    /// translucent surfaces out of the box. Ignored cleanly on non-macOS
+    /// targets.
+    pub fn macos_chrome(mut self, chrome: lumina::MacosWindowChrome) -> Self {
+        if chrome.vibrancy.is_some() {
+            self.transparent = true;
+            self.renderer_config.transparent = true;
+        }
+        self.macos_chrome = Some(chrome);
+        self
+    }
+
+    /// Enables a unified transparent macOS titlebar (full-size content view,
+    /// transparent titlebar, hidden native title), preserving any previously
+    /// configured traffic-light inset, vibrancy, or utility-window settings.
+    pub fn unified_titlebar(mut self) -> Self {
+        let chrome = self
+            .macos_chrome
+            .get_or_insert_with(lumina::MacosWindowChrome::default);
+        let inset = chrome.titlebar.as_ref().and_then(|t| t.traffic_light_inset);
+        let mut style = lumina::MacosTitlebarStyle::unified();
+        style.traffic_light_inset = inset;
+        chrome.titlebar = Some(style);
+        self
+    }
+
+    /// Sets the macOS traffic-light button inset `[x, y]` in logical points
+    /// from the top-left of this window.
+    ///
+    /// If no titlebar style has been configured yet, enables
+    /// [`MacosTitlebarStyle::unified`](lumina::MacosTitlebarStyle::unified).
+    pub fn traffic_light_inset(mut self, x: f64, y: f64) -> Self {
+        let chrome = self
+            .macos_chrome
+            .get_or_insert_with(lumina::MacosWindowChrome::default);
+        let titlebar = chrome
+            .titlebar
+            .get_or_insert_with(lumina::MacosTitlebarStyle::unified);
+        titlebar.traffic_light_inset = Some([x, y]);
+        self
+    }
+
+    /// Enables a behind-window macOS `NSVisualEffectView` vibrancy underlay
+    /// with `material` and automatically enables a transparent window surface
+    /// so translucent Lumina regions reveal the blurred desktop behind them.
+    pub fn macos_vibrancy(mut self, material: lumina::MacosVibrancyMaterial) -> Self {
+        self.transparent = true;
+        self.renderer_config.transparent = true;
+        let chrome = self
+            .macos_chrome
+            .get_or_insert_with(lumina::MacosWindowChrome::default);
+        chrome.vibrancy = Some(lumina::MacosVibrancy::new(material));
         self
     }
 
@@ -400,6 +462,8 @@ impl WindowSpec {
         } else {
             attrs
         };
+        #[cfg(target_os = "macos")]
+        let attrs = super::apply_macos_chrome_window_attributes(attrs, self.macos_chrome.as_ref());
         self.window_attributes_fns
             .iter()
             .fold(attrs, |acc, configure| configure(acc))
@@ -416,6 +480,7 @@ pub(crate) enum WindowCommand {
     Close(WindowId),
     Focus(WindowId),
     SetTitle(WindowId, String),
+    SetMacosChrome(WindowId, lumina::MacosWindowChrome),
 }
 
 struct WindowManagerInner {
@@ -586,6 +651,18 @@ impl WindowManager {
             .commands
             .borrow_mut()
             .push(WindowCommand::SetTitle(id, title));
+        self.wake_loop();
+    }
+
+    /// Updates the native macOS window chrome (titlebar, traffic lights,
+    /// vibrancy, and utility-window styling) of the window identified by `id`.
+    ///
+    /// No-op on non-macOS targets or if `id` is not currently open.
+    pub fn set_macos_chrome(&self, id: WindowId, chrome: lumina::MacosWindowChrome) {
+        self.inner
+            .commands
+            .borrow_mut()
+            .push(WindowCommand::SetMacosChrome(id, chrome));
         self.wake_loop();
     }
 

@@ -80,7 +80,9 @@ pub use alignment::Alignment;
 // Re-export lumina's capture-cloning helper macro and Store types at crate root
 // so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
 pub use lumina::{
-    Direction, OptionField, PathSegment, ResolvedDirection, Store, StoreField, StorePath, clone,
+    Direction, MacosTitlebarStyle, MacosUtilityWindow, MacosVibrancy, MacosVibrancyMaterial,
+    MacosVibrancyState, MacosWindowChrome, MacosWindowLevel, OptionField, PathSegment,
+    ResolvedDirection, Store, StoreField, StorePath, clone,
 };
 
 // Theming system
@@ -1413,6 +1415,13 @@ pub mod prelude {
         KeyEvent,
         LinkedSignal,
         LoopMode,
+        MacosTitlebarStyle,
+        MacosUtilityWindow,
+        MacosVibrancy,
+        MacosVibrancyMaterial,
+        MacosVibrancyState,
+        MacosWindowChrome,
+        MacosWindowLevel,
         MaskFit,
         MaskMode,
         Modifier,

@@ -377,6 +377,32 @@ thread_local! {
     static CLOSE_REQUESTED: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Applies macOS pre-creation titlebar/shadow attributes to `winit`'s
+/// `WindowAttributes` so frame 0 opens with the requested unified titlebar and
+/// avoids an initial non-full-size flash.
+#[cfg(target_os = "macos")]
+pub(crate) fn apply_macos_chrome_window_attributes(
+    mut attrs: winit::window::WindowAttributes,
+    chrome: Option<&lumina::MacosWindowChrome>,
+) -> winit::window::WindowAttributes {
+    use winit::platform::macos::WindowAttributesExtMacOS;
+
+    let Some(chrome) = chrome else {
+        return attrs;
+    };
+    if let Some(titlebar) = &chrome.titlebar {
+        attrs = attrs
+            .with_fullsize_content_view(titlebar.full_size_content)
+            .with_titlebar_transparent(titlebar.transparent_titlebar)
+            .with_title_hidden(titlebar.hide_title)
+            .with_movable_by_window_background(titlebar.movable_by_background);
+    }
+    if let Some(utility) = &chrome.utility {
+        attrs = attrs.with_has_shadow(utility.has_shadow);
+    }
+    attrs
+}
+
 /// Starts an interactive OS window drag on the active window.
 ///
 /// Call this from a left-button `on_pointer_down` handler on a custom titlebar
@@ -1307,6 +1333,15 @@ impl AppContext {
             .record_title(self.window_id, title.to_string());
     }
 
+    /// Updates this window's native macOS chrome (titlebar, traffic-light
+    /// inset, behind-window vibrancy, and utility-window styling) at runtime.
+    ///
+    /// Takes effect on the next turn of the event loop. Cleanly no-ops on
+    /// non-macOS targets or when rendering headlessly.
+    pub fn set_macos_chrome(&self, chrome: lumina::MacosWindowChrome) {
+        self.window_manager.set_macos_chrome(self.window_id, chrome);
+    }
+
     /// Returns the effective display preferences (system reading with any app
     /// overrides applied). Reactive when read inside `build`, `component()`,
     /// or `menu_bar()`.
@@ -1841,6 +1876,7 @@ pub struct AppBuilder {
     resizable: Option<bool>,
     decorations: bool,
     transparent: bool,
+    macos_chrome: Option<lumina::MacosWindowChrome>,
     window_attributes_fns:
         Vec<Box<dyn Fn(winit::window::WindowAttributes) -> winit::window::WindowAttributes>>,
     initial_windows: Vec<(WindowSpec, windows::BuildFn)>,
@@ -2002,6 +2038,7 @@ impl AppBuilder {
             resizable: None,
             decorations: true,
             transparent: false,
+            macos_chrome: None,
             window_attributes_fns: Vec::new(),
             initial_windows: Vec::new(),
             close_policy: ClosePolicy::default(),
@@ -2077,6 +2114,66 @@ impl AppBuilder {
     pub fn transparent(mut self, transparent: bool) -> Self {
         self.transparent = transparent;
         self.renderer_config.transparent = transparent;
+        self
+    }
+
+    /// Configures native macOS window chrome (unified transparent titlebar,
+    /// relocated traffic lights, behind-window vibrancy, and floating utility
+    /// window styling) for the primary window.
+    ///
+    /// Automatically enables [`transparent`](Self::transparent)`(true)` when
+    /// `chrome.vibrancy` is `Some` so behind-window blur shows through
+    /// translucent surfaces out of the box. Ignored cleanly on non-macOS
+    /// targets.
+    pub fn macos_chrome(mut self, chrome: lumina::MacosWindowChrome) -> Self {
+        if chrome.vibrancy.is_some() {
+            self.transparent = true;
+            self.renderer_config.transparent = true;
+        }
+        self.macos_chrome = Some(chrome);
+        self
+    }
+
+    /// Enables a unified transparent macOS titlebar (full-size content view,
+    /// transparent titlebar, hidden native title), preserving any previously
+    /// configured traffic-light inset, vibrancy, or utility-window settings.
+    pub fn unified_titlebar(mut self) -> Self {
+        let chrome = self
+            .macos_chrome
+            .get_or_insert_with(lumina::MacosWindowChrome::default);
+        let inset = chrome.titlebar.as_ref().and_then(|t| t.traffic_light_inset);
+        let mut style = lumina::MacosTitlebarStyle::unified();
+        style.traffic_light_inset = inset;
+        chrome.titlebar = Some(style);
+        self
+    }
+
+    /// Sets the macOS traffic-light button inset `[x, y]` in logical points
+    /// from the top-left of the primary window.
+    ///
+    /// If no titlebar style has been configured yet, enables
+    /// [`MacosTitlebarStyle::unified`](lumina::MacosTitlebarStyle::unified).
+    pub fn traffic_light_inset(mut self, x: f64, y: f64) -> Self {
+        let chrome = self
+            .macos_chrome
+            .get_or_insert_with(lumina::MacosWindowChrome::default);
+        let titlebar = chrome
+            .titlebar
+            .get_or_insert_with(lumina::MacosTitlebarStyle::unified);
+        titlebar.traffic_light_inset = Some([x, y]);
+        self
+    }
+
+    /// Enables a behind-window macOS `NSVisualEffectView` vibrancy underlay
+    /// with `material` and automatically enables a transparent window surface
+    /// so translucent Lumina regions reveal the blurred desktop behind them.
+    pub fn macos_vibrancy(mut self, material: lumina::MacosVibrancyMaterial) -> Self {
+        self.transparent = true;
+        self.renderer_config.transparent = true;
+        let chrome = self
+            .macos_chrome
+            .get_or_insert_with(lumina::MacosWindowChrome::default);
+        chrome.vibrancy = Some(lumina::MacosVibrancy::new(material));
         self
     }
 
@@ -3269,6 +3366,7 @@ impl AppBuilder {
             resizable: self.resizable,
             decorations: self.decorations,
             transparent: self.transparent,
+            macos_chrome: self.macos_chrome,
             window_attributes_fns: self.window_attributes_fns,
             background: self.background,
             setup_fn: self.setup_fn,
@@ -3546,6 +3644,7 @@ struct WindowSession {
     resizable: Option<bool>,
     decorations: bool,
     transparent: bool,
+    macos_chrome: Option<lumina::MacosWindowChrome>,
     window_attributes_fns: Vec<windows::WindowAttributesFn>,
     background: Option<BackgroundSource>,
     setup_fn: Option<Box<dyn FnOnce(&mut SetupContext)>>,
@@ -3615,6 +3714,7 @@ impl WindowSession {
             resizable: spec.resizable,
             decorations: spec.decorations,
             transparent: spec.transparent,
+            macos_chrome: spec.macos_chrome,
             window_attributes_fns: spec.window_attributes_fns,
             background: spec.background,
             setup_fn: spec.setup_fn,
@@ -3695,6 +3795,8 @@ impl WindowSession {
         } else {
             attrs
         };
+        #[cfg(target_os = "macos")]
+        let attrs = apply_macos_chrome_window_attributes(attrs, self.macos_chrome.as_ref());
         self.window_attributes_fns
             .iter()
             .fold(attrs, |acc, configure| configure(acc))
@@ -4841,6 +4943,10 @@ impl RunnerState {
         // create_window_with_config does this automatically, but with_config does not.
         renderer.set_window(window.clone());
 
+        if let Some(chrome) = self.sessions.get(&id).and_then(|s| s.macos_chrome.clone()) {
+            renderer.apply_macos_chrome(chrome);
+        }
+
         // Publish this window's real logical size to its own ambient viewport
         // signal before its first build runs.
         {
@@ -5075,6 +5181,18 @@ impl RunnerState {
                             session.title = title.clone();
                             if let Some(window) = &session.window {
                                 window.set_title(&title);
+                            }
+                        }
+                    }
+                    windows::WindowCommand::SetMacosChrome(id, chrome) => {
+                        if let Some(session) = self.sessions.get_mut(&id) {
+                            session.macos_chrome = Some(chrome.clone());
+                            if let Some(renderer) = session.renderer.as_mut() {
+                                renderer.apply_macos_chrome(chrome);
+                            }
+                            session.pacer.activity().request_frame();
+                            if let Some(window) = &session.window {
+                                window.request_redraw();
                             }
                         }
                     }
@@ -7679,6 +7797,53 @@ mod tests {
             drag_window();
             set_window_decorations(false);
         }
+    }
+
+    #[test]
+    fn macos_chrome_builders_configure_primary_and_secondary_windows() {
+        let builder = AppBuilder::new("macOS Chrome")
+            .unified_titlebar()
+            .traffic_light_inset(14.0, 14.0)
+            .macos_vibrancy(lumina::MacosVibrancyMaterial::Sidebar);
+        assert!(builder.transparent);
+        assert!(builder.renderer_config.transparent);
+        let chrome = builder.macos_chrome.as_ref().expect("macos_chrome set");
+        let titlebar = chrome.titlebar.as_ref().expect("titlebar set");
+        assert!(titlebar.full_size_content);
+        assert!(titlebar.transparent_titlebar);
+        assert!(titlebar.hide_title);
+        assert_eq!(titlebar.traffic_light_inset, Some([14.0, 14.0]));
+        assert_eq!(
+            chrome.vibrancy.map(|v| v.material),
+            Some(lumina::MacosVibrancyMaterial::Sidebar)
+        );
+
+        // Calling unified_titlebar() after traffic_light_inset() preserves the inset.
+        let preserved = AppBuilder::new("Preserved")
+            .traffic_light_inset(16.0, 15.0)
+            .unified_titlebar();
+        assert_eq!(
+            preserved
+                .macos_chrome
+                .as_ref()
+                .and_then(|c| c.titlebar.as_ref())
+                .and_then(|t| t.traffic_light_inset),
+            Some([16.0, 15.0])
+        );
+
+        let spec = WindowSpec::new("HUD")
+            .unified_titlebar()
+            .traffic_light_inset(12.0, 12.0)
+            .macos_vibrancy(lumina::MacosVibrancyMaterial::HudWindow);
+        assert!(spec.transparent);
+        assert!(spec.renderer_config.transparent);
+        assert_eq!(
+            spec.macos_chrome
+                .as_ref()
+                .and_then(|c| c.vibrancy)
+                .map(|v| v.material),
+            Some(lumina::MacosVibrancyMaterial::HudWindow)
+        );
     }
 
     #[test]
