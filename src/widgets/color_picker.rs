@@ -46,6 +46,7 @@ use super::claim_scoped_key;
 // Constants
 // =============================================================================
 
+const DEFAULT_PICKER_WIDTH: f32 = 216.0;
 const SV_AREA_HEIGHT: f32 = 180.0;
 const HUE_BAR_HEIGHT: f32 = 14.0;
 const ALPHA_BAR_HEIGHT: f32 = 14.0;
@@ -439,6 +440,7 @@ pub struct ColorPicker {
     show_hex: bool,
     show_alpha: bool,
     swatch_size: f32,
+    width: Option<f32>,
     colors: Option<ColorPickerThemeColors>,
     key: Option<String>,
 }
@@ -452,6 +454,7 @@ impl ColorPicker {
             show_hex: true,
             show_alpha: false,
             swatch_size: 32.0,
+            width: None,
             colors: None,
             key: None,
         }
@@ -494,6 +497,17 @@ impl ColorPicker {
         self
     }
 
+    /// Sets an explicit outer width for the color picker in logical pixels.
+    ///
+    /// When omitted, the picker fills `100%` of its parent width with an
+    /// intrinsic minimum width of `216 px` so it stays comfortably proportioned
+    /// inside shrink-to-fit containers such as [`Popover`](crate::overlay::Popover)
+    /// and [`color_swatch`](super::color_swatch).
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
     /// Sets a callback for when the color changes.
     ///
     /// Fires on the interactive [`color_picker`] path. On a
@@ -513,6 +527,7 @@ impl ColorPicker {
             show_hex,
             show_alpha,
             swatch_size,
+            width,
             colors,
             key,
         } = self;
@@ -554,6 +569,7 @@ impl ColorPicker {
                 .style(
                     Style::new()
                         .size(swatch_size, swatch_size)
+                        .flex_shrink(0.0)
                         .position(Position::Relative)
                         .corner_radius(Radius::Px(tc.corner_radius))
                         .clip_shape(Shape::RoundedRect)
@@ -578,6 +594,7 @@ impl ColorPicker {
             View::new().style(
                 Style::new()
                     .size(swatch_size, swatch_size)
+                    .flex_shrink(0.0)
                     .background(current_color)
                     .corner_radius(Radius::Px(tc.corner_radius))
                     .border(1.0, tc.border),
@@ -617,11 +634,17 @@ impl ColorPicker {
 
         children.push(bottom_row);
 
-        let picker_style = Style::new()
+        let mut picker_style = Style::new()
             .column()
-            .width_percent(100.0)
             .gap(Space::Px(tc.spacing))
             .padding(Space::Px(tc.spacing));
+        if let Some(w) = width {
+            picker_style = picker_style.width(w);
+        } else {
+            picker_style = picker_style
+                .width_percent(100.0)
+                .min_width(DEFAULT_PICKER_WIDTH);
+        }
 
         View::new()
             .style(picker_style)
@@ -1477,6 +1500,78 @@ mod tests {
             (hsv.get_untracked().h - 180.0).abs() < 5.0,
             "expected hue ~180°, got {}",
             hsv.get_untracked().h
+        );
+    }
+
+    #[test]
+    fn color_picker_holds_usable_width_in_shrink_to_fit_parent() {
+        use lumina::ViewTree;
+
+        for show_hex in [true, false] {
+            let hsv = Signal::new(Hsv::from_color(Color::hex(0x38C6D4)));
+            // Shrink-to-fit row wrapper simulates an unconstrained Popover or centered slot.
+            let root = View::new()
+                .style(Style::new().row().align(AlignItems::Start))
+                .child(
+                    color_picker(&hsv)
+                        .show_hex(show_hex)
+                        .key("cp-shrink")
+                        .build(),
+                );
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout(600.0, 400.0).expect("layout");
+
+            let group_id = tree
+                .view_node_pairs()
+                .map(|(id, _)| *id)
+                .find(|&id| tree.get_a11y(id).is_some_and(|a| a.role == Role::Group))
+                .expect("picker group");
+            let group_b = tree.get_bounds(group_id).expect("group bounds");
+            assert!(
+                group_b.width >= DEFAULT_PICKER_WIDTH - 0.5,
+                "picker collapsed in shrink-to-fit parent (show_hex={show_hex}): {group_b:?}"
+            );
+
+            let sv_id = tree
+                .view_node_pairs()
+                .map(|(id, _)| *id)
+                .find(|&id| {
+                    tree.get_a11y(id).is_some_and(|a| {
+                        a.role == Role::Slider
+                            && a.label
+                                .as_deref()
+                                .is_some_and(|l| l.starts_with("Saturation:"))
+                    })
+                })
+                .expect("sv slider");
+            let sv_b = tree.get_bounds(sv_id).expect("sv bounds");
+            assert!(
+                sv_b.width >= 180.0,
+                "SV area collapsed (show_hex={show_hex}): {sv_b:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn color_picker_explicit_width_overrides_default_min_width() {
+        use lumina::ViewTree;
+
+        let hsv = Signal::new(Hsv::from_color(Color::hex(0x38C6D4)));
+        let root = View::new()
+            .style(Style::new().row().align(AlignItems::Start))
+            .child(color_picker(&hsv).width(160.0).build());
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(400.0, 400.0).expect("layout");
+
+        let group_id = tree
+            .view_node_pairs()
+            .map(|(id, _)| *id)
+            .find(|&id| tree.get_a11y(id).is_some_and(|a| a.role == Role::Group))
+            .expect("picker group");
+        let group_b = tree.get_bounds(group_id).expect("group bounds");
+        assert!(
+            (group_b.width - 160.0).abs() <= 0.5,
+            "explicit .width(160.0) should not be overridden by default min_width: {group_b:?}"
         );
     }
 }

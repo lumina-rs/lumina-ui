@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Updated for `lumina-engine` `#[non_exhaustive]` `SystemPreferences` and `PreferenceOverrides`:** callers constructing `SystemPreferences` or `PreferenceOverrides` now use `::new()` / `::default()` and fluent builders (`.with_color_scheme(...)`, `.with_motion(...)`, `.with_text_scale(...)`, `.with_accent_color(...)`, `.clear_accent_color()`).
 
 ### Added
+- **`ColorPicker::width(f32)` explicit width builder (`src/widgets/color_picker.rs`):** allows setting an explicit outer width in logical pixels when overriding the default responsive sizing.
 - **System `text_scale` & `accent_color` cascade through `ThemeContext` and `AppContext` (`ThemeContext::{follow_system_text_scale, follow_system_accent, follows_system_text_scale, follows_system_accent, effective_text_scale, effective_accent_color}`, `AppContext::{preferences, system_preferences, preference_overrides, set_preference_overrides, set_text_scale_override, set_accent_color_override}`):**
   - `ThemeContext` cascades `SystemPreferences::text_scale` through `Theme::type_scale()` and `DesignTokens` by default (opt-out via `.follow_system_text_scale(false)`), keeping an exact zero-allocation identity path at `1.0`.
   - `ThemeContext::system()` follows `SystemPreferences::accent_color` by default via `apply_accent_to` while preserving `HighContrastTheme` WCAG AAA colours under `ContrastPreference::More`; explicit/named `ThemeContext::new(...)` pairs keep their designed accent by default and can opt in via `.follow_system_accent(true)`.
@@ -18,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 - **Normalized discrete mouse-wheel scrolling in `code_editor` and `text_area`:** removed erroneous line-height multiplication on `!event.precise` `ScrollEvent`s (`ViewTree` already pre-scales mouse-wheel `LineDelta` into logical pixels via `line_delta_multiplier`, so multiplying by `line_h * 3.0` / `line_h * 2.0` caused a single wheel tick to jump ~100–200+ lines). Both widgets now consume `ScrollEvent` logical-pixel deltas directly, matching `Scroller::apply_event`.
 - **Interactive vertical and horizontal scrollbars in `code_editor`:** replaced the decorative `pointer_events(false)` scrollbar pills with theme-driven (`ScrollbarConfig::from_theme`) unified-controller scrollbars supporting thumb hover highlighting, grab/grabbing/pointer cursors, click-to-jump on the track, pointer-captured `f64` thumb dragging across rebuilds without clobbering the text caret, corner clearance when both axes overflow, and `Role::ScrollBar` accessibility.
+- **`ColorPicker` / `ColorSwatch` popover intrinsic width collapse (`src/widgets/color_picker.rs`):** gave `ColorPicker` a `216 px` default `min_width` (when `.width(...)` is not set) and `flex_shrink(0.0)` on its preview swatch so `color_picker` and `color_swatch` popovers no longer shrink to a narrow ~`96 px` (or `32 px` when `show_hex(false)`) vertical strip inside shrink-to-fit containers like `Popover`.
 
 ## [0.3.5] - 2026-12-27
 

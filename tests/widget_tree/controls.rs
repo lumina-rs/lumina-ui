@@ -1212,3 +1212,56 @@ fn segmented_control_shrink_wraps_unless_full_width() {
         full_b.width
     );
 }
+
+/// Regression: `color_swatch`'s popover picker must keep a usable width even
+/// when `show_alpha(false)` or `show_hex(false)` leaves little bottom-row text.
+#[test]
+fn color_swatch_popover_keeps_usable_picker_width() {
+    use lumina::{Role, Style, View};
+    use lumina_ui::widgets::{ColorSwatchState, color_swatch};
+
+    for (show_alpha, show_hex) in [(false, true), (false, false), (true, true)] {
+        let state = ColorSwatchState::new(Color::hex(0x38C6D4));
+        state.open.set(true);
+        let view = View::new()
+            .style(
+                Style::new()
+                    .width_percent(100.0)
+                    .height_percent(100.0)
+                    .padding(Space::Px(24.0)),
+            )
+            .child(
+                color_swatch(&state)
+                    .show_alpha(show_alpha)
+                    .show_hex(show_hex)
+                    .label("Accent")
+                    .build(),
+            );
+
+        let mut harness = tree_harness(480, 480);
+        let tree = harness.view_to_tree(view).expect("layout");
+        let layer = tree
+            .overlays()
+            .next()
+            .expect("open color_swatch must mount popover overlay");
+        let overlay = &layer.tree;
+
+        let sv_id = overlay
+            .view_node_pairs()
+            .map(|(id, _)| *id)
+            .find(|&id| {
+                overlay.get_a11y(id).is_some_and(|a| {
+                    a.role == Role::Slider
+                        && a.label
+                            .as_deref()
+                            .is_some_and(|l| l.starts_with("Saturation:"))
+                })
+            })
+            .expect("SV slider in popover");
+        let sv_b = bounds(overlay, sv_id);
+        assert!(
+            sv_b.width >= 180.0,
+            "color_swatch popover SV area collapsed (show_alpha={show_alpha}, show_hex={show_hex}): {sv_b:?}"
+        );
+    }
+}
