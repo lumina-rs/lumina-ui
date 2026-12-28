@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Breaking
 - **Bumped MSRV from Rust `1.94` to `1.96`** (matching `lumina-engine 0.4`).
 - **Marked theme, token, tool, and scrollbar structs and extensible enums `#[non_exhaustive]` with ergonomic `::build` / `.with` helpers:**
