@@ -211,15 +211,9 @@ impl WidgetTestHarness {
     /// overlay resolver what is now hovered, then lets the transitions it
     /// starts finish, so the next draw shows the state it leaves at rest.
     pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
-        let (x, y) = (event.x, event.y);
         let state = self.inner.interaction_state_mut();
         tree.handle_pointer_event(state, event, kind);
         lumina_ui::sync_focus_visibility(state);
-        if kind == PointerEventKind::Move
-            && let Some(resolver) = tree.overlay_resolver()
-        {
-            resolver.set_hovered(tree.node_at(x, y));
-        }
         state.init_animations_from_tree(
             tree,
             ThemeContext::current_theme().motion_profile().transition(),
@@ -365,15 +359,9 @@ impl TreeTestHarness {
 
     /// Delivers a pointer event to `tree` and settles animations.
     pub fn pointer(&mut self, tree: &mut ViewTree, kind: PointerEventKind, event: PointerEvent) {
-        let (x, y) = (event.x, event.y);
         let state = self.inner.interaction_state_mut();
         tree.handle_pointer_event(state, event, kind);
         lumina_ui::sync_focus_visibility(state);
-        if kind == PointerEventKind::Move
-            && let Some(resolver) = tree.overlay_resolver()
-        {
-            resolver.set_hovered(tree.node_at(x, y));
-        }
         state.init_animations_from_tree(
             tree,
             ThemeContext::current_theme().motion_profile().transition(),

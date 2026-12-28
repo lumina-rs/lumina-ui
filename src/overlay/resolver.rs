@@ -176,8 +176,6 @@ enum HoverTarget {
         overlay_key: String,
         view_id: ViewId,
     },
-    /// Unscoped hover set through the legacy `0.3.x` [`StandardResolver::set_hovered`].
-    Legacy(ViewId),
 }
 
 /// Standard overlay resolver for lumina-ui components.
@@ -388,18 +386,9 @@ impl StandardResolver {
         Some(tree)
     }
 
-    /// Sets the currently hovered view ID for tooltip tracking.
-    ///
-    /// Prefer [`set_hovered_target`](Self::set_hovered_target) (which
-    /// [`ViewTree`] calls automatically during pointer dispatch and overlay
-    /// layout) so hits inside overlays are scoped to their owning layer.
-    pub fn set_hovered(&self, view_id: Option<ViewId>) {
-        *self.hovered_target.borrow_mut() = view_id.map(HoverTarget::Legacy);
-    }
-
     /// Sets the currently hovered view scoped to its owning overlay (`None`
     /// for the main tree).
-    pub fn set_hovered_target(&self, overlay_key: Option<&str>, view_id: Option<ViewId>) {
+    pub fn set_hovered(&self, overlay_key: Option<&str>, view_id: Option<ViewId>) {
         let mut slot = self.hovered_target.borrow_mut();
         match (overlay_key, view_id) {
             (None, Some(id)) => *slot = Some(HoverTarget::Main(id)),
@@ -446,7 +435,6 @@ impl StandardResolver {
                 overlay_key: hovered_key,
                 view_id,
             }) if overlay_key == Some(hovered_key.as_str()) => Some(*view_id),
-            Some(HoverTarget::Legacy(id)) => target_tree.view_at(*id).map(|_| *id),
             _ => None,
         };
         let mut chain = Vec::new();
@@ -2410,12 +2398,8 @@ impl OverlayResolver for StandardResolver {
         }
     }
 
-    fn set_hovered(&self, view_id: Option<ViewId>) {
-        StandardResolver::set_hovered(self, view_id);
-    }
-
-    fn set_hovered_target(&self, overlay_key: Option<&str>, view_id: Option<ViewId>) {
-        StandardResolver::set_hovered_target(self, overlay_key, view_id);
+    fn set_hovered(&self, overlay_key: Option<&str>, view_id: Option<ViewId>) {
+        StandardResolver::set_hovered(self, overlay_key, view_id);
     }
 
     fn next_wake(&self) -> Option<Instant> {
@@ -6170,7 +6154,7 @@ mod tests {
                 PointerEventKind::Move,
             );
             let hovered = tree.node_at(20.0, 20.0);
-            tree.overlay_resolver().unwrap().set_hovered(hovered);
+            tree.overlay_resolver().unwrap().set_hovered(None, hovered);
             ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
                 .unwrap();
             ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
@@ -6216,7 +6200,7 @@ mod tests {
                 PointerEventKind::Move,
             );
             let hovered = tree.node_at(20.0, 20.0);
-            tree.overlay_resolver().unwrap().set_hovered(hovered);
+            tree.overlay_resolver().unwrap().set_hovered(None, hovered);
             ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
                 .unwrap();
             ctx.layout_frame(&mut tree, 400.0, 200.0, 0.016, &mut m)
@@ -6458,7 +6442,7 @@ mod tests {
             tree.handle_pointer_event(&mut ctx, PointerEvent::new(px, py), PointerEventKind::Move);
             tree.overlay_resolver()
                 .unwrap()
-                .set_hovered(hovered_in_modal);
+                .set_hovered(Some("info-modal"), hovered_in_modal);
             ctx.layout_frame(&mut tree, 600.0, 400.0, 0.016, &mut m)
                 .unwrap();
             ctx.layout_frame(&mut tree, 600.0, 400.0, 0.016, &mut m)

@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 - **Updated for `lumina-engine` `#[non_exhaustive]` `SystemPreferences` and `PreferenceOverrides`:** callers constructing `SystemPreferences` or `PreferenceOverrides` now use `::new()` / `::default()` and fluent builders (`.with_color_scheme(...)`, `.with_motion(...)`, `.with_text_scale(...)`, `.with_accent_color(...)`, `.clear_accent_color()`).
+- **Retired legacy unscoped `StandardResolver::set_hovered`:** removed the 1-argument `StandardResolver::set_hovered(Option<ViewId>)` and renamed `StandardResolver::set_hovered_target(Option<&str>, Option<ViewId>)` to `StandardResolver::set_hovered(Option<&str>, Option<ViewId>)` to match `lumina::layout::OverlayResolver::set_hovered`.
+
+### Fixed
+- **Eliminated `unused_variables` warning on `is_devtools_target` in `src/app.rs`** when building with `trace-capture` or `profiler` enabled without `inspector` or `devtools`.
 
 ### Added
 - **`ColorPicker::width(f32)` explicit width builder (`src/widgets/color_picker.rs`):** allows setting an explicit outer width in logical pixels when overriding the default responsive sizing.

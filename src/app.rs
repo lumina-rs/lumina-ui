@@ -4234,15 +4234,6 @@ impl RunnerState {
             return;
         };
 
-        #[cfg_attr(
-            not(any(
-                feature = "inspector",
-                feature = "devtools",
-                feature = "profiler",
-                feature = "trace-capture"
-            )),
-            allow(unused_variables)
-        )]
         let is_devtools_target = win_id == self.devtools_target;
 
         if pressed && is_devtools_target {
@@ -5439,15 +5430,7 @@ impl winit::application::ApplicationHandler for RunnerState {
         let now = Instant::now();
         self.drain_devtools_window_select();
 
-        #[cfg_attr(
-            not(any(
-                feature = "inspector",
-                feature = "devtools",
-                feature = "profiler",
-                feature = "trace-capture"
-            )),
-            allow(unused_variables)
-        )]
+        #[cfg(any(feature = "inspector", feature = "devtools"))]
         let is_devtools_target = win_id == self.devtools_target;
 
         if let WindowEvent::Focused(focused) = event {
