@@ -175,11 +175,15 @@ fn next_signal_slot_id() -> u64 {
 fn drain_signal_slot(slot_id: u64) {
     // Take the drain closure out of the thread-local map before running it so
     // any signal write inside cannot re-enter `SIGNAL_SLOTS` while borrowed.
-    let Some(mut drainer) = SIGNAL_SLOTS.with(|slots| slots.borrow_mut().remove(&slot_id)) else {
+    let Some(mut drainer) = SIGNAL_SLOTS
+        .try_with(|slots| slots.borrow_mut().remove(&slot_id))
+        .ok()
+        .flatten()
+    else {
         return;
     };
     drainer();
-    SIGNAL_SLOTS.with(|slots| {
+    let _ = SIGNAL_SLOTS.try_with(|slots| {
         slots.borrow_mut().entry(slot_id).or_insert(drainer);
     });
 }
@@ -193,7 +197,11 @@ fn signal_slot_count() -> usize {
 fn remove_signal_slot(slot_id: u64) {
     // Perform one final drain before discarding so writes enqueued right
     // before the last `SignalSender` dropped are never lost.
-    if let Some(mut f) = SIGNAL_SLOTS.with(|slots| slots.borrow_mut().remove(&slot_id)) {
+    if let Some(mut f) = SIGNAL_SLOTS
+        .try_with(|slots| slots.borrow_mut().remove(&slot_id))
+        .ok()
+        .flatten()
+    {
         f();
     }
 }
@@ -3572,6 +3580,13 @@ impl AppBuilder {
             {
                 eprintln!("Failed to dump lumina trace to {path}: {err}");
             }
+            // Tear down every remaining window session (including the primary
+            // window, whose ambient backs the thread-local `DEFAULT_AMBIENT`)
+            // while thread-local storage is still alive. Otherwise live
+            // component `Owner`s / `Effect`s and `Computed` memos would drop
+            // during main-thread TLS destruction after reactive TLS keys have
+            // already been torn down.
+            runner.teardown_all();
             run_result?;
             // A fatal error inside a winit callback (renderer init) can't
             // propagate out of `run_app`; the callback stashes it here and
@@ -3886,8 +3901,11 @@ impl WindowSession {
     /// `ViewTree`, `Renderer`, and OS `Window` handle.
     #[cfg(not(target_arch = "wasm32"))]
     fn teardown(&mut self) {
-        self._build_effect = None;
-        self.ambient.clear();
+        {
+            let _ambient = crate::window_scope::enter_ambient(&self.ambient);
+            self._build_effect = None;
+            self.ambient.clear();
+        }
         self.pending_view.borrow_mut().take();
         self.needs_rebuild.set(false);
         self.wake_requested.set(false);
@@ -4022,7 +4040,40 @@ struct RunnerState {
     web_browser_back: Option<WebBrowserBack>,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+impl Drop for RunnerState {
+    fn drop(&mut self) {
+        self.teardown_all();
+    }
+}
+
 impl RunnerState {
+    /// Tears down all remaining window sessions and runner-owned reactive
+    /// handles before `AppBuilder::run` returns (and idempotently on `Drop`).
+    ///
+    /// Closing via app quit (`⌘Q`) or `ClosePolicy::ExitOnPrimaryClose` leaves
+    /// `WindowId::PRIMARY` intact until the event loop exits (so platforms that
+    /// background rather than exit keep their surface alive). Draining every
+    /// remaining session here ensures `WindowSession::teardown()` clears
+    /// `DEFAULT_AMBIENT` while main-thread TLS is still intact.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn teardown_all(&mut self) {
+        #[cfg(feature = "overlays")]
+        {
+            self._menu_bar_effect = None;
+        }
+        #[cfg(target_os = "macos")]
+        {
+            *self.macos_app_menu.borrow_mut() = None;
+        }
+        for (_, mut session) in self.sessions.drain() {
+            session.teardown();
+        }
+        self.winit_to_id.clear();
+        self.window_order.clear();
+        let _ = SIGNAL_SLOTS.try_with(|slots| slots.borrow_mut().clear());
+    }
+
     /// Publishes the current open-window inventory to `DevToolsServer` /
     /// `WasmDevToolsClient` so `ListWindows` answers with fresh metadata.
     fn sync_devtools_windows(&self) {
@@ -8619,5 +8670,57 @@ mod multi_window_tests {
         assert_eq!(parse_devtools_window_id("window-0"), None);
         assert_eq!(parse_devtools_window_id("window-abc"), None);
         assert_eq!(parse_devtools_window_id(""), None);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn primary_ambient_clear_drops_components_and_width_class_before_tls_exit() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        let cleanup_runs = Arc::new(AtomicUsize::new(0));
+        let cleanup_runs_thread = Arc::clone(&cleanup_runs);
+
+        // Spawn a fresh thread mirroring `AppBuilder::run`: `default_ambient()`
+        // is initialized *before* reactive TLS keys (`CURRENT_OWNER`,
+        // `ACTIVE_SOURCES`), so without `WindowAmbient::clear()` tearing down
+        // components and `width_class`, `DEFAULT_AMBIENT` would drop them
+        // during TLS destruction after reactive TLS keys are already gone.
+        let handle = std::thread::spawn(move || {
+            let primary = crate::window_scope::default_ambient();
+            let sig = Signal::new(1_i32);
+
+            let _view = crate::component("primary-panel", {
+                let sig = sig.clone();
+                let runs = Arc::clone(&cleanup_runs_thread);
+                move || {
+                    let _ = sig.get();
+                    let _ = crate::width_class();
+                    let r = Arc::clone(&runs);
+                    lumina::on_cleanup(move || {
+                        r.fetch_add(1, Ordering::SeqCst);
+                    });
+                    View::new()
+                }
+            });
+
+            assert_eq!(crate::component::live_count(), 1);
+            assert!(primary.width_class.borrow().is_some());
+
+            primary.clear();
+
+            assert_eq!(crate::component::live_count(), 0);
+            assert!(primary.width_class.borrow().is_none());
+            assert_eq!(
+                cleanup_runs_thread.load(Ordering::SeqCst),
+                1,
+                "component cleanup must run eagerly during WindowAmbient::clear"
+            );
+        });
+
+        handle
+            .join()
+            .expect("thread must exit cleanly without TLS AccessError");
+        assert_eq!(cleanup_runs.load(Ordering::SeqCst), 1);
     }
 }

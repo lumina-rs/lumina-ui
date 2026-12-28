@@ -106,7 +106,7 @@ pub(crate) struct LocaleScopeGuard;
 
 impl Drop for LocaleScopeGuard {
     fn drop(&mut self) {
-        SCOPED_LOCALES.with(|stack| {
+        let _ = SCOPED_LOCALES.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }
@@ -130,7 +130,7 @@ pub(crate) struct CatalogScopeGuard;
 
 impl Drop for CatalogScopeGuard {
     fn drop(&mut self) {
-        SCOPED_CATALOGS.with(|stack| {
+        let _ = SCOPED_CATALOGS.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }

@@ -100,16 +100,18 @@ thread_local! {
 /// ```
 pub fn width_class() -> SizeClass {
     crate::window_scope::with_ambient(|ambient| {
-        ambient
-            .width_class
-            .get_or_init(|| {
+        let computed = {
+            let mut slot = ambient.width_class.borrow_mut();
+            slot.get_or_insert_with(|| {
                 let vp = ambient.viewport.clone();
                 Computed::new(move || {
                     let breakpoints = AMBIENT_BREAKPOINTS.with(Cell::get);
                     breakpoints.classify(vp.get().width)
                 })
             })
-            .get()
+            .clone()
+        };
+        computed.get()
     })
 }
 

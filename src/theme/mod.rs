@@ -1047,7 +1047,7 @@ pub(crate) struct SelectionInkScopeGuard {
 
 impl Drop for SelectionInkScopeGuard {
     fn drop(&mut self) {
-        SELECTION_INK_STACK.with(|stack| {
+        let _ = SELECTION_INK_STACK.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }
@@ -1078,7 +1078,7 @@ pub(crate) struct ThemeScopeGuard {
 
 impl Drop for ThemeScopeGuard {
     fn drop(&mut self) {
-        THEME_SCOPE_STACK.with(|stack| {
+        let _ = THEME_SCOPE_STACK.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }

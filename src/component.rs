@@ -60,7 +60,7 @@ struct ComponentStoreGuard;
 
 impl Drop for ComponentStoreGuard {
     fn drop(&mut self) {
-        ACTIVE_COMPONENT_STORES.with(|stack| {
+        let _ = ACTIVE_COMPONENT_STORES.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }
@@ -127,7 +127,7 @@ pub(crate) fn without_redraw_request<R>(f: impl FnOnce() -> R) -> R {
     struct Guard(bool);
     impl Drop for Guard {
         fn drop(&mut self) {
-            SUPPRESS_REDRAW.with(|flag| flag.set(self.0));
+            let _ = SUPPRESS_REDRAW.try_with(|flag| flag.set(self.0));
         }
     }
     let prev = SUPPRESS_REDRAW.with(|flag| flag.replace(true));
@@ -175,14 +175,6 @@ pub(crate) struct ComponentRegistry {
     /// effect recreations, while `sync_with_tree` evicts stores whose
     /// component key disappeared from the tree.
     stores: HashMap<Cow<'static, str>, StateStore>,
-}
-
-impl ComponentRegistry {
-    #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
-    pub(crate) fn clear(&mut self) {
-        self.components.clear();
-        self.stores.clear();
-    }
 }
 
 /// Creates (or refreshes) a component with isolated rebuild scope.

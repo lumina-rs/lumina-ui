@@ -207,7 +207,7 @@ pub(crate) struct ControlSizeGuard {
 
 impl Drop for ControlSizeGuard {
     fn drop(&mut self) {
-        CONTROL_SIZE_STACK.with(|stack| {
+        let _ = CONTROL_SIZE_STACK.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }

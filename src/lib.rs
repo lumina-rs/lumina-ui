@@ -349,7 +349,7 @@ pub(crate) struct DirectionGuard;
 
 impl Drop for DirectionGuard {
     fn drop(&mut self) {
-        AMBIENT_DIRECTION.with(|stack| {
+        let _ = AMBIENT_DIRECTION.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }

@@ -23,7 +23,7 @@ use crate::responsive::SizeClass;
 /// Per-window ambient state owned by one OS window (or the thread default).
 pub(crate) struct WindowAmbient {
     pub(crate) viewport: Signal<Viewport>,
-    pub(crate) width_class: OnceCell<Computed<SizeClass>>,
+    pub(crate) width_class: RefCell<Option<Computed<SizeClass>>>,
     pub(crate) safe_area_insets: Signal<lumina::api::SafeAreaInsets>,
     pub(crate) timer: RefCell<Option<TimerHandle>>,
 
@@ -70,7 +70,7 @@ impl WindowAmbient {
     pub(crate) fn new() -> Self {
         Self {
             viewport: Signal::new(Viewport::FALLBACK),
-            width_class: OnceCell::new(),
+            width_class: RefCell::new(None),
             safe_area_insets: Signal::new(lumina::api::SafeAreaInsets::ZERO),
             timer: RefCell::new(None),
 
@@ -118,7 +118,12 @@ impl WindowAmbient {
     /// and cached widget state owned by this window.
     #[cfg(all(feature = "app-runner", not(target_arch = "wasm32")))]
     pub(crate) fn clear(&self) {
-        self.components.borrow_mut().clear();
+        // Move the registry out before dropping so component `on_cleanup`
+        // callbacks cannot hit a `RefCell` borrow conflict on `self.components`.
+        let components = std::mem::take(&mut *self.components.borrow_mut());
+        drop(components);
+        let width_class = self.width_class.borrow_mut().take();
+        drop(width_class);
         *self.redraw_requester.borrow_mut() = None;
         self.scroll_containers.borrow_mut().clear();
         *self.pending_shared_transition.borrow_mut() = None;
@@ -188,6 +193,27 @@ pub(crate) fn with_ambient<R>(f: impl FnOnce(&WindowAmbient) -> R) -> R {
     f(&ambient)
 }
 
+/// Runs `f` with a reference to the active [`WindowAmbient`] if thread-local
+/// storage is still alive and an ambient has been initialized.
+///
+/// Used by `Drop` implementations (such as RAII scope guards) so teardown
+/// during thread-local destruction never panics with `AccessError` or
+/// lazily re-initializes `DEFAULT_AMBIENT`.
+#[inline]
+pub(crate) fn try_with_ambient<R>(f: impl FnOnce(&WindowAmbient) -> R) -> Option<R> {
+    let ambient = AMBIENT_STACK
+        .try_with(|stack| stack.borrow().last().cloned())
+        .ok()
+        .flatten()
+        .or_else(|| {
+            DEFAULT_AMBIENT
+                .try_with(|cell| cell.get().cloned())
+                .ok()
+                .flatten()
+        })?;
+    Some(f(&ambient))
+}
+
 /// RAII guard that pops the active window ambient on drop.
 pub(crate) struct WindowAmbientGuard {
     _priv: (),
@@ -195,7 +221,7 @@ pub(crate) struct WindowAmbientGuard {
 
 impl Drop for WindowAmbientGuard {
     fn drop(&mut self) {
-        AMBIENT_STACK.with(|stack| {
+        let _ = AMBIENT_STACK.try_with(|stack| {
             stack.borrow_mut().pop();
         });
     }

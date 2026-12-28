@@ -264,7 +264,7 @@ pub(crate) struct KeyScopeGuard {
 
 impl Drop for KeyScopeGuard {
     fn drop(&mut self) {
-        crate::window_scope::with_ambient(|ambient| {
+        let _ = crate::window_scope::try_with_ambient(|ambient| {
             ambient.widget_keys.borrow_mut().scopes.pop();
         });
     }

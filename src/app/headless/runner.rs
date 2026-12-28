@@ -916,7 +916,7 @@ impl HeadlessSession {
 
     fn finish(self) {
         drop(self._build_effect);
-        crate::component::sync_with_tree(|_| false);
+        crate::window_scope::default_ambient().clear();
     }
 }
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Eliminated TLS destruction-order abort on app quit (`src/app.rs`, `src/window_scope.rs`, `src/responsive.rs`, `src/app/headless/runner.rs`, scope guards):**
+  - Added `RunnerState::teardown_all()` (invoked when `AppBuilder::run` unwinds and idempotently in `Drop for RunnerState`) so the primary window session and `DEFAULT_AMBIENT` are torn down cleanly while main-thread TLS is still alive — fixing the `cannot access a Thread Local Storage value during or after destruction: AccessError` abort when quitting via `⌘Q` or `ClosePolicy::ExitOnPrimaryClose`.
+  - Updated `WindowAmbient::clear()` to move out `components` before dropping (avoiding `RefCell` borrow conflicts during `on_cleanup`) and to clear `width_class` (`RefCell<Option<Computed<SizeClass>>>`), and wired `HeadlessSession::finish()` to clear `default_ambient()`.
+  - Hardened `SIGNAL_SLOTS` slot drains/removals and all RAII ambient/scope guard `Drop` implementations (`WindowAmbientGuard`, `ComponentStoreGuard`, `SelectionInkScopeGuard`, `ThemeScopeGuard`, `ControlSizeGuard`, `DirectionGuard`, `LocaleScopeGuard`, `CatalogScopeGuard`, `KeyScopeGuard`) with `.try_with(...)` so late drops during TLS teardown never panic.
+
 ## [0.4.0] - 2026-12-28
 
 ### Breaking
