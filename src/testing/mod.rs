@@ -403,7 +403,7 @@ impl RenderBackend {
     ) -> Result<(), TestError> {
         match self {
             Self::Cpu(cpu) => {
-                let _ = tokens;
+                tree.set_design_tokens(tokens);
                 cpu.interaction_state
                     .layout_frame(tree, width, height, frame_dt, &mut cpu.text_measurer)
                     .map_err(|e| TestError::Layout(e.to_string()))
@@ -776,7 +776,8 @@ impl TestHarness {
     }
 
     /// Updates simulated [`SystemPreferences`] (color scheme, reduced motion,
-    /// transparency, contrast) and converges reactive rebuilds.
+    /// transparency, contrast, text scale, accent color) and converges
+    /// reactive rebuilds.
     pub fn set_preferences(&mut self, preferences: SystemPreferences) -> Result<(), TestError> {
         self.preferences = preferences;
         self.backend.set_preferences(preferences);

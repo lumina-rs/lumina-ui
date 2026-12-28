@@ -637,11 +637,11 @@ mod preferences {
         let mut harness = tree_harness(WIDTH, HEIGHT);
         for (name, color_scheme, contrast, picked) in cases {
             harness.reset_interaction_state();
-            harness.set_preferences(SystemPreferences {
-                color_scheme,
-                contrast,
-                ..SystemPreferences::default()
-            });
+            harness.set_preferences(
+                SystemPreferences::new()
+                    .with_color_scheme(color_scheme)
+                    .with_contrast(contrast),
+            );
             ThemeContext::set_current(ThemeContext::system());
             let followed = harness.view_to_tree(appearance_controls()).expect("layout");
 

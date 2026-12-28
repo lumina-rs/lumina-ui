@@ -1,13 +1,15 @@
 //! The user's display preferences, as the renderer drawing this thread's UI
 //! holds them.
 //!
-//! A [`Renderer`] reads the system's colour scheme, motion, transparency and
-//! contrast preferences and follows them while the app runs. Whatever owns
-//! the renderer passes them on here once a frame with [`follow_renderer`]
-//! (the app runner does), and everything in this crate that should respond
-//! reads them from here: the ambient theme shows its light, dark or
-//! high-contrast member, and screen transitions and presentations appear at
-//! once under reduced motion.
+//! A [`Renderer`] reads the system's colour scheme, motion, transparency,
+//! contrast, text scale, and accent colour preferences and follows them while
+//! the app runs. Whatever owns the renderer passes them on here once a frame
+//! with [`follow_renderer`] (the app runner does), and everything in this
+//! crate that should respond reads them from here: the ambient theme shows its
+//! light, dark or high-contrast member, cascades text scaling and (for
+//! [`ThemeContext::system`](crate::theme::ThemeContext::system)) the system
+//! accent colour, and screen transitions and presentations appear at once
+//! under reduced motion.
 //!
 //! An app that chooses for its user, from an appearance menu or an
 //! accessibility screen, sets [`PreferenceOverrides`] with
@@ -100,13 +102,12 @@ pub(crate) fn reduces_motion() -> bool {
 /// # Example
 ///
 /// ```ignore
-/// use lumina::{ColorScheme, PreferenceOverrides};
+/// use lumina::ColorScheme;
 ///
 /// // "Always dark", whatever the system says; the other axes keep following it.
-/// lumina_ui::set_preference_overrides(PreferenceOverrides {
-///     color_scheme: Some(ColorScheme::Dark),
-///     ..lumina_ui::preference_overrides()
-/// });
+/// lumina_ui::set_preference_overrides(
+///     lumina_ui::preference_overrides().with_color_scheme(ColorScheme::Dark),
+/// );
 /// ```
 pub fn set_preference_overrides(overrides: PreferenceOverrides) {
     overrides_signal().set(overrides);
@@ -146,7 +147,7 @@ pub fn preference_overrides() -> PreferenceOverrides {
 /// ```
 pub fn toggle_color_scheme() {
     let system = system_signal().get_untracked().color_scheme;
-    let overrides = overrides_signal().get_untracked();
+    let mut overrides = overrides_signal().get_untracked();
     // Read from the override rather than from the preferences in effect,
     // which lag it until the next frame: two switches in one frame are two
     // switches.
@@ -154,10 +155,8 @@ pub fn toggle_color_scheme() {
         ColorScheme::Light => ColorScheme::Dark,
         ColorScheme::Dark => ColorScheme::Light,
     };
-    set_preference_overrides(PreferenceOverrides {
-        color_scheme: (other != system).then_some(other),
-        ..overrides
-    });
+    overrides.color_scheme = (other != system).then_some(other);
+    set_preference_overrides(overrides);
 }
 
 /// Takes `preferences` as the system's and as the ones in effect.
@@ -222,10 +221,7 @@ impl FollowedPreferences {
 
     /// Every axis at its default but motion, which is reduced.
     pub(crate) fn reduced_motion() -> Self {
-        Self::new(SystemPreferences {
-            motion: lumina::MotionPreference::Reduce,
-            ..SystemPreferences::default()
-        })
+        Self::new(SystemPreferences::new().with_motion(lumina::MotionPreference::Reduce))
     }
 }
 
@@ -242,16 +238,16 @@ mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
-    use lumina::{ColorScheme, ContrastPreference, Effect, MotionPreference};
+    use lumina::{Color, ColorScheme, ContrastPreference, Effect, MotionPreference};
 
     use super::*;
 
-    const DARK_REDUCED: SystemPreferences = SystemPreferences {
-        color_scheme: ColorScheme::Dark,
-        motion: MotionPreference::Reduce,
-        transparency: lumina::TransparencyPreference::NoPreference,
-        contrast: ContrastPreference::More,
-    };
+    const DARK_REDUCED: SystemPreferences = SystemPreferences::new()
+        .with_color_scheme(ColorScheme::Dark)
+        .with_motion(MotionPreference::Reduce)
+        .with_contrast(ContrastPreference::More)
+        .with_text_scale(1.5)
+        .with_accent_color(Some(Color::hex(0x007AFF)));
 
     #[test]
     fn nothing_followed_reads_as_the_defaults() {
@@ -308,27 +304,18 @@ mod tests {
     #[test]
     fn an_override_made_on_the_renderer_is_adopted_unless_the_app_set_its_own() {
         let _restore = FollowedPreferences::new(SystemPreferences::default());
-        let on_renderer = PreferenceOverrides {
-            contrast: Some(ContrastPreference::More),
-            ..PreferenceOverrides::default()
-        };
+        let on_renderer = PreferenceOverrides::new().with_contrast(ContrastPreference::More);
         adopt_renderer_overrides(on_renderer);
         assert_eq!(preference_overrides(), on_renderer);
 
-        let here = PreferenceOverrides {
-            color_scheme: Some(ColorScheme::Dark),
-            ..PreferenceOverrides::default()
-        };
+        let here = PreferenceOverrides::new().with_color_scheme(ColorScheme::Dark);
         set_preference_overrides(here);
         adopt_renderer_overrides(on_renderer);
         assert_eq!(preference_overrides(), here, "the app's own stand");
     }
 
     fn scheme(color_scheme: ColorScheme) -> SystemPreferences {
-        SystemPreferences {
-            color_scheme,
-            ..SystemPreferences::default()
-        }
+        SystemPreferences::new().with_color_scheme(color_scheme)
     }
 
     /// What a renderer does between two frames: takes the overrides, and
@@ -400,28 +387,22 @@ mod tests {
     #[test]
     fn a_switch_leaves_the_other_overrides_alone() {
         let _restore = FollowedPreferences::new(SystemPreferences::default());
-        let reduced = PreferenceOverrides {
-            motion: Some(MotionPreference::Reduce),
-            ..PreferenceOverrides::default()
-        };
+        let reduced = PreferenceOverrides::new()
+            .with_motion(MotionPreference::Reduce)
+            .with_text_scale(1.25)
+            .with_accent_color(Color::hex(0xE11D48));
         set_preference_overrides(reduced);
         toggle_color_scheme();
         assert_eq!(
             preference_overrides(),
-            PreferenceOverrides {
-                color_scheme: Some(ColorScheme::Dark),
-                ..reduced
-            }
+            reduced.with_color_scheme(ColorScheme::Dark)
         );
     }
 
     #[test]
     fn overrides_wait_for_a_renderer_to_take_them() {
         let _restore = FollowedPreferences::new(SystemPreferences::default());
-        let overrides = PreferenceOverrides {
-            motion: Some(MotionPreference::Reduce),
-            ..PreferenceOverrides::default()
-        };
+        let overrides = PreferenceOverrides::new().with_motion(MotionPreference::Reduce);
         set_preference_overrides(overrides);
         assert_eq!(preference_overrides(), overrides);
         assert!(

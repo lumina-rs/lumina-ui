@@ -6,7 +6,7 @@
 //! Render a headless PNG preview:
 //!   cargo run --example trace_scope_demo --features trace-viewer,headless -- --snap trace_scope.png --size 1280x800 --scale 2
 
-use lumina::{ColorScheme, Key, Modifier, PreferenceOverrides, Shortcut};
+use lumina::{ColorScheme, Key, Modifier, Shortcut};
 use lumina_ui::theme::{FrostedTheme, ObsidianTheme, ThemeContext};
 use lumina_ui::tools::TraceScopePanel;
 use lumina_ui::{TraceCapture, TraceSession};
@@ -303,14 +303,13 @@ fn main() -> Result<(), lumina_ui::AppRunError> {
             .map(|v| v.eq_ignore_ascii_case("light"))
             .unwrap_or(false);
     ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
-    lumina_ui::set_preference_overrides(PreferenceOverrides {
-        color_scheme: Some(if use_light {
+    lumina_ui::set_preference_overrides(lumina_ui::preference_overrides().with_color_scheme(
+        if use_light {
             ColorScheme::Light
         } else {
             ColorScheme::Dark
-        }),
-        ..lumina_ui::preference_overrides()
-    });
+        },
+    ));
     let mut panel = TraceScopePanel::new();
     panel.load_session(build_demo_session());
 

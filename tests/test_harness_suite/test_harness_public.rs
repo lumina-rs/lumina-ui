@@ -293,11 +293,11 @@ fn resize_and_preferences_update_reactive_views_and_restore_on_drop() -> Result<
     let initial_prefs = lumina_ui::preferences();
 
     {
-        let cfg = TestConfig::new(500, 300).preferences(SystemPreferences {
-            color_scheme: ColorScheme::Light,
-            motion: MotionPreference::Reduce,
-            ..SystemPreferences::default()
-        });
+        let cfg = TestConfig::new(500, 300).preferences(
+            SystemPreferences::new()
+                .with_color_scheme(ColorScheme::Light)
+                .with_motion(MotionPreference::Reduce),
+        );
         let mut harness = TestHarness::with_config(cfg, || {
             let vp = lumina_ui::viewport().get();
             let scheme = lumina_ui::preferences().color_scheme;
@@ -307,11 +307,11 @@ fn resize_and_preferences_update_reactive_views_and_restore_on_drop() -> Result<
         assert!(harness.find(&by_text("500x300 Light")).is_ok());
 
         harness.resize(900, 600)?;
-        harness.set_preferences(SystemPreferences {
-            color_scheme: ColorScheme::Dark,
-            motion: MotionPreference::Reduce,
-            ..SystemPreferences::default()
-        })?;
+        harness.set_preferences(
+            SystemPreferences::new()
+                .with_color_scheme(ColorScheme::Dark)
+                .with_motion(MotionPreference::Reduce),
+        )?;
         assert_eq!(harness.viewport_size(), (900, 600));
         assert!(harness.find(&by_text("900x600 Dark")).is_ok());
     }

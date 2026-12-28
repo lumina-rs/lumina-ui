@@ -362,10 +362,7 @@ fn reduced_motion_settles_cleanly_under_instant_policy() -> Result<(), TestError
     let exp_view = expanded.clone();
     let drw_view = drawer_open.clone();
 
-    let prefs = SystemPreferences {
-        motion: MotionPreference::Reduce,
-        ..Default::default()
-    };
+    let prefs = SystemPreferences::new().with_motion(MotionPreference::Reduce);
     let config = TestConfig::new(800, 600).preferences(prefs);
 
     let mut harness = TestHarness::with_config(config, move || {

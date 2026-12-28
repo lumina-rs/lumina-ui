@@ -46,6 +46,8 @@ mod inspector;
 mod markdown;
 #[path = "visual/menus.rs"]
 mod menus;
+#[path = "visual/preferences.rs"]
+mod preferences;
 #[path = "visual/profiler.rs"]
 mod profiler;
 #[path = "visual/selectable_text.rs"]

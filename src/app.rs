@@ -1307,6 +1307,47 @@ impl AppContext {
             .record_title(self.window_id, title.to_string());
     }
 
+    /// Returns the effective display preferences (system reading with any app
+    /// overrides applied). Reactive when read inside `build`, `component()`,
+    /// or `menu_bar()`.
+    pub fn preferences(&self) -> lumina::SystemPreferences {
+        crate::preferences()
+    }
+
+    /// Returns the underlying OS display preferences without app overrides.
+    /// Reactive when read inside `build`, `component()`, or `menu_bar()`.
+    pub fn system_preferences(&self) -> lumina::SystemPreferences {
+        crate::system_preferences()
+    }
+
+    /// Returns the active display-preference overrides set by the app.
+    pub fn preference_overrides(&self) -> lumina::PreferenceOverrides {
+        crate::preference_overrides()
+    }
+
+    /// Sets display-preference overrides axis-by-axis. Takes effect on the
+    /// next frame when the renderer adopts them.
+    pub fn set_preference_overrides(&self, overrides: lumina::PreferenceOverrides) {
+        crate::set_preference_overrides(overrides);
+    }
+
+    /// Overrides the text scale factor (`Some(scale)` pins the scale; `None`
+    /// resumes following the system), leaving all other override axes intact.
+    pub fn set_text_scale_override(&self, scale: Option<f32>) {
+        let mut overrides = crate::preference_overrides();
+        overrides.text_scale = scale;
+        crate::set_preference_overrides(overrides);
+    }
+
+    /// Overrides the accent colour (`None` follows the system,
+    /// `Some(Some(color))` pins `color`, `Some(None)` clears any OS accent
+    /// back to the theme's own default), leaving all other override axes intact.
+    pub fn set_accent_color_override(&self, accent: Option<Option<lumina::Color>>) {
+        let mut overrides = crate::preference_overrides();
+        overrides.accent_color = accent;
+        crate::set_preference_overrides(overrides);
+    }
+
     /// Elapsed time since the app started, in seconds.
     ///
     /// Uses wall-clock time when running windowed and virtual time during

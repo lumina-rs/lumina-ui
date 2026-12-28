@@ -26,7 +26,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lumina::{AlignItems, MotionPreference, PreferenceOverrides};
+use lumina::{AlignItems, MotionPreference};
 use lumina_ui::prelude::*;
 use lumina_ui::theme::Theme;
 use lumina_ui::{
@@ -194,11 +194,10 @@ fn motion_switch(app: &App) -> View {
         } else {
             MotionPreference::NoPreference
         };
-        lumina_ui::set_preference_overrides(PreferenceOverrides {
-            // Asking for what the system already prefers is following it.
-            motion: (motion != lumina_ui::system_preferences().motion).then_some(motion),
-            ..lumina_ui::preference_overrides()
-        });
+        let mut overrides = lumina_ui::preference_overrides();
+        // Asking for what the system already prefers is following it.
+        overrides.motion = (motion != lumina_ui::system_preferences().motion).then_some(motion);
+        lumina_ui::set_preference_overrides(overrides);
     })
     .build()
 }

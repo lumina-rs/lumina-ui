@@ -801,11 +801,13 @@ let theme = ctx.get();
 let colors = theme.colors();
 ```
 
-| Constructor | Shows |
+| Constructor / Builder | Shows |
 |---|---|
-| `system()` | Frosted or Obsidian by scheme; high contrast, light or dark, under increased contrast |
-| `new(light, dark)` / `from_boxed` | `light` or `dark` by scheme |
+| `system()` | Frosted or Obsidian by scheme; high contrast, light or dark, under increased contrast; follows system `text_scale` and `accent_color` (except on high contrast) |
+| `new(light, dark)` / `from_boxed` | `light` or `dark` by scheme; follows system `text_scale`; keeps designed accent unless `.follow_system_accent(true)` |
 | `.with_high_contrast(light, dark)` | adds the pair shown under increased contrast |
+| `.follow_system_text_scale(bool)` | scales `Theme::type_scale()` by `SystemPreferences::text_scale` (default `true`) |
+| `.follow_system_accent(bool)` | re-tints non-high-contrast themes with `SystemPreferences::accent_color` via `apply_accent_to` (`true` on `system()`, `false` on named contexts) |
 | `high_contrast()` | high contrast always, light or dark by scheme |
 | `from_color_scheme(scheme)` | the system context held at `scheme`: a scene that must look one way (a test, a screenshot) |
 
@@ -833,14 +835,15 @@ the override, so the app follows the system again from there. Read
 of the switch, an image per scheme).
 
 Any axis, or a three-way System / Light / Dark picker, goes through the
-overrides themselves:
+overrides themselves (or `AppContext::{set_text_scale_override, set_accent_color_override}`):
 
 ```rust
-lumina_ui::set_preference_overrides(PreferenceOverrides {
-    color_scheme: Some(ColorScheme::Dark),       // None follows the system
-    motion: Some(MotionPreference::Reduce),
-    ..lumina_ui::preference_overrides()
-});
+lumina_ui::set_preference_overrides(
+    lumina_ui::preference_overrides()
+        .with_color_scheme(ColorScheme::Dark)
+        .with_motion(MotionPreference::Reduce)
+        .with_text_scale(1.25),
+);
 ```
 
 `lumina_ui::system_preferences()` is the system's own reading under any

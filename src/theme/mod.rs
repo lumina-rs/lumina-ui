@@ -161,14 +161,356 @@ pub fn system_font_features() -> lumina::FontFeatures {
 // Theme Context (Runtime Switching)
 // =============================================================================
 
+#[derive(Clone)]
+struct AdaptedThemeCache {
+    base: Rc<dyn Theme>,
+    text_scale_bits: u32,
+    accent: Option<Color>,
+    adapted: Rc<dyn Theme>,
+}
+
+/// Accent-tinted copies of the 14 widget/token sub-structs touched by
+/// [`apply_accent_to`].
+struct AccentOverrides {
+    colors: ThemeColors,
+    focus_ring: FocusRingTheme,
+    button: ButtonTheme,
+    text_input: TextInputTheme,
+    checkbox: CheckboxTheme,
+    slider: SliderTheme,
+    list: ListTheme,
+    tabs: TabsTheme,
+    menu: MenuTheme,
+    toggle: ToggleTheme,
+    radio: RadioTheme,
+    progress: ProgressTheme,
+    split_view: SplitViewTheme,
+    table: TableTheme,
+}
+
+impl AccentOverrides {
+    fn from_theme(inner: &dyn Theme, accent: Color) -> Self {
+        let is_dark =
+            ThemePolarity::from_background(inner.colors().background) == ThemePolarity::Dark;
+        let mut overrides = Self {
+            colors: inner.colors().clone(),
+            focus_ring: inner.focus_ring().clone(),
+            button: inner.button().clone(),
+            text_input: inner.text_input().clone(),
+            checkbox: inner.checkbox().clone(),
+            slider: inner.slider().clone(),
+            list: inner.list().clone(),
+            tabs: inner.tabs().clone(),
+            menu: inner.menu().clone(),
+            toggle: inner.toggle().clone(),
+            radio: inner.radio().clone(),
+            progress: inner.progress().clone(),
+            split_view: inner.split_view().clone(),
+            table: inner.table().clone(),
+        };
+        apply_accent_to(
+            accent,
+            is_dark,
+            &mut overrides.colors,
+            &mut overrides.focus_ring,
+            &mut overrides.button,
+            &mut overrides.text_input,
+            &mut overrides.checkbox,
+            &mut overrides.slider,
+            &mut overrides.list,
+            &mut overrides.tabs,
+            &mut overrides.menu,
+            &mut overrides.toggle,
+            &mut overrides.radio,
+            &mut overrides.progress,
+            &mut overrides.split_view,
+            &mut overrides.table,
+        );
+        overrides
+    }
+}
+
+/// Lightweight [`Theme`] decorator applying `SystemPreferences::text_scale`
+/// and/or `SystemPreferences::accent_color` over any inner theme.
+struct AdaptedTheme {
+    inner: Rc<dyn Theme>,
+    text_scale: f32,
+    accent: Option<Box<AccentOverrides>>,
+}
+
+impl AdaptedTheme {
+    fn new(inner: Rc<dyn Theme>, text_scale: f32, accent: Option<Color>) -> Self {
+        let accent = accent.map(|color| Box::new(AccentOverrides::from_theme(&*inner, color)));
+        Self {
+            inner,
+            text_scale,
+            accent,
+        }
+    }
+}
+
+impl Theme for AdaptedTheme {
+    fn colors(&self) -> &ThemeColors {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.colors(), |a| &a.colors)
+    }
+
+    fn spacing(&self) -> &SpacingScale {
+        self.inner.spacing()
+    }
+
+    fn radii(&self) -> &RadiusScale {
+        self.inner.radii()
+    }
+
+    fn timing(&self) -> &ThemeTiming {
+        self.inner.timing()
+    }
+
+    fn focus_ring(&self) -> &FocusRingTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.focus_ring(), |a| &a.focus_ring)
+    }
+
+    fn button(&self) -> &ButtonTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.button(), |a| &a.button)
+    }
+
+    fn text_input(&self) -> &TextInputTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.text_input(), |a| &a.text_input)
+    }
+
+    fn selection_handles(&self) -> HandleTheme {
+        self.inner.selection_handles()
+    }
+
+    fn selection_magnifier(&self) -> MagnifierTheme {
+        self.inner.selection_magnifier()
+    }
+
+    fn checkbox(&self) -> &CheckboxTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.checkbox(), |a| &a.checkbox)
+    }
+
+    fn slider(&self) -> &SliderTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.slider(), |a| &a.slider)
+    }
+
+    fn label(&self) -> &LabelTheme {
+        self.inner.label()
+    }
+
+    fn panel(&self) -> &PanelTheme {
+        self.inner.panel()
+    }
+
+    fn list(&self) -> &ListTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.list(), |a| &a.list)
+    }
+
+    fn select(&self) -> &SelectTheme {
+        self.inner.select()
+    }
+
+    fn scroll_view(&self) -> &ScrollViewTheme {
+        self.inner.scroll_view()
+    }
+
+    fn tabs(&self) -> &TabsTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.tabs(), |a| &a.tabs)
+    }
+
+    fn menu(&self) -> &MenuTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.menu(), |a| &a.menu)
+    }
+
+    fn context_menu(&self) -> ContextMenuTheme {
+        self.inner.context_menu()
+    }
+
+    fn menu_bar(&self) -> &MenuBarTheme {
+        self.inner.menu_bar()
+    }
+
+    fn toast(&self) -> &ToastTheme {
+        self.inner.toast()
+    }
+
+    fn toggle(&self) -> &ToggleTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.toggle(), |a| &a.toggle)
+    }
+
+    fn radio(&self) -> &RadioTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.radio(), |a| &a.radio)
+    }
+
+    fn progress(&self) -> &ProgressTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.progress(), |a| &a.progress)
+    }
+
+    fn split_view(&self) -> &SplitViewTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.split_view(), |a| &a.split_view)
+    }
+
+    fn table(&self) -> &TableTheme {
+        self.accent
+            .as_deref()
+            .map_or_else(|| self.inner.table(), |a| &a.table)
+    }
+
+    fn badge(&self) -> BadgeTheme {
+        self.inner.badge()
+    }
+
+    fn toolbar(&self) -> ToolbarTheme {
+        self.inner.toolbar()
+    }
+
+    fn breadcrumb(&self) -> BreadcrumbTheme {
+        self.inner.breadcrumb()
+    }
+
+    fn status_bar(&self) -> StatusBarTheme {
+        self.inner.status_bar()
+    }
+
+    fn tooltip_theme(&self) -> TooltipTheme {
+        self.inner.tooltip_theme()
+    }
+
+    fn popover_theme(&self) -> PopoverTheme {
+        self.inner.popover_theme()
+    }
+
+    fn shortcut(&self) -> ShortcutTheme {
+        self.inner.shortcut()
+    }
+
+    fn drag(&self) -> DragTheme {
+        self.inner.drag()
+    }
+
+    fn dialog(&self) -> DialogTheme {
+        self.inner.dialog()
+    }
+
+    fn markdown(&self) -> MarkdownTheme {
+        self.inner.markdown()
+    }
+
+    fn calendar(&self) -> CalendarTheme {
+        self.inner.calendar()
+    }
+
+    fn code_editor(&self) -> CodeEditorTheme {
+        self.inner.code_editor()
+    }
+
+    fn icon_button(&self) -> &IconButtonMetrics {
+        self.inner.icon_button()
+    }
+
+    fn widget_icons(&self) -> Option<crate::icons::WidgetIcons> {
+        self.inner.widget_icons()
+    }
+
+    fn interaction_feedback(&self) -> InteractionFeedback {
+        self.inner.interaction_feedback()
+    }
+
+    fn density(&self) -> Density {
+        self.inner.density()
+    }
+
+    fn control_size_metrics(&self, size: ControlSize) -> ControlSizeMetrics {
+        self.inner.control_size_metrics(size)
+    }
+
+    fn control_shape(&self) -> ControlShape {
+        self.inner.control_shape()
+    }
+
+    fn elevation_style(&self) -> ElevationStyle {
+        self.inner.elevation_style()
+    }
+
+    fn scroll_overscroll(&self) -> ScrollOverscroll {
+        self.inner.scroll_overscroll()
+    }
+
+    fn button_order(&self) -> ButtonOrder {
+        self.inner.button_order()
+    }
+
+    fn separator_style(&self) -> SeparatorStyle {
+        self.inner.separator_style()
+    }
+
+    fn text_field_variant(&self) -> TextFieldVariant {
+        self.inner.text_field_variant()
+    }
+
+    fn type_scale(&self) -> TypeScale {
+        self.inner.type_scale().scaled(self.text_scale)
+    }
+
+    fn motion_profile(&self) -> MotionProfile {
+        self.inner.motion_profile()
+    }
+
+    fn shadow_preset(&self, level: ShadowLevel) -> ShadowPreset {
+        self.inner.shadow_preset(level)
+    }
+
+    fn font_family(&self) -> &str {
+        self.inner.font_family()
+    }
+
+    fn monospace_font_family(&self) -> &str {
+        self.inner.monospace_font_family()
+    }
+
+    fn font_features(&self) -> Option<lumina::FontFeatures> {
+        self.inner.font_features()
+    }
+}
+
 /// The themes an app shows, and which of them is in effect.
 ///
 /// A context holds a light and a dark theme and, optionally, the pair shown
 /// to a user who asks for more contrast. Which one is in effect follows the
 /// user's display [preferences](crate::preferences): the colour scheme picks
-/// light or dark, and increased contrast picks the high-contrast pair of a
-/// context that has one. Nothing switches it by hand, and a context is in
-/// step from the moment it is made.
+/// light or dark, increased contrast picks the high-contrast pair of a
+/// context that has one, `text_scale` scales [`Theme::type_scale`] by default
+/// (opt out with [`follow_system_text_scale(false)`](Self::follow_system_text_scale)),
+/// and [`ThemeContext::system`] follows `accent_color` by default (preserving
+/// high-contrast palettes under increased contrast; opt in on named contexts
+/// with [`follow_system_accent(true)`](Self::follow_system_accent)). Nothing
+/// switches it by hand, and a context is in step from the moment it is made.
 ///
 /// To choose for the user (an appearance menu, "always dark"), set the
 /// preference, not the theme:
@@ -206,16 +548,27 @@ pub struct ThemeContext {
     high_contrast: Option<(Rc<dyn Theme>, Rc<dyn Theme>)>,
     /// The colour scheme shown whatever the user prefers.
     held_scheme: Option<ColorScheme>,
+    /// Whether `type_scale()` follows `SystemPreferences::text_scale`.
+    follow_text_scale: bool,
+    /// Whether non-high-contrast themes follow `SystemPreferences::accent_color`.
+    follow_accent: bool,
     /// A theme [`set`](Self::set) directly, shown in place of every member.
     chosen: Signal<Option<Rc<dyn Theme>>>,
+    /// 1-slot memoized adapted theme so repeated `current_theme()` calls within
+    /// a frame reuse the same `Rc<dyn Theme>` without re-running accent math.
+    adapted_cache: Rc<RefCell<Option<AdaptedThemeCache>>>,
 }
 
 impl ThemeContext {
     /// A context showing `light` or `dark` as the user's colour scheme asks.
     ///
     /// It has no high-contrast pair, so increased contrast changes nothing:
-    /// add one with [`with_high_contrast`](Self::with_high_contrast). An app
-    /// with one theme passes it twice.
+    /// add one with [`with_high_contrast`](Self::with_high_contrast). By
+    /// default it follows [`SystemPreferences::text_scale`] and keeps its own
+    /// designed accent colour; opt into the OS accent with
+    /// [`follow_system_accent(true)`](Self::follow_system_accent) or opt out of
+    /// text scaling with [`follow_system_text_scale(false)`](Self::follow_system_text_scale).
+    /// An app with one theme passes it twice.
     pub fn new(light: impl Theme + 'static, dark: impl Theme + 'static) -> Self {
         Self::from_pair(Rc::new(light), Rc::new(dark))
     }
@@ -231,7 +584,68 @@ impl ThemeContext {
             dark,
             high_contrast: None,
             held_scheme: None,
+            follow_text_scale: true,
+            follow_accent: false,
             chosen: Signal::new(None),
+            adapted_cache: Rc::new(RefCell::new(None)),
+        }
+    }
+
+    /// Controls whether this context scales [`Theme::type_scale`] by
+    /// [`SystemPreferences::text_scale`] (default `true`).
+    #[must_use]
+    pub fn follow_system_text_scale(mut self, follow: bool) -> Self {
+        self.follow_text_scale = follow;
+        self
+    }
+
+    /// Controls whether this context re-tints its non-high-contrast themes with
+    /// [`SystemPreferences::accent_color`] (default `true` on
+    /// [`ThemeContext::system`], `false` on explicit/named contexts).
+    ///
+    /// When increased contrast selects the context's high-contrast pair, the OS
+    /// accent is never applied so WCAG high-contrast invariants remain intact.
+    #[must_use]
+    pub fn follow_system_accent(mut self, follow: bool) -> Self {
+        self.follow_accent = follow;
+        self
+    }
+
+    /// Returns whether this context follows [`SystemPreferences::text_scale`].
+    pub fn follows_system_text_scale(&self) -> bool {
+        self.follow_text_scale
+    }
+
+    /// Returns whether this context follows [`SystemPreferences::accent_color`].
+    pub fn follows_system_accent(&self) -> bool {
+        self.follow_accent
+    }
+
+    /// Returns the effective text scale factor applied by this context
+    /// (`preferences().text_scale` when [`follows_system_text_scale`](Self::follows_system_text_scale)
+    /// is enabled, otherwise `1.0`). Reactive when read inside an `Effect` or
+    /// build closure.
+    pub fn effective_text_scale(&self) -> f32 {
+        if self.follow_text_scale {
+            crate::preferences().text_scale
+        } else {
+            1.0
+        }
+    }
+
+    /// Returns the effective system accent colour applied by this context, or
+    /// `None` when accent following is disabled, a theme was pinned via
+    /// [`set`](Self::set), high contrast is active, or the OS reports no accent.
+    /// Reactive when read inside an `Effect` or build closure.
+    pub fn effective_accent_color(&self) -> Option<Color> {
+        let chosen = self.chosen.get();
+        let prefs = crate::preferences();
+        let is_high_contrast =
+            chosen.is_none() && self.high_contrast.is_some() && prefs.contrast.prefers_more();
+        if self.follow_accent && chosen.is_none() && !is_high_contrast {
+            prefs.accent_color
+        } else {
+            None
         }
     }
 
@@ -251,6 +665,10 @@ impl ThemeContext {
     /// and [`ObsidianTheme`] (dark), and [`HighContrastTheme`] in the same
     /// scheme under increased contrast.
     ///
+    /// Follows [`SystemPreferences::text_scale`] and
+    /// [`SystemPreferences::accent_color`] by default (preserving
+    /// [`HighContrastTheme`] colours under increased contrast).
+    ///
     /// # Example
     ///
     /// ```ignore
@@ -261,6 +679,7 @@ impl ThemeContext {
     pub fn system() -> Self {
         Self::new(FrostedTheme::new(), ObsidianTheme::new())
             .with_high_contrast(HighContrastTheme::new(), HighContrastTheme::dark())
+            .follow_system_accent(true)
     }
 
     /// Measured glass theme pair: [`GlassTheme::light`] and
@@ -313,16 +732,58 @@ impl ThemeContext {
         }
     }
 
-    /// The member for `scheme` under `contrast`.
-    fn member(&self, scheme: ColorScheme, contrast: ContrastPreference) -> Rc<dyn Theme> {
-        let (light, dark) = match &self.high_contrast {
-            Some((light, dark)) if contrast.prefers_more() => (light, dark),
-            _ => (&self.light, &self.dark),
+    /// The member for `scheme` under `contrast`, plus whether it came from the
+    /// high-contrast pair.
+    fn member(&self, scheme: ColorScheme, contrast: ContrastPreference) -> (Rc<dyn Theme>, bool) {
+        let ((light, dark), is_high_contrast) = match &self.high_contrast {
+            Some((light, dark)) if contrast.prefers_more() => ((light, dark), true),
+            _ => ((&self.light, &self.dark), false),
         };
-        match scheme {
+        let theme = match scheme {
             ColorScheme::Light => light.clone(),
             ColorScheme::Dark => dark.clone(),
+        };
+        (theme, is_high_contrast)
+    }
+
+    /// Wraps `base` with `text_scale` and/or `accent` when active, reusing the
+    /// 1-slot cache when inputs are unchanged. Returns `base` untouched when
+    /// `text_scale == 1.0 && accent.is_none()`.
+    fn adapt(
+        &self,
+        base: Rc<dyn Theme>,
+        allow_accent: bool,
+        preferences: SystemPreferences,
+    ) -> Rc<dyn Theme> {
+        let text_scale = if self.follow_text_scale {
+            preferences.text_scale
+        } else {
+            1.0
+        };
+        let accent = if self.follow_accent && allow_accent {
+            preferences.accent_color
+        } else {
+            None
+        };
+        if text_scale == 1.0 && accent.is_none() {
+            return base;
         }
+        let scale_bits = text_scale.to_bits();
+        if let Some(cached) = self.adapted_cache.borrow().as_ref()
+            && Rc::ptr_eq(&cached.base, &base)
+            && cached.text_scale_bits == scale_bits
+            && cached.accent == accent
+        {
+            return cached.adapted.clone();
+        }
+        let adapted: Rc<dyn Theme> = Rc::new(AdaptedTheme::new(base.clone(), text_scale, accent));
+        *self.adapted_cache.borrow_mut() = Some(AdaptedThemeCache {
+            base,
+            text_scale_bits: scale_bits,
+            accent,
+            adapted: adapted.clone(),
+        });
+        adapted
     }
 
     /// The theme in effect under `preferences`.
@@ -331,12 +792,16 @@ impl ThemeContext {
         chosen: Option<Rc<dyn Theme>>,
         preferences: SystemPreferences,
     ) -> Rc<dyn Theme> {
-        chosen.unwrap_or_else(|| {
-            self.member(
-                self.held_scheme.unwrap_or(preferences.color_scheme),
-                preferences.contrast,
-            )
-        })
+        match chosen {
+            Some(theme) => self.adapt(theme, false, preferences),
+            None => {
+                let (base, is_high_contrast) = self.member(
+                    self.held_scheme.unwrap_or(preferences.color_scheme),
+                    preferences.contrast,
+                );
+                self.adapt(base, !is_high_contrast, preferences)
+            }
+        }
     }
 
     /// Returns the theme in effect, tracking this read for reactive updates.
@@ -368,19 +833,17 @@ impl ThemeContext {
     /// Returns this context's light theme: its high-contrast one while the
     /// user asks for more contrast.
     pub fn light_theme(&self) -> Rc<dyn Theme> {
-        self.member(
-            ColorScheme::Light,
-            crate::preferences::preferences_untracked().contrast,
-        )
+        let prefs = crate::preferences::preferences_untracked();
+        let (base, is_high_contrast) = self.member(ColorScheme::Light, prefs.contrast);
+        self.adapt(base, !is_high_contrast, prefs)
     }
 
     /// Returns this context's dark theme: its high-contrast one while the
     /// user asks for more contrast.
     pub fn dark_theme(&self) -> Rc<dyn Theme> {
-        self.member(
-            ColorScheme::Dark,
-            crate::preferences::preferences_untracked().contrast,
-        )
+        let prefs = crate::preferences::preferences_untracked();
+        let (base, is_high_contrast) = self.member(ColorScheme::Dark, prefs.contrast);
+        self.adapt(base, !is_high_contrast, prefs)
     }
 
     /// Shows `theme` whatever the user's preferences, notifying all reactive
@@ -8954,11 +9417,11 @@ mod tests {
     use crate::preferences::FollowedPreferences;
 
     fn preferring(color_scheme: ColorScheme, contrast: ContrastPreference) -> FollowedPreferences {
-        FollowedPreferences::new(SystemPreferences {
-            color_scheme,
-            contrast,
-            ..SystemPreferences::default()
-        })
+        FollowedPreferences::new(
+            SystemPreferences::new()
+                .with_color_scheme(color_scheme)
+                .with_contrast(contrast),
+        )
     }
 
     /// Whether `theme` is the theme `expected` builds: two themes of this
@@ -9154,6 +9617,135 @@ mod tests {
                 FrostedTheme::new().colors().background,
                 ObsidianTheme::new().colors().background,
                 AquaTheme::new().colors().background,
+            ]
+        );
+    }
+
+    #[test]
+    fn text_scale_cascades_through_theme_context_and_supports_opt_out() {
+        let base = FrostedTheme::new();
+        let base_body = base.text_style(TextTier::Body);
+
+        let system = ThemeContext::system();
+        assert!(system.follows_system_text_scale());
+        assert_eq!(system.effective_text_scale(), 1.0);
+        assert_eq!(system.get().type_scale(), base.type_scale());
+
+        let _scaled = FollowedPreferences::new(SystemPreferences::new().with_text_scale(1.5));
+        assert_eq!(system.effective_text_scale(), 1.5);
+        let themed = system.get();
+        let scaled_body = themed.text_style(TextTier::Body);
+        assert!((scaled_body.size - base_body.size * 1.5).abs() < 1e-4);
+        assert!((scaled_body.line_height - base_body.line_height * 1.5).abs() < 1e-4);
+        assert_eq!(
+            themed.tokens().text(TextTier::Heading).size,
+            base.text_style(TextTier::Heading).size * 1.5
+        );
+        assert_eq!(
+            system.dark_theme().text_style(TextTier::Body).size,
+            ObsidianTheme::new().text_style(TextTier::Body).size * 1.5
+        );
+
+        let fixed = ThemeContext::system().follow_system_text_scale(false);
+        assert!(!fixed.follows_system_text_scale());
+        assert_eq!(fixed.effective_text_scale(), 1.0);
+        assert_eq!(fixed.get().type_scale(), base.type_scale());
+    }
+
+    #[test]
+    fn accent_color_cascades_on_system_context_preserves_high_contrast_and_respects_named_opt_in() {
+        let custom_accent = Color::hex(0xD946EF);
+
+        let system = ThemeContext::system();
+        let named = ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new());
+        let named_opt_in =
+            ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()).follow_system_accent(true);
+
+        assert!(system.follows_system_accent());
+        assert!(!named.follows_system_accent());
+        assert!(named_opt_in.follows_system_accent());
+
+        {
+            let _accented = FollowedPreferences::new(
+                SystemPreferences::new().with_accent_color(Some(custom_accent)),
+            );
+            assert_eq!(system.effective_accent_color(), Some(custom_accent));
+            let sys_theme = system.get();
+            assert_eq!(sys_theme.colors().primary, custom_accent);
+            assert_eq!(sys_theme.button().primary_background, Some(custom_accent));
+            assert_eq!(sys_theme.toggle().on_color, Some(custom_accent));
+            assert_eq!(
+                sys_theme.focus_ring().color,
+                custom_accent.with_alpha(FrostedTheme::new().focus_ring().color.alpha())
+            );
+            // Dark member also adopts the system accent.
+            assert_eq!(system.dark_theme().colors().primary, custom_accent);
+
+            // Named theme keeps its designed accent unless opted in.
+            assert_eq!(named.effective_accent_color(), None);
+            assert_eq!(
+                named.get().colors().primary,
+                FrostedTheme::new().colors().primary
+            );
+            assert_eq!(named_opt_in.effective_accent_color(), Some(custom_accent));
+            assert_eq!(named_opt_in.get().colors().primary, custom_accent);
+        }
+
+        // Increased contrast protects HighContrastTheme from arbitrary OS accents,
+        // while text_scale still cascades cleanly.
+        {
+            let _hc = FollowedPreferences::new(
+                SystemPreferences::new()
+                    .with_contrast(ContrastPreference::More)
+                    .with_text_scale(1.25)
+                    .with_accent_color(Some(custom_accent)),
+            );
+            assert_eq!(system.effective_accent_color(), None);
+            let hc_theme = system.get();
+            let expected_hc = HighContrastTheme::new();
+            assert_eq!(hc_theme.colors().primary, expected_hc.colors().primary);
+            assert_eq!(
+                hc_theme.button().primary_background,
+                expected_hc.button().primary_background
+            );
+            assert_eq!(
+                hc_theme.text_style(TextTier::Body).size,
+                expected_hc.text_style(TextTier::Body).size * 1.25
+            );
+        }
+    }
+
+    #[test]
+    fn reactive_effect_reruns_when_text_scale_or_accent_changes() {
+        use std::cell::RefCell;
+
+        let ctx = ThemeContext::system();
+        let seen: Rc<RefCell<Vec<(f32, Color)>>> = Rc::default();
+        let _effect = lumina::Effect::new({
+            let (ctx, seen) = (ctx.clone(), seen.clone());
+            move || {
+                let t = ctx.get();
+                seen.borrow_mut()
+                    .push((t.text_style(TextTier::Body).size, t.colors().primary));
+            }
+        });
+
+        let custom_accent = Color::hex(0xE11D48);
+        let _s1 = FollowedPreferences::new(SystemPreferences::new().with_text_scale(1.5));
+        crate::follow_preferences(
+            SystemPreferences::new()
+                .with_text_scale(1.5)
+                .with_accent_color(Some(custom_accent)),
+        );
+
+        let base_size = FrostedTheme::new().text_style(TextTier::Body).size;
+        let base_accent = FrostedTheme::new().colors().primary;
+        assert_eq!(
+            *seen.borrow(),
+            [
+                (base_size, base_accent),
+                (base_size * 1.5, base_accent),
+                (base_size * 1.5, custom_accent),
             ]
         );
     }
