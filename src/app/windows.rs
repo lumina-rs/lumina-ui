@@ -481,6 +481,7 @@ pub(crate) enum WindowCommand {
     Focus(WindowId),
     SetTitle(WindowId, String),
     SetMacosChrome(WindowId, lumina::MacosWindowChrome),
+    BeginOutboundDrag(WindowId, lumina::OutboundDragPayload),
 }
 
 struct WindowManagerInner {
@@ -663,6 +664,18 @@ impl WindowManager {
             .commands
             .borrow_mut()
             .push(WindowCommand::SetMacosChrome(id, chrome));
+        self.wake_loop();
+    }
+
+    /// Starts an outbound OS drag-and-drop session carrying `payload` from the
+    /// window identified by `id`.
+    ///
+    /// No-op on unsupported targets or if `id` is not currently open.
+    pub fn begin_outbound_drag(&self, id: WindowId, payload: lumina::OutboundDragPayload) {
+        self.inner
+            .commands
+            .borrow_mut()
+            .push(WindowCommand::BeginOutboundDrag(id, payload));
         self.wake_loop();
     }
 

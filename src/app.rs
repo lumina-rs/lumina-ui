@@ -1342,6 +1342,16 @@ impl AppContext {
         self.window_manager.set_macos_chrome(self.window_id, chrome);
     }
 
+    /// Starts a native outbound OS drag-and-drop session carrying `payload`
+    /// from this window.
+    ///
+    /// Call from a pointer-down or drag-initiation handler. Cleanly no-ops on
+    /// unsupported targets or when rendering headlessly.
+    pub fn begin_outbound_drag(&self, payload: lumina::OutboundDragPayload) {
+        self.window_manager
+            .begin_outbound_drag(self.window_id, payload);
+    }
+
     /// Returns the effective display preferences (system reading with any app
     /// overrides applied). Reactive when read inside `build`, `component()`,
     /// or `menu_bar()`.
@@ -5194,6 +5204,13 @@ impl RunnerState {
                             if let Some(window) = &session.window {
                                 window.request_redraw();
                             }
+                        }
+                    }
+                    windows::WindowCommand::BeginOutboundDrag(id, payload) => {
+                        if let Some(session) = self.sessions.get(&id)
+                            && let Some(renderer) = session.renderer.as_ref()
+                        {
+                            renderer.begin_outbound_drag(&payload);
                         }
                     }
                 }

@@ -122,6 +122,34 @@ struct TextFieldInner {
     /// Active mouse drag granularity latched on primary-button pointer-down
     /// (single-click char, double-click word, triple-click line/all).
     pointer_drag: Cell<PointerDragMode>,
+    /// Memoized spellcheck ranges keyed on committed text + global dictionary epoch.
+    spellcheck_cache: RefCell<Option<SpellCheckCache>>,
+    /// Right-click spellcheck context menu state (persists across rebuilds).
+    #[cfg(feature = "overlays")]
+    spell_menu_visible: Signal<bool>,
+    #[cfg(feature = "overlays")]
+    spell_menu_pos: Signal<(f32, f32)>,
+    #[cfg(feature = "overlays")]
+    spell_menu_target: Signal<Option<lumina::SpellRange>>,
+}
+
+/// Memoized `SpellChecker::check_text` result so idle frames do zero OS calls.
+struct SpellCheckCache {
+    text: String,
+    epoch: u64,
+    ranges: Vec<lumina::SpellRange>,
+}
+
+thread_local! {
+    static SPELLCHECK_EPOCH: Cell<u64> = const { Cell::new(0) };
+}
+
+fn current_spellcheck_epoch() -> u64 {
+    SPELLCHECK_EPOCH.with(Cell::get)
+}
+
+fn bump_spellcheck_epoch() {
+    SPELLCHECK_EPOCH.with(|epoch| epoch.set(epoch.get().wrapping_add(1)));
 }
 
 /// Active mouse drag granularity for [`TextFieldState`].
@@ -173,6 +201,13 @@ impl TextFieldState {
                 just_focused: Cell::new(false),
                 pending_touch_tap: Cell::new(None),
                 pointer_drag: Cell::new(PointerDragMode::None),
+                spellcheck_cache: RefCell::new(None),
+                #[cfg(feature = "overlays")]
+                spell_menu_visible: Signal::new(false),
+                #[cfg(feature = "overlays")]
+                spell_menu_pos: Signal::new((0.0, 0.0)),
+                #[cfg(feature = "overlays")]
+                spell_menu_target: Signal::new(None),
             })),
         }
     }
@@ -556,6 +591,81 @@ impl TextFieldState {
     pub(crate) fn clear_pointer_drag_mode(&self) {
         self.inner.borrow().pointer_drag.set(PointerDragMode::None);
     }
+
+    /// Returns memoized misspelled byte ranges for `text`.
+    ///
+    /// Idle frames with unchanged text and dictionary epoch hit the cache and
+    /// make zero OS spell-checker calls.
+    pub(crate) fn spellcheck_ranges(&self, text: &str) -> Vec<lumina::SpellRange> {
+        if text.is_empty() {
+            return Vec::new();
+        }
+        let epoch = current_spellcheck_epoch();
+        let inner = self.inner.borrow();
+        if let Some(ref cached) = *inner.spellcheck_cache.borrow()
+            && cached.epoch == epoch
+            && cached.text == text
+        {
+            return cached.ranges.clone();
+        }
+        let ranges = lumina::SpellChecker::check_text(text, None);
+        *inner.spellcheck_cache.borrow_mut() = Some(SpellCheckCache {
+            text: text.to_string(),
+            epoch,
+            ranges: ranges.clone(),
+        });
+        ranges
+    }
+
+    /// Replaces the UTF-8 byte range `start..end` with `replacement` through
+    /// the underlying `TextField`, preserving undo history, cursor position,
+    /// and reactive `Signal<String>` synchronization.
+    pub(crate) fn replace_byte_range(&self, start: usize, end: usize, replacement: &str) -> bool {
+        let valid = self.with_field_ref(|f| {
+            let text = f.text();
+            start < end
+                && end <= text.len()
+                && text.is_char_boundary(start)
+                && text.is_char_boundary(end)
+        });
+        if !valid {
+            return false;
+        }
+        self.with_field(|f| {
+            f.set_selection(start, end);
+            f.insert_text(replacement);
+        });
+        true
+    }
+
+    /// Invalidates cached spell-check ranges after `ignore_word` or `learn_word`
+    /// and bumps the field revision so views re-check immediately.
+    pub(crate) fn invalidate_spellcheck(&self) {
+        bump_spellcheck_epoch();
+        let rev = {
+            let inner = self.inner.borrow();
+            *inner.spellcheck_cache.borrow_mut() = None;
+            inner.revision.clone()
+        };
+        rev.update(|r| *r = r.wrapping_add(1));
+    }
+
+    /// Returns the persistent signals driving a spellcheck right-click context menu.
+    #[cfg(feature = "overlays")]
+    pub(crate) fn spell_menu_signals(
+        &self,
+    ) -> (
+        Signal<bool>,
+        Signal<(f32, f32)>,
+        Signal<Option<lumina::SpellRange>>,
+    ) {
+        let inner = self.inner.borrow();
+        (
+            inner.spell_menu_visible.clone(),
+            inner.spell_menu_pos.clone(),
+            inner.spell_menu_target.clone(),
+        )
+    }
 }
 
 /// The grapheme an edit typed: `after` is `before` with exactly one grapheme
@@ -715,6 +825,7 @@ pub struct TextInput {
     size: Option<ControlSize>,
     use_monospace: bool,
     font_features: Option<lumina::FontFeatures>,
+    spellcheck: bool,
 }
 
 impl TextInput {
@@ -754,6 +865,7 @@ impl TextInput {
             size: None,
             use_monospace: false,
             font_features: None,
+            spellcheck: false,
         }
     }
 
@@ -1079,6 +1191,16 @@ impl TextInput {
         self
     }
 
+    /// Enables or disables native OS spell checking (default: `false`).
+    ///
+    /// When enabled (and not masked as a password field), misspelled words
+    /// receive dotted red underlines backed by the host OS spell checker
+    /// (memoized on committed text so idle frames make zero OS calls).
+    pub fn spellcheck(mut self, enabled: bool) -> Self {
+        self.spellcheck = enabled;
+        self
+    }
+
     /// Builds the text input into a [`View`].
     ///
     /// The view includes a styled container with text content and a cursor.
@@ -1373,7 +1495,23 @@ impl TextInput {
             let mapped_spans = if mask.is_some() {
                 Vec::new()
             } else {
-                map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style)
+                let mut combined_spans = Vec::new();
+                if self.spellcheck && !text.is_empty() {
+                    let error_style = SpanStyle::new()
+                        .underline_dotted()
+                        .underline_color(td.error_color);
+                    for range in state.spellcheck_ranges(&text) {
+                        combined_spans
+                            .push(StyledSpan::new(range.byte_range(), error_style.clone()));
+                    }
+                }
+                combined_spans.extend(self.spans.iter().cloned());
+                map_spans_for_ime(
+                    &combined_spans,
+                    preedit_range,
+                    preedit_cursor,
+                    &preedit_style,
+                )
             };
             let blink_ms = td.cursor_blink_ms;
             let cursor_color = td.cursor_color;

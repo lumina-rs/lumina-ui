@@ -23,7 +23,7 @@ use std::rc::Rc;
 use lumina::{
     AlignItems, Color, CursorStyle, EventResult, ImeContentKind, ImeContentType, ImeEvent,
     JustifyContent, KeyEvent, PointerEvent, PointerType, Position, Radius, ScrollEvent, Signal,
-    Space, Style, StyleOverride, StyledSpan, TextOverflow, View,
+    Space, SpanStyle, Style, StyleOverride, StyledSpan, TextOverflow, View,
 };
 
 use lumina::Role;
@@ -258,6 +258,7 @@ pub struct TextArea {
     spans: Vec<StyledSpan>,
     use_monospace: bool,
     font_features: Option<lumina::FontFeatures>,
+    spellcheck: bool,
 }
 
 impl TextArea {
@@ -279,6 +280,7 @@ impl TextArea {
             spans: Vec::new(),
             use_monospace: false,
             font_features: None,
+            spellcheck: false,
         }
     }
 
@@ -400,6 +402,18 @@ impl TextArea {
         self
     }
 
+    /// Enables or disables native OS spell checking (default: `false`).
+    ///
+    /// When enabled, misspelled words are memoized on committed text (zero OS
+    /// calls on idle frames), underlined with dotted red error marks, and
+    /// right-clicking a misspelled word offers top spelling suggestions plus
+    /// `"Ignore Word"` and `"Learn Word"` in the context menu (requires the
+    /// `overlays` feature).
+    pub fn spellcheck(mut self, enabled: bool) -> Self {
+        self.spellcheck = enabled;
+        self
+    }
+
     /// Builds the text area into a [`View`].
     pub fn build(mut self) -> View {
         let td = self
@@ -440,6 +454,13 @@ impl TextArea {
                 f.preedit_style().clone(),
             )
         });
+
+        let spellcheck_enabled = self.spellcheck;
+        let spell_ranges = if spellcheck_enabled && !text.is_empty() {
+            state.spellcheck_ranges(&text)
+        } else {
+            Vec::new()
+        };
 
         let show_placeholder = text.is_empty() && !is_composing;
 
@@ -696,8 +717,22 @@ impl TextArea {
         } else {
             // Declarative caret/selection: render full text as a single view,
             // scroll by translating the content up, container clips via Overflow::Hidden.
-            let display_spans =
-                map_spans_for_ime(&self.spans, preedit_range, preedit_cursor, &preedit_style);
+            let mut combined_spans = Vec::new();
+            if !spell_ranges.is_empty() {
+                let error_style = SpanStyle::new()
+                    .underline_dotted()
+                    .underline_color(td.error_color);
+                for range in &spell_ranges {
+                    combined_spans.push(StyledSpan::new(range.byte_range(), error_style.clone()));
+                }
+            }
+            combined_spans.extend(self.spans.iter().cloned());
+            let display_spans = map_spans_for_ime(
+                &combined_spans,
+                preedit_range,
+                preedit_cursor,
+                &preedit_style,
+            );
             let blink_ms = td.cursor_blink_ms;
             let cursor_color = td.cursor_color;
             let cursor_width = td.cursor_width;
@@ -1023,6 +1058,144 @@ impl TextArea {
             for overlay_carrier in build_touch_selection_overlays(&key, touch_cfg, &td.touch_chrome)
             {
                 area_view = area_view.child(overlay_carrier);
+            }
+
+            // Right-click spellcheck context menu (top suggestions + Ignore/Learn + standard edit actions).
+            #[cfg(feature = "overlays")]
+            if spellcheck_enabled {
+                use crate::overlay::{ContextMenuRegistration, OverlayRegistration};
+                use crate::widgets::{MenuEntry, menu, menu_item, menu_separator};
+
+                let (menu_visible, menu_pos, menu_target) = state.spell_menu_signals();
+                let ctx_theme = ThemeContext::current_theme().context_menu();
+                let menu_id = format!("{key}::spellcheck-menu");
+                let menu_content = {
+                    let state = state.clone();
+                    let on_change = on_change.clone();
+                    let text_key = text_key.clone();
+                    let menu_visible = menu_visible.clone();
+                    let menu_target = menu_target.clone();
+                    Rc::new(move || {
+                        let current_text = state.get_untracked();
+                        let mut entries: Vec<MenuEntry> = Vec::new();
+                        if let Some(range) = menu_target.get()
+                            && range.start < range.end
+                            && range.end <= current_text.len()
+                            && current_text.is_char_boundary(range.start)
+                            && current_text.is_char_boundary(range.end)
+                        {
+                            let misspelled = current_text[range.start..range.end].to_string();
+                            let guesses = lumina::SpellChecker::guesses(&current_text, range, None);
+                            if guesses.is_empty() {
+                                entries.push(menu_item("No Suggestions").disabled(true).into());
+                            } else {
+                                for guess in guesses.into_iter().take(5) {
+                                    let state = state.clone();
+                                    let on_change = on_change.clone();
+                                    let replacement = guess.clone();
+                                    entries.push(
+                                        menu_item(guess)
+                                            .action(move || {
+                                                if state.replace_byte_range(
+                                                    range.start,
+                                                    range.end,
+                                                    &replacement,
+                                                ) && let Some(ref cb) = on_change
+                                                {
+                                                    cb(&state.get_untracked());
+                                                }
+                                            })
+                                            .into(),
+                                    );
+                                }
+                            }
+                            entries.push(menu_separator());
+                            {
+                                let state = state.clone();
+                                let word = misspelled.clone();
+                                entries.push(
+                                    menu_item("Ignore Word")
+                                        .action(move || {
+                                            if lumina::SpellChecker::ignore_word(&word) {
+                                                state.invalidate_spellcheck();
+                                            }
+                                        })
+                                        .into(),
+                                );
+                            }
+                            {
+                                let state = state.clone();
+                                let word = misspelled;
+                                entries.push(
+                                    menu_item("Learn Word")
+                                        .action(move || {
+                                            if lumina::SpellChecker::learn_word(&word) {
+                                                state.invalidate_spellcheck();
+                                            }
+                                        })
+                                        .into(),
+                                );
+                            }
+                            entries.push(menu_separator());
+                        }
+
+                        for (label, action) in [
+                            ("Cut", TextEditAction::Cut),
+                            ("Copy", TextEditAction::Copy),
+                            ("Paste", TextEditAction::Paste),
+                            ("Select All", TextEditAction::SelectAll),
+                        ] {
+                            let state = state.clone();
+                            let on_change = on_change.clone();
+                            let text_key = text_key.clone();
+                            entries.push(
+                                menu_item(label)
+                                    .action(move || {
+                                        if apply_multiline_edit_action(&state, action, &text_key)
+                                            && let Some(ref cb) = on_change
+                                        {
+                                            cb(&state.get_untracked());
+                                        }
+                                    })
+                                    .into(),
+                            );
+                        }
+
+                        let mut m = menu(entries);
+                        m.id = menu_id.clone();
+                        m.close_signal(&menu_visible).build()
+                    })
+                };
+
+                let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
+                    visible: menu_visible.clone(),
+                    position: menu_pos.clone(),
+                    content: menu_content,
+                    placement: ctx_theme.placement,
+                    offset: ctx_theme.offset,
+                    flip: ctx_theme.flip,
+                    dismiss_on_outside: true,
+                    theme_scope: crate::theme::current_scoped_theme(),
+                });
+
+                area_view = area_view.user_data(registration).on_context_menu({
+                    let state = state.clone();
+                    let text_key = text_key.clone();
+                    let menu_visible = menu_visible;
+                    let menu_pos = menu_pos;
+                    let menu_target = menu_target;
+                    move |e: &PointerEvent| {
+                        let current_text = state.get_untracked();
+                        let ranges = state.spellcheck_ranges(&current_text);
+                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
+                            .unwrap_or_else(|| state.cursor());
+                        let hit = ranges.into_iter().find(|r| r.contains_offset(byte_idx));
+                        menu_target.set(hit);
+                        menu_pos.set((e.x, e.y));
+                        menu_visible.set(true);
+                        EventResult::Consume
+                    }
+                });
             }
 
             // Focus/blur tracking
@@ -1730,5 +1903,64 @@ density_step = 1.0
             tc.font_features,
             Some(lumina::FontFeatures::new().disable_ligatures())
         );
+    }
+
+    #[test]
+    fn spellcheck_disabled_by_default_emits_no_error_spans() {
+        let state = TextFieldState::new("Teh quik brwn fox");
+        let view = text_area(&state).key("no-spell").build();
+        let tc = view
+            .child_views()
+            .iter()
+            .find(|c| c.get_key() == Some("no-spell-text"))
+            .and_then(View::text_content)
+            .expect("text content");
+        assert!(tc.spans.is_empty());
+    }
+
+    #[test]
+    fn spellcheck_replaces_misspelled_range_cleanly_in_state() {
+        let state = TextFieldState::new("Teh quik fox");
+        assert!(state.replace_byte_range(4, 8, "quick"));
+        assert_eq!(state.get(), "Teh quick fox");
+        assert_eq!(state.cursor(), 9);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn spellcheck_enabled_flags_misspelled_words_and_applies_macos_suggestion() {
+        let state = TextFieldState::new("Teh quik brwn fox");
+        let view = text_area(&state).key("spell-area").spellcheck(true).build();
+        let tc = view
+            .child_views()
+            .iter()
+            .find(|c| c.get_key() == Some("spell-area-text"))
+            .and_then(View::text_content)
+            .expect("text content");
+
+        // On macOS with live AppleSpell XPC access, misspellings produce dotted
+        // error underlines; if running under an XPC-restricted sandbox, ranges
+        // may be empty without panicking.
+        let ranges = state.spellcheck_ranges("Teh quik brwn fox");
+        assert_eq!(tc.spans.len(), ranges.len());
+        for span in &tc.spans {
+            assert!(span.style.underline);
+            assert_eq!(span.style.underline_style, lumina::UnderlineStyle::Dotted);
+            assert!(span.style.underline_color.is_some());
+        }
+
+        if let Some(quik) = ranges
+            .iter()
+            .find(|r| &"Teh quik brwn fox"[r.start..r.end] == "quik")
+            .copied()
+        {
+            let guesses = lumina::SpellChecker::guesses("Teh quik brwn fox", quik, Some("en_US"));
+            let replacement = guesses
+                .into_iter()
+                .find(|g| g.eq_ignore_ascii_case("quick"))
+                .expect("macOS NSSpellChecker should suggest 'quick' for 'quik'");
+            assert!(state.replace_byte_range(quik.start, quik.end, &replacement));
+            assert_eq!(state.get(), format!("Teh {replacement} brwn fox"));
+        }
     }
 }

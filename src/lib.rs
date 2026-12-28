@@ -80,9 +80,11 @@ pub use alignment::Alignment;
 // Re-export lumina's capture-cloning helper macro and Store types at crate root
 // so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
 pub use lumina::{
-    Direction, MacosTitlebarStyle, MacosUtilityWindow, MacosVibrancy, MacosVibrancyMaterial,
-    MacosVibrancyState, MacosWindowChrome, MacosWindowLevel, OptionField, PathSegment,
-    ResolvedDirection, Store, StoreField, StorePath, clone,
+    Direction, DragOperation, MacosTitlebarStyle, MacosUtilityWindow, MacosVibrancy,
+    MacosVibrancyMaterial, MacosVibrancyState, MacosWindowChrome, MacosWindowLevel, Notification,
+    NotificationError, OptionField, OutboundDragItem, OutboundDragPayload, PathSegment,
+    ResolvedDirection, RichClipboardPayload, SpellChecker, SpellRange, Store, StoreField,
+    StorePath, UnderlineStyle, clone, send_notification,
 };
 
 // Theming system
@@ -1400,6 +1402,7 @@ pub mod prelude {
         CursorStyle,
         Direction,
         DragData,
+        DragOperation,
         DragState,
         Effect,
         EventResult,
@@ -1425,7 +1428,11 @@ pub mod prelude {
         MaskFit,
         MaskMode,
         Modifier,
+        Notification,
+        NotificationError,
         OptionField,
+        OutboundDragItem,
+        OutboundDragPayload,
         Owner,
         PathSegment,
         PointerEvent,
@@ -1433,6 +1440,7 @@ pub mod prelude {
         ResolvedDirection,
         Resource,
         ResourceState,
+        RichClipboardPayload,
         ScrollKeyframes,
         ScrollSource,
         ScrollTimeline, // Scroll-driven styles
@@ -1440,6 +1448,8 @@ pub mod prelude {
         Shortcut,
         ShortcutRegistry, // Keyboard shortcuts
         Signal,
+        SpellChecker,
+        SpellRange,
         Store,
         StoreField,
         StorePath,
@@ -1449,6 +1459,7 @@ pub mod prelude {
         TimelineAxis,
         TimerHandle,
         Transition, // Animation timing presets
+        UnderlineStyle,
         View,
         ViewRange,
         ViewTree,
@@ -1460,6 +1471,7 @@ pub mod prelude {
         linked_signal,
         memo,
         on_cleanup,
+        send_notification,
         untrack,
     };
 

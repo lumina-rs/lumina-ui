@@ -165,13 +165,21 @@ fn build_floating_hud(
 }
 
 fn main() {
+    let start_on_services = std::env::args().any(|arg| arg == "--os-services");
     let material_idx = Signal::new(1_usize); // Sidebar vibrancy by default
     let state_idx = Signal::new(1_usize); // Active vibrancy so desktop blur is always clear
     let inset_idx = Signal::new(0_usize); // [14.0, 14.0] centered in 44 pt unified toolbar
-    let nav_idx = Signal::new(0_usize);
+    let nav_idx = Signal::new(if start_on_services { 3_usize } else { 0_usize });
     let dark_mode = Signal::new(0_usize); // 0 = Dark, 1 = Light
     let click_count = Signal::new(0_u32);
     let hud_id: Signal<Option<WindowId>> = Signal::new(None);
+    let spell_state = TextFieldState::new(
+        "Lumina renders crisp teh text with nativ macOS spelcheck.\nRight-click any underlined word for suggestions, Ignore Word, or Learn Word.",
+    );
+    let clipboard_status =
+        Signal::new("Ready to copy or inspect system clipboard formats.".to_string());
+    let drag_count = Signal::new(0_u32);
+    let notif_status = Signal::new("Click to test native macOS notification delivery.".to_string());
 
     ThemeContext::set_current(ThemeContext::new(FrostedTheme::new(), ObsidianTheme::new()));
 
@@ -323,9 +331,13 @@ fn main() {
 
                     // ── Translucent vibrancy sidebar ──
                     let nav_titles = [
-                        ("Workspace", "Unified titlebar & live controls"),
+                        ("Workspace", "Unified titlebar and live controls"),
                         ("Materials", "Behind-window desktop blur"),
-                        ("Window Chrome", "Traffic lights & floating HUD"),
+                        ("Window Chrome", "Traffic lights and floating inspector"),
+                        (
+                            "OS Services",
+                            "Spell checking, rich clipboard, outbound drag, and notifications",
+                        ),
                     ];
                     let nav_buttons: Vec<View> = nav_titles
                         .iter()
@@ -505,21 +517,316 @@ fn main() {
                         ])
                         .with_style(|s| s.width_percent(100.0));
 
-                    let detail_pane = vstack([
-                        vstack([
-                            label(section_title).title().build(),
-                            label(section_subtitle).secondary().build(),
+                    let detail_content: Vec<View> = if active_nav == 3 {
+                        let current_spell_text = spell_state.get();
+                        let issue_count = SpellChecker::check_text(&current_spell_text, None).len();
+                        let issue_badge = if issue_count == 0 {
+                            badge("No spelling issues")
+                                .variant(BadgeVariant::Success)
+                                .build()
+                        } else if issue_count == 1 {
+                            badge("1 spelling issue")
+                                .variant(BadgeVariant::Error)
+                                .build()
+                        } else {
+                            badge(format!("{issue_count} spelling issues"))
+                                .variant(BadgeVariant::Error)
+                                .build()
+                        };
+
+                        let spell_card = panel()
+                            .gap(Space::Sm)
+                            .build(vec![
+                                hstack([
+                                    label("Live Spell Checking")
+                                        .weight(FontWeight::SemiBold)
+                                        .build(),
+                                    spacer().into(),
+                                    issue_badge,
+                                ])
+                                .align(AlignItems::Center)
+                                .build()
+                                .with_style(|s| s.width_percent(100.0)),
+                                text_area(&spell_state)
+                                    .key("os-services-spellcheck")
+                                    .rows(3)
+                                    .spellcheck(true)
+                                    .build(),
+                                label("Misspelled words use native macOS dotted red underlines. Right-click a word for ranked suggestions, Ignore Word, or Learn Word.")
+                                    .caption()
+                                    .secondary()
+                                    .build(),
+                            ])
+                            .with_style(|s| s.width_percent(100.0));
+
+                        let clip_msg = clipboard_status.get();
+                        let clipboard_card = panel()
+                            .gap(Space::Sm)
+                            .build(vec![
+                                hstack([
+                                    icon(WidgetIcons::pick_or(|i| i.copy, 'C'))
+                                        .size(15.0)
+                                        .color(tc.primary)
+                                        .build(),
+                                    label("Rich Clipboard")
+                                        .weight(FontWeight::SemiBold)
+                                        .build(),
+                                ])
+                                .gap(Space::Xs)
+                                .align(AlignItems::Center)
+                                .build(),
+                                label("Publishes formatted rich text and plain text together so editors paste styled markup while terminals paste plain text.")
+                                    .caption()
+                                    .secondary()
+                                    .build(),
+                                hstack([
+                                    button("Copy Rich Text")
+                                        .variant(ButtonVariant::Primary)
+                                        .on_click(clone!([clipboard_status], move || {
+                                            #[cfg(all(
+                                                not(any(
+                                                    target_arch = "wasm32",
+                                                    target_os = "android",
+                                                    target_os = "ios"
+                                                )),
+                                                feature = "clipboard"
+                                            ))]
+                                            {
+                                                let payload = RichClipboardPayload::build(|p| {
+                                                    p.plain_text = Some("Hello from Lumina OS Services".to_string());
+                                                    p.html = Some(
+                                                        "<strong>Hello</strong> from <em>Lumina</em> OS Services".to_string(),
+                                                    );
+                                                    p.rtf = Some(
+                                                        r"{\rtf1\ansi {\b Hello} from {\i Lumina} OS Services}".to_string(),
+                                                    );
+                                                });
+                                                let msg = match lumina::Clipboard::new()
+                                                    .and_then(|mut cb| cb.set_rich(&payload))
+                                                {
+                                                    Ok(()) => "Copied plain text, HTML, and RTF atomically.".to_string(),
+                                                    Err(err) => format!("Clipboard write failed: {err}"),
+                                                };
+                                                clipboard_status.set(msg);
+                                            }
+                                            #[cfg(not(all(
+                                                not(any(
+                                                    target_arch = "wasm32",
+                                                    target_os = "android",
+                                                    target_os = "ios"
+                                                )),
+                                                feature = "clipboard"
+                                            )))]
+                                            {
+                                                clipboard_status.set("Clipboard feature is not enabled.".to_string());
+                                            }
+                                        }))
+                                        .build(),
+                                    button("Inspect Clipboard")
+                                        .variant(ButtonVariant::Secondary)
+                                        .on_click(clone!([clipboard_status], move || {
+                                            #[cfg(all(
+                                                not(any(
+                                                    target_arch = "wasm32",
+                                                    target_os = "android",
+                                                    target_os = "ios"
+                                                )),
+                                                feature = "clipboard"
+                                            ))]
+                                            {
+                                                let msg = match lumina::Clipboard::new()
+                                                    .and_then(|mut cb| cb.get_rich())
+                                                {
+                                                    Ok(rich) => {
+                                                        let mut formats = Vec::new();
+                                                        if rich.plain_text.is_some() {
+                                                            formats.push("Plain text");
+                                                        }
+                                                        if rich.html.is_some() {
+                                                            formats.push("HTML");
+                                                        }
+                                                        if rich.rtf.is_some() {
+                                                            formats.push("RTF");
+                                                        }
+                                                        if rich.png.is_some() {
+                                                            formats.push("PNG image");
+                                                        }
+                                                        if !rich.file_paths.is_empty() {
+                                                            formats.push("Files");
+                                                        }
+                                                        format!("Present formats: {}", formats.join(", "))
+                                                    }
+                                                    Err(err) => format!("Clipboard read: {err}"),
+                                                };
+                                                clipboard_status.set(msg);
+                                            }
+                                            #[cfg(not(all(
+                                                not(any(
+                                                    target_arch = "wasm32",
+                                                    target_os = "android",
+                                                    target_os = "ios"
+                                                )),
+                                                feature = "clipboard"
+                                            )))]
+                                            {
+                                                clipboard_status.set("Clipboard feature is not enabled.".to_string());
+                                            }
+                                        }))
+                                        .build(),
+                                ])
+                                .gap(Space::Sm)
+                                .build(),
+                                label(clip_msg).caption().tertiary().build(),
+                            ])
+                            .with_style(|s| s.flex_grow(1.0).min_width(0.0));
+
+                        let drags = drag_count.get();
+                        let drag_surface = View::new()
+                            .style(
+                                Style::new()
+                                    .row()
+                                    .align(AlignItems::Center)
+                                    .gap(Space::Sm)
+                                    .width_percent(100.0)
+                                    .padding(Space::Md)
+                                    .corner_radius(Radius::Md)
+                                    .background(tc.surface_elevated)
+                                    .border(1.0, tc.border)
+                                    .cursor(CursorStyle::Grab),
+                            )
+                            .children(vec![
+                                icon(WidgetIcons::pick_or(|i| i.arrow_right, '>'))
+                                    .size(15.0)
+                                    .color(tc.primary)
+                                    .build()
+                                    .with_style(|s| s.pointer_events_none()),
+                                vstack([
+                                    label("Drag to Another App")
+                                        .weight(FontWeight::Medium)
+                                        .build(),
+                                    label(if drags == 0 {
+                                        "Press and drag into Notes, Safari, or a text editor".to_string()
+                                    } else {
+                                        format!("Started {drags} native drag session(s)")
+                                    })
+                                    .caption()
+                                    .secondary()
+                                    .build(),
+                                ])
+                                .gap(Space::Xs)
+                                .build()
+                                .with_style(|s| s.pointer_events_none()),
+                            ])
+                            .on_pointer_down(clone!([cx, drag_count], move |e| {
+                                if e.button == 0 {
+                                    drag_count.update(|n| *n += 1);
+                                    let payload = OutboundDragPayload::new()
+                                        .with_text("Dragged from Lumina OS Services")
+                                        .with_url("https://lumina-rs.org")
+                                        .with_operations([DragOperation::Copy, DragOperation::Link])
+                                        .with_label("Lumina Drag Card");
+                                    cx.begin_outbound_drag(payload);
+                                    EventResult::Consume
+                                } else {
+                                    EventResult::Propagate
+                                }
+                            }));
+
+                        let notif_msg = notif_status.get();
+                        let right_col = vstack([
+                            panel()
+                                .gap(Space::Sm)
+                                .build(vec![
+                                    label("Outbound Drag and Drop")
+                                        .weight(FontWeight::SemiBold)
+                                        .build(),
+                                    drag_surface,
+                                ])
+                                .with_style(|s| s.width_percent(100.0)),
+                            panel()
+                                .gap(Space::Sm)
+                                .build(vec![
+                                    hstack([
+                                        icon(WidgetIcons::pick_or(|i| i.info, 'i'))
+                                            .size(15.0)
+                                            .color(tc.primary)
+                                            .build(),
+                                        label("System Notifications")
+                                            .weight(FontWeight::SemiBold)
+                                            .build(),
+                                    ])
+                                    .gap(Space::Xs)
+                                    .align(AlignItems::Center)
+                                    .build(),
+                                    hstack([
+                                        button("Send Notification")
+                                            .variant(ButtonVariant::Secondary)
+                                            .on_click(clone!([notif_status], move || {
+                                                let notif = Notification::new(
+                                                    "Lumina OS Services",
+                                                    "Native notification delivered from macOS demo.",
+                                                )
+                                                .with_subtitle("Desktop Integration");
+                                                let status = match send_notification(&notif) {
+                                                    Ok(()) => "Delivered to Notification Center.".to_string(),
+                                                    Err(NotificationError::UnbundledApp) => {
+                                                        "Requires a bundled macOS app (running as a standalone binary).".to_string()
+                                                    }
+                                                    Err(NotificationError::PermissionDenied) => {
+                                                        "Notification permission was denied in System Settings.".to_string()
+                                                    }
+                                                    Err(NotificationError::Unsupported) => {
+                                                        "Not supported on this platform.".to_string()
+                                                    }
+                                                    Err(other) => format!("Delivery error: {other}"),
+                                                };
+                                                notif_status.set(status);
+                                            }))
+                                            .build(),
+                                    ])
+                                    .build(),
+                                    label(notif_msg).caption().tertiary().build(),
+                                ])
+                                .with_style(|s| s.width_percent(100.0)),
                         ])
-                        .gap(Space::Xs)
-                        .build(),
-                        metrics_row,
-                        controls_card,
-                    ])
-                    .gap(Space::Lg)
-                    .padding(Space::Xl)
-                    .build()
-                    .flex_fill()
-                    .with_style(move |s| s.background(content_bg));
+                        .gap(Space::Md)
+                        .build()
+                        .with_style(|s| s.flex_grow(1.0).min_width(0.0));
+
+                        let services_grid = columns([clipboard_card, right_col])
+                            .gap(Space::Md)
+                            .build()
+                            .with_style(|s| s.width_percent(100.0));
+
+                        vec![
+                            vstack([
+                                label(section_title).title().build(),
+                                label(section_subtitle).secondary().build(),
+                            ])
+                            .gap(Space::Xs)
+                            .build(),
+                            spell_card,
+                            services_grid,
+                        ]
+                    } else {
+                        vec![
+                            vstack([
+                                label(section_title).title().build(),
+                                label(section_subtitle).secondary().build(),
+                            ])
+                            .gap(Space::Xs)
+                            .build(),
+                            metrics_row,
+                            controls_card,
+                        ]
+                    };
+
+                    let detail_pane = vstack(detail_content)
+                        .gap(Space::Lg)
+                        .padding(Space::Xl)
+                        .build()
+                        .flex_fill()
+                        .with_style(move |s| s.background(content_bg));
 
                     let body = columns([sidebar, detail_pane])
                         .build()
