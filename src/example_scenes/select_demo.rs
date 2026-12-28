@@ -16,7 +16,7 @@ use crate::widgets::{ButtonVariant, button, scroll_view, select, slider};
 
 /// Theme wrapper that overrides menu/list fields from signal values.
 ///
-/// The dropdown's own appearance lives on [`MenuTheme`], because that is what
+/// The dropdown's own appearance lives on [`MenuTheme`](crate::theme::MenuTheme), because that is what
 /// `select` passes to the `Menu` it opens.
 pub struct DemoTheme {
     inner: Box<dyn Theme>,

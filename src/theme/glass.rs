@@ -927,7 +927,7 @@ mod tests {
                     quad.style
                         .inline_material
                         .as_ref()
-                        .is_none_or(|m| m.quad().backdrop_blur_enabled == 0),
+                        .is_none_or(|m| !m.quad().backdrop_blur_enabled()),
                     "{scheme:?}: content panel must not attach a glass backdrop material"
                 );
             }

@@ -6,7 +6,7 @@
 //! calendar grids in [`Calendar`](crate::Calendar) and
 //! [`DatePicker`](crate::DatePicker), and the [`MessageCatalog`] /
 //! [`MapCatalog`] hooks. Enable `features = ["fluent"]` (which implies `i18n`)
-//! to add [`FluentCatalog`] with `.ftl` bundles and built-in ICU4X Fluent
+//! to add `FluentCatalog` with `.ftl` bundles and built-in ICU4X Fluent
 //! functions.
 //!
 //! # Quick Start

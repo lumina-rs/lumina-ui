@@ -378,7 +378,7 @@ impl Panel {
                 material = material.shadow(ss, shadow_c, offset);
             }
             let bg = self.background.unwrap_or_else(|| {
-                if material.quad().backdrop_blur_enabled != 0 {
+                if material.quad().backdrop_blur_enabled() {
                     Color::TRANSPARENT
                 } else {
                     match tc.elevation_style {
@@ -675,9 +675,9 @@ mod tests {
             .style
             .inline_material
             .expect("panel should carry inline material");
-        assert_ne!(mat.quad().backdrop_blur_enabled, 0);
-        assert_eq!(mat.quad().corner_smoothing, 0.6);
-        assert_eq!(mat.quad().border_widths, [1.0; 4]);
+        assert!(mat.quad().backdrop_blur_enabled());
+        assert_eq!(mat.quad().corner_smoothing(), 0.6);
+        assert_eq!(mat.quad().border_widths(), [1.0; 4]);
     }
 
     /// An explicit opaque optical material keeps the theme's surface fill so
@@ -698,8 +698,8 @@ mod tests {
             .style
             .inline_material
             .expect("panel should carry inline material");
-        assert_eq!(mat.quad().backdrop_blur_enabled, 0);
-        assert!(mat.quad().specular_intensity > 0.0);
+        assert!(!mat.quad().backdrop_blur_enabled());
+        assert!(mat.quad().specular_intensity() > 0.0);
     }
 
     /// Explicit `.border(..)` and `.background(..)` on `Panel` layer over an
@@ -718,7 +718,7 @@ mod tests {
             .style
             .inline_material
             .expect("panel should carry inline material");
-        assert_eq!(mat.quad().border_widths, [3.0; 4]);
+        assert_eq!(mat.quad().border_widths(), [3.0; 4]);
     }
 
     #[test]

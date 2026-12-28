@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Breaking
+- **Bumped MSRV from Rust `1.94` to `1.96`** (matching `lumina-engine 0.4`).
 - **Marked theme, token, tool, and scrollbar structs and extensible enums `#[non_exhaustive]` with ergonomic `::build` / `.with` helpers:**
   - Marked all remaining 32 widget `*Theme` structs (completing all 34 widget `*Theme` structs alongside `CodeEditorTheme` and `MarkdownTheme`), `DefaultTheme`, `ThemeConfig`, `ThemeColors`, `ThemeSeed`, `ShadowScale`, `ShadowPreset`, `ThemeTiming`, `IconButtonMetrics`, `ThumbVisuals`, `SurfaceLabel`, `ButtonSurface`, `SurfaceHighlight`, `Gloss`, `InteractionStates`, `ControlSizeMetrics`, `TraceScopeConfig`, `TraceScopeCallbacks`, `ScrollbarConfig`, and `ScrollbarState` `#[non_exhaustive]`.
   - Marked extensible enums `TooltipContent`, `PopoverSurface`, `ScrollToStep`, `HandleVisibility`, `ToolbarPriority`, `FlamegraphViewMode`, and `WireframeLayer` `#[non_exhaustive]` (keeping closed geometry/axis/2-state/calendar enums such as `SplitDirection`, `ScrollAxis`, `Weekday`, `Alignment`, and `DrawerEdge` exhaustive).

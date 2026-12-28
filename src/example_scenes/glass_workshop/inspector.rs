@@ -729,7 +729,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let spec_intensity = lighting_f32_field(
         state,
         "Specular intensity",
-        quad.specular_intensity,
+        quad.specular_intensity(),
         0.0,
         1.0,
         0.05,
@@ -737,7 +737,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         {
             let sig = mat.clone();
             move |v| {
-                let power = read_quad(&sig).specular_power;
+                let power = read_quad(&sig).specular_power();
                 update_material(&sig, |m| m.specular(v, power));
             }
         },
@@ -745,7 +745,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let spec_power = lighting_f32_field(
         state,
         "Specular power",
-        quad.specular_power,
+        quad.specular_power(),
         1.0,
         64.0,
         1.0,
@@ -753,7 +753,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         {
             let sig = mat.clone();
             move |v| {
-                let intensity = read_quad(&sig).specular_intensity;
+                let intensity = read_quad(&sig).specular_intensity();
                 update_material(&sig, |m| m.specular(intensity, v));
             }
         },
@@ -761,7 +761,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let fresnel = lighting_f32_field(
         state,
         "Fresnel",
-        quad.fresnel_intensity,
+        quad.fresnel_intensity(),
         0.0,
         2.0,
         0.05,
@@ -776,12 +776,12 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
 
     let mode_row = vstack([
         caption("Lighting mode"),
-        lighting_mode_select(quad.lighting_mode, mat, state),
+        lighting_mode_select(quad.lighting_mode(), mat, state),
     ])
     .gap(Space::Xs)
     .build();
 
-    let strength = if quad.lighting_mode == 0 {
+    let strength = if quad.lighting_mode() == LightingMode::Static {
         disabled_note(
             "Dynamic strength",
             "Only applies when the mode is Cursor-tracking or Animated.",
@@ -790,7 +790,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         lighting_f32_field(
             state,
             "Dynamic strength",
-            quad.lighting_strength,
+            quad.lighting_strength(),
             0.0,
             1.0,
             0.05,
@@ -798,7 +798,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
             {
                 let sig = mat.clone();
                 move |v| {
-                    let mode = lighting_mode_from_u32(read_quad(&sig).lighting_mode);
+                    let mode = read_quad(&sig).lighting_mode();
                     update_material(&sig, |m| m.dynamic_lighting(mode, v));
                 }
             },
@@ -811,7 +811,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let bevel_intensity = lighting_f32_field(
         state,
         "Bevel intensity",
-        quad.bevel_intensity,
+        quad.bevel_intensity(),
         0.0,
         1.0,
         0.05,
@@ -819,7 +819,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         {
             let sig = mat.clone();
             move |v| {
-                let spread = read_quad(&sig).bevel_spread;
+                let spread = read_quad(&sig).bevel_spread();
                 update_material(&sig, |m| m.bevel(v, spread));
             }
         },
@@ -827,7 +827,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
     let bevel_spread = lighting_f32_field(
         state,
         "Bevel spread (px)",
-        quad.bevel_spread,
+        quad.bevel_spread(),
         0.0,
         64.0,
         2.0,
@@ -835,7 +835,7 @@ fn lighting_tab(lens: &LensSpec, state: &WorkshopState) -> View {
         {
             let sig = mat.clone();
             move |v| {
-                let intensity = read_quad(&sig).bevel_intensity;
+                let intensity = read_quad(&sig).bevel_intensity();
                 update_material(&sig, |m| m.bevel(intensity, v));
             }
         },
@@ -872,8 +872,8 @@ fn light_position_field(
     let theme = ThemeContext::current_theme();
     let colors = theme.colors();
 
-    let x = Signal::new(quad.light_position_x);
-    let y = Signal::new(quad.light_position_y);
+    let x = Signal::new(quad.light_position_x());
+    let y = Signal::new(quad.light_position_y());
 
     let pad = crate::widgets::xy_pad(&x, &y)
         .key("lighting-light-pos")
@@ -886,17 +886,17 @@ fn light_position_field(
         })
         .build();
 
-    let x_field = lighting_f32_field(state, "X", quad.light_position_x, 0.0, 1.0, 0.05, 2, {
+    let x_field = lighting_f32_field(state, "X", quad.light_position_x(), 0.0, 1.0, 0.05, 2, {
         let sig = sig.clone();
         move |v| {
-            let cy = read_quad(&sig).light_position_y;
+            let cy = read_quad(&sig).light_position_y();
             update_material(&sig, |m| m.light_position(v, cy));
         }
     });
-    let y_field = lighting_f32_field(state, "Y", quad.light_position_y, -1.0, 1.0, 0.05, 2, {
+    let y_field = lighting_f32_field(state, "Y", quad.light_position_y(), -1.0, 1.0, 0.05, 2, {
         let sig = sig.clone();
         move |v| {
-            let cx = read_quad(&sig).light_position_x;
+            let cx = read_quad(&sig).light_position_x();
             update_material(&sig, |m| m.light_position(cx, v));
         }
     });
@@ -915,7 +915,7 @@ fn light_position_field(
 
 /// Dropdown for the three `LightingMode` variants. Static = 0, Cursor = 1,
 /// Animated = 2 — the `as u32` discriminants pin the order.
-fn lighting_mode_select(mode: u32, sig: &Signal<Material>, state: &WorkshopState) -> View {
+fn lighting_mode_select(mode: LightingMode, sig: &Signal<Material>, state: &WorkshopState) -> View {
     const LABELS: &[&str] = &["Static", "Cursor-tracking", "Animated"];
     let current = (mode as usize).min(LABELS.len() - 1);
     let sel = state.inspector_store.select("lighting-mode", Some(current));
@@ -923,19 +923,11 @@ fn lighting_mode_select(mode: u32, sig: &Signal<Material>, state: &WorkshopState
     let sig = sig.clone();
     select_with_state(LABELS, &sel)
         .on_change(move |idx, _label| {
-            let mode = lighting_mode_from_u32(idx as u32);
-            let strength = read_quad(&sig).lighting_strength;
+            let mode = LightingMode::from_u32(idx as u32);
+            let strength = read_quad(&sig).lighting_strength();
             update_material(&sig, |m| m.dynamic_lighting(mode, strength));
         })
         .build()
-}
-
-fn lighting_mode_from_u32(mode: u32) -> LightingMode {
-    match mode {
-        1 => LightingMode::Cursor,
-        2 => LightingMode::Animated,
-        _ => LightingMode::Static,
-    }
 }
 
 /// Single-row f32 field bound to a top-level `Material` lighting knob.
@@ -1054,7 +1046,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
 
     disclosure_group("Surface Effect", &expanded, move || {
         const LABELS: &[&str] = &["Static (off)", "Shimmer", "Pulse", "Ripple"];
-        let current = (quad.surface_effect as usize).min(LABELS.len() - 1);
+        let current = (quad.surface_effect() as usize).min(LABELS.len() - 1);
         let sel: SelectState = workshop
             .inspector_store
             .select("surface-effect", Some(current));
@@ -1062,8 +1054,8 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let sig = mat.clone();
             select_with_state(LABELS, &sel)
                 .on_change(move |idx, _label| {
-                    let effect = surface_effect_from_u32(idx as u32);
-                    let intensity = read_quad(&sig).surface_effect_intensity;
+                    let effect = SurfaceEffect::from_u32(idx as u32);
+                    let intensity = read_quad(&sig).surface_effect_intensity();
                     update_material(&sig, |m| m.surface_effect(effect, intensity));
                 })
                 .build()
@@ -1072,7 +1064,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
             .gap(Space::Xs)
             .build();
 
-        let is_static = quad.surface_effect == 0;
+        let is_static = quad.surface_effect() == SurfaceEffect::Static;
         let animated_fields = if is_static {
             disabled_note(
                 "Intensity / chromatic / speed",
@@ -1082,7 +1074,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let intensity = lighting_f32_field(
                 &workshop,
                 "Intensity",
-                quad.surface_effect_intensity,
+                quad.surface_effect_intensity(),
                 0.0,
                 1.0,
                 0.05,
@@ -1090,7 +1082,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 {
                     let sig = mat.clone();
                     move |v| {
-                        let effect = surface_effect_from_u32(read_quad(&sig).surface_effect);
+                        let effect = read_quad(&sig).surface_effect();
                         update_material(&sig, |m| m.surface_effect(effect, v));
                     }
                 },
@@ -1098,7 +1090,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let chromatic = lighting_f32_field(
                 &workshop,
                 "Chromatic dispersion",
-                quad.surface_effect_chromatic,
+                quad.surface_effect_chromatic(),
                 1.0,
                 2.0,
                 0.05,
@@ -1111,7 +1103,7 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
             let speed = lighting_f32_field(
                 &workshop,
                 "Speed",
-                quad.surface_effect_speed,
+                quad.surface_effect_speed(),
                 0.0,
                 5.0,
                 0.1,
@@ -1129,15 +1121,6 @@ fn surface_effect_group(lens: &LensSpec, state: &WorkshopState) -> View {
     .build()
 }
 
-fn surface_effect_from_u32(effect: u32) -> SurfaceEffect {
-    match effect {
-        1 => SurfaceEffect::Shimmer,
-        2 => SurfaceEffect::Pulse,
-        3 => SurfaceEffect::Ripple,
-        _ => SurfaceEffect::Static,
-    }
-}
-
 // =============================================================================
 // Shape Styling group (Transform tab, lens only)
 // =============================================================================
@@ -1151,7 +1134,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
     let expanded = state.inspector_store.bool("shape-styling-expanded", false);
     let border_swatch = state
         .inspector_store
-        .swatch("border-color", color_from_array(quad.border_color_top));
+        .swatch("border-color", color_from_array(quad.border_color_top()));
     let shadow_swatch = state.inspector_store.swatch("shadow-color", shadow.color);
     let workshop = state.clone();
 
@@ -1159,7 +1142,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
         let smoothing = lighting_f32_field(
             &workshop,
             "Corner smoothing (mask)",
-            quad.corner_smoothing,
+            quad.corner_smoothing(),
             0.0,
             1.0,
             0.05,
@@ -1173,7 +1156,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
         let border_width = lighting_f32_field(
             &workshop,
             "Border width",
-            quad.border_widths[0],
+            quad.border_widths()[0],
             0.0,
             8.0,
             0.5,
@@ -1181,7 +1164,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
             {
                 let sig = mat.clone();
                 move |v| {
-                    let c = color_from_array(read_quad(&sig).border_color_top);
+                    let c = color_from_array(read_quad(&sig).border_color_top());
                     update_material(&sig, |m| m.border(v, c));
                 }
             },
@@ -1192,7 +1175,7 @@ fn shape_styling_group(lens: &LensSpec, state: &WorkshopState) -> View {
                 .key("shape-border-swatch")
                 .label("Border color")
                 .on_change(move |c| {
-                    let w = read_quad(&sig).border_widths[0];
+                    let w = read_quad(&sig).border_widths()[0];
                     update_material(&sig, |m| m.border(w, c));
                 })
                 .build();
@@ -1823,7 +1806,10 @@ mod tests {
             // Identity edit through the material write path, shaped like
             // the Lighting tab's paired specular setter.
             update_material(&sig, |m| {
-                m.specular(quad_before.specular_intensity, quad_before.specular_power)
+                m.specular(
+                    quad_before.specular_intensity(),
+                    quad_before.specular_power(),
+                )
             });
 
             assert_eq!(

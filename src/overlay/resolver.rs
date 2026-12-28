@@ -825,10 +825,10 @@ impl StandardResolver {
             match (reg.drag.get(), reg.drag_release.get()) {
                 (drag, Some(velocity)) => {
                     let base = self.take_swipe_base(key, tree);
-                    layer.interactive_dismiss = Some(InteractiveDismiss {
-                        progress: progress(base, drag.unwrap_or(0.0)),
-                        released: Some(-(sign * velocity) / extent),
-                    });
+                    layer.interactive_dismiss = Some(
+                        InteractiveDismiss::new(progress(base, drag.unwrap_or(0.0)))
+                            .with_released(Some(-(sign * velocity) / extent)),
+                    );
                     reg.drag.set(None);
                     reg.drag_release.set(None);
                     self.pending_swipe_decisions
@@ -837,10 +837,8 @@ impl StandardResolver {
                 }
                 (Some(translation), None) => {
                     let base = self.swipe_base(key, tree);
-                    layer.interactive_dismiss = Some(InteractiveDismiss {
-                        progress: progress(base, translation),
-                        released: None,
-                    });
+                    layer.interactive_dismiss =
+                        Some(InteractiveDismiss::new(progress(base, translation)));
                 }
                 (None, None) => {
                     self.swipe_drag_base.borrow_mut().remove(key);

@@ -170,7 +170,7 @@ impl std::fmt::Debug for MissingKeyBehavior {
 ///
 /// Implement this trait to bridge any existing localization backend
 /// (JSON/TOML tables, gettext, compile-time catalogs, remote CMS) into Lumina
-/// UI, or use the built-in [`MapCatalog`] or [`FluentCatalog`](super::FluentCatalog).
+/// UI, or use the built-in [`MapCatalog`] or `FluentCatalog` (with the `fluent` feature).
 pub trait MessageCatalog: Send + Sync {
     /// Resolves and formats message `id` for `locale`.
     ///

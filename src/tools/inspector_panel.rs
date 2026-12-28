@@ -135,7 +135,7 @@ pub struct PropertyEdit {
 /// Call [`update`](Self::update) once per frame — it handles snapshot capture,
 /// property lookup, view rebuilding, and overlay management automatically.
 ///
-/// See [module docs](self) for usage examples.
+/// See the [`tools`](crate::tools) module documentation for usage examples.
 pub struct InspectorPanel {
     // ── Visibility & Layout ─────────────────────────────────────────────
     visible: bool,

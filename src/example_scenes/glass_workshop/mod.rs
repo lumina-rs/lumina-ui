@@ -30,7 +30,7 @@ use crate::widgets::split_view;
 
 /// Builds the workshop scene. The caller owns the [`WorkshopState`] so a
 /// smoke test and the interactive binary can share the same scene function.
-/// SVG chrome icons are read from the ambient [`ThemeContext`]; the app
+/// SVG chrome icons are read from the ambient [`ThemeContext`](crate::theme::ThemeContext); the app
 /// installs them via `ThemeContext::set_current(...)` in `on_setup`.
 ///
 /// With the inspector minified, the split view is dropped entirely: the

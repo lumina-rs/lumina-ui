@@ -1825,7 +1825,7 @@ fn assert_glass_hierarchy(name: &str, scheme: lumina::ColorScheme) {
         content_style
             .inline_material
             .as_ref()
-            .is_none_or(|m| m.quad().backdrop_blur_enabled == 0),
+            .is_none_or(|m| !m.quad().backdrop_blur_enabled()),
         "{name}: nested Content panel must not attach a glass material"
     );
 
@@ -1858,23 +1858,23 @@ fn assert_glass_hierarchy(name: &str, scheme: lumina::ColorScheme) {
             .unwrap_or_else(|| panic!("{name}: {key} must carry a material"));
         let expected_mat = Material::glass(variant, scheme);
         assert_eq!(
-            mat.quad().backdrop_blur_radius,
-            expected_mat.quad().backdrop_blur_radius,
+            mat.quad().backdrop_blur_radius(),
+            expected_mat.quad().backdrop_blur_radius(),
             "{name}: {key} blur radius"
         );
         assert_eq!(
-            mat.quad().backdrop_vibrancy,
-            expected_mat.quad().backdrop_vibrancy,
+            mat.quad().backdrop_vibrancy(),
+            expected_mat.quad().backdrop_vibrancy(),
             "{name}: {key} vibrancy"
         );
         assert_eq!(
-            mat.quad().backdrop_brightness,
-            expected_mat.quad().backdrop_brightness,
+            mat.quad().backdrop_brightness(),
+            expected_mat.quad().backdrop_brightness(),
             "{name}: {key} brightness"
         );
         assert_eq!(
-            mat.quad().backdrop_rim_fill_color,
-            expected_mat.quad().backdrop_rim_fill_color,
+            mat.quad().backdrop_rim_fill_color(),
+            expected_mat.quad().backdrop_rim_fill_color(),
             "{name}: {key} rim fill color"
         );
         let apart = split_delta(key);

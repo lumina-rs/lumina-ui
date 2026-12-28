@@ -3138,8 +3138,8 @@ impl AppBuilder {
     }
 
     /// Installs a [`MessageCatalog`](crate::i18n::MessageCatalog) (such as
-    /// [`MapCatalog`](crate::i18n::MapCatalog) or
-    /// [`FluentCatalog`](crate::i18n::FluentCatalog)) before the first build.
+    /// [`MapCatalog`](crate::i18n::MapCatalog) or `FluentCatalog` with the
+    /// `fluent` feature) before the first build.
     #[cfg(feature = "i18n")]
     pub fn catalog(mut self, catalog: Arc<dyn crate::i18n::MessageCatalog>) -> Self {
         self.catalog = Some(catalog);
@@ -3899,7 +3899,10 @@ impl WindowSession {
 
 struct RunnerState {
     #[cfg_attr(
-        not(any(target_os = "macos", feature = "trace-capture")),
+        any(
+            target_arch = "wasm32",
+            not(any(target_os = "macos", feature = "trace-capture"))
+        ),
         allow(dead_code)
     )]
     app_title: String,

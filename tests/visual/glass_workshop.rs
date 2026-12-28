@@ -335,7 +335,7 @@ fn glass_workshop_presets() {
     ] {
         harness.reset_interaction_state();
         let reach = reach(&preset);
-        let smoothing = preset.quad().corner_smoothing;
+        let smoothing = preset.quad().corner_smoothing();
         let scene = harness
             .render(name, scenes::glass_workshop_preset(preset.clone()))
             .expect("render");

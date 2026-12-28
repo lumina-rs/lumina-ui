@@ -148,6 +148,7 @@ fn current_spellcheck_epoch() -> u64 {
     SPELLCHECK_EPOCH.with(Cell::get)
 }
 
+#[cfg_attr(not(feature = "overlays"), allow(dead_code))]
 fn bump_spellcheck_epoch() {
     SPELLCHECK_EPOCH.with(|epoch| epoch.set(epoch.get().wrapping_add(1)));
 }
@@ -620,6 +621,7 @@ impl TextFieldState {
     /// Replaces the UTF-8 byte range `start..end` with `replacement` through
     /// the underlying `TextField`, preserving undo history, cursor position,
     /// and reactive `Signal<String>` synchronization.
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     pub(crate) fn replace_byte_range(&self, start: usize, end: usize, replacement: &str) -> bool {
         let valid = self.with_field_ref(|f| {
             let text = f.text();
@@ -640,6 +642,7 @@ impl TextFieldState {
 
     /// Invalidates cached spell-check ranges after `ignore_word` or `learn_word`
     /// and bumps the field revision so views re-check immediately.
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
     pub(crate) fn invalidate_spellcheck(&self) {
         bump_spellcheck_epoch();
         let rev = {
