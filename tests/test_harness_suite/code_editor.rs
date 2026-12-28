@@ -165,3 +165,71 @@ fn code_editor_multi_cursor_cmd_d_and_escape_collapse() {
         .unwrap();
     assert_eq!(state.selections().len(), 1);
 }
+
+#[test]
+fn code_editor_scrollbar_hover_track_click_and_thumb_drag() {
+    let mut src = String::new();
+    for i in 0..2_000 {
+        use std::fmt::Write;
+        let _ = writeln!(
+            src,
+            "let item_{i:04} = \"a_sufficiently_long_line_to_trigger_horizontal_overflow_for_scrollbar_drag_test_{i}\";"
+        );
+    }
+    let state = CodeEditorState::new(&src);
+    let mut harness = TestHarness::new(640, 320, {
+        let state = state.clone();
+        move || code_editor(&state).key("sb-harness").height(260.0).build()
+    })
+    .unwrap();
+
+    // Focus editor so caret is at line 0, col 0.
+    harness.click(&by_key("sb-harness")).unwrap();
+    let initial_pos = state.cursor_position();
+
+    // Drag the vertical scrollbar thumb downward across multiple frames.
+    let vbar = harness.find(&by_key("sb-harness-vbar")).unwrap();
+    let vthumb = harness.find(&by_key("sb-harness-vbar-thumb")).unwrap();
+    let start = (
+        vbar.bounds.x + vbar.bounds.width * 0.5,
+        vthumb.bounds.y + vthumb.bounds.height * 0.5,
+    );
+    let end = (start.0 - 40.0, vbar.bounds.y + vbar.bounds.height * 0.55);
+    harness.drag(start, end, 6).unwrap();
+
+    let after_vdrag = state.scroll_offset_y();
+    assert!(
+        after_vdrag > 5_000.0,
+        "dragging vertical thumb past midpoint of 2k-line file should scroll deeply, got {after_vdrag}"
+    );
+    assert_eq!(
+        state.cursor_position(),
+        initial_pos,
+        "scrollbar drag must not clobber editor caret"
+    );
+
+    // Click near the top of the vertical track to jump back upward.
+    harness
+        .click_at(vbar.bounds.x + vbar.bounds.width * 0.5, vbar.bounds.y + 8.0)
+        .unwrap();
+    assert!(
+        state.scroll_offset_y() < after_vdrag * 0.25,
+        "clicking near top of track should jump near top, got {}",
+        state.scroll_offset_y()
+    );
+
+    // Drag the horizontal scrollbar thumb rightward.
+    let hbar = harness.find(&by_key("sb-harness-hbar")).unwrap();
+    let hthumb = harness.find(&by_key("sb-harness-hbar-thumb")).unwrap();
+    let hstart = (
+        hthumb.bounds.x + hthumb.bounds.width * 0.5,
+        hbar.bounds.y + hbar.bounds.height * 0.5,
+    );
+    let hend = (hbar.bounds.x + hbar.bounds.width - 12.0, hstart.1);
+    harness.drag(hstart, hend, 4).unwrap();
+    assert!(
+        state.scroll_offset_x() > 50.0,
+        "dragging horizontal thumb right should scroll horizontally, got {}",
+        state.scroll_offset_x()
+    );
+}

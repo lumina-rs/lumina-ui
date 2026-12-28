@@ -41,6 +41,15 @@ pub(crate) struct PendingScrollTarget {
     pub(crate) align: ScrollAlign,
 }
 
+/// Reactive hover and drag visual state for the editor's scrollbars.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ScrollbarInteraction {
+    pub(crate) v_hovered: bool,
+    pub(crate) v_dragging: bool,
+    pub(crate) h_hovered: bool,
+    pub(crate) h_dragging: bool,
+}
+
 pub(crate) struct CodeEditorInner {
     pub(crate) buffer: DocumentBuffer,
     pub(crate) version: Signal<u64>,
@@ -80,6 +89,11 @@ pub(crate) struct CodeEditorInner {
     pub(crate) last_click_time: Option<Instant>,
     pub(crate) last_click_pos: Option<(f32, f32)>,
     pub(crate) click_count: u8,
+
+    /// Interactive scrollbar hover/drag visual state and drag anchors.
+    pub(crate) bar_interaction: Signal<ScrollbarInteraction>,
+    pub(crate) vbar_drag_anchor: Option<(f32, f64)>,
+    pub(crate) hbar_drag_anchor: Option<(f32, f64)>,
 
     /// Optional syntax highlighter and per-line span cache.
     pub(crate) highlighter: Option<Box<dyn SyntaxHighlighter>>,
@@ -161,6 +175,9 @@ impl CodeEditorState {
                 last_click_time: None,
                 last_click_pos: None,
                 click_count: 0,
+                bar_interaction: Signal::new(ScrollbarInteraction::default()),
+                vbar_drag_anchor: None,
+                hbar_drag_anchor: None,
                 highlighter: None,
                 highlight_cache: HighlightCache::default(),
                 diagnostics: Vec::new(),
@@ -237,7 +254,7 @@ impl CodeEditorState {
 
     /// Replaces the entire buffer contents, resetting scroll and undo history.
     pub fn set_text(&self, text: &str) {
-        let (ver_sig, cur_sig, scr_sig, hl_sig, new_ver) = {
+        let (ver_sig, cur_sig, scr_sig, hl_sig, bar_sig, new_ver) = {
             let mut inner = self.inner.borrow_mut();
             inner.buffer.reset(text);
             inner.ime.disable();
@@ -245,6 +262,8 @@ impl CodeEditorState {
             inner.scroll_x = 0.0;
             inner.window_origin_y = 0.0;
             inner.pending_scroll = None;
+            inner.vbar_drag_anchor = None;
+            inner.hbar_drag_anchor = None;
             inner.highlight_cache.clear();
             let snap = inner.buffer.snapshot();
             let lh = inner.heights.line_height();
@@ -258,9 +277,18 @@ impl CodeEditorState {
                 inner.cursor_revision.clone(),
                 inner.scroll_revision.clone(),
                 inner.highlight_revision.clone(),
+                inner.bar_interaction.clone(),
                 inner.buffer.version(),
             )
         };
+        let bar_cur = bar_sig.get_untracked();
+        if bar_cur.v_dragging || bar_cur.h_dragging {
+            bar_sig.set(ScrollbarInteraction {
+                v_dragging: false,
+                h_dragging: false,
+                ..bar_cur
+            });
+        }
         ver_sig.set(new_ver);
         bump(&cur_sig);
         bump(&scr_sig);
@@ -431,6 +459,172 @@ impl CodeEditorState {
     pub fn scroll_offset_x(&self) -> f64 {
         let _ = self.inner.borrow().scroll_revision.get();
         self.inner.borrow().scroll_x
+    }
+
+    pub(crate) fn scroll_offset_y_untracked(&self) -> f64 {
+        self.inner.borrow().scroll_y
+    }
+
+    pub(crate) fn scroll_offset_x_untracked(&self) -> f64 {
+        self.inner.borrow().scroll_x
+    }
+
+    pub(crate) fn set_vbar_hovered(&self, hovered: bool) {
+        let sig = self.inner.borrow().bar_interaction.clone();
+        let cur = sig.get_untracked();
+        if cur.v_hovered != hovered {
+            sig.set(ScrollbarInteraction {
+                v_hovered: hovered,
+                ..cur
+            });
+        }
+    }
+
+    pub(crate) fn set_hbar_hovered(&self, hovered: bool) {
+        let sig = self.inner.borrow().bar_interaction.clone();
+        let cur = sig.get_untracked();
+        if cur.h_hovered != hovered {
+            sig.set(ScrollbarInteraction {
+                h_hovered: hovered,
+                ..cur
+            });
+        }
+    }
+
+    pub(crate) fn start_vbar_drag(&self, local_y: f32, start_scroll_y: f64) {
+        let sig = {
+            let mut inner = self.inner.borrow_mut();
+            inner.vbar_drag_anchor = Some((local_y, start_scroll_y));
+            inner.bar_interaction.clone()
+        };
+        let cur = sig.get_untracked();
+        if !cur.v_dragging || !cur.v_hovered {
+            sig.set(ScrollbarInteraction {
+                v_hovered: true,
+                v_dragging: true,
+                ..cur
+            });
+        }
+    }
+
+    pub(crate) fn start_hbar_drag(&self, local_x: f32, start_scroll_x: f64) {
+        let sig = {
+            let mut inner = self.inner.borrow_mut();
+            inner.hbar_drag_anchor = Some((local_x, start_scroll_x));
+            inner.bar_interaction.clone()
+        };
+        let cur = sig.get_untracked();
+        if !cur.h_dragging || !cur.h_hovered {
+            sig.set(ScrollbarInteraction {
+                h_hovered: true,
+                h_dragging: true,
+                ..cur
+            });
+        }
+    }
+
+    pub(crate) fn update_vbar_drag(&self, local_y: f32, travel: f32, max_scroll_y: f64) -> bool {
+        let anchor = self.inner.borrow().vbar_drag_anchor;
+        let Some((start_local_y, start_scroll_y)) = anchor else {
+            return false;
+        };
+        let delta_px = f64::from(local_y - start_local_y);
+        let scroll_delta = if travel > 0.0 {
+            delta_px / f64::from(travel) * max_scroll_y
+        } else {
+            0.0
+        };
+        self.scroll_to_y_clamped(start_scroll_y + scroll_delta, max_scroll_y);
+        true
+    }
+
+    pub(crate) fn update_hbar_drag(&self, local_x: f32, travel: f32, max_scroll_x: f64) -> bool {
+        let anchor = self.inner.borrow().hbar_drag_anchor;
+        let Some((start_local_x, start_scroll_x)) = anchor else {
+            return false;
+        };
+        let delta_px = f64::from(local_x - start_local_x);
+        let scroll_delta = if travel > 0.0 {
+            delta_px / f64::from(travel) * max_scroll_x
+        } else {
+            0.0
+        };
+        self.scroll_to_x_clamped(start_scroll_x + scroll_delta, max_scroll_x);
+        true
+    }
+
+    pub(crate) fn end_vbar_drag(&self, still_hovered: bool) -> bool {
+        let (was_dragging, sig) = {
+            let mut inner = self.inner.borrow_mut();
+            let had = inner.vbar_drag_anchor.take().is_some();
+            (had, inner.bar_interaction.clone())
+        };
+        let cur = sig.get_untracked();
+        if was_dragging || cur.v_dragging {
+            sig.set(ScrollbarInteraction {
+                v_hovered: still_hovered,
+                v_dragging: false,
+                ..cur
+            });
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn end_hbar_drag(&self, still_hovered: bool) -> bool {
+        let (was_dragging, sig) = {
+            let mut inner = self.inner.borrow_mut();
+            let had = inner.hbar_drag_anchor.take().is_some();
+            (had, inner.bar_interaction.clone())
+        };
+        let cur = sig.get_untracked();
+        if was_dragging || cur.h_dragging {
+            sig.set(ScrollbarInteraction {
+                h_hovered: still_hovered,
+                h_dragging: false,
+                ..cur
+            });
+            true
+        } else {
+            false
+        }
+    }
+
+    pub(crate) fn scroll_to_y_clamped(&self, target_y: f64, max_scroll_y: f64) {
+        let scr_sig = {
+            let mut inner = self.inner.borrow_mut();
+            let next_y = if target_y.is_finite() {
+                target_y.clamp(0.0, max_scroll_y.max(0.0))
+            } else {
+                0.0
+            };
+            if (next_y - inner.scroll_y).abs() < 0.05 {
+                return;
+            }
+            inner.scroll_y = next_y;
+            inner.pending_scroll = None;
+            inner.scroll_revision.clone()
+        };
+        bump(&scr_sig);
+    }
+
+    pub(crate) fn scroll_to_x_clamped(&self, target_x: f64, max_scroll_x: f64) {
+        let scr_sig = {
+            let mut inner = self.inner.borrow_mut();
+            let next_x = if target_x.is_finite() {
+                target_x.clamp(0.0, max_scroll_x.max(0.0))
+            } else {
+                0.0
+            };
+            if (next_x - inner.scroll_x).abs() < 0.05 {
+                return;
+            }
+            inner.scroll_x = next_x;
+            inner.pending_scroll = None;
+            inner.scroll_revision.clone()
+        };
+        bump(&scr_sig);
     }
 
     /// Sets vertical and horizontal scroll offsets directly (clamped to bounds).

@@ -835,13 +835,9 @@ impl TextArea {
                     return EventResult::Propagate;
                 }
                 let dy = event.scroll_up_amount();
-                // Precise events (trackpad) arrive in logical pixels;
-                // discrete mouse wheel steps arrive in lines.
-                let px_delta = if event.precise {
-                    -dy
-                } else {
-                    -dy * line_h * 2.0
-                };
+                // `ScrollEvent` deltas are already normalized to logical pixels
+                // (discrete wheel `LineDelta` is pre-scaled by `ViewTree::line_delta_multiplier`).
+                let px_delta = -dy;
                 if state.scroll_by_y(px_delta, max_scroll) {
                     EventResult::Consume
                 } else {
@@ -1563,24 +1559,28 @@ mod tests {
 
         // Scroll up while already at top -> propagates outward.
         assert!(
-            !tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 2.0)),
+            !tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 48.0)),
             "scroll up at top edge should propagate"
         );
 
-        // Scroll down (negative scroll_up_amount) -> consumes and advances scroll_y.
+        // Scroll down (negative scroll_up_amount, discrete wheel pre-scaled to 48px)
+        // -> consumes and advances scroll_y by 48px (no double multiplication).
         assert!(
-            tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, -2.0)),
+            tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, -48.0)),
             "scroll down with overflow should consume"
         );
         let after_down = state.scroll_y();
-        assert!(after_down > 0.0, "expected scroll_y > 0, got {after_down}");
+        assert!(
+            (after_down - 48.0).abs() < 0.5,
+            "expected scroll_y ≈ 48.0 after -48px wheel delta, got {after_down}"
+        );
 
         // Scroll back up -> consumes and returns to 0.
         assert!(
-            tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 2.0)),
+            tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 48.0)),
             "scroll up after scrolling down should consume"
         );
-        assert!(state.scroll_y() < after_down);
+        assert!(state.scroll_y() < 0.5);
     }
 
     #[test]

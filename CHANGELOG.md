@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Normalized discrete mouse-wheel scrolling in `code_editor` and `text_area`:** removed erroneous line-height multiplication on `!event.precise` `ScrollEvent`s (`ViewTree` already pre-scales mouse-wheel `LineDelta` into logical pixels via `line_delta_multiplier`, so multiplying by `line_h * 3.0` / `line_h * 2.0` caused a single wheel tick to jump ~100–200+ lines). Both widgets now consume `ScrollEvent` logical-pixel deltas directly, matching `Scroller::apply_event`.
+- **Interactive vertical and horizontal scrollbars in `code_editor`:** replaced the decorative `pointer_events(false)` scrollbar pills with theme-driven (`ScrollbarConfig::from_theme`) unified-controller scrollbars supporting thumb hover highlighting, grab/grabbing/pointer cursors, click-to-jump on the track, pointer-captured `f64` thumb dragging across rebuilds without clobbering the text caret, corner clearance when both axes overflow, and `Role::ScrollBar` accessibility.
+
 ## [0.3.5] - 2026-12-27
 
 ### Fixed

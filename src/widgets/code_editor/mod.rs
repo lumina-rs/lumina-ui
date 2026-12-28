@@ -51,13 +51,14 @@ use crate::theme::{
     CodeEditorTheme, FocusIndicatorStyle, StyledText, TextMetrics, Theme, ThemeContext,
 };
 use crate::widgets::claim_scoped_key;
+use crate::widgets::scrollbar::ScrollbarConfig;
 use crate::widgets::text_input::{PointerDragMode, map_spans_for_ime};
 
 use input::{
     EditorInputOptions, find_matching_bracket, handle_ime_event, handle_key_event,
     handle_standard_command, hit_test_document, intersect_selection_with_line,
 };
-use state::{CodeEditorInner, OVERSCAN_LINES, PendingScrollTarget};
+use state::{CodeEditorInner, OVERSCAN_LINES, PendingScrollTarget, ScrollbarInteraction};
 
 /// Double/triple-click timing window in milliseconds.
 const MULTI_CLICK_MS: u128 = 450;
@@ -109,7 +110,7 @@ struct ResolvedEditorTheme {
     focus_ring_width: f32,
     focus_ring_color: Color,
     focus_style: FocusIndicatorStyle,
-    scrollbar_thumb: Color,
+    scrollbar: ScrollbarConfig,
     syntax: ResolvedSyntaxPalette,
 }
 
@@ -174,7 +175,7 @@ impl ResolvedEditorTheme {
             focus_ring_width: fr.width,
             focus_ring_color: fr.color,
             focus_style: fr.style,
-            scrollbar_thumb: c.text_tertiary.with_alpha(0.42),
+            scrollbar: ScrollbarConfig::from_theme(theme),
             syntax,
         }
     }
@@ -390,17 +391,18 @@ fn build_editor_body(
     // Measure the inner `{key}-code-clip` child rather than the outer root so wrapping
     // `code_editor(&state)` directly inside a caller's `component(...)` can never
     // overwrite the measured key.
-    let (focused, cursor_rev, viewport, code_clip_key) = {
+    let (focused, cursor_rev, viewport, bar_state, code_clip_key) = {
         let inner = state.inner.borrow();
         let _ver = inner.version.get();
         let cursor_rev = inner.cursor_revision.get();
         let _scr = inner.scroll_revision.get();
         let _hl = inner.highlight_revision.get();
         let focused = inner.focused.get();
+        let bar_state = inner.bar_interaction.get();
         let clip_key = format!("{key}-code-clip");
         crate::register_measured_size(clip_key.clone(), &inner.viewport_size);
         let vp = inner.viewport_size.get();
-        (focused, cursor_rev, vp, clip_key)
+        (focused, cursor_rev, vp, bar_state, clip_key)
     };
 
     let cursor_visible = if focused && !read_only {
@@ -1046,56 +1048,49 @@ fn build_editor_body(
         );
     }
 
-    // Vertical scrollbar indicator (f64 ratio, exact even at 10M lines).
-    if max_scroll_y > 0.5 {
-        let track_h = (viewport_h - 8.0).max(16.0);
-        let ratio_vis = (f64::from(viewport_h) / total_h.max(1.0)).clamp(0.02, 1.0);
-        let thumb_h = ((ratio_vis * f64::from(track_h)) as f32).clamp(20.0, track_h);
-        let travel = (track_h - thumb_h).max(0.0);
-        let frac = (scroll_y / max_scroll_y).clamp(0.0, 1.0);
-        let thumb_top = 4.0 + (frac * f64::from(travel)) as f32;
-        code_viewport_children.push(
-            View::new()
-                .key(format!("{key}-vbar"))
-                .a11y_hidden(true)
-                .style(
-                    Style::new()
-                        .position(Position::Absolute)
-                        .inset_inline_end(3.0)
-                        .top(thumb_top)
-                        .width(5.0)
-                        .height(thumb_h)
-                        .corner_radius(Radius::Full)
-                        .background(td.scrollbar_thumb)
-                        .pointer_events(false),
-                ),
-        );
+    // Interactive vertical & horizontal scrollbars (f64 ratio, exact even at 10M lines).
+    let has_vbar = max_scroll_y > 0.5;
+    let has_hbar = !soft_wrap && max_scroll_x > 0.5;
+    let sb = &td.scrollbar;
+    let sb_outer = sb.width + sb.padding * 2.0;
+
+    if has_vbar {
+        let v_container_h = if has_hbar {
+            (viewport_h - sb_outer).max(16.0)
+        } else {
+            viewport_h
+        };
+        code_viewport_children.push(build_vertical_scrollbar(
+            state,
+            key,
+            sb,
+            bar_state,
+            v_container_h,
+            viewport_h,
+            total_h,
+            scroll_y,
+            max_scroll_y,
+        ));
     }
 
-    // Horizontal scrollbar indicator when unwrapped content exceeds viewport width.
-    if !soft_wrap && max_scroll_x > 0.5 {
-        let track_w = (content_viewport_w - 12.0).max(16.0);
-        let ratio_vis = (f64::from(content_viewport_w) / total_w.max(1.0)).clamp(0.05, 1.0);
-        let thumb_w = ((ratio_vis * f64::from(track_w)) as f32).clamp(24.0, track_w);
-        let travel = (track_w - thumb_w).max(0.0);
-        let frac = (scroll_x / max_scroll_x).clamp(0.0, 1.0);
-        let thumb_left = 4.0 + (frac * f64::from(travel)) as f32;
-        code_viewport_children.push(
-            View::new()
-                .key(format!("{key}-hbar"))
-                .a11y_hidden(true)
-                .style(
-                    Style::new()
-                        .position(Position::Absolute)
-                        .left(thumb_left)
-                        .bottom(3.0)
-                        .width(thumb_w)
-                        .height(5.0)
-                        .corner_radius(Radius::Full)
-                        .background(td.scrollbar_thumb)
-                        .pointer_events(false),
-                ),
-        );
+    if has_hbar {
+        let clip_w = viewport.width.max(40.0);
+        let h_container_w = if has_vbar {
+            (clip_w - sb_outer).max(16.0)
+        } else {
+            clip_w
+        };
+        code_viewport_children.push(build_horizontal_scrollbar(
+            state,
+            key,
+            sb,
+            bar_state,
+            h_container_w,
+            content_viewport_w,
+            total_w,
+            scroll_x,
+            max_scroll_x,
+        ));
     }
 
     let code_viewport = View::new()
@@ -1196,23 +1191,18 @@ fn build_editor_body(
         false,
     );
 
-    // Scroll handler (both axes, exact f64 deltas).
+    // Scroll handler (both axes, exact f64 logical-pixel deltas).
+    // `ScrollEvent` deltas are already normalized to logical pixels by `ViewTree`
+    // (including discrete wheel `LineDelta` via `line_delta_multiplier`), matching
+    // `Scroller::apply_event`.
     root = root.on_scroll({
         let state = state.clone();
         move |event: &ScrollEvent| {
-            let dy_raw = event.scroll_up_amount();
-            let dx_raw = event.delta_x;
-            let dy = if event.precise {
-                f64::from(-dy_raw)
-            } else {
-                f64::from(-dy_raw * line_h * 3.0)
-            };
+            let dy = f64::from(-event.scroll_up_amount());
             let dx = if soft_wrap {
                 0.0
-            } else if event.precise {
-                f64::from(-dx_raw)
             } else {
-                f64::from(-dx_raw * est_char_w * 4.0)
+                f64::from(-event.delta_x)
             };
             if state.scroll_by(dx, dy, max_scroll_x, max_scroll_y) {
                 EventResult::Consume
@@ -1399,6 +1389,344 @@ fn build_a11y_context_window(snap: &lumina::text::RopeSnapshot, active_line: usi
     snap.slice_to_string(start_byte..capped_end)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn build_vertical_scrollbar(
+    state: &CodeEditorState,
+    key: &str,
+    sb: &ScrollbarConfig,
+    bar_state: ScrollbarInteraction,
+    container_h: f32,
+    viewport_h: f32,
+    total_h: f64,
+    scroll_y: f64,
+    max_scroll_y: f64,
+) -> View {
+    let padding = sb.padding;
+    let track_h = (container_h - padding * 2.0).max(16.0);
+    let ratio_vis = (f64::from(viewport_h) / total_h.max(1.0)).clamp(0.02, 1.0);
+    let min_thumb = sb.min_thumb_height.min(track_h);
+    let thumb_h = ((ratio_vis * f64::from(track_h)) as f32).clamp(min_thumb, track_h);
+    let travel = (track_h - thumb_h).max(0.0);
+    let frac = (scroll_y / max_scroll_y).clamp(0.0, 1.0);
+    let thumb_top = padding + (frac * f64::from(travel)) as f32;
+    let hit_w = (sb.width + padding * 2.0).max(12.0);
+    let active_thumb = bar_state.v_hovered || bar_state.v_dragging;
+
+    let track_base = Style::new()
+        .position(Position::Absolute)
+        .inset_inline_end(padding)
+        .top(padding)
+        .width(sb.width)
+        .height(track_h)
+        .corner_radius(Radius::Px(sb.radius))
+        .pointer_events_none();
+    let track_visual = View::new()
+        .key(format!("{key}-vbar-track"))
+        .a11y_hidden(true)
+        .style(match &sb.track_gloss {
+            Some(gloss) => gloss.apply_horizontal(track_base),
+            None => track_base.background(sb.track_color),
+        });
+
+    let thumb_base = Style::new()
+        .position(Position::Absolute)
+        .inset_inline_end(padding)
+        .top(thumb_top)
+        .width(sb.width)
+        .height(thumb_h)
+        .corner_radius(Radius::Px(sb.radius))
+        .pointer_events_none();
+    let thumb_gloss = if active_thumb {
+        sb.thumb_hover_gloss.as_ref()
+    } else {
+        sb.thumb_gloss.as_ref()
+    };
+    let thumb_color = if active_thumb {
+        sb.thumb_hover_color
+    } else {
+        sb.thumb_color
+    };
+    let thumb_visual = View::new()
+        .key(format!("{key}-vbar-thumb"))
+        .a11y_hidden(true)
+        .style(match thumb_gloss {
+            Some(gloss) => gloss.apply_horizontal(thumb_base),
+            None => thumb_base.background(thumb_color),
+        });
+
+    let cursor = if bar_state.v_dragging {
+        CursorStyle::Grabbing
+    } else if bar_state.v_hovered {
+        CursorStyle::Grab
+    } else {
+        CursorStyle::Pointer
+    };
+
+    let thumb_contains_y = move |state: &CodeEditorState, local_y: f32| -> bool {
+        let cur_y = state.scroll_offset_y_untracked();
+        let cur_frac = (cur_y / max_scroll_y).clamp(0.0, 1.0);
+        let cur_top = padding + (cur_frac * f64::from(travel)) as f32;
+        local_y >= cur_top && local_y <= cur_top + thumb_h
+    };
+
+    View::new()
+        .key(format!("{key}-vbar"))
+        .role(Role::ScrollBar)
+        .label("Vertical scrollbar")
+        .a11y_number(scroll_y, 0.0..=max_scroll_y)
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .inset_inline_end(0.0)
+                .top(0.0)
+                .width(hit_w)
+                .height(container_h)
+                .z_index(10.0)
+                .cursor(cursor)
+                .pointer_events(true),
+        )
+        .children([track_visual, thumb_visual])
+        .on_pointer_down({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                if event.pointer_type == PointerType::Mouse && event.button != 0 {
+                    return EventResult::Propagate;
+                }
+                if thumb_contains_y(&state, event.local_y) {
+                    let start_y = state.scroll_offset_y_untracked();
+                    state.start_vbar_drag(event.local_y, start_y);
+                    EventResult::ConsumeAndCapture
+                } else {
+                    let desired_top = (event.local_y - padding - thumb_h * 0.5).clamp(0.0, travel);
+                    let new_frac = if travel > 0.0 {
+                        f64::from(desired_top) / f64::from(travel)
+                    } else {
+                        0.0
+                    };
+                    state.scroll_to_y_clamped(new_frac * max_scroll_y, max_scroll_y);
+                    state.set_vbar_hovered(true);
+                    EventResult::Consume
+                }
+            }
+        })
+        .on_pointer_move({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                if state.update_vbar_drag(event.local_y, travel, max_scroll_y) {
+                    return EventResult::Consume;
+                }
+                state.set_vbar_hovered(thumb_contains_y(&state, event.local_y));
+                EventResult::Propagate
+            }
+        })
+        .on_pointer_up({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                let inside = event.local_x >= 0.0
+                    && event.local_x <= hit_w
+                    && event.local_y >= 0.0
+                    && event.local_y <= container_h;
+                let still_on_thumb = inside && thumb_contains_y(&state, event.local_y);
+                if state.end_vbar_drag(still_on_thumb) {
+                    EventResult::Release
+                } else {
+                    EventResult::Propagate
+                }
+            }
+        })
+        .on_mouse_enter({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                state.set_vbar_hovered(thumb_contains_y(&state, event.local_y));
+                EventResult::Propagate
+            }
+        })
+        .on_mouse_leave({
+            let state = state.clone();
+            move |_| {
+                if !state
+                    .inner
+                    .borrow()
+                    .bar_interaction
+                    .get_untracked()
+                    .v_dragging
+                {
+                    state.set_vbar_hovered(false);
+                }
+                EventResult::Propagate
+            }
+        })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn build_horizontal_scrollbar(
+    state: &CodeEditorState,
+    key: &str,
+    sb: &ScrollbarConfig,
+    bar_state: ScrollbarInteraction,
+    container_w: f32,
+    content_viewport_w: f32,
+    total_w: f64,
+    scroll_x: f64,
+    max_scroll_x: f64,
+) -> View {
+    let padding = sb.padding;
+    let track_w = (container_w - padding * 2.0).max(16.0);
+    let ratio_vis = (f64::from(content_viewport_w) / total_w.max(1.0)).clamp(0.05, 1.0);
+    let min_thumb = sb.min_thumb_height.min(track_w);
+    let thumb_w = ((ratio_vis * f64::from(track_w)) as f32).clamp(min_thumb, track_w);
+    let travel = (track_w - thumb_w).max(0.0);
+    let frac = (scroll_x / max_scroll_x).clamp(0.0, 1.0);
+    let thumb_left = padding + (frac * f64::from(travel)) as f32;
+    let hit_h = (sb.width + padding * 2.0).max(12.0);
+    let active_thumb = bar_state.h_hovered || bar_state.h_dragging;
+
+    let track_base = Style::new()
+        .position(Position::Absolute)
+        .left(padding)
+        .bottom(padding)
+        .width(track_w)
+        .height(sb.width)
+        .corner_radius(Radius::Px(sb.radius))
+        .pointer_events_none();
+    let track_visual = View::new()
+        .key(format!("{key}-hbar-track"))
+        .a11y_hidden(true)
+        .style(match &sb.track_gloss {
+            Some(gloss) => gloss.apply(track_base),
+            None => track_base.background(sb.track_color),
+        });
+
+    let thumb_base = Style::new()
+        .position(Position::Absolute)
+        .left(thumb_left)
+        .bottom(padding)
+        .width(thumb_w)
+        .height(sb.width)
+        .corner_radius(Radius::Px(sb.radius))
+        .pointer_events_none();
+    let thumb_gloss = if active_thumb {
+        sb.thumb_hover_gloss.as_ref()
+    } else {
+        sb.thumb_gloss.as_ref()
+    };
+    let thumb_color = if active_thumb {
+        sb.thumb_hover_color
+    } else {
+        sb.thumb_color
+    };
+    let thumb_visual = View::new()
+        .key(format!("{key}-hbar-thumb"))
+        .a11y_hidden(true)
+        .style(match thumb_gloss {
+            Some(gloss) => gloss.apply(thumb_base),
+            None => thumb_base.background(thumb_color),
+        });
+
+    let cursor = if bar_state.h_dragging {
+        CursorStyle::Grabbing
+    } else if bar_state.h_hovered {
+        CursorStyle::Grab
+    } else {
+        CursorStyle::Pointer
+    };
+
+    let thumb_contains_x = move |state: &CodeEditorState, local_x: f32| -> bool {
+        let cur_x = state.scroll_offset_x_untracked();
+        let cur_frac = (cur_x / max_scroll_x).clamp(0.0, 1.0);
+        let cur_left = padding + (cur_frac * f64::from(travel)) as f32;
+        local_x >= cur_left && local_x <= cur_left + thumb_w
+    };
+
+    View::new()
+        .key(format!("{key}-hbar"))
+        .role(Role::ScrollBar)
+        .label("Horizontal scrollbar")
+        .a11y_number(scroll_x, 0.0..=max_scroll_x)
+        .style(
+            Style::new()
+                .position(Position::Absolute)
+                .left(0.0)
+                .bottom(0.0)
+                .width(container_w)
+                .height(hit_h)
+                .z_index(10.0)
+                .cursor(cursor)
+                .pointer_events(true),
+        )
+        .children([track_visual, thumb_visual])
+        .on_pointer_down({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                if event.pointer_type == PointerType::Mouse && event.button != 0 {
+                    return EventResult::Propagate;
+                }
+                if thumb_contains_x(&state, event.local_x) {
+                    let start_x = state.scroll_offset_x_untracked();
+                    state.start_hbar_drag(event.local_x, start_x);
+                    EventResult::ConsumeAndCapture
+                } else {
+                    let desired_left = (event.local_x - padding - thumb_w * 0.5).clamp(0.0, travel);
+                    let new_frac = if travel > 0.0 {
+                        f64::from(desired_left) / f64::from(travel)
+                    } else {
+                        0.0
+                    };
+                    state.scroll_to_x_clamped(new_frac * max_scroll_x, max_scroll_x);
+                    state.set_hbar_hovered(true);
+                    EventResult::Consume
+                }
+            }
+        })
+        .on_pointer_move({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                if state.update_hbar_drag(event.local_x, travel, max_scroll_x) {
+                    return EventResult::Consume;
+                }
+                state.set_hbar_hovered(thumb_contains_x(&state, event.local_x));
+                EventResult::Propagate
+            }
+        })
+        .on_pointer_up({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                let inside = event.local_x >= 0.0
+                    && event.local_x <= container_w
+                    && event.local_y >= 0.0
+                    && event.local_y <= hit_h;
+                let still_on_thumb = inside && thumb_contains_x(&state, event.local_x);
+                if state.end_hbar_drag(still_on_thumb) {
+                    EventResult::Release
+                } else {
+                    EventResult::Propagate
+                }
+            }
+        })
+        .on_mouse_enter({
+            let state = state.clone();
+            move |event: &PointerEvent| {
+                state.set_hbar_hovered(thumb_contains_x(&state, event.local_x));
+                EventResult::Propagate
+            }
+        })
+        .on_mouse_leave({
+            let state = state.clone();
+            move |_| {
+                if !state
+                    .inner
+                    .borrow()
+                    .bar_interaction
+                    .get_untracked()
+                    .h_dragging
+                {
+                    state.set_hbar_hovered(false);
+                }
+                EventResult::Propagate
+            }
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1544,6 +1872,209 @@ mod tests {
             "markers-only gutter ({}) should be compact compared to numbered gutter ({})",
             compact_gutter.width,
             nums_gutter.width
+        );
+    }
+
+    #[test]
+    fn wheel_scroll_uses_normalized_logical_pixels_without_double_scaling() {
+        let mut src = String::new();
+        for i in 0..400 {
+            use std::fmt::Write;
+            let _ = writeln!(
+                src,
+                "let line_{i:04} = \"a_long_unwrapped_code_line_to_enable_horizontal_scrolling_{i}\";"
+            );
+        }
+        let state = CodeEditorState::new(&src);
+        let mut tree =
+            lumina::ViewTree::new(code_editor(&state).key("wheel-ed").height(200.0).build())
+                .expect("tree");
+        tree.compute_layout(320.0, 200.0).expect("layout");
+        let mut ctx = lumina::InteractionContext::new();
+        let (_, bounds) = tree.view_by_key("wheel-ed").expect("editor");
+        let cx = bounds.x + bounds.width * 0.5;
+        let cy = bounds.y + bounds.height * 0.5;
+
+        // Scroll up at top edge propagates without moving.
+        assert!(
+            !tree.handle_scroll_event(&mut ctx, ScrollEvent::new(cx, cy, 0.0, 48.0)),
+            "scrolling up at top edge must propagate"
+        );
+        assert_eq!(state.scroll_offset_y(), 0.0);
+
+        // Discrete mouse wheel tick (`precise == false`, already scaled by
+        // `ViewTree::line_delta_multiplier` = 48px on Linux) must move by 48px,
+        // NOT `48 * line_h * 3` (~2700px / ~144 lines).
+        let wheel_down = ScrollEvent::new(cx, cy, 0.0, -48.0);
+        assert!(!wheel_down.precise);
+        assert!(
+            tree.handle_scroll_event(&mut ctx, wheel_down),
+            "discrete wheel down must be consumed"
+        );
+        assert!(
+            (state.scroll_offset_y() - 48.0).abs() < 0.5,
+            "discrete wheel (-48px) should scroll 48px, got {}",
+            state.scroll_offset_y()
+        );
+
+        // Continuous trackpad delta (`precise == true`) moves by exact logical pixels.
+        let trackpad_down = ScrollEvent::new(cx, cy, 0.0, -18.5).with_precise(true);
+        assert!(tree.handle_scroll_event(&mut ctx, trackpad_down));
+        assert!(
+            (state.scroll_offset_y() - 66.5).abs() < 0.5,
+            "expected 66.5px after trackpad delta, got {}",
+            state.scroll_offset_y()
+        );
+
+        // Discrete horizontal wheel tick (`precise == false`, -48px) scrolls 48px right.
+        let wheel_right = ScrollEvent::new(cx, cy, -48.0, 0.0);
+        assert!(!wheel_right.precise);
+        assert!(tree.handle_scroll_event(&mut ctx, wheel_right));
+        assert!(
+            (state.scroll_offset_x() - 48.0).abs() < 0.5,
+            "discrete horizontal wheel (-48px) should scroll 48px, got {}",
+            state.scroll_offset_x()
+        );
+    }
+
+    #[test]
+    fn vertical_and_horizontal_scrollbars_respond_to_hover_click_and_drag() {
+        let mut src = String::new();
+        for i in 0..300 {
+            use std::fmt::Write;
+            let _ = writeln!(
+                src,
+                "let row_{i:03} = \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\";"
+            );
+        }
+        let state = CodeEditorState::new(&src);
+        let build = || code_editor(&state).key("sb-ed").height(220.0).build();
+
+        let mut tree = lumina::ViewTree::new(build()).expect("tree");
+        tree.compute_layout(300.0, 220.0).expect("layout");
+        // Seed measured code-clip width so horizontal overflow uses real layout width.
+        let (_, clip_bounds) = tree.view_by_key("sb-ed-code-clip").expect("code-clip");
+        let vp_sig = state.inner.borrow().viewport_size.clone();
+        vp_sig.set(crate::layout::Viewport {
+            width: clip_bounds.width,
+            height: clip_bounds.height,
+        });
+        tree.set_root(build()).expect("rebuild");
+        tree.compute_layout(300.0, 220.0).expect("layout");
+
+        let mut ctx = lumina::InteractionContext::new();
+        let (vbar_id, vbar_bounds) = tree.view_by_key("sb-ed-vbar").expect("vbar");
+        let vbar_view = tree.view_at(vbar_id).expect("vbar view");
+        assert!(
+            vbar_view.get_style().pointer_events,
+            "vbar must accept pointer events"
+        );
+        assert_eq!(vbar_view.get_style().cursor, CursorStyle::Pointer);
+
+        let (_, vthumb_bounds) = tree.view_by_key("sb-ed-vbar-thumb").expect("vbar thumb");
+        let thumb_cx = vbar_bounds.x + vbar_bounds.width * 0.5;
+        let thumb_cy = vthumb_bounds.y + vthumb_bounds.height * 0.5;
+
+        // Hovering the vertical thumb sets hover state and switches cursor to Grab.
+        let hover_ev = PointerEvent::new(thumb_cx, thumb_cy);
+        tree.handle_pointer_event(&mut ctx, hover_ev, lumina::PointerEventKind::Move);
+        assert!(
+            state
+                .inner
+                .borrow()
+                .bar_interaction
+                .get_untracked()
+                .v_hovered,
+            "hovering vbar thumb must mark v_hovered"
+        );
+
+        tree.set_root(build()).expect("rebuild after hover");
+        tree.compute_layout(300.0, 220.0).expect("layout");
+        let (vbar_hovered_id, _) = tree.view_by_key("sb-ed-vbar").expect("vbar");
+        let vbar_hovered_view = tree.view_at(vbar_hovered_id).expect("vbar view");
+        assert_eq!(vbar_hovered_view.get_style().cursor, CursorStyle::Grab);
+
+        // Pressing on the thumb captures pointer and leaves editor caret untouched.
+        let initial_cursor = state.cursor_position();
+        let down_ev = PointerEvent::new(thumb_cx, thumb_cy).with_button(0);
+        assert!(tree.handle_pointer_event(&mut ctx, down_ev, lumina::PointerEventKind::Down));
+        assert!(
+            tree.captured().is_some(),
+            "thumb press must capture pointer"
+        );
+        assert!(
+            state
+                .inner
+                .borrow()
+                .bar_interaction
+                .get_untracked()
+                .v_dragging
+        );
+        assert_eq!(state.cursor_position(), initial_cursor);
+
+        // Rebuild mid-drag (as reactive scroll_revision triggers) and drag downward
+        // even with the pointer pulled horizontally outside the scrollbar.
+        tree.set_root(build()).expect("rebuild during drag");
+        tree.compute_layout(300.0, 220.0).expect("layout");
+        let (vbar_drag_id, _) = tree.view_by_key("sb-ed-vbar").expect("vbar");
+        let vbar_drag_view = tree.view_at(vbar_drag_id).expect("vbar view");
+        assert_eq!(vbar_drag_view.get_style().cursor, CursorStyle::Grabbing);
+
+        let drag_ev = PointerEvent::new(thumb_cx - 80.0, thumb_cy + 70.0).with_button(0);
+        assert!(tree.handle_pointer_event(&mut ctx, drag_ev, lumina::PointerEventKind::Move));
+        let scrolled_y = state.scroll_offset_y();
+        assert!(
+            scrolled_y > 500.0,
+            "dragging vbar thumb down 70px should scroll far down, got {scrolled_y}"
+        );
+        assert_eq!(state.cursor_position(), initial_cursor);
+
+        // Release ends drag and releases capture.
+        let up_ev = PointerEvent::new(thumb_cx - 80.0, thumb_cy + 70.0).with_button(0);
+        tree.handle_pointer_event(&mut ctx, up_ev, lumina::PointerEventKind::Up);
+        assert!(tree.captured().is_none(), "pointer up must release capture");
+        assert!(
+            !state
+                .inner
+                .borrow()
+                .bar_interaction
+                .get_untracked()
+                .v_dragging
+        );
+
+        // Clicking near the bottom of the vertical track jumps further down.
+        tree.set_root(build()).expect("rebuild after drag");
+        tree.compute_layout(300.0, 220.0).expect("layout");
+        let (_, vbar_b) = tree.view_by_key("sb-ed-vbar").expect("vbar");
+        let track_click = PointerEvent::new(
+            vbar_b.x + vbar_b.width * 0.5,
+            vbar_b.y + vbar_b.height - 6.0,
+        )
+        .with_button(0);
+        assert!(tree.handle_pointer_event(&mut ctx, track_click, lumina::PointerEventKind::Down));
+        assert!(
+            state.scroll_offset_y() > scrolled_y,
+            "clicking near bottom of track should advance scroll_y past {scrolled_y}, got {}",
+            state.scroll_offset_y()
+        );
+
+        // Horizontal scrollbar: clicking right half of track advances scroll_x.
+        let (hbar_id, hbar_b) = tree.view_by_key("sb-ed-hbar").expect("hbar");
+        let hbar_view = tree.view_at(hbar_id).expect("hbar view");
+        assert!(
+            hbar_view.get_style().pointer_events,
+            "hbar must accept pointer events"
+        );
+        let h_track_click = PointerEvent::new(
+            hbar_b.x + hbar_b.width - 10.0,
+            hbar_b.y + hbar_b.height * 0.5,
+        )
+        .with_button(0);
+        assert!(tree.handle_pointer_event(&mut ctx, h_track_click, lumina::PointerEventKind::Down));
+        assert!(
+            state.scroll_offset_x() > 50.0,
+            "clicking right end of hbar track should scroll right, got {}",
+            state.scroll_offset_x()
         );
     }
 }

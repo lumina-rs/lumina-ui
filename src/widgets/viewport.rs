@@ -66,11 +66,12 @@ pub struct ViewportScrollEvent {
     pub view_width: f32,
     /// Height of the viewport in logical pixels.
     pub view_height: f32,
-    /// Horizontal scroll delta (positive scrolls right).
+    /// Horizontal scroll delta in logical pixels (positive scrolls right).
     pub delta_x: f32,
-    /// Vertical scroll delta (positive scrolls toward content top).
+    /// Vertical scroll delta in logical pixels (positive scrolls toward content top).
     pub delta_y: f32,
-    /// `true` for pixel-precise trackpad scrolling; `false` for line-based wheel.
+    /// `true` for continuous pixel-precise trackpad scrolling; `false` for discrete
+    /// mouse wheel (deltas are already normalized to logical pixels in both cases).
     pub precise: bool,
     /// Scroll gesture lifecycle phase.
     pub phase: ScrollPhase,
