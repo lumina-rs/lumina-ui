@@ -520,14 +520,14 @@ impl Win11Theme {
                 // Fluent 2 sits on a 4px layout grid (ControlCornerRadius = 4,
                 // OverlayCornerRadius = 8).
                 spacing: SpacingScale::default(),
-                radii: RadiusScale {
-                    none: 0.0,
-                    sm: 4.0,
-                    md: 4.0,
-                    lg: 8.0,
-                    xl: 8.0,
-                    full: 9999.0,
-                },
+                radii: RadiusScale::build(|r| {
+                    r.none = 0.0;
+                    r.sm = 4.0;
+                    r.md = 4.0;
+                    r.lg = 8.0;
+                    r.xl = 8.0;
+                    r.full = 9999.0;
+                }),
                 timing: ThemeTiming::default(),
                 // WinUI 3 keyboard focus: crisp 2px high-contrast outer outline
                 // (black in Light, white in Dark), keyboard-only.
@@ -894,8 +894,8 @@ impl Theme for Win11Theme {
     /// 20px Subtitle, 28px Title, 40px Display — scaled comfortably for desktop
     /// UI).
     fn type_scale(&self) -> TypeScale {
-        TypeScale {
-            ramp: TypeRamp::neutral()
+        TypeScale::build(|t| {
+            t.ramp = TypeRamp::neutral()
                 .with_size(TextTier::Display, 28.0)
                 .with_size(TextTier::Title, 22.0)
                 .with_size(TextTier::Subtitle, 18.0)
@@ -905,17 +905,16 @@ impl Theme for Win11Theme {
                 .with_size(TextTier::Control, 14.0)
                 .with_size(TextTier::Callout, 12.0)
                 .with_size(TextTier::Caption, 12.0)
-                .with_size(TextTier::Footnote, 11.0),
-            ..TypeScale::default()
-        }
+                .with_size(TextTier::Footnote, 11.0);
+        })
     }
 
     /// Fluent 2 uses fast, critically damped micro-transitions without bounce.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(167),
-            spring_bounce: 0.0,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(167);
+            m.spring_bounce = 0.0;
+        })
     }
 }
 

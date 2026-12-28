@@ -273,6 +273,7 @@ impl TraceScopeColors {
             DominantPhase::Compositor => self.phase_compositor,
             DominantPhase::Present => self.phase_present,
             DominantPhase::App => self.phase_app,
+            _ => self.phase_app,
         }
     }
 
@@ -286,6 +287,7 @@ impl TraceScopeColors {
             AnomalyKind::DroppedRecords => self.text_tertiary,
             AnomalyKind::Marker => self.primary,
             AnomalyKind::UserAnomaly => self.warning,
+            _ => self.warning,
         }
     }
 

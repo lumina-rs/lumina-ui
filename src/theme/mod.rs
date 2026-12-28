@@ -7684,13 +7684,13 @@ pub trait Theme {
     /// This theme's scales, ramp, density, and motion profile as the engine's
     /// token bundle.
     fn tokens(&self) -> DesignTokens {
-        DesignTokens {
-            type_scale: self.type_scale(),
-            spacing: *self.spacing(),
-            radii: *self.radii(),
-            density: self.density(),
-            motion: self.motion_profile(),
-        }
+        DesignTokens::build(|t| {
+            t.type_scale = self.type_scale();
+            t.spacing = *self.spacing();
+            t.radii = *self.radii();
+            t.density = self.density();
+            t.motion = self.motion_profile();
+        })
     }
 
     /// Default button height.
@@ -8564,10 +8564,7 @@ mod tests {
             "density 1.0 is identity"
         );
 
-        theme.density = Density {
-            scale: 0.5,
-            ..theme.density
-        };
+        theme.density = theme.density.with(|d| d.scale = 0.5);
         assert_eq!(
             theme.tokens().space(Space::Md),
             base * 0.5,
@@ -9258,10 +9255,7 @@ mod tests {
     // --- Type Ramp Tests ---
 
     fn density_with(text: TextDensity) -> Density {
-        Density {
-            text,
-            ..Density::default()
-        }
+        Density::build(|d| d.text = text)
     }
 
     #[test]

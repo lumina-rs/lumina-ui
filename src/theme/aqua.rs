@@ -633,14 +633,14 @@ impl AquaTheme {
                 },
                 // The Aqua HIG's layout chapter, regular control size. Each step
                 // is a relationship that chapter names.
-                spacing: SpacingScale {
-                    xs: 4.0,   // inside a control
-                    sm: 8.0,   // a section label and its first control
-                    md: 12.0,  // between buttons, between groups, around a separator
-                    lg: 16.0,  // a group box inset within a tab pane
-                    xl: 20.0,  // window side and bottom margin
-                    xxl: 24.0, // an alert's side margin
-                },
+                spacing: SpacingScale::build(|s| {
+                    s.xs = 4.0; // inside a control
+                    s.sm = 8.0; // a section label and its first control
+                    s.md = 12.0; // between buttons, between groups, around a separator
+                    s.lg = 16.0; // a group box inset within a tab pane
+                    s.xl = 20.0; // window side and bottom margin
+                    s.xxl = 24.0; // an alert's side margin
+                }),
                 radii: RadiusScale::default(),
                 timing: ThemeTiming::default(),
                 // The wide translucent ring approximates the gel halo for widgets
@@ -906,8 +906,8 @@ impl Theme for AquaTheme {
     /// Lucida Grande at 13pt: the macOS ramp of the era, one step under
     /// neutral from body down and a shorter run at the top.
     fn type_scale(&self) -> TypeScale {
-        TypeScale {
-            ramp: TypeRamp::neutral()
+        TypeScale::build(|t| {
+            t.ramp = TypeRamp::neutral()
                 .with_size(TextTier::Display, 26.0)
                 .with_size(TextTier::Subtitle, 17.0)
                 .with_size(TextTier::Heading, 15.0)
@@ -916,9 +916,8 @@ impl Theme for AquaTheme {
                 .with_size(TextTier::Control, 13.0)
                 .with_size(TextTier::Callout, 12.0)
                 .with_size(TextTier::Caption, 11.0)
-                .with_size(TextTier::Footnote, 10.0),
-            ..TypeScale::default()
-        }
+                .with_size(TextTier::Footnote, 10.0);
+        })
     }
 }
 

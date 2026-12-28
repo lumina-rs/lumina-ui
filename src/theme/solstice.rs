@@ -150,14 +150,14 @@ impl SolsticeTheme {
                 spacing: SpacingScale::default(),
 
                 // Tight radii — geometric, not rounded
-                radii: RadiusScale {
-                    none: 0.0,
-                    sm: 2.0,
-                    md: 2.0,
-                    lg: 3.0,
-                    xl: 4.0,
-                    full: 9999.0,
-                },
+                radii: RadiusScale::build(|r| {
+                    r.none = 0.0;
+                    r.sm = 2.0;
+                    r.md = 2.0;
+                    r.lg = 3.0;
+                    r.xl = 4.0;
+                    r.full = 9999.0;
+                }),
 
                 // Decisive — nothing lingers before it happens
                 timing: ThemeTiming {
@@ -673,11 +673,11 @@ impl Theme for SolsticeTheme {
 
     /// Standard desktop density.
     fn density(&self) -> Density {
-        Density {
-            scale: 1.0,
-            min_target_size: 24.0,
-            text: TextDensity::Standard,
-        }
+        Density::build(|d| {
+            d.scale = 1.0;
+            d.min_target_size = 24.0;
+            d.text = TextDensity::Standard;
+        })
     }
 
     /// Sharp controls — 2px radius, geometric and precise.
@@ -715,11 +715,11 @@ impl Theme for SolsticeTheme {
     /// tight — compact precision.
     fn type_scale(&self) -> TypeScale {
         let neutral = TypeRamp::neutral();
-        TypeScale {
-            body_weight: 400,
-            heading_weight: 600,
-            label_weight: 500,
-            ramp: neutral
+        TypeScale::build(|t| {
+            t.body_weight = 400;
+            t.heading_weight = 600;
+            t.label_weight = 500;
+            t.ramp = neutral
                 .with(
                     TextTier::Display,
                     neutral[TextTier::Display].letter_spacing(-1.0),
@@ -732,16 +732,16 @@ impl Theme for SolsticeTheme {
                 .with_size(TextTier::Body, 13.0)
                 .with_size(TextTier::Control, 13.0)
                 .with_size(TextTier::Callout, 12.0)
-                .with_size(TextTier::Footnote, 10.0),
-        }
+                .with_size(TextTier::Footnote, 10.0);
+        })
     }
 
     /// Critically damped, fast — decisive motion with no oscillation.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(200),
-            spring_bounce: 0.0,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(200);
+            m.spring_bounce = 0.0;
+        })
     }
 
     /// Crisp, tight shadows — indigo-tinted, minimal softness, small offset.

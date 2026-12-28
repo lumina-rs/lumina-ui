@@ -275,14 +275,14 @@ impl BreezeTheme {
                 // the widget values below rather than by a bespoke scale.
                 spacing: SpacingScale::default(),
                 // Breeze rounds everything by four pixels and no more.
-                radii: RadiusScale {
-                    none: 0.0,
-                    sm: 2.0,
-                    md: 4.0,
-                    lg: 4.0,
-                    xl: 6.0,
-                    full: 9999.0,
-                },
+                radii: RadiusScale::build(|r| {
+                    r.none = 0.0;
+                    r.sm = 2.0;
+                    r.md = 4.0;
+                    r.lg = 4.0;
+                    r.xl = 6.0;
+                    r.full = 9999.0;
+                }),
                 timing: ThemeTiming::default(),
                 // KDE paints its focus decoration as a solid accent ring — and it
                 // stays visible after a click, unlike macOS's keyboard-only ring.
@@ -631,8 +631,8 @@ impl Theme for BreezeTheme {
     /// under the neutral ramp's 14px body, with the top of the ramp pulled
     /// down to match.
     fn type_scale(&self) -> TypeScale {
-        TypeScale {
-            ramp: TypeRamp::neutral()
+        TypeScale::build(|t| {
+            t.ramp = TypeRamp::neutral()
                 .with_size(TextTier::Display, 26.0)
                 .with_size(TextTier::Title, 21.0)
                 .with_size(TextTier::Subtitle, 17.0)
@@ -642,18 +642,17 @@ impl Theme for BreezeTheme {
                 .with_size(TextTier::Control, 13.0)
                 .with_size(TextTier::Callout, 12.0)
                 .with_size(TextTier::Caption, 12.0)
-                .with_size(TextTier::Footnote, 11.0),
-            ..TypeScale::default()
-        }
+                .with_size(TextTier::Footnote, 11.0);
+        })
     }
 
     /// Plasma animates fast and without bounce: a short, critically damped
     /// spring.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(250),
-            spring_bounce: 0.0,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(250);
+            m.spring_bounce = 0.0;
+        })
     }
 
     /// KDE's hover/press feedback is a tint change, not a ripple or scale.

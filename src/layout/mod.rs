@@ -2133,12 +2133,12 @@ mod tests {
 
     #[test]
     fn typography_applies_a_resolved_style_whole() {
-        let style = TextMetrics {
-            size: 17.0,
-            weight: FontWeight::Bold,
-            line_height: 23.0,
-            letter_spacing: -0.4,
-        };
+        let style = DefaultTheme::new().text_style(TextTier::Body).with(|m| {
+            m.size = 17.0;
+            m.weight = FontWeight::Bold;
+            m.line_height = 23.0;
+            m.letter_spacing = -0.4;
+        });
         let view = label("styled").typography(style).build();
         let tc = text_of(&view);
         assert_eq!(tc.font_size, 17.0);
@@ -2265,11 +2265,11 @@ mod tests {
     #[test]
     fn label_theme_resolves_tier_metrics_font_family_and_overrides() {
         let mut custom = DefaultTheme::new();
-        custom.density = crate::theme::Density {
-            scale: 0.85,
-            min_target_size: 24.0,
-            text: crate::theme::TextDensity::Compact,
-        };
+        custom.density = crate::theme::Density::build(|d| {
+            d.scale = 0.85;
+            d.min_target_size = 24.0;
+            d.text = crate::theme::TextDensity::Compact;
+        });
         custom.colors.text = lumina::Color::hex(0x112233);
         custom.colors.text_secondary = lumina::Color::hex(0x445566);
         custom.label.color = None;
@@ -2306,12 +2306,12 @@ mod tests {
             .theme(&custom)
             .build();
         assert_eq!(text_of(&override_size).font_size, 32.0);
-        let custom_metrics = TextMetrics {
-            size: 19.0,
-            weight: FontWeight::Bold,
-            line_height: 25.0,
-            letter_spacing: 0.5,
-        };
+        let custom_metrics = custom.text_style(TextTier::Body).with(|m| {
+            m.size = 19.0;
+            m.weight = FontWeight::Bold;
+            m.line_height = 25.0;
+            m.letter_spacing = 0.5;
+        });
         let override_typo = label("Custom")
             .typography(custom_metrics)
             .theme(&custom)

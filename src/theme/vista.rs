@@ -662,24 +662,24 @@ impl VistaTheme {
                 // Windows UX Guide's spacing table. Every step is a relationship
                 // that table names, which is why the odd numbers: they are dialog
                 // units resolved for 9pt Segoe UI at 96 dpi.
-                spacing: SpacingScale {
-                    xs: 3.0,   // smallest space beside a non-interactive control
-                    sm: 5.0,   // a label and the control it labels
-                    md: 7.0,   // between related controls, and between buttons
-                    lg: 11.0,  // dialog margins, and between unrelated controls
-                    xl: 16.0,  // the first control down from a group box's top
-                    xxl: 22.0, // twice the dialog margin
-                },
+                spacing: SpacingScale::build(|s| {
+                    s.xs = 3.0; // smallest space beside a non-interactive control
+                    s.sm = 5.0; // a label and the control it labels
+                    s.md = 7.0; // between related controls, and between buttons
+                    s.lg = 11.0; // dialog margins, and between unrelated controls
+                    s.xl = 16.0; // the first control down from a group box's top
+                    s.xxl = 22.0; // twice the dialog margin
+                }),
                 // Aero rounded by three pixels and no more — enough to soften a
                 // corner, never enough to read as a pill.
-                radii: RadiusScale {
-                    none: 0.0,
-                    sm: 2.0,
-                    md: 3.0,
-                    lg: 4.0,
-                    xl: 6.0,
-                    full: 9999.0,
-                },
+                radii: RadiusScale::build(|r| {
+                    r.none = 0.0;
+                    r.sm = 2.0;
+                    r.md = 3.0;
+                    r.lg = 4.0;
+                    r.xl = 6.0;
+                    r.full = 9999.0;
+                }),
                 timing: ThemeTiming::default(),
                 // Widgets without a surface fall back to a ring in the hot blue —
                 // the same color their rim would take under the pointer.
@@ -957,8 +957,8 @@ impl Theme for VistaTheme {
     /// Segoe UI at 9pt: 12px text everywhere below the headings, and a
     /// ramp two steps shorter than neutral above them.
     fn type_scale(&self) -> TypeScale {
-        TypeScale {
-            ramp: TypeRamp::neutral()
+        TypeScale::build(|t| {
+            t.ramp = TypeRamp::neutral()
                 .with_size(TextTier::Display, 24.0)
                 .with_size(TextTier::Title, 20.0)
                 .with_size(TextTier::Subtitle, 16.0)
@@ -968,9 +968,8 @@ impl Theme for VistaTheme {
                 .with_size(TextTier::Control, 12.0)
                 .with_size(TextTier::Callout, 11.0)
                 .with_size(TextTier::Caption, 11.0)
-                .with_size(TextTier::Footnote, 10.0),
-            ..TypeScale::default()
-        }
+                .with_size(TextTier::Footnote, 10.0);
+        })
     }
 }
 

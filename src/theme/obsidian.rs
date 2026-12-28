@@ -429,10 +429,10 @@ impl Theme for ObsidianTheme {
 
     /// Crisp, lightly buoyant spring shared by the Frosted/Obsidian pair.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(260),
-            spring_bounce: 0.08,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(260);
+            m.spring_bounce = 0.08;
+        })
     }
 
     fn shadow_preset(&self, level: super::ShadowLevel) -> super::ShadowPreset {

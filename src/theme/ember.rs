@@ -149,14 +149,14 @@ impl EmberTheme {
                 spacing: SpacingScale::default(),
 
                 // Generous radii — approachable, not sharp
-                radii: RadiusScale {
-                    none: 0.0,
-                    sm: 4.0,
-                    md: 8.0,
-                    lg: 10.0,
-                    xl: 14.0,
-                    full: 9999.0,
-                },
+                radii: RadiusScale::build(|r| {
+                    r.none = 0.0;
+                    r.sm = 4.0;
+                    r.md = 8.0;
+                    r.lg = 10.0;
+                    r.xl = 14.0;
+                    r.full = 9999.0;
+                }),
 
                 // Patient — warmth extends to how long the interface waits
                 timing: ThemeTiming {
@@ -674,11 +674,11 @@ impl Theme for EmberTheme {
 
     /// Standard desktop density.
     fn density(&self) -> Density {
-        Density {
-            scale: 1.0,
-            min_target_size: 24.0,
-            text: TextDensity::Standard,
-        }
+        Density::build(|d| {
+            d.scale = 1.0;
+            d.min_target_size = 24.0;
+            d.text = TextDensity::Standard;
+        })
     }
 
     /// Rounded controls — generous 10px radius, not pills.
@@ -715,11 +715,11 @@ impl Theme for EmberTheme {
     /// text — warm rather than tight.
     fn type_scale(&self) -> TypeScale {
         let neutral = TypeRamp::neutral();
-        TypeScale {
-            body_weight: 500,
-            heading_weight: 700,
-            label_weight: 500,
-            ramp: neutral
+        TypeScale::build(|t| {
+            t.body_weight = 500;
+            t.heading_weight = 700;
+            t.label_weight = 500;
+            t.ramp = neutral
                 .with(
                     TextTier::Display,
                     neutral[TextTier::Display].letter_spacing(-0.75),
@@ -728,16 +728,16 @@ impl Theme for EmberTheme {
                     TextTier::Subheading,
                     neutral[TextTier::Subheading].line_height(1.45),
                 )
-                .with(TextTier::Body, neutral[TextTier::Body].line_height(1.45)),
-        }
+                .with(TextTier::Body, neutral[TextTier::Body].line_height(1.45));
+        })
     }
 
     /// Underdamped springs — gentle bounce.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(350),
-            spring_bounce: 0.15, // A subtle bounce
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(350);
+            m.spring_bounce = 0.15; // A subtle bounce
+        })
     }
 
     /// Warm-tinted shadows — soft, brown-shifted, like firelight.

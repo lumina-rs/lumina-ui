@@ -289,14 +289,14 @@ impl AdwaitaTheme {
                 spacing: SpacingScale::default(),
                 // libadwaita geometry: 6px controls, 12px cards/popovers,
                 // 15px dialogs/sheets, full pills for switches and toasts.
-                radii: RadiusScale {
-                    none: 0.0,
-                    sm: 4.0,
-                    md: 6.0,
-                    lg: 12.0,
-                    xl: 15.0,
-                    full: 9999.0,
-                },
+                radii: RadiusScale::build(|r| {
+                    r.none = 0.0;
+                    r.sm = 4.0;
+                    r.md = 6.0;
+                    r.lg = 12.0;
+                    r.xl = 15.0;
+                    r.full = 9999.0;
+                }),
                 timing: ThemeTiming::default(),
                 // GNOME HIG keyboard focus: 2px accent outline ring, shown on
                 // keyboard navigation rather than pointer clicks.
@@ -660,8 +660,8 @@ impl Theme for AdwaitaTheme {
     /// GNOME HIG type scale (11pt / 15px body, 14px control labels, 20px–30px
     /// title tiers, 12px caption).
     fn type_scale(&self) -> TypeScale {
-        TypeScale {
-            ramp: TypeRamp::neutral()
+        TypeScale::build(|t| {
+            t.ramp = TypeRamp::neutral()
                 .with_size(TextTier::Display, 30.0)
                 .with_size(TextTier::Title, 24.0)
                 .with_size(TextTier::Subtitle, 20.0)
@@ -671,18 +671,17 @@ impl Theme for AdwaitaTheme {
                 .with_size(TextTier::Control, 14.0)
                 .with_size(TextTier::Callout, 13.0)
                 .with_size(TextTier::Caption, 12.0)
-                .with_size(TextTier::Footnote, 11.0),
-            ..TypeScale::default()
-        }
+                .with_size(TextTier::Footnote, 11.0);
+        })
     }
 
     /// libadwaita uses smooth, critically damped 200ms transitions without
     /// overshoot bounce.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(200),
-            spring_bounce: 0.0,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(200);
+            m.spring_bounce = 0.0;
+        })
     }
 
     /// Hover and active states are tonal tint shifts.

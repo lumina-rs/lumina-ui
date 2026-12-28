@@ -664,10 +664,10 @@ mod motion_serde {
         deserializer: D,
     ) -> Result<MotionProfile, D::Error> {
         let m = MotionSerde::deserialize(deserializer)?;
-        Ok(MotionProfile {
-            spring_duration: m.spring_duration,
-            spring_bounce: m.spring_bounce,
-        })
+        Ok(MotionProfile::build(|p| {
+            p.spring_duration = m.spring_duration;
+            p.spring_bounce = m.spring_bounce;
+        }))
     }
 }
 

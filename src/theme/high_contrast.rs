@@ -273,14 +273,14 @@ impl HighContrastTheme {
                 // vision needs edges it cannot miss. Separation carries grouping
                 // the same way contrast carries legibility, so widening the space
                 // is the other half of the same idea.
-                spacing: SpacingScale {
-                    xs: 3.0,
-                    sm: 6.0,
-                    md: 12.0,
-                    lg: 24.0,
-                    xl: 36.0,
-                    xxl: 48.0,
-                },
+                spacing: SpacingScale::build(|s| {
+                    s.xs = 3.0;
+                    s.sm = 6.0;
+                    s.md = 12.0;
+                    s.lg = 24.0;
+                    s.xl = 36.0;
+                    s.xxl = 48.0;
+                }),
                 radii: RadiusScale::default(),
                 timing: ThemeTiming::default(),
                 focus_ring: FocusRingTheme {
@@ -609,10 +609,10 @@ impl Theme for HighContrastTheme {
 
     /// Critically damped, fast transitions with zero bounce for accessibility.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(150),
-            spring_bounce: 0.0,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(150);
+            m.spring_bounce = 0.0;
+        })
     }
 
     fn shadow_preset(&self, _level: super::ShadowLevel) -> super::ShadowPreset {

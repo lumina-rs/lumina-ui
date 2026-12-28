@@ -351,14 +351,14 @@ impl GlassTheme {
     fn from_scheme(s: Scheme) -> Self {
         let scheme = s.color_scheme;
         let is_dark = scheme.is_dark();
-        let radii = RadiusScale {
-            none: 0.0,
-            sm: 4.0,
-            md: 6.0,
-            lg: 10.0,
-            xl: 14.0,
-            full: 9999.0,
-        };
+        let radii = RadiusScale::build(|r| {
+            r.none = 0.0;
+            r.sm = 4.0;
+            r.md = 6.0;
+            r.lg = 10.0;
+            r.xl = 14.0;
+            r.full = 9999.0;
+        });
 
         let regular_glass = Material::glass(GlassVariant::Regular, scheme);
         let clear_glass = Material::glass(GlassVariant::Clear, scheme);
@@ -770,8 +770,8 @@ impl Theme for GlassTheme {
 
     /// Compact 13pt desktop control/body ramp with clear display hierarchy.
     fn type_scale(&self) -> TypeScale {
-        TypeScale {
-            ramp: TypeRamp::neutral()
+        TypeScale::build(|t| {
+            t.ramp = TypeRamp::neutral()
                 .with_size(TextTier::Display, 26.0)
                 .with_size(TextTier::Title, 22.0)
                 .with_size(TextTier::Subtitle, 17.0)
@@ -781,17 +781,16 @@ impl Theme for GlassTheme {
                 .with_size(TextTier::Control, 13.0)
                 .with_size(TextTier::Callout, 12.0)
                 .with_size(TextTier::Caption, 12.0)
-                .with_size(TextTier::Footnote, 10.0),
-            ..TypeScale::default()
-        }
+                .with_size(TextTier::Footnote, 10.0);
+        })
     }
 
     /// Responsive spring with subtle settle elasticity for floating glass chrome.
     fn motion_profile(&self) -> MotionProfile {
-        MotionProfile {
-            spring_duration: Duration::from_millis(240),
-            spring_bounce: 0.12,
-        }
+        MotionProfile::build(|m| {
+            m.spring_duration = Duration::from_millis(240);
+            m.spring_bounce = 0.12;
+        })
     }
 
     fn shadow_preset(&self, level: ShadowLevel) -> ShadowPreset {

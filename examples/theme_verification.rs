@@ -419,19 +419,9 @@ fn gradient_strength_section() -> View {
 // =============================================================================
 
 fn density_section() -> View {
-    let compact = themed(|t| {
-        t.density = Density {
-            scale: 0.8,
-            ..Density::default()
-        }
-    });
+    let compact = themed(|t| t.density = Density::build(|d| d.scale = 0.8));
     let normal = themed(|_| {});
-    let spacious = themed(|t| {
-        t.density = Density {
-            scale: 1.2,
-            ..Density::default()
-        }
-    });
+    let spacious = themed(|t| t.density = Density::build(|d| d.scale = 1.2));
 
     vstack([
         section("Density").build(),

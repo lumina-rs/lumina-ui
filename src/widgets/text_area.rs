@@ -565,10 +565,7 @@ impl TextArea {
         );
 
         // --- Content children ---
-        let area_font = TextMetrics {
-            line_height: td.line_height,
-            ..td.font
-        };
+        let area_font = td.font.with(|f| f.line_height = td.line_height);
         let mono_family = self.use_monospace.then(|| td.monospace_font_family.clone());
         let area_features = self.font_features.clone();
         let decorate_text = move |mut view: View,
