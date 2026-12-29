@@ -6,14 +6,15 @@ use lumina::{Color, ImeContentKind, ImeContentType, Radius, Signal, Style, View}
 use super::WidgetsDemoState;
 use super::chrome::{cell, colors, note, specimen, specimens, widget_icon};
 use crate::Hsv;
+use crate::component::{component, component_state};
 use crate::layout::{hstack, label, spacer, vstack};
 use crate::theme::Space;
 use crate::widgets::{
     ButtonVariant, CalendarLocale, ComboboxOption, IconSource, MultiComboboxChipMode, ScrollToStep,
     TextFieldState, ToolbarItem, button, calendar, checkbox, color_picker, combobox,
     combobox_items, combobox_option, date_picker, icon_button, interactive_surface, multi_combobox,
-    number_input, radio_group, select, select_static, slider, status_bar, text_area, text_input,
-    toggle, toolbar,
+    number_input, radio_group, segmented_control, select, select_static, slider, status_bar,
+    text_area, text_input, toggle, toolbar,
 };
 
 // =============================================================================
@@ -162,12 +163,13 @@ fn record(state: &WidgetsDemoState, action: &'static str) -> impl Fn() + 'static
 // Selection
 // =============================================================================
 
-/// Toggles, checkboxes, radio groups, and the slider.
+/// Toggles, checkboxes, radio groups, segmented controls, and the slider.
 pub(super) fn selection(state: &WidgetsDemoState) -> View {
     specimens([
         toggles(state),
         checkboxes(state),
         radios(state),
+        segmented_specimen(),
         slider_specimen(state),
     ])
 }
@@ -239,6 +241,54 @@ fn radios(state: &WidgetsDemoState) -> View {
         "One of a small, fixed set — visible all at once. Past about five \
          options, reach for a select instead.",
         row,
+    )
+}
+
+fn segmented_specimen() -> View {
+    let body = component("widgets-demo-segmented", || {
+        let store = component_state();
+        let view_mode = store.usize("view-mode", 0);
+        let icon_mode = store.usize("icon-mode", 1);
+        let compact_mode = store.usize("compact-mode", 0);
+
+        let icons = [
+            widget_icon(|i| i.list_view, 'L'),
+            widget_icon(|i| i.grid_view, 'G'),
+            widget_icon(|i| i.sidebar, 'S'),
+        ];
+
+        hstack([
+            cell(
+                "Labels",
+                segmented_control(&["Day", "Week", "Month"], &view_mode)
+                    .key("gallery-seg-labels")
+                    .build(),
+            ),
+            cell(
+                "Icons + labels",
+                segmented_control(&["List", "Grid", "Split"], &icon_mode)
+                    .icons(icons)
+                    .key("gallery-seg-icons")
+                    .build(),
+            ),
+            cell(
+                "Icon only",
+                segmented_control(&["List view", "Grid view", "Split view"], &compact_mode)
+                    .icons(icons)
+                    .icon_only(true)
+                    .key("gallery-seg-icon-only")
+                    .build(),
+            ),
+        ])
+        .gap(Space::Xl)
+        .build()
+    });
+
+    specimen(
+        "Segmented control",
+        "Mutually exclusive choices on a shared track. Icon-only segments keep \
+         their option strings as accessibility labels and hover tooltips.",
+        body,
     )
 }
 

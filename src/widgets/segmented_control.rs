@@ -9,12 +9,19 @@
 //!
 //! ```ignore
 //! use lumina::Signal;
-//! use lumina_ui::widgets::{ControlSize, segmented_control};
+//! use lumina_ui::widgets::{ControlSize, IconSource, segmented_control};
 //!
 //! let active = Signal::new(0usize);
 //! let view = segmented_control(&["Desktop", "Wide", "Mobile"], &active)
 //!     .size(ControlSize::Small)
 //!     .full_width(true)
+//!     .build();
+//!
+//! // Icon-only mode keeps option strings as accessibility labels and hover tooltips:
+//! let mode = Signal::new(0usize);
+//! let compact = segmented_control(&["List", "Grid"], &mode)
+//!     .icons([IconSource::glyph('☰'), IconSource::glyph('⊞')])
+//!     .icon_only(true)
 //!     .build();
 //! ```
 
@@ -26,10 +33,12 @@ use lumina::{
     KeyEvent, Position, Radius, Role, Signal, Space, Style, StyleOverride, View, ViewTransition,
 };
 
+use crate::alignment::Alignment;
 use crate::theme::{
     ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, InteractionFeedback,
     StyledText, Theme, ThemeContext, current_control_size,
 };
+use crate::widgets::icon::{IconSource, icon};
 
 // =============================================================================
 // Theme Snapshot
@@ -112,6 +121,12 @@ impl SegmentedThemeColors {
 /// [`segmented_control_static`].
 pub struct SegmentedControl {
     options: Vec<String>,
+    icons: Vec<Option<IconSource>>,
+    icon_only: bool,
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+    suppress_tooltips: bool,
+    #[cfg_attr(not(feature = "overlays"), allow(dead_code))]
+    tooltip_placement: Option<Alignment>,
     selected_signal: Option<Signal<usize>>,
     selected: Option<usize>,
     size: Option<ControlSize>,
@@ -127,6 +142,10 @@ impl SegmentedControl {
     fn new<S: AsRef<str>>(options: &[S], selected: Option<usize>) -> Self {
         Self {
             options: options.iter().map(|s| s.as_ref().to_string()).collect(),
+            icons: Vec::new(),
+            icon_only: false,
+            suppress_tooltips: false,
+            tooltip_placement: None,
             selected_signal: None,
             selected,
             size: None,
@@ -137,6 +156,62 @@ impl SegmentedControl {
             colors: None,
             on_change: None,
         }
+    }
+
+    /// Sets per-segment icons, parallel to the options slice.
+    ///
+    /// Accepts either bare [`IconSource`] values (when every segment has an
+    /// icon) or `Option<IconSource>` values (using `None` for text-only
+    /// segments).
+    ///
+    /// # Example
+    ///
+    /// ```ignore
+    /// segmented_control(&["List", "Grid", "Board"], &mode)
+    ///     .icons([list_icon, grid_icon, board_icon])
+    ///     .build();
+    ///
+    /// segmented_control(&["Home", "Settings", "Help"], &tab)
+    ///     .icons([Some(home_icon), Some(settings_icon), None])
+    ///     .build();
+    /// ```
+    pub fn icons<I, T>(mut self, icons: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<Option<IconSource>>,
+    {
+        self.icons = icons.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Hides visual text labels on segments that have an icon, keeping the
+    /// option strings as accessibility labels and automatic hover tooltips.
+    ///
+    /// Segments whose icon entry is `None` (or past the end of [`icons`](Self::icons))
+    /// still render their text label so no segment appears blank. When the
+    /// `overlays` feature is enabled, icon-only segments automatically attach
+    /// hover tooltips from their option labels (sharing a delay group so
+    /// sweeping across segments reveals adjacent labels immediately); call
+    /// [`no_tooltips`](Self::no_tooltips) to suppress them.
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        self.icon_only = icon_only;
+        self
+    }
+
+    /// Disables the automatic hover tooltips attached to icon-only segments.
+    ///
+    /// Has no effect unless [`icon_only`](Self::icon_only) is `true` and the
+    /// `overlays` feature is enabled.
+    pub fn no_tooltips(mut self) -> Self {
+        self.suppress_tooltips = true;
+        self
+    }
+
+    /// Sets the preferred placement for automatic icon-only hover tooltips
+    /// (default: [`Alignment::Top`]).
+    pub fn tooltip_placement(mut self, placement: Alignment) -> Self {
+        self.tooltip_placement = Some(placement);
+        self
     }
 
     /// Sets a stable key prefix for the track and its segments.
@@ -197,6 +272,8 @@ impl SegmentedControl {
             .resolve_row_height(tc.height, font, density);
         let base_pad_h = (tc.padding_h * 0.75).round().max(8.0);
         let pad_h = resolved.metrics.resolve_padding(base_pad_h, 6.0, density);
+        let icon_only_pad_h = (pad_h * 0.65).round().max((6.0 * density).round());
+        let icon_gap = 6.0 * density;
 
         let track_pad = (2.0 * density).round();
         let track_radius = tc.control_shape.control_radius(height, height * 0.5);
@@ -290,15 +367,28 @@ impl SegmentedControl {
                 )
             };
 
+            let seg_icon = self.icons.get(i).copied().flatten();
+            let show_label = !self.icon_only || seg_icon.is_none();
+            let is_icon_only_seg = seg_icon.is_some() && !show_label;
+            let seg_pad_h = if is_icon_only_seg {
+                icon_only_pad_h
+            } else {
+                pad_h
+            };
+
             let mut seg_style = Style::new()
                 .height_percent(100.0)
-                .padding_vh(Space::Px(0.0), Space::Px(pad_h))
+                .padding_vh(Space::Px(0.0), Space::Px(seg_pad_h))
                 .row()
                 .align(AlignItems::Center)
                 .justify(JustifyContent::Center)
                 .background(bg)
                 .border(border_w, border_col)
                 .corner_radius(Radius::Px(item_radius));
+
+            if seg_icon.is_some() && show_label {
+                seg_style = seg_style.gap(Space::Px(icon_gap));
+            }
 
             if self.full_width {
                 seg_style = seg_style.flex_grow(1.0).min_width(0.0);
@@ -310,29 +400,62 @@ impl SegmentedControl {
                 seg_style = seg_style.cursor(CursorStyle::Pointer);
             }
 
-            let text_key = format!("{}-label", seg_keys[i]);
-            let mut text_view = View::new()
-                .key(text_key.clone())
-                .text(opt_label)
-                .truncate()
-                .typography(font)
-                .text_color(fg)
-                .style(Style::new().pointer_events(false));
-            if !self.disabled && use_sliding_pill {
-                text_view =
-                    text_view.selected_style(StyleOverride::new().text_color(tc.active_text));
-                crate::register_post_build(move |ctx| {
-                    ctx.set_selected(text_key.clone(), is_active);
-                });
+            let mut seg_children =
+                Vec::with_capacity(usize::from(seg_icon.is_some()) + usize::from(show_label));
+
+            if let Some(source) = seg_icon {
+                let icon_key = format!("{}-icon", seg_keys[i]);
+                let mut icon_view = icon(source)
+                    .size(font.size)
+                    .color(fg)
+                    .build()
+                    .key(icon_key.clone())
+                    .with_style(|s| s.pointer_events(false).flex_shrink(0.0));
+                if !self.disabled && use_sliding_pill {
+                    let selected_override = match source {
+                        IconSource::Glyph(_) => StyleOverride::new().text_color(tc.active_text),
+                        IconSource::Texture(_) => StyleOverride::new().background(tc.active_text),
+                        #[cfg(feature = "svg")]
+                        IconSource::Svg(_) => StyleOverride::new().background(tc.active_text),
+                    };
+                    icon_view = icon_view.selected_style(selected_override);
+                    crate::register_post_build(move |ctx| {
+                        ctx.set_selected(icon_key.clone(), is_active);
+                    });
+                }
+                seg_children.push(icon_view);
             }
-            if is_active {
-                text_view = text_view.text_weight(FontWeight::SemiBold);
+
+            if show_label {
+                let text_key = format!("{}-label", seg_keys[i]);
+                let mut text_style = Style::new().pointer_events(false);
+                if self.full_width {
+                    text_style = text_style.min_width(0.0);
+                }
+                let mut text_view = View::new()
+                    .key(text_key.clone())
+                    .text(opt_label)
+                    .truncate()
+                    .typography(font)
+                    .text_color(fg)
+                    .style(text_style);
+                if !self.disabled && use_sliding_pill {
+                    text_view =
+                        text_view.selected_style(StyleOverride::new().text_color(tc.active_text));
+                    crate::register_post_build(move |ctx| {
+                        ctx.set_selected(text_key.clone(), is_active);
+                    });
+                }
+                if is_active {
+                    text_view = text_view.text_weight(FontWeight::SemiBold);
+                }
+                seg_children.push(text_view);
             }
 
             let mut seg = View::new()
                 .key(seg_keys[i].clone())
                 .style(seg_style)
-                .child(text_view)
+                .children(seg_children)
                 .role(Role::RadioButton)
                 .label(opt_label)
                 .a11y_checked(is_active)
@@ -411,6 +534,17 @@ impl SegmentedControl {
                         EventResult::Consume
                     });
                 }
+            }
+
+            #[cfg(feature = "overlays")]
+            if is_icon_only_seg && !self.suppress_tooltips && !opt_label.is_empty() {
+                let mut tip = crate::overlay::Tooltip::new(opt_label.as_str())
+                    .trigger(seg)
+                    .delay_group(bar_key.clone());
+                if let Some(placement) = self.tooltip_placement {
+                    tip = tip.placement(placement);
+                }
+                seg = tip.build();
             }
 
             children.push(seg);
@@ -791,5 +925,251 @@ mod tests {
         let frosted = FrostedTheme::new();
         let resolved = SegmentedThemeColors::from_theme(&frosted);
         assert_eq!(resolved.track_bg, frosted.colors().background);
+    }
+
+    #[test]
+    fn icons_accepts_bare_and_optional_sources() {
+        let theme = FrostedTheme::new();
+        let bare = segmented_control_static(&["List", "Grid"], Some(0))
+            .key("seg-bare")
+            .icons([IconSource::glyph('L'), IconSource::glyph('G')])
+            .theme(&theme)
+            .build();
+        let sparse = segmented_control_static(&["Home", "Help"], Some(0))
+            .key("seg-sparse")
+            .icons([Some(IconSource::glyph('H')), None])
+            .theme(&theme)
+            .build();
+
+        let mut tree = ViewTree::new(bare).expect("bare tree");
+        tree.compute_layout(300.0, 60.0).expect("bare layout");
+        assert!(tree.find_view_by_key("seg-bare-0-icon").is_some());
+        assert!(tree.find_view_by_key("seg-bare-0-label").is_some());
+        assert!(tree.find_view_by_key("seg-bare-1-icon").is_some());
+        assert!(tree.find_view_by_key("seg-bare-1-label").is_some());
+        let seg0_id = tree.find_view_by_key("seg-bare-0").expect("seg0");
+        assert_eq!(
+            tree.view_at(seg0_id).expect("v").a11y().label.as_deref(),
+            Some("List")
+        );
+
+        let mut tree2 = ViewTree::new(sparse).expect("sparse tree");
+        tree2.compute_layout(300.0, 60.0).expect("sparse layout");
+        assert!(tree2.find_view_by_key("seg-sparse-0-icon").is_some());
+        assert!(tree2.find_view_by_key("seg-sparse-0-label").is_some());
+        assert!(tree2.find_view_by_key("seg-sparse-1-icon").is_none());
+        assert!(tree2.find_view_by_key("seg-sparse-1-label").is_some());
+    }
+
+    #[test]
+    fn icon_only_hides_text_preserves_a11y_and_falls_back_when_icon_missing() {
+        let theme = FrostedTheme::new();
+        let labeled = segmented_control_static(&["List view", "Grid view"], Some(0))
+            .key("seg-lbl")
+            .icons([IconSource::glyph('L'), IconSource::glyph('G')])
+            .theme(&theme)
+            .build();
+        let icon_only = segmented_control_static(&["List view", "Grid view"], Some(0))
+            .key("seg-ico")
+            .icons([IconSource::glyph('L'), IconSource::glyph('G')])
+            .icon_only(true)
+            .theme(&theme)
+            .build();
+        let mixed = segmented_control_static(&["List view", "Custom"], Some(0))
+            .key("seg-mix")
+            .icons([Some(IconSource::glyph('L')), None])
+            .icon_only(true)
+            .theme(&theme)
+            .build();
+
+        let mut lbl_tree = ViewTree::new(labeled).expect("lbl");
+        lbl_tree.compute_layout(300.0, 60.0).expect("lbl layout");
+        let lbl_w = lbl_tree.get_bounds(lbl_tree.root().id()).expect("b").width;
+
+        let mut ico_tree = ViewTree::new(icon_only).expect("ico");
+        ico_tree.compute_layout(300.0, 60.0).expect("ico layout");
+        let ico_w = ico_tree.get_bounds(ico_tree.root().id()).expect("b").width;
+        assert!(
+            ico_w < lbl_w,
+            "icon-only track ({ico_w}) should be narrower than labeled track ({lbl_w})"
+        );
+        assert!(ico_tree.find_view_by_key("seg-ico-0-icon").is_some());
+        assert!(ico_tree.find_view_by_key("seg-ico-0-label").is_none());
+        assert!(ico_tree.find_view_by_key("seg-ico-1-icon").is_some());
+        assert!(ico_tree.find_view_by_key("seg-ico-1-label").is_none());
+        for (k, expected) in [("seg-ico-0", "List view"), ("seg-ico-1", "Grid view")] {
+            let id = ico_tree.find_view_by_key(k).expect(k);
+            let a11y = ico_tree.view_at(id).expect("view").a11y();
+            assert_eq!(a11y.role, Role::RadioButton);
+            assert_eq!(a11y.label.as_deref(), Some(expected));
+        }
+
+        // Segment with `None` icon still renders its text label even in icon_only mode.
+        let mut mix_tree = ViewTree::new(mixed).expect("mix");
+        mix_tree.compute_layout(300.0, 60.0).expect("mix layout");
+        assert!(mix_tree.find_view_by_key("seg-mix-0-icon").is_some());
+        assert!(mix_tree.find_view_by_key("seg-mix-0-label").is_none());
+        assert!(mix_tree.find_view_by_key("seg-mix-1-icon").is_none());
+        assert!(mix_tree.find_view_by_key("seg-mix-1-label").is_some());
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn icon_only_attaches_grouped_tooltips_and_respects_no_tooltips_and_placement() {
+        use crate::overlay::{OverlayRegistration, TooltipContent};
+
+        let extract_tooltip = |view: &View| match view.get_user_data::<OverlayRegistration>() {
+            Some(OverlayRegistration::Tooltip(reg)) => {
+                let text = match &reg.content {
+                    TooltipContent::Text(s) => s.clone(),
+                    TooltipContent::Custom(_) => panic!("expected text tooltip"),
+                };
+                Some((text, reg.placement, reg.delay_group.clone()))
+            }
+            _ => None,
+        };
+
+        let with_tips = segmented_control_static(&["List view", "Grid view", "Text"], Some(0))
+            .key("seg-tips")
+            .icons([
+                Some(IconSource::glyph('L')),
+                Some(IconSource::glyph('G')),
+                None,
+            ])
+            .icon_only(true)
+            .tooltip_placement(Alignment::Bottom)
+            .build();
+        let tree = ViewTree::new(with_tips).expect("tree");
+
+        let s0 = tree
+            .view_at(tree.find_view_by_key("seg-tips-0").expect("0"))
+            .expect("v0");
+        let s1 = tree
+            .view_at(tree.find_view_by_key("seg-tips-1").expect("1"))
+            .expect("v1");
+        let s2 = tree
+            .view_at(tree.find_view_by_key("seg-tips-2").expect("2"))
+            .expect("v2");
+
+        assert_eq!(
+            extract_tooltip(s0),
+            Some((
+                "List view".to_string(),
+                Alignment::Bottom,
+                Some("seg-tips".to_string())
+            ))
+        );
+        assert_eq!(
+            extract_tooltip(s1),
+            Some((
+                "Grid view".to_string(),
+                Alignment::Bottom,
+                Some("seg-tips".to_string())
+            ))
+        );
+        assert_eq!(
+            extract_tooltip(s2),
+            None,
+            "fallback text segment should not attach a redundant tooltip"
+        );
+
+        let suppressed = segmented_control_static(&["List view", "Grid view"], Some(0))
+            .key("seg-notips")
+            .icons([IconSource::glyph('L'), IconSource::glyph('G')])
+            .icon_only(true)
+            .no_tooltips()
+            .build();
+        let tree2 = ViewTree::new(suppressed).expect("tree2");
+        let v0 = tree2
+            .view_at(tree2.find_view_by_key("seg-notips-0").expect("0"))
+            .expect("v0");
+        assert_eq!(extract_tooltip(v0), None);
+    }
+
+    #[test]
+    fn sliding_pill_updates_icon_selected_state_and_override_property() {
+        use lumina::{InteractionContext, TextureId};
+
+        let selected = Signal::new(0usize);
+        let theme = FrostedTheme::new();
+        let tc = SegmentedThemeColors::from_theme(&theme);
+        let build_scene = || {
+            crate::widgets::reset_widget_keys();
+            segmented_control(&["Glyph", "Tex"], &selected)
+                .key("seg-icon-sel")
+                .icons([IconSource::glyph('G'), IconSource::Texture(TextureId(7))])
+                .icon_only(true)
+                .theme(&theme)
+                .build()
+        };
+
+        let mut ctx = InteractionContext::new();
+        let mut tree = ViewTree::new(build_scene()).expect("frame 0");
+        tree.compute_layout(200.0, 60.0).expect("layout 0");
+        crate::apply_measured_sizes(&tree);
+
+        // Frame 1: sliding pill mounts; icons use `selected_style` driven by `ctx.set_selected`.
+        tree.set_root(build_scene()).expect("frame 1");
+        tree.compute_layout(200.0, 60.0).expect("layout 1");
+        crate::run_post_build(&mut ctx);
+
+        assert!(ctx.is_selected("seg-icon-sel-0-icon"));
+        assert!(!ctx.is_selected("seg-icon-sel-1-icon"));
+
+        let glyph_id = tree.find_view_by_key("seg-icon-sel-0-icon").expect("glyph");
+        let tex_id = tree.find_view_by_key("seg-icon-sel-1-icon").expect("tex");
+        let glyph_sel = tree
+            .view_at(glyph_id)
+            .expect("gv")
+            .interactive_styles()
+            .and_then(|s| s.selected())
+            .expect("glyph selected_style");
+        let tex_sel = tree
+            .view_at(tex_id)
+            .expect("tv")
+            .interactive_styles()
+            .and_then(|s| s.selected())
+            .expect("tex selected_style");
+        assert_eq!(glyph_sel.text_color, Some(tc.active_text));
+        assert_eq!(tex_sel.background, Some(tc.active_text));
+
+        // Clicking segment 1 flips selection and updates selected state on both icons.
+        let seg1 = tree.find_view_by_key("seg-icon-sel-1").expect("seg1");
+        assert!(tree.dispatch_click(seg1));
+        assert_eq!(selected.get_untracked(), 1);
+        tree.set_root(build_scene()).expect("frame 2");
+        tree.compute_layout(200.0, 60.0).expect("layout 2");
+        crate::run_post_build(&mut ctx);
+        assert!(!ctx.is_selected("seg-icon-sel-0-icon"));
+        assert!(ctx.is_selected("seg-icon-sel-1-icon"));
+    }
+
+    #[test]
+    fn full_width_with_icons_keeps_icon_size_intact() {
+        let theme = FrostedTheme::new();
+        let expected_icon = SegmentedThemeColors::from_theme(&theme)
+            .sizes
+            .get(ControlSize::Regular)
+            .font
+            .size;
+        let view = segmented_control_static(&["Long Option One", "Long Option Two"], Some(0))
+            .key("seg-fw")
+            .icons([
+                IconSource::Texture(lumina::TextureId(1)),
+                IconSource::Texture(lumina::TextureId(2)),
+            ])
+            .full_width(true)
+            .theme(&theme)
+            .build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(140.0, 60.0).expect("layout");
+        for key in ["seg-fw-0-icon", "seg-fw-1-icon"] {
+            let b = tree
+                .get_bounds(tree.find_view_by_key(key).expect(key))
+                .expect("bounds");
+            assert_eq!(b.width, expected_icon, "{key} width should not shrink");
+            assert_eq!(b.height, expected_icon, "{key} height should not shrink");
+        }
     }
 }

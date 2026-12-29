@@ -185,7 +185,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `button` | Primary, secondary, ghost, danger variants |
 | `icon_button` | Icon-only button that shows its label as a tooltip |
 | `menu_button` | Trigger button opening an anchored popup menu |
-| `segmented_control` | Segmented single-choice bar with animated selection |
+| `segmented_control` | Segmented single-choice bar with animated selection, optional per-segment icons, and icon-only mode with automatic hover tooltips |
 | `toggle` | Pill switch with a spring-animated knob |
 | `checkbox` | Boolean value with a check mark that springs in |
 | `radio_button` / `radio_group` | Mutually exclusive selection |

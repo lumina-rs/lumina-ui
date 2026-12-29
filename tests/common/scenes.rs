@@ -12,9 +12,9 @@ use lumina_ui::widgets::{
     TreeNode, VirtualListState, alert_dialog, badge, breadcrumb, button, checkbox, chip,
     color_picker_static, confirm_dialog, disclosure_group_static, draggable, drop_zone, icon,
     image_bytes, input_dialog, list_view, menu, menu_bar, menu_bar_item, menu_button, menu_item,
-    menu_section, menu_separator, radio_button, select_static, shortcut_label, shortcut_overlay,
-    split_view, status_bar, table, tabs_static, text_area, text_input, toast, toggle, toolbar,
-    tree_view, virtual_list,
+    menu_section, menu_separator, radio_button, segmented_control_static, select_static,
+    shortcut_label, shortcut_overlay, split_view, status_bar, table, tabs_static, text_area,
+    text_input, toast, toggle, toolbar, tree_view, virtual_list,
 };
 
 #[cfg(feature = "inspector")]
@@ -2097,6 +2097,33 @@ pub fn tabs_with_icons() -> View {
                 Some(icons.settings),
                 Some(icons.user),
             ])
+            .build(),
+    )
+}
+
+/// Segmented control with leading icons alongside labels.
+pub fn segmented_control_with_icons() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    center_in_frame(
+        segmented_control_static(&["List", "Grid", "Split"], Some(0))
+            .key("seg-icons")
+            .icons([icons.list_view, icons.grid_view, icons.sidebar])
+            .build(),
+    )
+}
+
+/// Icon-only segmented control with automatic hover tooltips.
+pub fn segmented_control_icon_only() -> View {
+    let theme = ThemeContext::current_theme();
+    let icons = theme.widget_icons().expect("Widget icons must be loaded");
+
+    center_in_frame(
+        segmented_control_static(&["List view", "Grid view", "Split view"], Some(1))
+            .key("seg-icon-only")
+            .icons([icons.list_view, icons.grid_view, icons.sidebar])
+            .icon_only(true)
             .build(),
     )
 }

@@ -63,7 +63,7 @@ pub const SECTIONS: [Section; 10] = [
     Section {
         title: "Selection",
         blurb: "Binary and one-of-many state, bound straight to signals.",
-        contents: "Toggle · Checkbox · Radio Group · Slider",
+        contents: "Toggle · Checkbox · Radio Group · Segmented Control · Slider",
     },
     Section {
         title: "Text & Numbers",

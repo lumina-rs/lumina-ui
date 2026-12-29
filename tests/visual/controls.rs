@@ -1265,3 +1265,140 @@ fn spinner_gradient_arc_is_monotonic_and_seamless() {
     // Midpoint of the 90° gap (315°) stays untouched background.
     assert_reads(sample_at(315.0), srgb(bg), 0.5, "spinner empty gap");
 }
+
+// =============================================================================
+// Segmented Control
+// =============================================================================
+
+/// Segmented control with icons renders SVG icons sized to the active control
+/// tier and tinted to match active/inactive text; icon-only mode hides visual
+/// labels while keeping compact targets, accessibility labels, and automatic
+/// grouped hover tooltips.
+#[test]
+fn segmented_control_icons_and_tooltips() {
+    use lumina::{PointerEvent, PointerEventKind, Role};
+
+    let mut harness = harness(420, 140);
+
+    // Icon + label: each segment leads with its SVG icon at font size, followed
+    // by the label at the expected gap, tinted to match active/inactive text.
+    {
+        let scene = harness
+            .render(
+                "segmented_control_with_icons",
+                scenes::segmented_control_with_icons(),
+            )
+            .expect("render");
+        let tree = &scene.tree;
+        let theme = theme();
+        let icons = theme
+            .widget_icons()
+            .expect("the harness loads widget icons");
+        let size = theme.text_style(theme.button().text).size;
+        let gap = 6.0 * theme.density().scale;
+        let labels = ["List", "Grid", "Split"];
+
+        for (i, (label, source)) in labels
+            .iter()
+            .zip([icons.list_view, icons.grid_view, icons.sidebar])
+            .enumerate()
+        {
+            let icon_id = keyed(tree, &format!("seg-icons-{i}-icon"));
+            let label_id = keyed(tree, &format!("seg-icons-{i}-label"));
+            assert!(svg_of(tree, icon_id) == icon_svg(source), "{label}'s icon");
+            let (glyph, words) = (bounds(tree, icon_id), bounds(tree, label_id));
+            assert_eq!(
+                (glyph.width, glyph.height),
+                (size, size),
+                "{label}'s icon size"
+            );
+            assert!(
+                (words.x - (glyph.x + glyph.width + gap)).abs() < 0.5,
+                "{label} follows its icon (icon right={}, gap={gap}, text x={})",
+                glyph.x + glyph.width,
+                words.x
+            );
+            assert_eq!(
+                style(tree, icon_id).background,
+                text_color(tree, label),
+                "{label}'s icon takes its text colour"
+            );
+        }
+    }
+
+    // Icon-only: labels are hidden visually, kept for a11y, and hovering shows
+    // the automatic label tooltip (switching immediately across the delay group).
+    {
+        harness.reset_interaction_state();
+        let mut tree = harness
+            .view_to_tree(scenes::segmented_control_icon_only())
+            .expect("layout");
+        let theme = theme();
+        let size = theme.text_style(theme.button().text).size;
+
+        for (i, expected_label) in ["List view", "Grid view", "Split view"].iter().enumerate() {
+            let seg_id = keyed(&tree, &format!("seg-icon-only-{i}"));
+            let icon_id = keyed(&tree, &format!("seg-icon-only-{i}-icon"));
+            assert!(
+                tree.find_view_by_key(&format!("seg-icon-only-{i}-label"))
+                    .is_none(),
+                "icon-only segment {i} omits visual label"
+            );
+            let a11y = tree.view_at(seg_id).expect("seg").a11y();
+            assert_eq!(a11y.role, Role::RadioButton);
+            assert_eq!(a11y.label.as_deref(), Some(*expected_label));
+            let b = bounds(&tree, icon_id);
+            assert_eq!((b.width, b.height), (size, size));
+            let expected_tint = if i == 1 {
+                theme.colors().text
+            } else {
+                theme.colors().text_secondary
+            };
+            assert_eq!(style(&tree, icon_id).background, expected_tint);
+        }
+
+        // Hover segment 0, wait out the theme's tooltip delay, and verify the
+        // automatic label tooltip appears.
+        let seg0 = bounds(&tree, keyed(&tree, "seg-icon-only-0"));
+        harness.pointer(
+            &mut tree,
+            PointerEventKind::Move,
+            PointerEvent::new(seg0.x + seg0.width / 2.0, seg0.y + seg0.height / 2.0),
+        );
+        harness.layout(&mut tree).expect("start tooltip timer");
+        std::thread::sleep(theme.timing().tooltip_delay + std::time::Duration::from_millis(20));
+        harness.rest(&mut tree).expect("rest on seg 0");
+        {
+            let tip_layer = tree
+                .overlays()
+                .find(|o| !o.is_closing)
+                .expect("hovering an icon-only segment shows its label tooltip");
+            assert_eq!(tip_layer.tree.root().a11y().role, Role::Tooltip);
+            assert_eq!(
+                tip_layer.tree.root().a11y().label.as_deref(),
+                Some("List view")
+            );
+        }
+
+        // Sweep to segment 2 with no sleep: the shared delay group opens its
+        // tooltip immediately.
+        let seg2 = bounds(&tree, keyed(&tree, "seg-icon-only-2"));
+        harness.pointer(
+            &mut tree,
+            PointerEventKind::Move,
+            PointerEvent::new(seg2.x + seg2.width / 2.0, seg2.y + seg2.height / 2.0),
+        );
+        harness.rest(&mut tree).expect("immediate rest on seg 2");
+        let scene = harness
+            .render_tree("segmented_control_icon_only", tree)
+            .expect("render icon-only with tooltip");
+        let tip_layer = scene.tree.overlays().find(|o| !o.is_closing).expect(
+            "sweeping across delay-grouped icon-only segments opens next tooltip immediately",
+        );
+        assert_eq!(tip_layer.tree.root().a11y().role, Role::Tooltip);
+        assert_eq!(
+            tip_layer.tree.root().a11y().label.as_deref(),
+            Some("Split view")
+        );
+    }
+}
