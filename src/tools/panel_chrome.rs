@@ -232,7 +232,11 @@ pub(super) fn prop_row(
     hstack([
         label(name).tool_tier(tier).color(label_color).build(),
         spacer().build(),
-        label(value).tool_tier(tier).color(value_color).build(),
+        label(value)
+            .tool_tier(tier)
+            .tabular_nums()
+            .color(value_color)
+            .build(),
     ])
     .gap(Space::Md)
     .padding_edges(Space::Xs, padding_right, Space::Xs, Space::Px(0.0))

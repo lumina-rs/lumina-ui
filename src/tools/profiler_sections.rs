@@ -77,6 +77,7 @@ fn metric_cell(name: &str, value: &str, value_color: Color, colors: &ProfilerCol
             .build(),
         label(value)
             .tool_tier(TextTier::Subheading)
+            .tabular_nums()
             .color(value_color)
             .build(),
     ])
@@ -103,6 +104,7 @@ fn budget_cell(pct: f64, bar_color: Color, colors: &ProfilerColors) -> View {
             .build(),
         label(format!("{:.0}%", pct * 100.0))
             .tool_tier(TextTier::Subheading)
+            .tabular_nums()
             .color(bar_color)
             .build(),
         // Thin bar
@@ -353,6 +355,7 @@ pub(super) fn build_gpu_breakdown(
             spacer().build(),
             label(format_time(timing.gpu_total_us))
                 .tool_tier(TextTier::Caption)
+                .tabular_nums()
                 .color(colors.text_value)
                 .build(),
         ])
@@ -413,6 +416,7 @@ fn phase_bar(name: &str, duration_us: f64, max_us: f64, colors: &ProfilerColors)
                 spacer().build(),
                 label(format_time(duration_us))
                     .tool_tier(TextTier::Caption)
+                    .tabular_nums()
                     .color(colors.text_value)
                     .build(),
             ])
@@ -535,6 +539,7 @@ fn gauge_row(
                 spacer().build(),
                 label(value_text)
                     .tool_tier(TextTier::Caption)
+                    .tabular_nums()
                     .color(colors.text_value)
                     .build(),
             ])

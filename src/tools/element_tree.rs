@@ -170,6 +170,7 @@ pub(super) fn render_element_node(info: &ElementInfo, selected: bool, colors: Ro
     children.push(
         label(&info.display_label)
             .tool_tier(TextTier::Callout)
+            .tabular_nums()
             .build()
             .with_style(|s| s.flex_shrink(0.0)),
     );

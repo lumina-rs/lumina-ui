@@ -1008,6 +1008,7 @@ fn build_summary_bar(
     let mut items = vec![
         label(&summary_text)
             .tool_tier(TextTier::Footnote)
+            .tabular_nums()
             .color(colors.text_secondary)
             .truncate()
             .build()
@@ -1032,6 +1033,7 @@ fn build_summary_bar(
             hstack([
                 label(delta_label)
                     .tool_tier(TextTier::Footnote)
+                    .tabular_nums()
                     .color(badge_ink)
                     .build(),
                 icon_button(
@@ -1064,6 +1066,7 @@ fn build_summary_bar(
                 .trigger(
                     label(format!("{} dropped", meta.dropped_records))
                         .tool_tier(TextTier::Footnote)
+                        .tabular_nums()
                         .color(warn_ink)
                         .truncate()
                         .build()
@@ -1162,6 +1165,7 @@ fn build_header(
             total_frames
         ))
         .tool_tier(TextTier::Caption)
+        .tabular_nums()
         .color(colors.text)
         .truncate()
         .build()

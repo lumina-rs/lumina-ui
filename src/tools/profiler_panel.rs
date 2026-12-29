@@ -627,6 +627,7 @@ impl ProfilerPanel {
             View::new()
                 .text(fps_text)
                 .tool_tier(TextTier::Caption)
+                .font_features(lumina::FontFeatures::new().tabular_figures())
                 .text_color(fps_color)
                 .style(Style::new().pointer_events(false)),
             spacer().build(),
@@ -721,11 +722,13 @@ impl ProfilerPanel {
                 hstack([
                     label(format!("Frame #{}", detail.frame_number))
                         .tool_tier(TextTier::Caption)
+                        .tabular_nums()
                         .color(colors.text_secondary)
                         .build(),
                     spacer().build(),
                     label(format_time(detail.wall_time_us))
                         .tool_tier(TextTier::Caption)
+                        .tabular_nums()
                         .color(colors.text_value)
                         .build(),
                 ])

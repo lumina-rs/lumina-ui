@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **Enabled OpenType tabular figures (`tnum`) across developer-tool panels (`src/tools/{profiler_panel,profiler_sections,panel_chrome,property_panel,element_tree,trace_scope_panel,trace_scope_sections}.rs`):** live FPS/budget/frame-time/CPU/GPU/resource readouts in `ProfilerPanel`, box-model numbers, property values, color/border readouts, and element dimensions in `InspectorPanel`, and frame counters, summary metrics, flamegraph/hotspot timings, wireframe dimensions, swimlane frame pills, and resource counters in `TraceScopePanel` now render with fixed-width tabular numerals.
+
 ### Fixed
 - **Eliminated TLS destruction-order abort on app quit (`src/app.rs`, `src/window_scope.rs`, `src/responsive.rs`, `src/app/headless/runner.rs`, scope guards):**
   - Added `RunnerState::teardown_all()` (invoked when `AppBuilder::run` unwinds and idempotently in `Drop for RunnerState`) so the primary window session and `DEFAULT_AMBIENT` are torn down cleanly while main-thread TLS is still alive — fixing the `cannot access a Thread Local Storage value during or after destruction: AccessError` abort when quitting via `⌘Q` or `ClosePolicy::ExitOnPrimaryClose`.

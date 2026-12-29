@@ -316,3 +316,53 @@ fn trace_scope_custom_config_baseline_diff_hotspots_and_custom_tracks() {
     panel.clear_baseline();
     assert!(!panel.has_baseline());
 }
+
+#[test]
+fn trace_scope_enables_tabular_figures_on_numeric_readouts() {
+    let (_recorder, session) = record_sample_session();
+    let mut panel = TraceScopePanel::new();
+    panel.load_session(session);
+
+    let mut tree = ViewTree::new(panel.build_embedded_view()).expect("embedded tree");
+    tree.compute_layout(1280.0, 800.0).expect("layout");
+    let runs = tree.generate_positioned_text(None);
+    let has_tnum = |run: &lumina::layout::PositionedText| {
+        run.font_features.as_ref().is_some_and(|f| {
+            f.as_slice()
+                .iter()
+                .any(|feat| feat.tag == *b"tnum" && feat.value == 1)
+        })
+    };
+
+    for needle in [
+        "med ",
+        "2 / 2",
+        "budget",
+        "Flamegraph · Frame #2",
+        "1280×720",
+        "400×120",
+        "Layout Reuse",
+        "84 instances",
+    ] {
+        if needle == "Layout Reuse" {
+            let run = runs
+                .iter()
+                .find(|r| r.text == needle)
+                .expect("Layout Reuse label");
+            assert!(
+                !has_tnum(run),
+                "static counter label {needle:?} should not force tnum"
+            );
+            continue;
+        }
+        let run = runs
+            .iter()
+            .find(|r| r.text.contains(needle))
+            .unwrap_or_else(|| panic!("expected TraceScope run containing {needle:?}"));
+        assert!(
+            has_tnum(run),
+            "TraceScope numeric run {:?} should enable tabular figures",
+            run.text
+        );
+    }
+}

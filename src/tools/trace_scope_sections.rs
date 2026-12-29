@@ -155,6 +155,7 @@ pub(super) fn build_filmstrip(
     let budget_ink = accessible_ink(colors.warning, colors.surface_elevated, 4.5);
     let budget_tag = label(format!("{} budget", format_us(budget_us)))
         .tool_tier(TextTier::Footnote)
+        .tabular_nums()
         .color(budget_ink)
         .build()
         .with_style(|s| {
@@ -282,6 +283,7 @@ pub(super) fn build_flamegraph_pane(
                 rows.push(
                     label(&gpu_header)
                         .tool_tier(TextTier::Footnote)
+                        .tabular_nums()
                         .color(colors.text_secondary)
                         .build()
                         .with_style(|s| s.padding_top(Space::Px(2.0))),
@@ -318,6 +320,7 @@ pub(super) fn build_flamegraph_pane(
                                 spacer().into(),
                                 label(pass_dur)
                                     .tool_tier(TextTier::Footnote)
+                                    .tabular_nums()
                                     .color(colors.text_secondary)
                                     .build(),
                             ])
@@ -503,6 +506,7 @@ fn build_hotspot_row(
                     .with_style(|s| s.flex_grow(1.0).min_width(0.0)),
                 label(summary)
                     .tool_tier(TextTier::Footnote)
+                    .tabular_nums()
                     .color(colors.text_secondary)
                     .build()
                     .with_style(|s| s.flex_shrink(0.0)),
@@ -588,6 +592,7 @@ fn build_span_row(
     bar_children.push(
         label(&title)
             .tool_tier(TextTier::Footnote)
+            .tabular_nums()
             .color(colors.text)
             .build()
             .with_style(|s| s.padding_vh(Space::Px(2.0), Space::Xs).min_width(0.0)),
@@ -643,6 +648,7 @@ fn build_span_detail(span: &IndexedSpan, colors: &TraceScopeColors) -> View {
         lines.push(
             label(&joined)
                 .tool_tier(TextTier::Footnote)
+                .tabular_nums()
                 .color(colors.text_secondary)
                 .build(),
         );
@@ -678,6 +684,7 @@ fn build_span_detail(span: &IndexedSpan, colors: &TraceScopeColors) -> View {
         lines.push(
             label(&line)
                 .tool_tier(TextTier::Footnote)
+                .tabular_nums()
                 .color(level_color)
                 .build(),
         );
@@ -746,6 +753,7 @@ pub(super) fn build_wireframe_pane(
         bar_items.push(
             label(sel_text)
                 .tool_tier(TextTier::Footnote)
+                .tabular_nums()
                 .color(colors.primary)
                 .truncate()
                 .build()
@@ -781,6 +789,7 @@ pub(super) fn build_wireframe_pane(
         frame.viewport.0, frame.viewport.1,
     ))
     .tool_tier(TextTier::Footnote)
+    .tabular_nums()
     .color(colors.text_secondary)
     .truncate()
     .build()
@@ -921,6 +930,7 @@ fn build_wireframe_canvas(
                 dmg_box = dmg_box.child(
                     label(format!("{w:.0}×{h:.0}"))
                         .tool_tier(TextTier::Footnote)
+                        .tabular_nums()
                         .color(badge_ink)
                         .build()
                         .with_style(|s| {
@@ -1091,6 +1101,7 @@ fn build_swimlane_row(
                 .child(
                     label(pill_label)
                         .tool_tier(TextTier::Footnote)
+                        .tabular_nums()
                         .color(pill_text)
                         .build(),
                 )
@@ -1269,6 +1280,7 @@ pub(super) fn build_counters_pane(
                 frame.text_cache_misses, frame.shelf_evictions
             ))
             .tool_tier(TextTier::Footnote)
+            .tabular_nums()
             .color(text_ink)
             .build(),
         ])
@@ -1304,6 +1316,7 @@ pub(super) fn build_counters_pane(
                     spacer().into(),
                     label(formatted_val)
                         .tool_tier(TextTier::Footnote)
+                        .tabular_nums()
                         .color(colors.text_secondary)
                         .build(),
                 ])
@@ -1318,6 +1331,7 @@ pub(super) fn build_counters_pane(
         rows.push(
             label(format!("Anomalies ({})", frame.anomalies.len()))
                 .tool_tier(TextTier::Footnote)
+                .tabular_nums()
                 .color(colors.text_secondary)
                 .build(),
         );
@@ -1382,6 +1396,7 @@ fn counter_bar_row(
             spacer().into(),
             label(summary)
                 .tool_tier(TextTier::Footnote)
+                .tabular_nums()
                 .color(colors.text_secondary)
                 .build(),
         ])
@@ -1421,6 +1436,7 @@ fn pane_card_with_trailing(
     let mut header_items = vec![
         label(title)
             .tool_tier(TextTier::Caption)
+            .tabular_nums()
             .color(colors.text)
             .truncate()
             .build()

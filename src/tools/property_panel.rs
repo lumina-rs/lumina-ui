@@ -420,6 +420,7 @@ fn box_model_diagram(data: &InspectorData, colors: &PropertyColors) -> View {
         )
         .children([label(format!("{} \u{00D7} {}", fmt_num(w), fmt_num(h)))
             .font_size(10.0)
+            .tabular_nums()
             .color(colors.text_primary)
             .build()]);
 
@@ -475,6 +476,7 @@ fn box_level(
                 spacer().build(),
                 label(fmt_num(top))
                     .font_size(10.0)
+                    .tabular_nums()
                     .color(colors.box_model_value)
                     .build(),
             ])
@@ -484,6 +486,7 @@ fn box_level(
             hstack([
                 label(fmt_num(left))
                     .font_size(10.0)
+                    .tabular_nums()
                     .color(colors.box_model_value)
                     .build(),
                 View::new()
@@ -491,6 +494,7 @@ fn box_level(
                     .children([inner]),
                 label(fmt_num(right))
                     .font_size(10.0)
+                    .tabular_nums()
                     .color(colors.box_model_value)
                     .build(),
             ])
@@ -502,6 +506,7 @@ fn box_level(
                 .style(Style::new().row().justify(lumina::JustifyContent::Center))
                 .children([label(fmt_num(bottom))
                     .font_size(10.0)
+                    .tabular_nums()
                     .color(colors.box_model_value)
                     .build()]),
         ])
@@ -607,6 +612,7 @@ fn color_row(name: &str, color: Color, colors: &PropertyColors) -> View {
             ),
             label(format!("{}{}", hex, alpha_suffix))
                 .tool_tier(TextTier::Callout)
+                .tabular_nums()
                 .color(colors.text_value)
                 .build(),
         ])
@@ -649,6 +655,7 @@ fn border_row(side: &str, width: f32, color: Color, colors: &PropertyColors) -> 
             ),
             label(format!("{} \u{00B7} {}", fmt_px(width), hex))
                 .tool_tier(TextTier::Callout)
+                .tabular_nums()
                 .color(colors.text_value)
                 .build(),
         ])

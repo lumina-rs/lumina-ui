@@ -477,6 +477,57 @@ mod inspector {
             );
         }
     }
+
+    #[test]
+    fn inspector_enables_tabular_figures_on_numeric_readouts() {
+        let has_tnum = |run: &PositionedText| {
+            run.font_features.as_ref().is_some_and(|f| {
+                f.as_slice()
+                    .iter()
+                    .any(|feat| feat.tag == *b"tnum" && feat.value == 1)
+            })
+        };
+
+        // Layout tab: box-model values, property values, and anonymous tree dims
+        let mut harness = tree_harness(WIDTH, TAB_HEIGHT);
+        let layout_tree = harness
+            .view_to_tree(scenes::inspector_panel())
+            .expect("layout");
+        for expected in ["800×600", "100 × 40", "100px", "40px", "10px", "8px", "0px"] {
+            let run = layout_tree
+                .generate_positioned_text(None)
+                .into_iter()
+                .find(|r| r.text == expected)
+                .unwrap_or_else(|| panic!("expected inspector run {expected:?}"));
+            assert!(has_tnum(&run), "inspector run {expected:?} should use tnum");
+        }
+        for label_text in ["INSPECTOR", "Width", "Height", "margin", "padding"] {
+            let run = layout_tree
+                .generate_positioned_text(None)
+                .into_iter()
+                .find(|r| r.text == label_text)
+                .unwrap_or_else(|| panic!("expected inspector label {label_text:?}"));
+            assert!(
+                !has_tnum(&run),
+                "static label {label_text:?} should not force tnum"
+            );
+        }
+
+        // Style tab: color hex and radius values
+        let style_tree = harness
+            .view_to_tree(scenes::inspector_style_tab())
+            .expect("style layout");
+        for name in ["Background", "Corner Radius"] {
+            let row = parent(&style_tree, property_text(&style_tree, name).view_id);
+            let shown = *children(&style_tree, row).last().expect("row value");
+            let runs = texts_under(&style_tree, shown);
+            assert!(
+                has_tnum(&runs[0]),
+                "style property {name} value {:?} should use tnum",
+                runs[0].text
+            );
+        }
+    }
 }
 
 mod navigation {
@@ -1056,6 +1107,70 @@ mod profiler {
                 },
             ],
         );
+    }
+
+    #[test]
+    fn profiler_panel_enables_tabular_figures_on_numeric_readouts() {
+        let mut harness = tree_harness(WIDTH, HEIGHT);
+        let tree = harness
+            .view_to_tree(scenes::profiler_panel())
+            .expect("layout");
+        let runs = tree.generate_positioned_text(None);
+        let has_tnum = |text: &str| {
+            let run = runs
+                .iter()
+                .find(|r| r.text == text)
+                .unwrap_or_else(|| panic!("expected profiler run {text:?}"));
+            run.font_features.as_ref().is_some_and(|f| {
+                f.as_slice()
+                    .iter()
+                    .any(|feat| feat.tag == *b"tnum" && feat.value == 1)
+            })
+        };
+
+        for numeric in [
+            "58 fps",
+            "58",
+            "50%",
+            "8.40ms",
+            "60",
+            "Frame #1042",
+            "1.20ms",
+            "2.40ms",
+            "400µs",
+            "800µs",
+            "1.15ms",
+            "94% (48 entries)",
+            "95% (760/800)",
+            "15% (2 regions)",
+            "150",
+            "5",
+            "3",
+            "2",
+        ] {
+            assert!(
+                has_tnum(numeric),
+                "profiler metric {numeric:?} should enable tabular figures"
+            );
+        }
+
+        for static_label in [
+            "PROFILER",
+            "FPS",
+            "Budget",
+            "Frame",
+            "Frames",
+            "CPU Phases",
+            "GPU Passes",
+            "Resources",
+            "Quads",
+            "Total",
+        ] {
+            assert!(
+                !has_tnum(static_label),
+                "static profiler label {static_label:?} should not force tabular figures"
+            );
+        }
     }
 }
 
