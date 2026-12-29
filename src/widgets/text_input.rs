@@ -828,6 +828,7 @@ pub struct TextInput {
     size: Option<ControlSize>,
     use_monospace: bool,
     font_features: Option<lumina::FontFeatures>,
+    font_variations: Option<lumina::FontVariations>,
     spellcheck: bool,
 }
 
@@ -868,6 +869,7 @@ impl TextInput {
             size: None,
             use_monospace: false,
             font_features: None,
+            font_variations: None,
             spellcheck: false,
         }
     }
@@ -885,6 +887,16 @@ impl TextInput {
         self.font_features = Some(match self.font_features {
             Some(existing) => existing.merged_with(&features),
             None => features,
+        });
+        self
+    }
+
+    /// Sets OpenType variable font axis settings on the field's text (merged
+    /// tag-by-tag across chained calls).
+    pub fn font_variations(mut self, variations: lumina::FontVariations) -> Self {
+        self.font_variations = Some(match self.font_variations {
+            Some(existing) => existing.merged_with(&variations),
+            None => variations,
         });
         self
     }
@@ -1196,9 +1208,11 @@ impl TextInput {
 
     /// Enables or disables native OS spell checking (default: `false`).
     ///
-    /// When enabled (and not masked as a password field), misspelled words
-    /// receive dotted red underlines backed by the host OS spell checker
-    /// (memoized on committed text so idle frames make zero OS calls).
+    /// When enabled (and not a password field), misspelled words are memoized
+    /// on committed text (zero OS calls on idle frames), underlined with dotted
+    /// red error marks, and right-clicking a misspelled word offers top
+    /// spelling suggestions plus `"Ignore Word"` and `"Learn Word"` in the
+    /// context menu (requires the `overlays` feature).
     pub fn spellcheck(mut self, enabled: bool) -> Self {
         self.spellcheck = enabled;
         self
@@ -1386,16 +1400,23 @@ impl TextInput {
             .pointer_events(false);
         let mono_family = self.use_monospace.then(|| td.monospace_font_family.clone());
         let field_features = self.font_features.clone();
-        let decorate_text =
-            |mut view: View, fam: Option<&str>, feats: Option<&lumina::FontFeatures>| -> View {
-                if let Some(fam) = fam {
-                    view = view.font_family(fam);
-                }
-                if let Some(feats) = feats {
-                    view = view.font_features(feats.clone());
-                }
-                view
-            };
+        let field_variations = self.font_variations.clone();
+        let decorate_text = |mut view: View,
+                             fam: Option<&str>,
+                             feats: Option<&lumina::FontFeatures>,
+                             vars: Option<&lumina::FontVariations>|
+         -> View {
+            if let Some(fam) = fam {
+                view = view.font_family(fam);
+            }
+            if let Some(feats) = feats {
+                view = view.font_features(feats.clone());
+            }
+            if let Some(vars) = vars {
+                view = view.font_variations(vars.clone());
+            }
+            view
+        };
 
         // Declarative cursor/selection: the compositor renders them using
         // real text metrics from the shaped buffer — no text splitting needed.
@@ -1420,6 +1441,7 @@ impl TextInput {
                     .style(Style::new().text_color(ph_color).pointer_events(false)),
                 mono_family.as_deref(),
                 field_features.as_ref(),
+                field_variations.as_ref(),
             )]
         } else if show_placeholder && focused {
             // The caret sits on the field's text, which is empty: the edit
@@ -1438,6 +1460,7 @@ impl TextInput {
                 let text_style = text_style.clone();
                 let mono_family = mono_family.clone();
                 let field_features = field_features.clone();
+                let field_variations = field_variations.clone();
                 move || {
                     let cursor_visible = if !disabled {
                         if blink_ms > 0 {
@@ -1471,6 +1494,7 @@ impl TextInput {
                             .style(text_style.clone()),
                         mono_family.as_deref(),
                         field_features.as_ref(),
+                        field_variations.as_ref(),
                     )
                 }
             };
@@ -1490,6 +1514,7 @@ impl TextInput {
                         .style(Style::new().text_color(ph_color).pointer_events(false)),
                     mono_family.as_deref(),
                     field_features.as_ref(),
+                    field_variations.as_ref(),
                 ),
             ]
         } else {
@@ -1499,7 +1524,7 @@ impl TextInput {
                 Vec::new()
             } else {
                 let mut combined_spans = Vec::new();
-                if self.spellcheck && !text.is_empty() {
+                if self.spellcheck && !password && !text.is_empty() {
                     let error_style = SpanStyle::new()
                         .underline_dotted()
                         .underline_color(td.error_color);
@@ -1526,6 +1551,7 @@ impl TextInput {
                 let text_style = text_style.clone();
                 let mono_family = mono_family.clone();
                 let field_features = field_features.clone();
+                let field_variations = field_variations.clone();
                 move || {
                     let cursor_visible = if focused && !disabled {
                         if blink_ms > 0 {
@@ -1563,6 +1589,7 @@ impl TextInput {
                             .style(text_style.clone()),
                         mono_family.as_deref(),
                         field_features.as_ref(),
+                        field_variations.as_ref(),
                     );
                     if !mapped_spans.is_empty() {
                         text_view = text_view.text_spans(mapped_spans.clone());
@@ -2059,6 +2086,19 @@ impl TextInput {
                 let touch_cfg = touch_cfg.clone();
                 move || handle_touch_click(&touch_cfg, handle_style)
             });
+
+            // Right-click spellcheck context menu (never enabled on password fields).
+            #[cfg(feature = "overlays")]
+            if self.spellcheck && !password {
+                input_view = super::text_edit_common::attach_spellcheck_context_menu(
+                    input_view,
+                    &key,
+                    &text_key,
+                    &state,
+                    on_change.clone(),
+                    false,
+                );
+            }
 
             // Focus/blur tracking
             input_view = input_view.on_focus({
@@ -3249,5 +3289,164 @@ mod tests {
             PointerEventKind::Up,
         );
         assert_eq!(state.selection(), (0, "hello world again".len()));
+    }
+
+    #[cfg(feature = "overlays")]
+    #[test]
+    fn text_input_spellcheck_right_click_opens_context_menu_and_password_suppresses_it() {
+        use lumina::{
+            ImeContentKind, ImeContentType, InteractionContext, PointerEvent, PointerEventKind,
+            ViewTree,
+        };
+
+        let state = TextFieldState::new("Teh quik fox");
+        let view = text_input(&state).key("ti-spell").spellcheck(true).build();
+
+        let mut tree = ViewTree::new(view).expect("tree");
+        tree.compute_layout(300.0, 44.0).expect("layout");
+        let (_, bounds) = tree.view_by_key("ti-spell").expect("input node");
+
+        let (visible, _pos, _target) = state.spell_menu_signals();
+        assert!(!visible.get_untracked());
+
+        let mut ctx = InteractionContext::new();
+        let mut right_click = PointerEvent::new(bounds.x + 12.0, bounds.y + 12.0);
+        right_click.button = 1;
+        tree.handle_pointer_event(&mut ctx, right_click, PointerEventKind::Down);
+        tree.handle_pointer_event(&mut ctx, right_click, PointerEventKind::Up);
+        assert!(
+            visible.get_untracked(),
+            "right-clicking a spellcheck-enabled TextInput must open its context menu"
+        );
+
+        // Password fields must never attach spellcheck underlines or context menu.
+        let pw_state = TextFieldState::new("Teh quik");
+        let pw_view = text_input(&pw_state)
+            .key("ti-pw-spell")
+            .content_type(ImeContentType::new(ImeContentKind::Password))
+            .spellcheck(true)
+            .build();
+        let mut pw_tree = ViewTree::new(pw_view).expect("pw tree");
+        pw_tree.compute_layout(300.0, 44.0).expect("pw layout");
+        let (_, pw_bounds) = pw_tree.view_by_key("ti-pw-spell").expect("pw node");
+        let (pw_visible, _, _) = pw_state.spell_menu_signals();
+        let mut pw_right_click = PointerEvent::new(pw_bounds.x + 12.0, pw_bounds.y + 12.0);
+        pw_right_click.button = 1;
+        pw_tree.handle_pointer_event(&mut ctx, pw_right_click, PointerEventKind::Down);
+        pw_tree.handle_pointer_event(&mut ctx, pw_right_click, PointerEventKind::Up);
+        assert!(
+            !pw_visible.get_untracked(),
+            "password TextInput must suppress spellcheck context menu"
+        );
+    }
+
+    #[test]
+    fn font_variations_chain_and_reach_built_text_views() {
+        use crate::layout::label;
+        use crate::widgets::{rich_label, text_area};
+        use lumina::{FontVariations, RichText, View};
+
+        fn find_variations(view: &View) -> Option<FontVariations> {
+            if let Some(vars) = view.text_content().and_then(|t| t.font_variations.clone()) {
+                return Some(vars);
+            }
+            view.child_views().iter().find_map(find_variations)
+        }
+
+        let lbl = label("Axis")
+            .font_variations(FontVariations::new().weight(520.0).width(85.0))
+            .font_variations(FontVariations::new().weight(640.0))
+            .build();
+        let lbl_vars = find_variations(&lbl).expect("label variations");
+        assert_eq!(lbl_vars.as_slice().len(), 2);
+        assert!(
+            lbl_vars
+                .as_slice()
+                .iter()
+                .any(|v| &v.tag == b"wght" && (v.value - 640.0).abs() < 1e-3)
+        );
+        assert!(
+            lbl_vars
+                .as_slice()
+                .iter()
+                .any(|v| &v.tag == b"wdth" && (v.value - 85.0).abs() < 1e-3)
+        );
+
+        let rich = rich_label(RichText::new().text("Rich"))
+            .font_variations(FontVariations::new().slant(-6.0))
+            .build();
+        let rich_vars = find_variations(&rich).expect("rich_label variations");
+        assert!(
+            rich_vars
+                .as_slice()
+                .iter()
+                .any(|v| &v.tag == b"slnt" && (v.value + 6.0).abs() < 1e-3)
+        );
+
+        let input_state = TextFieldState::new("Hello");
+        let ti = text_input(&input_state)
+            .key("var-ti")
+            .font_variations(FontVariations::new().grade(40.0))
+            .build();
+        let ti_vars = find_variations(&ti).expect("text_input variations");
+        assert!(
+            ti_vars
+                .as_slice()
+                .iter()
+                .any(|v| &v.tag == b"GRAD" && (v.value - 40.0).abs() < 1e-3)
+        );
+
+        let area_state = TextFieldState::new("World");
+        let ta = text_area(&area_state)
+            .key("var-ta")
+            .font_variations(FontVariations::new().optical_size(24.0))
+            .build();
+        let ta_vars = find_variations(&ta).expect("text_area variations");
+        assert!(
+            ta_vars
+                .as_slice()
+                .iter()
+                .any(|v| &v.tag == b"opsz" && (v.value - 24.0).abs() < 1e-3)
+        );
+    }
+
+    #[test]
+    fn code_editor_gutter_and_color_picker_readouts_use_tabular_figures() {
+        use crate::widgets::{CodeEditorState, Hsv, code_editor, color_picker};
+        use lumina::{Signal, View};
+
+        fn has_tabular_text(view: &View, target: &str) -> bool {
+            if let Some(tc) = view.text_content()
+                && tc.text == target
+                && tc.font_features.as_ref().is_some_and(|f| {
+                    f.as_slice()
+                        .iter()
+                        .any(|feat| &feat.tag == b"tnum" && feat.value == 1)
+                })
+            {
+                return true;
+            }
+            view.child_views()
+                .iter()
+                .any(|c| has_tabular_text(c, target))
+        }
+
+        let editor_state = CodeEditorState::new("let a = 1;\nlet b = 2;\n");
+        let editor_view = code_editor(&editor_state).key("tnum-ce").build();
+        assert!(
+            has_tabular_text(&editor_view, "1"),
+            "CodeEditor gutter line numbers must enable tabular figures"
+        );
+
+        let picker_sig = Signal::new(Hsv::from_color(lumina::Color::rgb(0x12, 0x34, 0x56)));
+        let picker_view = color_picker(&picker_sig).show_alpha(true).build();
+        assert!(
+            has_tabular_text(&picker_view, "#123456"),
+            "ColorPicker hex readout must enable tabular figures"
+        );
+        assert!(
+            has_tabular_text(&picker_view, "100%"),
+            "ColorPicker opacity readout must enable tabular figures"
+        );
     }
 }

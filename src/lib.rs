@@ -80,12 +80,55 @@ pub use alignment::Alignment;
 // Re-export lumina's capture-cloning helper macro and Store types at crate root
 // so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
 pub use lumina::{
-    Direction, DragOperation, MacosTitlebarStyle, MacosUtilityWindow, MacosVibrancy,
-    MacosVibrancyMaterial, MacosVibrancyState, MacosWindowChrome, MacosWindowLevel, Notification,
+    AndroidSharePayload, Direction, DragOperation, FontFeature, FontFeatures, FontVariation,
+    FontVariations, HapticKind, MacosTitlebarStyle, MacosUtilityWindow, MacosVibrancy,
+    MacosVibrancyMaterial, MacosVibrancyState, MacosWindowChrome, MacosWindowLevel,
+    MobileDocumentPickerConfig, MobilePhotoResult, MobilePickerResult, Notification,
     NotificationError, OptionField, OutboundDragItem, OutboundDragPayload, PathSegment,
-    ResolvedDirection, RichClipboardPayload, SpellChecker, SpellRange, Store, StoreField,
-    StorePath, UnderlineStyle, clone, send_notification,
+    ResolvedDirection, RichClipboardPayload, ShareItem, SpellChecker, SpellRange, Store,
+    StoreField, StorePath, UnderlineStyle, VariationTag, clone, send_notification, trigger_haptic,
 };
+
+// Pure-Rust vector PDF export (opt-in `pdf` feature)
+#[cfg(all(feature = "pdf", not(target_arch = "wasm32")))]
+pub use lumina::write_view_tree_to_pdf;
+#[cfg(feature = "pdf")]
+pub use lumina::{
+    DEFAULT_PDF_SCALE, PdfDocument, PdfExportError, PdfExportOptions, PdfFitMode, PdfMargins,
+    PdfMetadata, PdfPageSize, export_view, export_view_tree,
+};
+
+/// Wraps `view` in the active [`ThemeContext`] root styling (theme background,
+/// default text color, font family, and typography) and exports it to a
+/// single-page vector PDF 1.7 byte buffer.
+///
+/// Runs purely on the CPU with zero GPU or window dependencies — works on
+/// desktop, mobile, headless CI, and `wasm32-unknown-unknown`.
+#[cfg(feature = "pdf")]
+pub fn export_themed_view_to_pdf(
+    view: lumina::View,
+    width: f32,
+    height: f32,
+    options: &PdfExportOptions,
+) -> Result<Vec<u8>, PdfExportError> {
+    let theme = ThemeContext::current_theme();
+    let colors = theme.colors();
+    let mut root_style = lumina::Style::new()
+        .width(width)
+        .height(height)
+        .background(colors.background)
+        .text_color(colors.text)
+        .font_family(theme.font_family());
+    if let Some(features) = theme.font_features() {
+        root_style = root_style.font_features(features);
+    }
+    let root = lumina::View::new().style(root_style).child(view);
+    let mut opts = options.clone();
+    if opts.background.is_none() {
+        opts.background = Some(colors.background);
+    }
+    lumina::export_view(root, width, height, &opts)
+}
 
 // Theming system
 pub mod theme;
@@ -1392,6 +1435,7 @@ pub mod prelude {
 
     // Re-export commonly used lumina types
     pub use lumina::{
+        AndroidSharePayload,
         BlendSpace, // Compositing color space (see AppBuilder::blend_space)
         CanvasContext,
         CanvasFormat,
@@ -1407,6 +1451,10 @@ pub mod prelude {
         Effect,
         EventResult,
         Filter, // Box-shadow stacks & layer filters (ButtonSurface)
+        FontFeature,
+        FontFeatures,
+        FontVariation,
+        FontVariations,
         ForeignTextureError,
         ForeignTextureId,
         GlyphContrast, // Platform contrast and gamma curve on text coverage (see AppBuilder::glyph_contrast)
@@ -1414,6 +1462,7 @@ pub mod prelude {
         GlyphHinting,  // Whether text fits the pixel grid (see AppBuilder::glyph_hinting)
         GpuCanvas,
         GpuCanvasId,
+        HapticKind,
         Key,
         KeyEvent,
         LinkedSignal,
@@ -1427,6 +1476,9 @@ pub mod prelude {
         MacosWindowLevel,
         MaskFit,
         MaskMode,
+        MobileDocumentPickerConfig,
+        MobilePhotoResult,
+        MobilePickerResult,
         Modifier,
         Notification,
         NotificationError,
@@ -1445,6 +1497,7 @@ pub mod prelude {
         ScrollSource,
         ScrollTimeline, // Scroll-driven styles
         Shadow,
+        ShareItem,
         Shortcut,
         ShortcutRegistry, // Keyboard shortcuts
         Signal,
@@ -1460,6 +1513,7 @@ pub mod prelude {
         TimerHandle,
         Transition, // Animation timing presets
         UnderlineStyle,
+        VariationTag,
         View,
         ViewRange,
         ViewTree,
@@ -1472,7 +1526,17 @@ pub mod prelude {
         memo,
         on_cleanup,
         send_notification,
+        trigger_haptic,
         untrack,
+    };
+
+    // Pure-Rust vector PDF export (requires `pdf` feature)
+    #[cfg(all(feature = "pdf", not(target_arch = "wasm32")))]
+    pub use crate::write_view_tree_to_pdf;
+    #[cfg(feature = "pdf")]
+    pub use crate::{
+        DEFAULT_PDF_SCALE, PdfDocument, PdfExportError, PdfExportOptions, PdfFitMode, PdfMargins,
+        PdfMetadata, PdfPageSize, export_themed_view_to_pdf, export_view, export_view_tree,
     };
 
     // Compositor bridge — Material system & renderer access
@@ -1910,6 +1974,34 @@ mod measured_size_tests {
         assert_eq!(observed.get(), dismissed);
 
         set_safe_area_insets(SafeAreaInsets::ZERO);
+    }
+
+    #[cfg(feature = "pdf")]
+    #[test]
+    fn export_themed_view_to_pdf_produces_valid_vector_pdf() {
+        use crate::layout::{label, vstack};
+        use crate::widgets::{badge, panel};
+
+        let ui = panel().build(vec![
+            vstack([
+                label("Quarterly Summary").title().build(),
+                label("$42,810.00").tabular_nums().build(),
+                badge("Verified").build(),
+            ])
+            .build(),
+        ]);
+
+        let opts = PdfExportOptions::build(|o| {
+            o.page_size = PdfPageSize::Letter;
+            o.margins = PdfMargins::uniform(36.0);
+            o.fit_mode = PdfFitMode::FitToPage;
+            o.compress = false;
+        });
+        let bytes = export_themed_view_to_pdf(ui, 600.0, 400.0, &opts).expect("themed pdf");
+        assert!(bytes.starts_with(b"%PDF-1.7\n"));
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("/MediaBox [0 0 612 792]"));
+        assert!(text.contains("%%EOF"));
     }
 }
 

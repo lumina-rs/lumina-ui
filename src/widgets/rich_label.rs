@@ -92,6 +92,7 @@ pub struct RichLabel {
     font_family: Option<String>,
     use_monospace: bool,
     font_features: Option<FontFeatures>,
+    font_variations: Option<lumina::FontVariations>,
     overflow: TextOverflow,
     selectable: bool,
     key: Option<String>,
@@ -112,6 +113,7 @@ impl RichLabel {
             font_family: None,
             use_monospace: false,
             font_features: None,
+            font_variations: None,
             overflow: TextOverflow::Wrap { max_lines: None },
             selectable: false,
             key: None,
@@ -207,6 +209,16 @@ impl RichLabel {
     /// Enables tabular (fixed-width) numerals (`tnum`).
     pub fn tabular_nums(self) -> Self {
         self.font_features(FontFeatures::new().tabular_figures())
+    }
+
+    /// Sets OpenType variable font axis settings on the run (merged
+    /// tag-by-tag across chained calls; spans override individual tags).
+    pub fn font_variations(mut self, variations: lumina::FontVariations) -> Self {
+        self.font_variations = Some(match self.font_variations {
+            Some(existing) => existing.merged_with(&variations),
+            None => variations,
+        });
+        self
     }
 
     /// Sets text overflow behavior.
@@ -337,6 +349,7 @@ impl RichLabel {
             .font_family
             .or_else(|| self.use_monospace.then(|| td.monospace_font_family.clone()));
         let font_features = self.font_features;
+        let font_variations = self.font_variations;
         let explicit_tokens = explicit_theme.then_some(td.tokens);
         let explicit_family = explicit_theme.then(|| td.font_family.clone());
         let explicit_features =
@@ -407,6 +420,9 @@ impl RichLabel {
 
             if let Some(ref feats) = font_features {
                 view = view.font_features(feats.clone());
+            }
+            if let Some(ref vars) = font_variations {
+                view = view.font_variations(vars.clone());
             }
             view
         };

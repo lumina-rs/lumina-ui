@@ -609,6 +609,7 @@ impl ColorPicker {
                 .text(&hex_text)
                 .truncate()
                 .typography(tc.font)
+                .font_features(lumina::FontFeatures::new().tabular_figures())
                 .text_color(tc.text);
             bottom_children.push(hex_view);
         }
@@ -619,6 +620,7 @@ impl ColorPicker {
                 .text(&pct)
                 .truncate()
                 .typography(tc.font)
+                .font_features(lumina::FontFeatures::new().tabular_figures())
                 .text_color(tc.text_secondary);
             bottom_children.push(opacity_view);
         }

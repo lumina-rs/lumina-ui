@@ -868,6 +868,169 @@ pub(crate) fn apply_mouse_pointer_move(
     });
 }
 
+// =============================================================================
+// Shared right-click spellcheck context menu (`text_input` & `text_area`)
+// =============================================================================
+
+/// Attaches the native spellcheck right-click context menu (top suggestions,
+/// `"Ignore Word"`, `"Learn Word"`, plus standard Cut/Copy/Paste/Select All
+/// actions) to a text-entry view.
+#[cfg(feature = "overlays")]
+pub(crate) fn attach_spellcheck_context_menu(
+    view: lumina::View,
+    key: &str,
+    text_key: &str,
+    state: &TextFieldState,
+    on_change: Option<std::rc::Rc<dyn Fn(&str)>>,
+    multiline: bool,
+) -> lumina::View {
+    use std::rc::Rc;
+
+    use crate::overlay::{ContextMenuRegistration, OverlayRegistration};
+    use crate::theme::ThemeContext;
+    use crate::widgets::{MenuEntry, menu, menu_item, menu_separator};
+
+    let (menu_visible, menu_pos, menu_target) = state.spell_menu_signals();
+    let ctx_theme = ThemeContext::current_theme().context_menu();
+    let menu_id = format!("{key}::spellcheck-menu");
+    let text_key_owned = text_key.to_string();
+
+    let menu_content = {
+        let state = state.clone();
+        let on_change = on_change.clone();
+        let text_key = text_key_owned.clone();
+        let menu_visible = menu_visible.clone();
+        let menu_target = menu_target.clone();
+        Rc::new(move || {
+            let current_text = state.get_untracked();
+            let mut entries: Vec<MenuEntry> = Vec::new();
+            if let Some(range) = menu_target.get()
+                && range.start < range.end
+                && range.end <= current_text.len()
+                && current_text.is_char_boundary(range.start)
+                && current_text.is_char_boundary(range.end)
+            {
+                let misspelled = current_text[range.start..range.end].to_string();
+                let guesses = lumina::SpellChecker::guesses(&current_text, range, None);
+                if guesses.is_empty() {
+                    entries.push(menu_item("No Suggestions").disabled(true).into());
+                } else {
+                    for guess in guesses.into_iter().take(5) {
+                        let state = state.clone();
+                        let on_change = on_change.clone();
+                        let replacement = guess.clone();
+                        entries.push(
+                            menu_item(guess)
+                                .action(move || {
+                                    if state.replace_byte_range(
+                                        range.start,
+                                        range.end,
+                                        &replacement,
+                                    ) && let Some(ref cb) = on_change
+                                    {
+                                        cb(&state.get_untracked());
+                                    }
+                                })
+                                .into(),
+                        );
+                    }
+                }
+                entries.push(menu_separator());
+                {
+                    let state = state.clone();
+                    let word = misspelled.clone();
+                    entries.push(
+                        menu_item("Ignore Word")
+                            .action(move || {
+                                if lumina::SpellChecker::ignore_word(&word) {
+                                    state.invalidate_spellcheck();
+                                }
+                            })
+                            .into(),
+                    );
+                }
+                {
+                    let state = state.clone();
+                    let word = misspelled;
+                    entries.push(
+                        menu_item("Learn Word")
+                            .action(move || {
+                                if lumina::SpellChecker::learn_word(&word) {
+                                    state.invalidate_spellcheck();
+                                }
+                            })
+                            .into(),
+                    );
+                }
+                entries.push(menu_separator());
+            }
+
+            for (label, action) in [
+                ("Cut", TextEditAction::Cut),
+                ("Copy", TextEditAction::Copy),
+                ("Paste", TextEditAction::Paste),
+                ("Select All", TextEditAction::SelectAll),
+            ] {
+                let state = state.clone();
+                let on_change = on_change.clone();
+                let text_key = text_key.clone();
+                entries.push(
+                    menu_item(label)
+                        .action(move || {
+                            let mode = if multiline {
+                                EditMode::MultiLine {
+                                    text_key: &text_key,
+                                }
+                            } else {
+                                EditMode::SingleLine {
+                                    on_submit: None,
+                                    text_key: Some(&text_key),
+                                }
+                            };
+                            if apply_edit_action(&state, action, mode)
+                                && let Some(ref cb) = on_change
+                            {
+                                cb(&state.get_untracked());
+                            }
+                        })
+                        .into(),
+                );
+            }
+
+            let mut m = menu(entries);
+            m.id = menu_id.clone();
+            m.close_signal(&menu_visible).build()
+        })
+    };
+
+    let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
+        visible: menu_visible.clone(),
+        position: menu_pos.clone(),
+        content: menu_content,
+        placement: ctx_theme.placement,
+        offset: ctx_theme.offset,
+        flip: ctx_theme.flip,
+        dismiss_on_outside: true,
+        theme_scope: crate::theme::current_scoped_theme(),
+    });
+
+    view.user_data(registration).on_context_menu({
+        let state = state.clone();
+        let text_key = text_key_owned;
+        move |e: &lumina::PointerEvent| {
+            let current_text = state.get_untracked();
+            let ranges = state.spellcheck_ranges(&current_text);
+            let byte_idx =
+                crate::text_hit_test(&text_key, e.x, e.y).unwrap_or_else(|| state.cursor());
+            let hit = ranges.into_iter().find(|r| r.contains_offset(byte_idx));
+            menu_target.set(hit);
+            menu_pos.set((e.x, e.y));
+            menu_visible.set(true);
+            EventResult::Consume
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

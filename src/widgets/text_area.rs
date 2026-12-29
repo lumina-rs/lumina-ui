@@ -258,6 +258,7 @@ pub struct TextArea {
     spans: Vec<StyledSpan>,
     use_monospace: bool,
     font_features: Option<lumina::FontFeatures>,
+    font_variations: Option<lumina::FontVariations>,
     spellcheck: bool,
 }
 
@@ -280,6 +281,7 @@ impl TextArea {
             spans: Vec::new(),
             use_monospace: false,
             font_features: None,
+            font_variations: None,
             spellcheck: false,
         }
     }
@@ -297,6 +299,16 @@ impl TextArea {
         self.font_features = Some(match self.font_features {
             Some(existing) => existing.merged_with(&features),
             None => features,
+        });
+        self
+    }
+
+    /// Sets OpenType variable font axis settings on the text area's content
+    /// (merged tag-by-tag across chained calls).
+    pub fn font_variations(mut self, variations: lumina::FontVariations) -> Self {
+        self.font_variations = Some(match self.font_variations {
+            Some(existing) => existing.merged_with(&variations),
+            None => variations,
         });
         self
     }
@@ -589,9 +601,11 @@ impl TextArea {
         let area_font = td.font.with(|f| f.line_height = td.line_height);
         let mono_family = self.use_monospace.then(|| td.monospace_font_family.clone());
         let area_features = self.font_features.clone();
+        let area_variations = self.font_variations.clone();
         let decorate_text = move |mut view: View,
                                   fam: Option<&str>,
-                                  feats: Option<&lumina::FontFeatures>|
+                                  feats: Option<&lumina::FontFeatures>,
+                                  vars: Option<&lumina::FontVariations>|
               -> View {
             view = view.typography(area_font);
             if let Some(fam) = fam {
@@ -599,6 +613,9 @@ impl TextArea {
             }
             if let Some(feats) = feats {
                 view = view.font_features(feats.clone());
+            }
+            if let Some(vars) = vars {
+                view = view.font_variations(vars.clone());
             }
             view
         };
@@ -627,6 +644,7 @@ impl TextArea {
                     ),
                 mono_family.as_deref(),
                 area_features.as_ref(),
+                area_variations.as_ref(),
             )]
         } else if show_placeholder && focused {
             // The caret sits on the area's text, which is empty: the edit
@@ -644,6 +662,7 @@ impl TextArea {
                 let text_key = text_key.clone();
                 let mono_family = mono_family.clone();
                 let area_features = area_features.clone();
+                let area_variations = area_variations.clone();
                 move || {
                     let cursor_visible = if !disabled {
                         if blink_ms > 0 {
@@ -676,6 +695,7 @@ impl TextArea {
                             .style(Style::new().text_color(text_col).pointer_events(false)),
                         mono_family.as_deref(),
                         area_features.as_ref(),
+                        area_variations.as_ref(),
                     )
                 }
             };
@@ -712,6 +732,7 @@ impl TextArea {
                             ),
                         mono_family.as_deref(),
                         area_features.as_ref(),
+                        area_variations.as_ref(),
                     )),
             ]
         } else {
@@ -742,6 +763,7 @@ impl TextArea {
                 let text_key = text_key.clone();
                 let mono_family = mono_family.clone();
                 let area_features = area_features.clone();
+                let area_variations = area_variations.clone();
                 move || {
                     let cursor_visible = if focused && !disabled {
                         if blink_ms > 0 {
@@ -783,6 +805,7 @@ impl TextArea {
                             ),
                         mono_family.as_deref(),
                         area_features.as_ref(),
+                        area_variations.as_ref(),
                     );
                     if !display_spans.is_empty() {
                         text_view = text_view.text_spans(display_spans.clone());
@@ -1063,139 +1086,14 @@ impl TextArea {
             // Right-click spellcheck context menu (top suggestions + Ignore/Learn + standard edit actions).
             #[cfg(feature = "overlays")]
             if spellcheck_enabled {
-                use crate::overlay::{ContextMenuRegistration, OverlayRegistration};
-                use crate::widgets::{MenuEntry, menu, menu_item, menu_separator};
-
-                let (menu_visible, menu_pos, menu_target) = state.spell_menu_signals();
-                let ctx_theme = ThemeContext::current_theme().context_menu();
-                let menu_id = format!("{key}::spellcheck-menu");
-                let menu_content = {
-                    let state = state.clone();
-                    let on_change = on_change.clone();
-                    let text_key = text_key.clone();
-                    let menu_visible = menu_visible.clone();
-                    let menu_target = menu_target.clone();
-                    Rc::new(move || {
-                        let current_text = state.get_untracked();
-                        let mut entries: Vec<MenuEntry> = Vec::new();
-                        if let Some(range) = menu_target.get()
-                            && range.start < range.end
-                            && range.end <= current_text.len()
-                            && current_text.is_char_boundary(range.start)
-                            && current_text.is_char_boundary(range.end)
-                        {
-                            let misspelled = current_text[range.start..range.end].to_string();
-                            let guesses = lumina::SpellChecker::guesses(&current_text, range, None);
-                            if guesses.is_empty() {
-                                entries.push(menu_item("No Suggestions").disabled(true).into());
-                            } else {
-                                for guess in guesses.into_iter().take(5) {
-                                    let state = state.clone();
-                                    let on_change = on_change.clone();
-                                    let replacement = guess.clone();
-                                    entries.push(
-                                        menu_item(guess)
-                                            .action(move || {
-                                                if state.replace_byte_range(
-                                                    range.start,
-                                                    range.end,
-                                                    &replacement,
-                                                ) && let Some(ref cb) = on_change
-                                                {
-                                                    cb(&state.get_untracked());
-                                                }
-                                            })
-                                            .into(),
-                                    );
-                                }
-                            }
-                            entries.push(menu_separator());
-                            {
-                                let state = state.clone();
-                                let word = misspelled.clone();
-                                entries.push(
-                                    menu_item("Ignore Word")
-                                        .action(move || {
-                                            if lumina::SpellChecker::ignore_word(&word) {
-                                                state.invalidate_spellcheck();
-                                            }
-                                        })
-                                        .into(),
-                                );
-                            }
-                            {
-                                let state = state.clone();
-                                let word = misspelled;
-                                entries.push(
-                                    menu_item("Learn Word")
-                                        .action(move || {
-                                            if lumina::SpellChecker::learn_word(&word) {
-                                                state.invalidate_spellcheck();
-                                            }
-                                        })
-                                        .into(),
-                                );
-                            }
-                            entries.push(menu_separator());
-                        }
-
-                        for (label, action) in [
-                            ("Cut", TextEditAction::Cut),
-                            ("Copy", TextEditAction::Copy),
-                            ("Paste", TextEditAction::Paste),
-                            ("Select All", TextEditAction::SelectAll),
-                        ] {
-                            let state = state.clone();
-                            let on_change = on_change.clone();
-                            let text_key = text_key.clone();
-                            entries.push(
-                                menu_item(label)
-                                    .action(move || {
-                                        if apply_multiline_edit_action(&state, action, &text_key)
-                                            && let Some(ref cb) = on_change
-                                        {
-                                            cb(&state.get_untracked());
-                                        }
-                                    })
-                                    .into(),
-                            );
-                        }
-
-                        let mut m = menu(entries);
-                        m.id = menu_id.clone();
-                        m.close_signal(&menu_visible).build()
-                    })
-                };
-
-                let registration = OverlayRegistration::ContextMenu(ContextMenuRegistration {
-                    visible: menu_visible.clone(),
-                    position: menu_pos.clone(),
-                    content: menu_content,
-                    placement: ctx_theme.placement,
-                    offset: ctx_theme.offset,
-                    flip: ctx_theme.flip,
-                    dismiss_on_outside: true,
-                    theme_scope: crate::theme::current_scoped_theme(),
-                });
-
-                area_view = area_view.user_data(registration).on_context_menu({
-                    let state = state.clone();
-                    let text_key = text_key.clone();
-                    let menu_visible = menu_visible;
-                    let menu_pos = menu_pos;
-                    let menu_target = menu_target;
-                    move |e: &PointerEvent| {
-                        let current_text = state.get_untracked();
-                        let ranges = state.spellcheck_ranges(&current_text);
-                        let byte_idx = crate::text_hit_test(&text_key, e.x, e.y)
-                            .unwrap_or_else(|| state.cursor());
-                        let hit = ranges.into_iter().find(|r| r.contains_offset(byte_idx));
-                        menu_target.set(hit);
-                        menu_pos.set((e.x, e.y));
-                        menu_visible.set(true);
-                        EventResult::Consume
-                    }
-                });
+                area_view = super::text_edit_common::attach_spellcheck_context_menu(
+                    area_view,
+                    &key,
+                    &text_key,
+                    &state,
+                    on_change.clone(),
+                    true,
+                );
             }
 
             // Focus/blur tracking

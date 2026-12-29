@@ -7,7 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Opt-in pure-Rust vector PDF export (`pdf` feature, `export_themed_view_to_pdf`, `prelude::Pdf*`):** forwarded `lumina-engine`'s zero-GPU `pdf` feature, re-exported `PdfDocument`, `PdfExportOptions`, `PdfPageSize`, `PdfMargins`, `PdfFitMode`, `PdfMetadata`, `PdfExportError`, `export_view`, `export_view_tree`, and `write_view_tree_to_pdf` at crate root and in `prelude`, and added `export_themed_view_to_pdf` to wrap any `lumina-ui` view in the active `ThemeContext` root background/font/text-color defaults before exporting.
+- **Variable font axes and mobile OS platform re-exports (`prelude`, `Label`, `RichLabel`, `TextInput`, `TextArea`):** re-exported `FontFeature`, `FontFeatures`, `FontVariation`, `FontVariations`, `VariationTag`, `HapticKind`, `trigger_haptic`, `ShareItem`, `MobileDocumentPickerConfig`, `MobilePickerResult`, `MobilePhotoResult`, and `AndroidSharePayload` at crate root and in `lumina_ui::prelude`, and added tag-merging `.font_variations(FontVariations)` builders to `Label`, `RichLabel`, `TextInput`, and `TextArea`.
+- **Right-click spellcheck context menu parity on `TextInput` (`src/widgets/text_input.rs`, `src/widgets/text_edit_common.rs`):** `TextInput::spellcheck(true)` now attaches the same right-click context menu as `TextArea` (ranked spelling suggestions, `"Ignore Word"`, `"Learn Word"`, plus Cut/Copy/Paste/Select All) whenever `overlays` is enabled, while suppressing spellcheck underlines and context menus on masked password fields.
+
 ### Changed
+- **Enabled OpenType tabular figures (`tnum`) in `CodeEditor` line-number gutters and `ColorPicker` hex/opacity readouts (`src/widgets/code_editor/mod.rs`, `src/widgets/color_picker.rs`):** line numbers and live color/opacity readouts now use fixed-width tabular digits to prevent horizontal jitter during scrolling and color dragging.
 - **Enabled OpenType tabular figures (`tnum`) across developer-tool panels (`src/tools/{profiler_panel,profiler_sections,panel_chrome,property_panel,element_tree,trace_scope_panel,trace_scope_sections}.rs`):** live FPS/budget/frame-time/CPU/GPU/resource readouts in `ProfilerPanel`, box-model numbers, property values, color/border readouts, and element dimensions in `InspectorPanel`, and frame counters, summary metrics, flamegraph/hotspot timings, wireframe dimensions, swimlane frame pills, and resource counters in `TraceScopePanel` now render with fixed-width tabular numerals.
 
 ### Fixed

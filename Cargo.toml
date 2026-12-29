@@ -225,6 +225,9 @@ fluent = ["i18n", "dep:fluent-bundle", "dep:fluent-syntax", "dep:unic-langid"]
 # SVG icon rasterization (adds resvg dependency via lumina)
 svg = ["lumina/svg"]
 
+# Pure-Rust, zero-GPU vector PDF 1.7 export (`lumina::pdf` + `export_themed_view_to_pdf`)
+pdf = ["lumina/pdf"]
+
 # Common web raster image decoding (PNG, JPEG, WebP via lumina's `image` crate)
 raster-images = ["lumina/raster-images"]
 

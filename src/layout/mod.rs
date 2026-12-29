@@ -688,6 +688,7 @@ pub struct Label {
     font_family: Option<String>,
     use_monospace: bool,
     font_features: Option<lumina::FontFeatures>,
+    font_variations: Option<lumina::FontVariations>,
     weight: Option<FontWeight>,
     scalable: bool,
     selectable: bool,
@@ -714,6 +715,7 @@ impl Label {
             font_family: None,
             use_monospace: false,
             font_features: None,
+            font_variations: None,
             weight: None,
             scalable: false,
             selectable: false,
@@ -794,6 +796,16 @@ impl Label {
     /// prices, timestamps, and numeric columns stay aligned without jitter.
     pub fn tabular_nums(self) -> Self {
         self.font_features(lumina::FontFeatures::new().tabular_figures())
+    }
+
+    /// Sets OpenType variable font axis settings on this label (merged
+    /// tag-by-tag across chained calls).
+    pub fn font_variations(mut self, variations: lumina::FontVariations) -> Self {
+        self.font_variations = Some(match self.font_variations {
+            Some(existing) => existing.merged_with(&variations),
+            None => variations,
+        });
+        self
     }
 
     /// Styles the label as a tier of the theme's type ramp: size, weight,
@@ -1029,6 +1041,7 @@ impl Label {
         let overflow = self.overflow;
         let font_family = self.font_family.or(resolved_monospace);
         let font_features = self.font_features;
+        let font_variations = self.font_variations;
         let weight = self.weight;
         let scalable = self.scalable;
         let theme = self.theme;
@@ -1110,6 +1123,10 @@ impl Label {
 
                 if let Some(ref features) = font_features {
                     view = view.font_features(features.clone());
+                }
+
+                if let Some(ref variations) = font_variations {
+                    view = view.font_variations(variations.clone());
                 }
 
                 if let Some(color) = resolved_color {

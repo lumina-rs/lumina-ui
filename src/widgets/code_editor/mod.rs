@@ -967,6 +967,7 @@ fn build_editor_body(
                         .text(format!("{}", line_idx + 1))
                         .font_family(&td.monospace_font_family)
                         .typography(td.font)
+                        .font_features(lumina::FontFeatures::new().tabular_figures())
                         .line_height(line_h)
                         .text_align(TextAlign::End)
                         .text_overflow(TextOverflow::Clip)
