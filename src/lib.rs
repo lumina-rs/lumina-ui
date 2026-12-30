@@ -90,7 +90,10 @@ pub use lumina::{
 };
 
 // Native desktop file dialogs (opt-in `file-dialogs` feature)
-#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+#[cfg(all(
+    feature = "file-dialogs",
+    not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+))]
 pub use lumina::{FileDialog, FileDialogConfig, FileFilter};
 
 // Pure-Rust vector PDF export (opt-in `pdf` feature)
@@ -1493,7 +1496,10 @@ pub mod prelude {
     pub use lumina::StandardCommand;
 
     // Native desktop file dialogs (opt-in `file-dialogs` feature)
-    #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        feature = "file-dialogs",
+        not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
+    ))]
     pub use crate::{FileDialog, FileDialogConfig, FileFilter};
 
     #[cfg(all(feature = "app-runner", feature = "overlays"))]
