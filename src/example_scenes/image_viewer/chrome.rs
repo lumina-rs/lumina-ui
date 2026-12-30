@@ -401,11 +401,7 @@ fn bytes(len: usize) -> String {
 // File actions
 // =============================================================================
 
-/// Opens one or more image files.
-///
-/// The dialog blocks the main thread, which is acceptable here for the same
-/// reason it is in the glass workshop: the window does not paint while it is
-/// up, and nothing in the viewer depends on continuous frames.
+/// Opens one or more image files without blocking the UI event loop.
 #[cfg(all(
     feature = "file-dialogs",
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
@@ -418,8 +414,10 @@ fn open_files_item(state: &ViewerState) -> ToolbarItem {
         let config = FileDialogConfig::new()
             .title("Open photographs")
             .filter(FileFilter::new("Images", crate::widgets::IMAGE_EXTENSIONS));
-        let paths = FileDialog::open_files(config);
-        add_all(&state, &paths);
+        let state = state.clone();
+        FileDialog::present_open_files(config, move |paths| {
+            add_all(&state, &paths);
+        });
     })
 }
 
@@ -434,19 +432,22 @@ fn open_folder_item(state: &ViewerState) -> ToolbarItem {
     let state = state.clone();
     ToolbarItem::text("Folder…", move || {
         let config = FileDialogConfig::new().title("Open a folder of photographs");
-        let Some(folder) = FileDialog::open_directory(config) else {
-            return;
-        };
-        let Ok(entries) = std::fs::read_dir(&folder) else {
-            FileDialog::error("Cannot read folder", &folder.display().to_string());
-            return;
-        };
-        // Sorted, because a directory hands them back in whatever order the
-        // filesystem please, and the ids that fall out of this are the
-        // library's identity.
-        let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
-        paths.sort();
-        add_all(&state, &paths);
+        let state = state.clone();
+        FileDialog::present_open_directory(config, move |folder| {
+            let Some(folder) = folder else {
+                return;
+            };
+            let Ok(entries) = std::fs::read_dir(&folder) else {
+                FileDialog::present_error("Cannot read folder", &folder.display().to_string());
+                return;
+            };
+            // Sorted, because a directory hands them back in whatever order the
+            // filesystem pleases, and the ids that fall out of this are the
+            // library's identity.
+            let mut paths: Vec<_> = entries.flatten().map(|e| e.path()).collect();
+            paths.sort();
+            add_all(&state, &paths);
+        });
     })
 }
 
@@ -477,6 +478,6 @@ fn add_all(state: &ViewerState, paths: &[std::path::PathBuf]) {
     if added == 0
         && let Some(error) = first_error
     {
-        FileDialog::error("Nothing to open", &error);
+        FileDialog::present_error("Nothing to open", &error);
     }
 }

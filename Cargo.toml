@@ -36,7 +36,7 @@ path = "src/lib.rs"
 # capability they pull: an `embedded` build must not silently link tray icons,
 # file dialogs, and clipboard just because they are in lumina's desktop
 # default. `text` is unconditional — widgets without text don't exist.
-lumina = { package = "lumina-engine", version = "0.4.1", default-features = false, features = ["text"] }
+lumina = { package = "lumina-engine", version = "0.4.2", default-features = false, features = ["text"] }
 
 # Cross-platform time (works on native and WASM)
 web-time = "1.1"

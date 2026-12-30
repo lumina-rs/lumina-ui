@@ -46,7 +46,7 @@ fn main() {
                 if let FileDropEvent::Dropped { path } = event
                     && let Err(e) = state.set_backdrop_image(&path)
                 {
-                    FileDialog::error(
+                    FileDialog::present_error(
                         "Cannot use file as backdrop",
                         &format!("{}: {e}", path.display()),
                     );

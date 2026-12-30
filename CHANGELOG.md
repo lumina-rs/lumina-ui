@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Migrated desktop file and error dialogs in `image_viewer` and `glass_workshop` example scenes/examples to non-blocking `FileDialog::present_*` APIs (`src/example_scenes/{image_viewer/chrome,glass_workshop/canvas}.rs`, `examples/{image_viewer,glass_workshop}.rs`):** avoids blocking the UI event loop across desktop platforms and prevents macOS `winit#3992` `runModal()` event-handler re-entrancy aborts.
+
 ## [0.4.1] - 2026-12-29
 
 ### Added

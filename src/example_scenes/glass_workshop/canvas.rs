@@ -306,9 +306,8 @@ fn shortcuts_popover(state: &WorkshopState) -> View {
 
 /// The **Image…** button: a tool action (secondary surface), not a sixth
 /// select entry — an entry would flip the visible label before the dialog
-/// opens, and a cancelled dialog leaves nothing to rebuild it back. The
-/// dialog blocks the main thread; the window does not paint while it is
-/// open, and nothing in the workshop depends on continuous frames.
+/// opens, and a cancelled dialog leaves nothing to rebuild it back. Opens a
+/// non-blocking native file dialog so the window stays responsive.
 #[cfg(all(
     feature = "file-dialogs",
     not(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))
@@ -326,15 +325,18 @@ fn image_button(state: &WorkshopState) -> View {
             let config = FileDialogConfig::new()
                 .title("Choose backdrop image")
                 .filter(FileFilter::new("Images", IMAGE_EXTENSIONS));
-            let Some(path) = FileDialog::open_file(config) else {
-                return;
-            };
-            if let Err(e) = state.set_backdrop_image(&path) {
-                FileDialog::error(
-                    "Cannot use file as backdrop",
-                    &format!("{}: {e}", path.display()),
-                );
-            }
+            let state = state.clone();
+            FileDialog::present_open_file(config, move |path| {
+                let Some(path) = path else {
+                    return;
+                };
+                if let Err(e) = state.set_backdrop_image(&path) {
+                    FileDialog::present_error(
+                        "Cannot use file as backdrop",
+                        &format!("{}: {e}", path.display()),
+                    );
+                }
+            });
         })
 }
 

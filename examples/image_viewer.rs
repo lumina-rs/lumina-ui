@@ -99,7 +99,7 @@ fn main() {
                 FileDropEvent::Dropped { path } => {
                     if let Err(e) = dropped.drop_file(&path) {
                         #[cfg(feature = "file-dialogs")]
-                        lumina::FileDialog::error(
+                        lumina::FileDialog::present_error(
                             "Cannot open that file",
                             &format!("{}: {e}", path.display()),
                         );
