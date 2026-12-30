@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Per-window reactive `titlebar_clearance()` / `set_titlebar_clearance()` (`src/lib.rs`, `src/window_scope.rs`, `src/app.rs`, `prelude::titlebar_clearance`):** publishes the active leading horizontal clearance (in logical pixels) needed for native in-frame window controls such as macOS traffic lights inside a unified titlebar, returning `0.0` on non-macOS targets, standard decorated windows, undecorated windows, and native macOS full-screen mode, and updating reactively on live `set_macos_chrome(...)` calls without requiring `#[cfg(target_os = "macos")]` layout guards.
+
+### Fixed
+- **Prevented macOS vibrancy chrome from enabling transparent windows on Linux/Windows/web (`src/app.rs`, `src/app/windows.rs`, `examples/macos_chrome_demo.rs`):** gated the automatic `transparent = true` opt-in inside `AppBuilder::{macos_chrome, macos_vibrancy}` and `WindowSpec::{macos_chrome, macos_vibrancy}` behind `#[cfg(target_os = "macos")]` so cross-platform apps (including `lumina-builder` exports) that configure macOS vibrancy unconditionally keep an opaque window surface on non-macOS targets while preserving explicit `.transparent(true)` calls.
+
 ## [0.4.1] - 2026-12-29
 
 ### Added

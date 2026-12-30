@@ -385,6 +385,72 @@ thread_local! {
     static CLOSE_REQUESTED: Cell<bool> = const { Cell::new(false) };
 }
 
+/// Default leading inset (in logical points) assumed for native macOS
+/// traffic-light buttons when `full_size_content` is active without an
+/// explicit `traffic_light_inset`.
+#[cfg(any(target_os = "macos", test))]
+const DEFAULT_MACOS_TRAFFIC_LIGHT_INSET_X: f32 = 14.0;
+
+/// Width of the 3-button macOS traffic-light cluster (`12 × 3 + 8 × 2 = 52 pt`)
+/// plus `12 pt` trailing breathing room before the first toolbar control.
+#[cfg(any(target_os = "macos", test))]
+const MACOS_TRAFFIC_LIGHT_CLUSTER_CLEARANCE: f32 = 64.0;
+
+/// Pure macOS formula computing leading titlebar clearance in logical points
+/// from a window's `MacosWindowChrome`, decoration state, and fullscreen state.
+#[cfg(any(target_os = "macos", test))]
+pub(crate) fn compute_macos_titlebar_clearance(
+    chrome: Option<&lumina::MacosWindowChrome>,
+    decorated: bool,
+    fullscreen: bool,
+) -> f32 {
+    if !decorated || fullscreen {
+        return 0.0;
+    }
+    let Some(titlebar) = chrome.and_then(|c| c.titlebar.as_ref()) else {
+        return 0.0;
+    };
+    if !titlebar.full_size_content {
+        return 0.0;
+    }
+    let inset_x = titlebar
+        .traffic_light_inset
+        .and_then(|[x, _]| x.is_finite().then_some(x.max(0.0) as f32))
+        .unwrap_or(DEFAULT_MACOS_TRAFFIC_LIGHT_INSET_X);
+    inset_x + MACOS_TRAFFIC_LIGHT_CLUSTER_CLEARANCE
+}
+
+/// Computes active leading titlebar clearance for the current target platform.
+/// Always returns `0.0` on non-macOS targets.
+pub(crate) fn compute_titlebar_clearance(
+    chrome: Option<&lumina::MacosWindowChrome>,
+    decorated: bool,
+    fullscreen: bool,
+) -> f32 {
+    #[cfg(target_os = "macos")]
+    {
+        compute_macos_titlebar_clearance(chrome, decorated, fullscreen)
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (chrome, decorated, fullscreen);
+        0.0
+    }
+}
+
+fn session_titlebar_clearance(session: &WindowSession) -> f32 {
+    #[cfg(not(target_arch = "wasm32"))]
+    let (decorated, fullscreen) = session
+        .window
+        .as_ref()
+        .map_or((session.decorations, false), |w| {
+            (w.is_decorated(), w.fullscreen().is_some())
+        });
+    #[cfg(target_arch = "wasm32")]
+    let (decorated, fullscreen) = (false, false);
+    compute_titlebar_clearance(session.macos_chrome.as_ref(), decorated, fullscreen)
+}
+
 /// Applies macOS pre-creation titlebar/shadow attributes to `winit`'s
 /// `WindowAttributes` so frame 0 opens with the requested unified titlebar and
 /// avoids an initial non-full-size flash.
@@ -2139,11 +2205,13 @@ impl AppBuilder {
     /// relocated traffic lights, behind-window vibrancy, and floating utility
     /// window styling) for the primary window.
     ///
-    /// Automatically enables [`transparent`](Self::transparent)`(true)` when
-    /// `chrome.vibrancy` is `Some` so behind-window blur shows through
-    /// translucent surfaces out of the box. Ignored cleanly on non-macOS
-    /// targets.
+    /// On macOS, automatically enables [`transparent`](Self::transparent)`(true)`
+    /// when `chrome.vibrancy` is `Some` so behind-window blur shows through
+    /// translucent surfaces out of the box. On non-macOS targets, chrome
+    /// overrides are ignored cleanly and the window keeps its configured
+    /// (default opaque) surface.
     pub fn macos_chrome(mut self, chrome: lumina::MacosWindowChrome) -> Self {
+        #[cfg(target_os = "macos")]
         if chrome.vibrancy.is_some() {
             self.transparent = true;
             self.renderer_config.transparent = true;
@@ -2183,11 +2251,16 @@ impl AppBuilder {
     }
 
     /// Enables a behind-window macOS `NSVisualEffectView` vibrancy underlay
-    /// with `material` and automatically enables a transparent window surface
-    /// so translucent Lumina regions reveal the blurred desktop behind them.
+    /// with `material`. On macOS, automatically enables a transparent window
+    /// surface so translucent Lumina regions reveal the blurred desktop behind
+    /// them; on non-macOS targets, this is a clean no-op and leaves window
+    /// transparency unchanged.
     pub fn macos_vibrancy(mut self, material: lumina::MacosVibrancyMaterial) -> Self {
-        self.transparent = true;
-        self.renderer_config.transparent = true;
+        #[cfg(target_os = "macos")]
+        {
+            self.transparent = true;
+            self.renderer_config.transparent = true;
+        }
         let chrome = self
             .macos_chrome
             .get_or_insert_with(lumina::MacosWindowChrome::default);
@@ -5021,6 +5094,9 @@ impl RunnerState {
                 height: size.height as f32 / scale,
             });
             crate::set_safe_area_insets(renderer.safe_area_insets());
+            if let Some(session) = self.sessions.get(&id) {
+                crate::set_titlebar_clearance(session_titlebar_clearance(session));
+            }
         }
 
         // Auto-detect display refresh rate for the profiler's budget line
@@ -5253,6 +5329,11 @@ impl RunnerState {
                             session.macos_chrome = Some(chrome.clone());
                             if let Some(renderer) = session.renderer.as_mut() {
                                 renderer.apply_macos_chrome(chrome);
+                            }
+                            let clearance = session_titlebar_clearance(session);
+                            {
+                                let _ambient = crate::window_scope::enter_ambient(&session.ambient);
+                                crate::set_titlebar_clearance(clearance);
                             }
                             session.pacer.activity().request_frame();
                             if let Some(window) = &session.window {
@@ -6394,6 +6475,7 @@ impl RunnerState {
 
         if let Some(renderer) = &session.renderer {
             crate::set_safe_area_insets(renderer.safe_area_insets());
+            crate::set_titlebar_clearance(session_titlebar_clearance(session));
             if session.needs_rebuild.get() {
                 session.needs_rebuild.set(false);
                 session.apply_pending_view();
@@ -7876,8 +7958,11 @@ mod tests {
             .unified_titlebar()
             .traffic_light_inset(14.0, 14.0)
             .macos_vibrancy(lumina::MacosVibrancyMaterial::Sidebar);
-        assert!(builder.transparent);
-        assert!(builder.renderer_config.transparent);
+        assert_eq!(builder.transparent, cfg!(target_os = "macos"));
+        assert_eq!(
+            builder.renderer_config.transparent,
+            cfg!(target_os = "macos")
+        );
         let chrome = builder.macos_chrome.as_ref().expect("macos_chrome set");
         let titlebar = chrome.titlebar.as_ref().expect("titlebar set");
         assert!(titlebar.full_size_content);
@@ -7906,14 +7991,85 @@ mod tests {
             .unified_titlebar()
             .traffic_light_inset(12.0, 12.0)
             .macos_vibrancy(lumina::MacosVibrancyMaterial::HudWindow);
-        assert!(spec.transparent);
-        assert!(spec.renderer_config.transparent);
+        assert_eq!(spec.transparent, cfg!(target_os = "macos"));
+        assert_eq!(spec.renderer_config.transparent, cfg!(target_os = "macos"));
         assert_eq!(
             spec.macos_chrome
                 .as_ref()
                 .and_then(|c| c.vibrancy)
                 .map(|v| v.material),
             Some(lumina::MacosVibrancyMaterial::HudWindow)
+        );
+
+        // Explicit `.transparent(true)` is preserved across platforms even when
+        // combined with `macos_chrome` / `macos_vibrancy`.
+        let explicit_primary = AppBuilder::new("Explicit").transparent(true).macos_chrome(
+            lumina::MacosWindowChrome::new().with_vibrancy(lumina::MacosVibrancy::new(
+                lumina::MacosVibrancyMaterial::Popover,
+            )),
+        );
+        assert!(explicit_primary.transparent);
+        assert!(explicit_primary.renderer_config.transparent);
+
+        let explicit_secondary = WindowSpec::new("Explicit HUD")
+            .transparent(true)
+            .macos_vibrancy(lumina::MacosVibrancyMaterial::Popover);
+        assert!(explicit_secondary.transparent);
+        assert!(explicit_secondary.renderer_config.transparent);
+    }
+
+    #[test]
+    fn compute_titlebar_clearance_handles_chrome_decorations_fullscreen_and_platform() {
+        let unified_default =
+            lumina::MacosWindowChrome::new().with_titlebar(lumina::MacosTitlebarStyle::unified());
+        let unified_custom = lumina::MacosWindowChrome::new().with_titlebar(
+            lumina::MacosTitlebarStyle::unified().with_traffic_light_inset(18.0, 16.0),
+        );
+        let non_fullsize = lumina::MacosWindowChrome::new()
+            .with_titlebar(lumina::MacosTitlebarStyle::default().with_transparent_titlebar(true));
+        let negative_inset = lumina::MacosWindowChrome::new().with_titlebar(
+            lumina::MacosTitlebarStyle::unified().with_traffic_light_inset(-8.0, 14.0),
+        );
+        let nan_inset = lumina::MacosWindowChrome::new().with_titlebar(
+            lumina::MacosTitlebarStyle::unified().with_traffic_light_inset(f64::NAN, 14.0),
+        );
+
+        // macOS formula checks (run on every host OS so the geometry never rots).
+        assert_eq!(compute_macos_titlebar_clearance(None, true, false), 0.0);
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&non_fullsize), true, false),
+            0.0
+        );
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&unified_default), true, false),
+            78.0
+        );
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&unified_custom), true, false),
+            82.0
+        );
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&unified_custom), false, false),
+            0.0
+        );
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&unified_custom), true, true),
+            0.0
+        );
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&negative_inset), true, false),
+            64.0
+        );
+        assert_eq!(
+            compute_macos_titlebar_clearance(Some(&nan_inset), true, false),
+            78.0
+        );
+
+        // Platform wrapper returns the macOS clearance on macOS and 0.0 elsewhere.
+        let expected = if cfg!(target_os = "macos") { 82.0 } else { 0.0 };
+        assert_eq!(
+            compute_titlebar_clearance(Some(&unified_custom), true, false),
+            expected
         );
     }
 
@@ -8338,6 +8494,7 @@ mod multi_window_tests {
                 let _g = enter_ambient(&amb);
                 let _ = crate::viewport().get();
                 let _ = crate::safe_area_insets();
+                let _ = crate::titlebar_clearance();
                 cls.set(crate::width_class());
                 runs.set(runs.get() + 1);
             })
@@ -8352,6 +8509,7 @@ mod multi_window_tests {
                 let _g = enter_ambient(&amb);
                 let _ = crate::viewport().get();
                 let _ = crate::safe_area_insets();
+                let _ = crate::titlebar_clearance();
                 cls.set(crate::width_class());
                 runs.set(runs.get() + 1);
             })
@@ -8399,6 +8557,18 @@ mod multi_window_tests {
         assert_eq!(runs_b.get(), 3);
         assert_eq!(class_a.get(), crate::SizeClass::Expanded);
         assert_eq!(class_b.get(), crate::SizeClass::Compact);
+
+        // Changing Window A's titlebar clearance rebuilds only Window A.
+        {
+            let _g = enter_ambient(&amb_a);
+            crate::set_titlebar_clearance(78.0);
+        }
+        assert_eq!(runs_a.get(), 3);
+        assert_eq!(
+            runs_b.get(),
+            3,
+            "changing Window A titlebar clearance must not rebuild Window B"
+        );
     }
 
     #[test]

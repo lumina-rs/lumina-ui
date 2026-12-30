@@ -25,6 +25,7 @@ pub(crate) struct WindowAmbient {
     pub(crate) viewport: Signal<Viewport>,
     pub(crate) width_class: RefCell<Option<Computed<SizeClass>>>,
     pub(crate) safe_area_insets: Signal<lumina::api::SafeAreaInsets>,
+    pub(crate) titlebar_clearance: Signal<f32>,
     pub(crate) timer: RefCell<Option<TimerHandle>>,
 
     pub(crate) text_hit_cache: RefCell<HashMap<String, TextHitCache>>,
@@ -72,6 +73,7 @@ impl WindowAmbient {
             viewport: Signal::new(Viewport::FALLBACK),
             width_class: RefCell::new(None),
             safe_area_insets: Signal::new(lumina::api::SafeAreaInsets::ZERO),
+            titlebar_clearance: Signal::new(0.0),
             timer: RefCell::new(None),
 
             text_hit_cache: RefCell::new(HashMap::new()),

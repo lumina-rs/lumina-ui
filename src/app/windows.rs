@@ -242,11 +242,13 @@ impl WindowSpec {
     /// relocated traffic lights, behind-window vibrancy, and floating utility
     /// window styling) for this secondary window.
     ///
-    /// Automatically enables [`transparent`](Self::transparent)`(true)` when
-    /// `chrome.vibrancy` is `Some` so behind-window blur shows through
-    /// translucent surfaces out of the box. Ignored cleanly on non-macOS
-    /// targets.
+    /// On macOS, automatically enables [`transparent`](Self::transparent)`(true)`
+    /// when `chrome.vibrancy` is `Some` so behind-window blur shows through
+    /// translucent surfaces out of the box. On non-macOS targets, chrome
+    /// overrides are ignored cleanly and the window keeps its configured
+    /// (default opaque) surface.
     pub fn macos_chrome(mut self, chrome: lumina::MacosWindowChrome) -> Self {
+        #[cfg(target_os = "macos")]
         if chrome.vibrancy.is_some() {
             self.transparent = true;
             self.renderer_config.transparent = true;
@@ -286,11 +288,16 @@ impl WindowSpec {
     }
 
     /// Enables a behind-window macOS `NSVisualEffectView` vibrancy underlay
-    /// with `material` and automatically enables a transparent window surface
-    /// so translucent Lumina regions reveal the blurred desktop behind them.
+    /// with `material`. On macOS, automatically enables a transparent window
+    /// surface so translucent Lumina regions reveal the blurred desktop behind
+    /// them; on non-macOS targets, this is a clean no-op and leaves window
+    /// transparency unchanged.
     pub fn macos_vibrancy(mut self, material: lumina::MacosVibrancyMaterial) -> Self {
-        self.transparent = true;
-        self.renderer_config.transparent = true;
+        #[cfg(target_os = "macos")]
+        {
+            self.transparent = true;
+            self.renderer_config.transparent = true;
+        }
         let chrome = self
             .macos_chrome
             .get_or_insert_with(lumina::MacosWindowChrome::default);

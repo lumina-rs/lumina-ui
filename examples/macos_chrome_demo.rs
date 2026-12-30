@@ -70,9 +70,8 @@ fn build_floating_hud(
         .copied()
         .unwrap_or("Off");
 
+    let hud_pad_left = titlebar_clearance().max(12.0);
     let header = hstack([
-        // Clears the floating window's relocated traffic lights at [12, 12].
-        View::new().style(Style::new().width(80.0).flex_shrink(0.0)),
         label("Floating Inspector")
             .weight(FontWeight::SemiBold)
             .color(tc.text)
@@ -90,9 +89,14 @@ fn build_floating_hud(
     .with_style(move |s| {
         s.width_percent(100.0)
             .height(40.0)
+            .padding_left(Space::Px(hud_pad_left))
             .padding_right(Space::Md)
             .flex_shrink(0.0)
-            .background(tc.surface.with_alpha(0.28))
+            .background(if cfg!(target_os = "macos") {
+                tc.surface.with_alpha(0.28)
+            } else {
+                tc.surface
+            })
             .border_bottom(1.0, tc.border.with_alpha(0.5))
             .cursor(CursorStyle::Grab)
     })
@@ -155,7 +159,13 @@ fn build_floating_hud(
     .padding(Space::Lg)
     .build()
     .flex_fill()
-    .with_style(move |s| s.background(tc.background.with_alpha(0.32)));
+    .with_style(move |s| {
+        s.background(if cfg!(target_os = "macos") {
+            tc.background.with_alpha(0.32)
+        } else {
+            tc.background
+        })
+    });
 
     with_control_size(ControlSize::Small, || {
         View::new()
@@ -206,7 +216,7 @@ fn main() {
             };
             let tc = active_theme.colors().clone();
 
-            let vibrancy_enabled = material_for_index(mat).is_some();
+            let vibrancy_enabled = cfg!(target_os = "macos") && material_for_index(mat).is_some();
             let sidebar_bg = if vibrancy_enabled {
                 tc.surface.with_alpha(if is_dark { 0.34 } else { 0.44 })
             } else {
@@ -224,7 +234,7 @@ fn main() {
             };
             let [ix, iy] = inset_for_index(ins);
             let toolbar_height = if ins == 1 { 48.0 } else { 44.0 };
-            let traffic_light_clearance = (ix as f32) + 70.0;
+            let toolbar_pad_left = titlebar_clearance().max(12.0);
 
             let apply_live_chrome = clone!([cx], move |m: usize, s: usize, i: usize| {
                 cx.set_macos_chrome(build_chrome(m, s, i));
@@ -301,8 +311,6 @@ fn main() {
                         .with_style(|s| s.align_self(AlignItems::Center));
 
                     let toolbar_row = hstack([
-                        View::new()
-                            .style(Style::new().width(traffic_light_clearance).flex_shrink(0.0)),
                         icon(WidgetIcons::pick_or(|i| i.palette, 'P'))
                             .size(16.0)
                             .color(tc.primary)
@@ -323,6 +331,7 @@ fn main() {
                     .with_style(move |s| {
                         s.width_percent(100.0)
                             .height(toolbar_height)
+                            .padding_left(Space::Px(toolbar_pad_left))
                             .padding_right(Space::Md)
                             .flex_shrink(0.0)
                             .background(toolbar_bg)

@@ -747,6 +747,46 @@ pub fn safe_area_insets() -> lumina::api::SafeAreaInsets {
 }
 
 // ---------------------------------------------------------------------------
+// Titlebar clearance (per-window reactive ambient signal)
+// ---------------------------------------------------------------------------
+
+fn titlebar_clearance_signal() -> Signal<f32> {
+    window_scope::with_ambient(|ambient| ambient.titlebar_clearance.clone())
+}
+
+/// Sets the ambient leading titlebar clearance for the active window, in
+/// logical pixels (called by the app runner).
+///
+/// Non-finite or negative values clamp to `0.0`. No-ops when the sanitized
+/// value equals the current value so steady frames never trigger spurious
+/// rebuilds.
+pub fn set_titlebar_clearance(clearance: f32) {
+    let clearance = if clearance.is_finite() {
+        clearance.max(0.0)
+    } else {
+        0.0
+    };
+    let sig = titlebar_clearance_signal();
+    if sig.get_untracked() != clearance {
+        sig.set(clearance);
+    }
+}
+
+/// Leading horizontal clearance, in logical pixels, reserved for native
+/// in-frame window controls (such as macOS traffic-light buttons inside a
+/// unified titlebar).
+///
+/// Returns `0.0` on non-macOS targets (Linux, Windows, web, mobile), on
+/// standard decorated windows without full-size content, on undecorated
+/// windows, and in native macOS full-screen mode. Reading this inside a build
+/// closure creates a reactive dependency so toolbars automatically adjust when
+/// window chrome or full-screen state changes — without `#[cfg(target_os = "macos")]`
+/// layout guards.
+pub fn titlebar_clearance() -> f32 {
+    titlebar_clearance_signal().get()
+}
+
+// ---------------------------------------------------------------------------
 // Ambient Viewport Signal
 // ---------------------------------------------------------------------------
 
@@ -1351,6 +1391,7 @@ pub mod prelude {
         text_area,
         text_input,
         tinted_surface,
+        titlebar_clearance,
         toast,
         toggle,
         toggle_knob_key,
@@ -1974,6 +2015,47 @@ mod measured_size_tests {
         assert_eq!(observed.get(), dismissed);
 
         set_safe_area_insets(SafeAreaInsets::ZERO);
+    }
+
+    #[test]
+    fn titlebar_clearance_is_reactive_sanitized_and_deduplicates_writes() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+
+        set_titlebar_clearance(0.0);
+        let runs = Rc::new(Cell::new(0usize));
+        let observed = Rc::new(Cell::new(0.0_f32));
+        let _effect = lumina::Effect::new({
+            let runs = Rc::clone(&runs);
+            let observed = Rc::clone(&observed);
+            move || {
+                runs.set(runs.get() + 1);
+                observed.set(titlebar_clearance());
+            }
+        });
+        assert_eq!(runs.get(), 1);
+        assert_eq!(observed.get(), 0.0);
+
+        // Duplicate, negative, and non-finite writes normalize to 0.0 and deduplicate.
+        set_titlebar_clearance(0.0);
+        set_titlebar_clearance(-12.0);
+        set_titlebar_clearance(f32::NAN);
+        set_titlebar_clearance(f32::INFINITY);
+        assert_eq!(runs.get(), 1);
+
+        // Activating a unified titlebar notifies dependents immediately.
+        set_titlebar_clearance(78.0);
+        assert_eq!(runs.get(), 2);
+        assert_eq!(observed.get(), 78.0);
+
+        // Identical clearance deduplicates.
+        set_titlebar_clearance(78.0);
+        assert_eq!(runs.get(), 2);
+
+        // Entering fullscreen or clearing chrome collapses back to 0.0.
+        set_titlebar_clearance(0.0);
+        assert_eq!(runs.get(), 3);
+        assert_eq!(observed.get(), 0.0);
     }
 
     #[cfg(feature = "pdf")]
