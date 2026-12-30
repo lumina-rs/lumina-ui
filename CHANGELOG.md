@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-29
+
 ### Added
 - **Icons and icon-only mode on `SegmentedControl` (`src/widgets/segmented_control.rs`, `src/example_scenes/widgets_demo/controls.rs`):** added `.icons(...)` (accepting bare `IconSource` or `Option<IconSource>` items), `.icon_only(bool)`, `.no_tooltips()`, and `.tooltip_placement(Alignment)`. Icons size to the active `ControlSize` tier, animate active tinting in sync with the sliding pill across `Glyph`, `Texture`, and `Svg` sources, preserve option strings as `Role::RadioButton` accessibility labels when `.icon_only(true)` hides visual text (falling back to the label when a segment's icon is `None`), and automatically attach delay-grouped hover tooltips under the `overlays` feature.
 - **Opt-in pure-Rust vector PDF export (`pdf` feature, `export_themed_view_to_pdf`, `prelude::Pdf*`):** forwarded `lumina-engine`'s zero-GPU `pdf` feature, re-exported `PdfDocument`, `PdfExportOptions`, `PdfPageSize`, `PdfMargins`, `PdfFitMode`, `PdfMetadata`, `PdfExportError`, `export_view`, `export_view_tree`, and `write_view_tree_to_pdf` at crate root and in `prelude`, and added `export_themed_view_to_pdf` to wrap any `lumina-ui` view in the active `ThemeContext` root background/font/text-color defaults before exporting.
