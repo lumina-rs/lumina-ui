@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-30
+
 ### Added
 - **Built-in `CommandPalette` widget (`src/widgets/command_palette.rs`, `prelude::{command_palette, CommandPalette, CommandPaletteState, CommandItem, FuzzyMatch, fuzzy_match}`):**
   - Modal fuzzy-searchable command launcher (`Cmd+K` / `Ctrl+K`) with subsequence fuzzy scoring (word-boundary, camelCase, consecutive-run, and exact/prefix bonuses), bold accent-tinted matched-character highlighting, grouped category headings, leading icons, subtitles, shortcut badges, disabled-item skipping, optional recent-items section (`show_recent(true)`), full keyboard navigation (`Up`/`Down`/`Home`/`End`/`Enter`, plus 2-step `Escape` that clears a non-empty filter before dismissing), and `Role::Dialog` / `Role::List` / `Role::ListItem` accessibility.
