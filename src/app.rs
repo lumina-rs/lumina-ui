@@ -1485,6 +1485,14 @@ impl AppContext {
         &self.actions
     }
 
+    /// Dispatches a registered [`ActionId`] handler asynchronously on the UI thread.
+    ///
+    /// Invokes the handler registered via [`AppBuilder::action`] matching `id`,
+    /// regardless of whether a keyboard shortcut is currently bound to it.
+    pub fn dispatch_action(&self, id: ActionId) {
+        crate::dispatch_action(id);
+    }
+
     /// Returns a cloneable handle for updating or unregistering
     /// [`ForeignTextureId`](lumina::ForeignTextureId) views at runtime (for
     /// example inside a [`foreign_viewport`](crate::foreign_viewport)
@@ -4590,17 +4598,36 @@ impl RunnerState {
             return false;
         };
         let _ambient = crate::window_scope::enter_ambient(&session.ambient);
-        let ran = drain_commands_with_fallback(
+        let ran_cmds = drain_commands_with_fallback(
             session.view_tree.as_mut(),
             session.renderer.as_mut().map(|r| r.interaction_state_mut()),
             session.command_fn.as_mut(),
             self.command_fn.as_mut(),
         );
+        let ran_actions = dispatch_registered_actions(&mut self.shortcuts);
+        let ran = ran_cmds || ran_actions;
         if ran {
             session.pacer.activity().request_frame();
         }
         ran
     }
+}
+
+pub(crate) fn dispatch_registered_actions(shortcuts: &mut [ShortcutEntry]) -> bool {
+    let actions = crate::drain_pending_actions();
+    if actions.is_empty() {
+        return false;
+    }
+    let mut ran_any = false;
+    lumina::batch(|| {
+        for id in actions {
+            if let Some(entry) = shortcuts.iter_mut().find(|e| e.action_id == Some(id)) {
+                (entry.handler)();
+                ran_any = true;
+            }
+        }
+    });
+    ran_any
 }
 
 fn drain_commands_with_fallback(
@@ -8892,5 +8919,28 @@ mod multi_window_tests {
             .join()
             .expect("thread must exit cleanly without TLS AccessError");
         assert_eq!(cleanup_runs.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn dispatch_action_invokes_registered_handler_even_without_shortcut() {
+        let ran = Rc::new(Cell::new(0u32));
+        let ran_cb = Rc::clone(&ran);
+        let id = ActionId("test.run_from_palette");
+
+        let mut shortcuts = vec![ShortcutEntry {
+            action_id: Some(id),
+            shortcut: Shortcut::key_only(Key::F12),
+            name: "Run From Palette".to_string(),
+            handler: Box::new(move || ran_cb.set(ran_cb.get() + 1)),
+            global: false,
+        }];
+
+        crate::dispatch_action(id);
+        assert!(dispatch_registered_actions(&mut shortcuts));
+        assert_eq!(ran.get(), 1);
+
+        // Draining again with nothing queued is a no-op.
+        assert!(!dispatch_registered_actions(&mut shortcuts));
+        assert_eq!(ran.get(), 1);
     }
 }

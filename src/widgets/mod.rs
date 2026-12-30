@@ -295,11 +295,19 @@ struct CachedVirtualList {
     touched: bool,
 }
 
+#[cfg(feature = "overlays")]
+struct CachedCommandPalette {
+    state: command_palette::CommandPaletteState,
+    touched: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct UncontrolledCaches {
     f32_signals: HashMap<String, CachedSignal<f32>>,
     bool_signals: HashMap<String, CachedSignal<bool>>,
     virtual_lists: HashMap<String, CachedVirtualList>,
+    #[cfg(feature = "overlays")]
+    command_palettes: HashMap<String, CachedCommandPalette>,
 }
 
 impl UncontrolledCaches {
@@ -308,6 +316,8 @@ impl UncontrolledCaches {
         self.f32_signals.clear();
         self.bool_signals.clear();
         self.virtual_lists.clear();
+        #[cfg(feature = "overlays")]
+        self.command_palettes.clear();
     }
 }
 
@@ -388,6 +398,29 @@ pub(crate) fn cached_uncontrolled_virtual_list(
     })
 }
 
+/// Returns a persistent uncontrolled `CommandPaletteState` for `key`.
+#[cfg(feature = "overlays")]
+pub(crate) fn cached_uncontrolled_command_palette(
+    key: &str,
+) -> command_palette::CommandPaletteState {
+    crate::window_scope::with_ambient(|ambient| {
+        let mut caches = ambient.uncontrolled_caches.borrow_mut();
+        if let Some(entry) = caches.command_palettes.get_mut(key) {
+            entry.touched = true;
+            return entry.state.clone();
+        }
+        let state = command_palette::CommandPaletteState::new();
+        caches.command_palettes.insert(
+            key.to_owned(),
+            CachedCommandPalette {
+                state: state.clone(),
+                touched: true,
+            },
+        );
+        state
+    })
+}
+
 /// Evicts uncontrolled widget signals no build touched since the last frame and
 /// resets touch flags for the next frame. Called from [`crate::reset_build_ids`].
 pub(crate) fn gc_uncontrolled_caches() {
@@ -398,6 +431,13 @@ pub(crate) fn gc_uncontrolled_caches() {
         caches.virtual_lists.retain(|_, entry| entry.touched);
         for entry in caches.virtual_lists.values_mut() {
             entry.touched = false;
+        }
+        #[cfg(feature = "overlays")]
+        {
+            caches.command_palettes.retain(|_, entry| entry.touched);
+            for entry in caches.command_palettes.values_mut() {
+                entry.touched = false;
+            }
         }
     });
 }
@@ -574,6 +614,8 @@ mod color_picker;
 mod color_swatch;
 #[cfg(feature = "overlays")]
 mod combobox;
+#[cfg(feature = "overlays")]
+mod command_palette;
 mod date_picker;
 mod dialog;
 mod disclosure_group;
@@ -653,6 +695,10 @@ pub use combobox::{
     Combobox, ComboboxFilter, ComboboxOption, ComboboxState, MultiCombobox, MultiComboboxChipMode,
     MultiComboboxEntry, MultiComboboxState, combobox, combobox_items, combobox_option,
     combobox_static, multi_combobox, multi_combobox_items, multi_combobox_static,
+};
+#[cfg(feature = "overlays")]
+pub use command_palette::{
+    CommandItem, CommandPalette, CommandPaletteState, FuzzyMatch, command_palette, fuzzy_match,
 };
 pub use date_picker::{
     Calendar, CalendarLocale, CalendarState, CalendarView, CivilDate, DateRange, ParseDateError,

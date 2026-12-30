@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Built-in `CommandPalette` widget (`src/widgets/command_palette.rs`, `prelude::{command_palette, CommandPalette, CommandPaletteState, CommandItem, FuzzyMatch, fuzzy_match}`):**
+  - Modal fuzzy-searchable command launcher (`Cmd+K` / `Ctrl+K`) with subsequence fuzzy scoring (word-boundary, camelCase, consecutive-run, and exact/prefix bonuses), bold accent-tinted matched-character highlighting, grouped category headings, leading icons, subtitles, shortcut badges, disabled-item skipping, optional recent-items section (`show_recent(true)`), full keyboard navigation (`Up`/`Down`/`Home`/`End`/`Enter`, plus 2-step `Escape` that clears a non-empty filter before dismissing), and `Role::Dialog` / `Role::List` / `Role::ListItem` accessibility.
+  - Added `CommandItem::from_action(&ActionBinding)` and `CommandItem::from_registry(&ActionRegistry)` so apps can populate a command palette directly from their live remappable `ActionRegistry` with zero shortcut drift.
+- **Programmatic action dispatch (`dispatch_action`, `AppContext::dispatch_action`, `src/app.rs`, `src/window_scope.rs`):** invokes registered `AppBuilder::action(...)` handlers by `ActionId` from menus, toolbars, or a `CommandPalette`, even when the action has no active keyboard shortcut bound; drained automatically in both the desktop/web runner and `TestHarness` headless runner.
+- **`TextInput::clearable(bool)` (`src/widgets/text_input.rs`):** opt-in inline clear button that appears automatically whenever the field is non-empty and enabled, clears the buffer and re-focuses the field on click, works across all feature sets (without requiring `overlays`), and coexists cleanly with leading and trailing icons.
+- **`ProgressBar::indeterminate(bool)` (`src/widgets/progress.rs`):** GPU-driven continuous horizontal sweep animation (`ContinuousAnimation::Shake`) for unknown-duration tasks, omitting numeric percentage value from `Role::ProgressBar` accessibility semantics while indeterminate.
+- **`TreeView::decorate_row(...)` (`src/widgets/tree_view.rs`):** row wrapper hook (`Fn(&T, usize, bool, View) -> View + 'static`) applied uniformly across both standard and virtualized tree paths so consumers can attach drag sources, drop zones, badges, or custom gesture handlers to full tree rows without fighting disclosure chevrons or virtualization.
+- **Crate-root & `prelude` re-export of `FileDialog`, `FileDialogConfig`, and `FileFilter` (`src/lib.rs`):** re-exported from `lumina` under `#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]` so callers using `lumina_ui::prelude::*` do not need a separate `lumina::FileDialog` import.
+
 ### Fixed
 - **Migrated desktop file and error dialogs in `image_viewer` and `glass_workshop` example scenes/examples to non-blocking `FileDialog::present_*` APIs (`src/example_scenes/{image_viewer/chrome,glass_workshop/canvas}.rs`, `examples/{image_viewer,glass_workshop}.rs`):** avoids blocking the UI event loop across desktop platforms and prevents macOS `winit#3992` `runModal()` event-handler re-entrancy aborts.
 

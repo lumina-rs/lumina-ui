@@ -232,6 +232,7 @@ pub struct TreeView<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static
     label_fn: Option<Box<dyn Fn(&T) -> String>>,
     icon_fn: Option<Box<dyn Fn(&T, bool) -> Option<IconSource>>>,
     trailing_actions_fn: Option<Box<dyn Fn(&T, usize, bool) -> Vec<View>>>,
+    decorate_row_fn: Option<Box<dyn Fn(&T, usize, bool, View) -> View>>,
     expanded: HashSet<u64>,
     expanded_signal: Option<Signal<HashSet<u64>>>,
     selected: Option<u64>,
@@ -269,6 +270,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             label_fn: None,
             icon_fn: None,
             trailing_actions_fn: None,
+            decorate_row_fn: None,
             expanded,
             expanded_signal: None,
             selected: None,
@@ -429,6 +431,20 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         actions_fn: impl Fn(&T, usize, bool) -> Vec<View> + 'static,
     ) -> Self {
         self.trailing_actions_fn = Some(Box::new(actions_fn));
+        self
+    }
+
+    /// Wraps or decorates each built row [`View`] before it is mounted.
+    ///
+    /// Receives `(data, depth, is_selected, row_view)` and returns the final
+    /// row view — useful for attaching drag-and-drop handles (`draggable` /
+    /// `drop_zone`), custom tooltips, or row-level badges across both
+    /// virtualized and non-virtualized trees.
+    pub fn decorate_row(
+        mut self,
+        decorate_fn: impl Fn(&T, usize, bool, View) -> View + 'static,
+    ) -> Self {
+        self.decorate_row_fn = Some(Box::new(decorate_fn));
         self
     }
 
@@ -608,6 +624,8 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             self.icon_fn.map(|f| std::rc::Rc::from(f));
         let trailing_actions_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
             self.trailing_actions_fn.map(|f| std::rc::Rc::from(f));
+        let decorate_row_fn: Option<std::rc::Rc<dyn Fn(&T, usize, bool, View) -> View>> =
+            self.decorate_row_fn.map(std::rc::Rc::from);
 
         let horizontal_overflow = self.horizontal_overflow;
         let drawer_transition = Transition::spring(colors.motion_duration, 0.0);
@@ -625,6 +643,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             &label_fn,
             &icon_fn,
             &trailing_actions_fn,
+            &decorate_row_fn,
             &expanded_signal,
             &on_select,
             &on_context_menu,
@@ -740,6 +759,8 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             self.icon_fn.take().map(Rc::from);
         let trailing_actions_fn: Option<Rc<dyn Fn(&T, usize, bool) -> Vec<View>>> =
             self.trailing_actions_fn.take().map(Rc::from);
+        let decorate_row_fn: Option<Rc<dyn Fn(&T, usize, bool, View) -> View>> =
+            self.decorate_row_fn.take().map(Rc::from);
         let selected = self.selected;
         let highlighted = self.highlighted;
         let pool = self.pool.take();
@@ -755,6 +776,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             let label_fn = label_fn.clone();
             let icon_fn = icon_fn.clone();
             let trailing_actions_fn = trailing_actions_fn.clone();
+            let decorate_row_fn = decorate_row_fn.clone();
             let expanded_signal = expanded_signal.clone();
             let on_select = on_select.clone();
             let on_context_menu = on_context_menu.clone();
@@ -795,6 +817,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
                     &label_fn,
                     &icon_fn,
                     &trailing_actions_fn,
+                    &decorate_row_fn,
                     &expanded_signal,
                     &on_select,
                     &on_context_menu,
@@ -989,6 +1012,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         label_fn: &Option<std::rc::Rc<dyn Fn(&T) -> String>>,
         icon_fn: &Option<std::rc::Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
         trailing_actions_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
+        decorate_row_fn: &Option<std::rc::Rc<dyn Fn(&T, usize, bool, View) -> View>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<std::rc::Rc<dyn Fn(u64)>>,
         on_context_menu: &Option<std::rc::Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
@@ -1017,6 +1041,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
                 label_fn,
                 icon_fn,
                 trailing_actions_fn,
+                decorate_row_fn,
                 expanded_signal,
                 on_select,
                 on_context_menu,
@@ -1050,6 +1075,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
                         label_fn,
                         icon_fn,
                         trailing_actions_fn,
+                        decorate_row_fn,
                         expanded_signal,
                         on_select,
                         on_context_menu,
@@ -1113,6 +1139,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         label_fn: &Option<Rc<dyn Fn(&T) -> String>>,
         icon_fn: &Option<Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
         trailing_actions_fn: &Option<Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
+        decorate_row_fn: &Option<Rc<dyn Fn(&T, usize, bool, View) -> View>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<Rc<dyn Fn(u64)>>,
         on_context_menu: &Option<Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
@@ -1135,6 +1162,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             label_fn,
             icon_fn,
             trailing_actions_fn,
+            decorate_row_fn,
             expanded_signal,
             on_select,
             on_context_menu,
@@ -1160,6 +1188,7 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
         label_fn: &Option<Rc<dyn Fn(&T) -> String>>,
         icon_fn: &Option<Rc<dyn Fn(&T, bool) -> Option<IconSource>>>,
         trailing_actions_fn: &Option<Rc<dyn Fn(&T, usize, bool) -> Vec<View>>>,
+        decorate_row_fn: &Option<Rc<dyn Fn(&T, usize, bool, View) -> View>>,
         expanded_signal: &Option<Signal<HashSet<u64>>>,
         on_select: &Option<Rc<dyn Fn(u64)>>,
         on_context_menu: &Option<Rc<dyn Fn(u64, &PointerEvent) -> EventResult>>,
@@ -1417,7 +1446,11 @@ impl<T: Clone + 'static, F: Fn(&T, usize, bool) -> View + 'static> TreeView<T, F
             row = row.a11y_expanded(is_expanded);
         }
 
-        row
+        if let Some(decorate) = decorate_row_fn {
+            decorate(data, depth, is_selected, row)
+        } else {
+            row
+        }
     }
 }
 
@@ -2601,5 +2634,37 @@ mod tests {
         click_center(&mut tree, toggle_id);
         assert_eq!(selected.get(), None);
         assert!(!expanded.get_untracked().contains(&2));
+    }
+
+    #[test]
+    fn decorate_row_wraps_both_standard_and_virtualized_rows() {
+        let nodes = sample_tree();
+        let expanded = Signal::new([0u64, 2u64].into_iter().collect::<HashSet<_>>());
+        let std_view = tree_view(&nodes, render_label)
+            .expanded_signal(expanded.clone())
+            .decorate_row(|data, _depth, _sel, row| {
+                View::new()
+                    .child(View::new().key(format!("marker-{data}")))
+                    .child(row)
+            })
+            .build();
+        let std_tree = lumina::ViewTree::new(std_view).expect("standard tree");
+        assert!(std_tree.find_view_by_key("marker-Root").is_some());
+        assert!(std_tree.find_view_by_key("marker-Child B").is_some());
+
+        let scroll = Signal::new(ScrollState::new());
+        let virt_view = tree_view(&nodes, render_label)
+            .viewport_height(300.0)
+            .scroll(&scroll)
+            .expanded_signal(expanded)
+            .decorate_row(|data, _depth, _sel, row| {
+                View::new()
+                    .child(View::new().key(format!("vmarker-{data}")))
+                    .child(row)
+            })
+            .build();
+        let virt_tree = lumina::ViewTree::new(virt_view).expect("virtualized tree");
+        assert!(virt_tree.find_view_by_key("vmarker-Root").is_some());
+        assert!(virt_tree.find_view_by_key("vmarker-Child B").is_some());
     }
 }

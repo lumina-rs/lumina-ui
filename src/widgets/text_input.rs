@@ -821,8 +821,8 @@ pub struct TextInput {
     trailing_icon_focusable: bool,
     #[cfg(feature = "overlays")]
     inline_tokens: Option<InlineTokensLayout>,
-    #[cfg(feature = "overlays")]
     clear_button: Option<(IconSource, String, Rc<dyn Fn() + 'static>)>,
+    clearable: bool,
     #[cfg(feature = "overlays")]
     on_backspace_empty: Option<Rc<dyn Fn() + 'static>>,
     size: Option<ControlSize>,
@@ -862,8 +862,8 @@ impl TextInput {
             trailing_icon_focusable: true,
             #[cfg(feature = "overlays")]
             inline_tokens: None,
-            #[cfg(feature = "overlays")]
             clear_button: None,
+            clearable: false,
             #[cfg(feature = "overlays")]
             on_backspace_empty: None,
             size: None,
@@ -1215,6 +1215,17 @@ impl TextInput {
     /// context menu (requires the `overlays` feature).
     pub fn spellcheck(mut self, enabled: bool) -> Self {
         self.spellcheck = enabled;
+        self
+    }
+
+    /// Shows an inline clear button whenever the field is non-empty and enabled
+    /// (default: `false`).
+    ///
+    /// Clicking the button clears the [`TextFieldState`] to `""` and fires
+    /// [`on_change`](Self::on_change) if registered. Coexists cleanly with
+    /// [`leading_icon`](Self::leading_icon) and [`trailing_icon`](Self::trailing_icon).
+    pub fn clearable(mut self, enabled: bool) -> Self {
+        self.clearable = enabled;
         self
     }
 
@@ -1741,8 +1752,36 @@ impl TextInput {
         #[cfg(not(feature = "overlays"))]
         row_children.push(text_content);
 
-        #[cfg(feature = "overlays")]
-        if let Some((source, clear_label, clear_handler)) = self.clear_button.take() {
+        let clear_button = self.clear_button.take().or_else(|| {
+            if !self.clearable || disabled || text.is_empty() {
+                return None;
+            }
+            let clear_state = state.clone();
+            let clear_on_change = on_change.clone();
+            let clear_label = {
+                #[cfg(feature = "i18n")]
+                {
+                    crate::i18n::try_t("lumina-text-input-clear")
+                        .unwrap_or_else(|| "Clear".to_string())
+                }
+                #[cfg(not(feature = "i18n"))]
+                {
+                    "Clear".to_string()
+                }
+            };
+            let source = crate::icons::WidgetIcons::pick_or(|i| i.close, '×');
+            Some((
+                source,
+                clear_label,
+                Rc::new(move || {
+                    clear_state.set("");
+                    if let Some(ref cb) = clear_on_change {
+                        cb("");
+                    }
+                }) as Rc<dyn Fn() + 'static>,
+            ))
+        });
+        if let Some((source, clear_label, clear_handler)) = clear_button {
             let btn_size = (font.size + 4.0).round().max(18.0);
             let clear_icon = icon(source)
                 .size((font.size * 0.78).round().max(10.0))
@@ -3448,5 +3487,36 @@ mod tests {
             has_tabular_text(&picker_view, "100%"),
             "ColorPicker opacity readout must enable tabular figures"
         );
+    }
+
+    #[test]
+    fn clearable_text_input_shows_clear_button_when_non_empty_and_clears_on_click() {
+        use crate::widgets::pointer_test_support::{click_center, laid_out};
+
+        let state = TextFieldState::new("");
+        let empty_view = text_input(&state).key("clr-empty").clearable(true).build();
+        let empty_tree = lumina::ViewTree::new(empty_view).expect("empty tree");
+        assert!(
+            empty_tree
+                .find_view_by_key("clr-empty-clear-icon")
+                .is_none(),
+            "empty clearable input should not render a clear button"
+        );
+
+        let state = TextFieldState::new("hello");
+        let changed = Rc::new(RefCell::new(Vec::<String>::new()));
+        let changed_cb = Rc::clone(&changed);
+        let filled_view = text_input(&state)
+            .key("clr-filled")
+            .clearable(true)
+            .on_change(move |s| changed_cb.borrow_mut().push(s.to_string()))
+            .build();
+        let mut tree = laid_out(filled_view, 240.0, 40.0);
+        let (btn_id, _) = tree
+            .view_by_key("clr-filled-clear-icon")
+            .expect("non-empty clearable input must render a clear button");
+        click_center(&mut tree, btn_id);
+        assert_eq!(state.get(), "");
+        assert_eq!(changed.borrow().as_slice(), &[""]);
     }
 }

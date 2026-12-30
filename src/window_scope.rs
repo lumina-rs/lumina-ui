@@ -40,6 +40,8 @@ pub(crate) struct WindowAmbient {
     pub(crate) build_phases: RefCell<Vec<(&'static str, std::time::Duration)>>,
 
     pub(crate) pending_commands: RefCell<Vec<lumina::StandardCommand>>,
+    #[cfg(feature = "app-runner")]
+    pub(crate) pending_actions: RefCell<Vec<crate::ActionId>>,
     pub(crate) post_build_callbacks: RefCell<Vec<crate::AnimSyncFn>>,
 
     pub(crate) components: RefCell<crate::component::ComponentRegistry>,
@@ -88,6 +90,8 @@ impl WindowAmbient {
             build_phases: RefCell::new(Vec::new()),
 
             pending_commands: RefCell::new(Vec::new()),
+            #[cfg(feature = "app-runner")]
+            pending_actions: RefCell::new(Vec::new()),
             post_build_callbacks: RefCell::new(Vec::new()),
 
             components: RefCell::new(crate::component::ComponentRegistry::default()),
@@ -139,6 +143,8 @@ impl WindowAmbient {
         #[cfg(feature = "profiler")]
         self.build_phases.borrow_mut().clear();
         self.pending_commands.borrow_mut().clear();
+        #[cfg(feature = "app-runner")]
+        self.pending_actions.borrow_mut().clear();
         self.post_build_callbacks.borrow_mut().clear();
         self.widget_keys.borrow_mut().clear();
         self.uncontrolled_caches.borrow_mut().clear();

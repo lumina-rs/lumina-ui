@@ -93,6 +93,7 @@ impl ProgressThemeColors {
 /// and call `.build()` to produce the `View`.
 pub struct ProgressBar {
     value: f32,
+    indeterminate: bool,
     label: Option<String>,
     colors: Option<ProgressThemeColors>,
     key: Option<String>,
@@ -102,10 +103,23 @@ impl ProgressBar {
     fn new(value: f32) -> Self {
         Self {
             value,
+            indeterminate: false,
             label: None,
             colors: None,
             key: None,
         }
+    }
+
+    /// Switches the bar between determinate progress (`false`, default) and a
+    /// continuous indeterminate sweep (`true`).
+    ///
+    /// Indeterminate bars animate on the GPU via [`ContinuousAnimation::Shake`]
+    /// (honoring `prefers-reduced-motion` by resting centered) and omit the
+    /// numeric accessibility value so screen readers announce an indeterminate
+    /// progress indicator.
+    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
+        self.indeterminate = indeterminate;
+        self
     }
 
     /// Sets the theme for this progress bar.
@@ -142,22 +156,47 @@ impl ProgressBar {
         let bar_radius = tc.bar_radius * density;
 
         // Fill bar
-        // A new value moves the fill to its width rather than jumping there.
-        let mut fill = View::new()
-            .style(fill_style(tc, value * 100.0, bar_radius))
-            .animate_size();
-        if let Some(overlay) = &tc.fill_overlay {
-            let pattern = View::new()
-                .style(
-                    Style::new()
-                        .width_percent(100.0)
-                        .height_percent(100.0)
-                        .inline_gradient(overlay.clone())
-                        .pointer_events(false),
-                )
-                .a11y_hidden(true);
-            fill = fill.child(pattern);
-        }
+        let mut fill = if self.indeterminate {
+            let mut bar = View::new().style(fill_style(tc, 38.0, bar_radius)).animate(
+                ContinuousAnimation::Shake {
+                    frequency: 0.65,
+                    amplitude: 56.0,
+                    angle: 0.0,
+                    phase: 0.0,
+                },
+            );
+            if let Some(overlay) = &tc.fill_overlay {
+                let pattern = View::new()
+                    .style(
+                        Style::new()
+                            .width_percent(100.0)
+                            .height_percent(100.0)
+                            .inline_gradient(overlay.clone())
+                            .pointer_events(false),
+                    )
+                    .a11y_hidden(true);
+                bar = bar.child(pattern);
+            }
+            bar
+        } else {
+            // A new value moves the fill to its width rather than jumping there.
+            let mut bar = View::new()
+                .style(fill_style(tc, value * 100.0, bar_radius))
+                .animate_size();
+            if let Some(overlay) = &tc.fill_overlay {
+                let pattern = View::new()
+                    .style(
+                        Style::new()
+                            .width_percent(100.0)
+                            .height_percent(100.0)
+                            .inline_gradient(overlay.clone())
+                            .pointer_events(false),
+                    )
+                    .a11y_hidden(true);
+                bar = bar.child(pattern);
+            }
+            bar
+        };
         if let Some(key) = self.key {
             fill = fill.key(key);
         }
@@ -170,6 +209,9 @@ impl ProgressBar {
             .height(bar_height)
             .corner_radius(Radius::Px(bar_radius))
             .overflow(Overflow::Hidden);
+        if self.indeterminate {
+            track_style = track_style.justify(lumina::JustifyContent::Center);
+        }
         track_style = match &tc.track_gloss {
             Some(gloss) => gloss.apply(track_style),
             None => track_style.background(tc.track_color),
@@ -182,14 +224,19 @@ impl ProgressBar {
         let track = View::new().style(track_style).child(fill);
 
         // A progress bar with no value of its own is announced as
-        // indeterminate, so the fraction travels as the number it is; a
-        // caller's label names the bar, and nothing synthesizes one from the
-        // percentage the platform already reads.
-        let mut track = track
-            .role(Role::ProgressBar)
-            .a11y_number(value as f64, 0.0..=1.0);
-        if let Some(label) = self.label {
-            track = track.label(label);
+        // indeterminate, so the fraction travels as the number it is when
+        // determinate and is omitted when indeterminate; a caller's label
+        // names the bar, and nothing synthesizes one from the percentage the
+        // platform already reads.
+        let mut track = track.role(Role::ProgressBar);
+        if self.indeterminate {
+            let label_text = self.label.unwrap_or_else(|| "Loading".to_string());
+            track = track.label(label_text);
+        } else {
+            track = track.a11y_number(value as f64, 0.0..=1.0);
+            if let Some(label) = self.label {
+                track = track.label(label);
+            }
         }
         track
     }
@@ -653,6 +700,28 @@ mod tests {
         View::new()
             .style(Style::new().width(200.0).height(40.0))
             .child(progress_bar(value).key("upload").build())
+    }
+
+    #[test]
+    fn indeterminate_progress_bar_omits_numeric_a11y_value_and_animates() {
+        let view = progress_bar(0.4)
+            .indeterminate(true)
+            .label("Syncing")
+            .key("indet-fill")
+            .build();
+
+        let tree = lumina::ViewTree::new(view).expect("tree");
+        let root_a11y = tree.root().a11y();
+        assert_eq!(root_a11y.role, Role::ProgressBar);
+        assert_eq!(root_a11y.label.as_deref(), Some("Syncing"));
+        assert!(
+            root_a11y.numeric_value.is_none(),
+            "indeterminate progress bar must omit numeric a11y value"
+        );
+        assert!(
+            tree.has_continuous_animations(),
+            "indeterminate fill should carry continuous horizontal sweep"
+        );
     }
 
     #[test]

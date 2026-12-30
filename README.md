@@ -204,7 +204,7 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 
 | Widget | Description |
 |--------|-------------|
-| `text_input` | Single-line editing with IME, selection, clipboard, undo/redo, password masking |
+| `text_input` | Single-line editing with IME, selection, clipboard, undo/redo, password masking, leading/trailing icons, and `.clearable(true)` inline clear button |
 | `text_area` | Multi-line editing with the same IME and clipboard support |
 | `code_editor` | Virtualized rope-backed editor (`DocumentBuffer`) with `f64` scrolling, pinned gutter, soft-wrap, multi-cursor, diagnostics, and pluggable syntax highlighting |
 | `label` | Text with theme typography; `.scalable()` takes the SDF path and `.selectable(true)` enables read-only drag/keyboard selection & clipboard copy |
@@ -236,11 +236,12 @@ Every widget is a function returning `lumina::View`, takes its state as `Signal<
 | `virtual_list` | Only the visible window of rows is built |
 | `list_view` | Virtual list plus selection model and keyboard navigation |
 | `table` | Virtualized, sortable multi-column grid |
-| `tree_view` | Collapsible hierarchy |
+| `command_palette` | Modal `Cmd+K` fuzzy command launcher with matched-character highlighting, grouped sections, shortcut badges, recent items, `ActionRegistry` integration, and programmatic `dispatch_action` |
+| `tree_view` | Collapsible hierarchy with optional virtualization and `.decorate_row(...)` full-row drag/drop & wrapper hooks |
 | `badge` / `chip` | Inline count and status labels, interactive tags |
 | `icon` | Vector glyphs from embedded sets, SVG, or textures |
 | `image` | Textures with fit modes and alt text |
-| `progress_bar` / `spinner` | Determinate and indeterminate loading |
+| `progress_bar` / `spinner` | Determinate (`0.0..=1.0`) and `.indeterminate(true)` continuous sweep progress bars plus loading spinners |
 
 **Feedback**
 

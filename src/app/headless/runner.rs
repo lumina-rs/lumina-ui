@@ -20,8 +20,8 @@ use super::{SnapConfig, SnapError};
 use crate::app::{
     AppBuilder, AppClock, AppContext, AppRunError, BackgroundSource, MainThreadSender,
     SetupContext, ShortcutEntry, WindowId, WindowManager, build_shortcut_registry,
-    dispatch_app_key_core, drain_commands, install_pending_view, register_root_scroller,
-    resolve_clear_color, run_post_layout, run_post_tick, step_fixed_tick,
+    dispatch_app_key_core, dispatch_registered_actions, drain_commands, install_pending_view,
+    register_root_scroller, resolve_clear_color, run_post_layout, run_post_tick, step_fixed_tick,
 };
 use crate::theme::ThemeContext;
 
@@ -565,6 +565,7 @@ impl HeadlessSession {
                     Some(self.ctx.interaction_state_mut()),
                     self.command_fn.as_mut(),
                 );
+                dispatch_registered_actions(&mut self.shortcuts);
                 self.step_one_frame("key_down")?;
                 let up_consumed = {
                     let Some(tree) = self.view_tree.as_mut() else {
@@ -596,6 +597,7 @@ impl HeadlessSession {
                     Some(self.ctx.interaction_state_mut()),
                     self.command_fn.as_mut(),
                 );
+                dispatch_registered_actions(&mut self.shortcuts);
                 self.step_one_frame("key_up")?;
             }
             ScriptAction::Type { text } => {

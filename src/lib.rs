@@ -89,6 +89,10 @@ pub use lumina::{
     StoreField, StorePath, UnderlineStyle, VariationTag, clone, send_notification, trigger_haptic,
 };
 
+// Native desktop file dialogs (opt-in `file-dialogs` feature)
+#[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+pub use lumina::{FileDialog, FileDialogConfig, FileFilter};
+
 // Pure-Rust vector PDF export (opt-in `pdf` feature)
 #[cfg(all(feature = "pdf", not(target_arch = "wasm32")))]
 pub use lumina::write_view_tree_to_pdf;
@@ -259,6 +263,10 @@ pub use widgets::{
     Combobox, ComboboxFilter, ComboboxOption, ComboboxState, MultiCombobox, MultiComboboxChipMode,
     MultiComboboxEntry, MultiComboboxState, combobox, combobox_items, combobox_option,
     combobox_static, multi_combobox, multi_combobox_items, multi_combobox_static,
+};
+#[cfg(feature = "overlays")]
+pub use widgets::{
+    CommandItem, CommandPalette, CommandPaletteState, FuzzyMatch, command_palette, fuzzy_match,
 };
 #[cfg(feature = "overlays")]
 pub use widgets::{
@@ -1106,6 +1114,25 @@ pub(crate) fn drain_pending_commands() -> Vec<lumina::StandardCommand> {
     window_scope::with_ambient(|ambient| ambient.pending_commands.borrow_mut().drain(..).collect())
 }
 
+/// Enqueues a registered [`ActionId`] to run its [`AppBuilder::action`] handler
+/// on the UI thread.
+///
+/// Works from command palettes, toolbars, menu items, and event handlers even
+/// when the action currently has no keyboard shortcut bound.
+#[cfg(feature = "app-runner")]
+pub fn dispatch_action(id: ActionId) {
+    window_scope::with_ambient(|ambient| {
+        ambient.pending_actions.borrow_mut().push(id);
+    });
+    component::request_redraw();
+}
+
+/// Drains all action IDs queued via [`dispatch_action`] in FIFO order.
+#[cfg(feature = "app-runner")]
+pub(crate) fn drain_pending_actions() -> Vec<ActionId> {
+    window_scope::with_ambient(|ambient| ambient.pending_actions.borrow_mut().drain(..).collect())
+}
+
 // ---------------------------------------------------------------------------
 // Post-build animation sync callbacks
 // ---------------------------------------------------------------------------
@@ -1423,19 +1450,20 @@ pub mod prelude {
     // Overlay system
     #[cfg(feature = "overlays")]
     pub use crate::{
-        Backdrop, Combobox, ComboboxFilter, ComboboxOption, ComboboxState, ContextMenu,
-        ContextMenuRegistration, DatePicker, DatePickerState, Detent, DrawerEdge, Dropdown,
-        DropdownRegistration, Floating, FloatingRegistration, Menu, MenuBar, MenuBarDirection,
-        MenuBarItem, MenuButton, MenuEntry, MenuItem, Modal, ModalBackdrop, MultiCombobox,
-        MultiComboboxChipMode, MultiComboboxEntry, MultiComboboxState, OverlayLayer,
-        OverlayRegistration, OverlayResolver, PresentExt, Presentation, PresentationRegistration,
-        Presented, Select, SelectOption, SelectState, SidebarLayout, StandardResolver, Toolbar,
-        ToolbarItem, Tooltip, TooltipContent, TooltipRegistration, UserDismissReason, combobox,
-        combobox_items, combobox_option, combobox_static, date_picker, edit_menu,
-        edit_menu_entries, menu, menu_bar, menu_bar_item, menu_button, menu_item, menu_section,
-        menu_separator, multi_combobox, multi_combobox_items, multi_combobox_static, select,
-        select_items, select_items_with_state, select_option, select_with_state, sidebar_layout,
-        toolbar,
+        Backdrop, Combobox, ComboboxFilter, ComboboxOption, ComboboxState, CommandItem,
+        CommandPalette, CommandPaletteState, ContextMenu, ContextMenuRegistration, DatePicker,
+        DatePickerState, Detent, DrawerEdge, Dropdown, DropdownRegistration, Floating,
+        FloatingRegistration, FuzzyMatch, Menu, MenuBar, MenuBarDirection, MenuBarItem, MenuButton,
+        MenuEntry, MenuItem, Modal, ModalBackdrop, MultiCombobox, MultiComboboxChipMode,
+        MultiComboboxEntry, MultiComboboxState, OverlayLayer, OverlayRegistration, OverlayResolver,
+        PresentExt, Presentation, PresentationRegistration, Presented, Select, SelectOption,
+        SelectState, SidebarLayout, StandardResolver, Toolbar, ToolbarItem, Tooltip,
+        TooltipContent, TooltipRegistration, UserDismissReason, combobox, combobox_items,
+        combobox_option, combobox_static, command_palette, date_picker, edit_menu,
+        edit_menu_entries, fuzzy_match, menu, menu_bar, menu_bar_item, menu_button, menu_item,
+        menu_section, menu_separator, multi_combobox, multi_combobox_items, multi_combobox_static,
+        select, select_items, select_items_with_state, select_option, select_with_state,
+        sidebar_layout, toolbar,
     };
 
     // Toast host (system around the toast card)
@@ -1458,9 +1486,15 @@ pub mod prelude {
         toggle_color_scheme,
     };
 
-    // Standard responder-chain commands
+    // Standard responder-chain commands & action dispatch
+    #[cfg(feature = "app-runner")]
+    pub use crate::dispatch_action;
     pub use crate::dispatch_command;
     pub use lumina::StandardCommand;
+
+    // Native desktop file dialogs (opt-in `file-dialogs` feature)
+    #[cfg(all(feature = "file-dialogs", not(target_arch = "wasm32")))]
+    pub use crate::{FileDialog, FileDialogConfig, FileFilter};
 
     #[cfg(all(feature = "app-runner", feature = "overlays"))]
     pub use crate::MenuBarStyle;
