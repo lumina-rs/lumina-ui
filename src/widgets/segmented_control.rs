@@ -227,6 +227,11 @@ impl SegmentedControl {
     }
 
     /// Stretches the track to 100% width with equal-width segments.
+    ///
+    /// When `false` (the default), the track uses `width: fit-content` so it
+    /// shrink-wraps its segments inside a `vstack` while still respecting
+    /// cross-axis alignment (such as vertical centering inside a `toolbar` or
+    /// `hstack`, or horizontal centering inside a centered `vstack`).
     pub fn full_width(mut self, full: bool) -> Self {
         self.full_width = full;
         self
@@ -583,7 +588,7 @@ impl SegmentedControl {
         if self.full_width {
             track_style = track_style.width_percent(100.0);
         } else {
-            track_style = track_style.align_self(AlignItems::Start);
+            track_style = track_style.width_fit_content();
         }
 
         let identity = ViewTransition::identity();
@@ -1170,6 +1175,106 @@ mod tests {
                 .expect("bounds");
             assert_eq!(b.width, expected_icon, "{key} width should not shrink");
             assert_eq!(b.height, expected_icon, "{key} height should not shrink");
+        }
+    }
+
+    #[test]
+    fn non_full_width_shrink_wraps_in_vstack_and_centers_in_rows_and_toolbars() {
+        use crate::layout::{hstack, vstack};
+        use crate::widgets::{ToolbarItem, toolbar};
+
+        let theme = ObsidianTheme::new();
+        let make_seg = |key: &str| {
+            segmented_control_static(&["A", "B"], Some(0))
+                .key(key)
+                .size(ControlSize::Small)
+                .theme(&theme)
+                .build()
+        };
+
+        // 1. Default `vstack` (AlignItems::Stretch): track shrink-wraps to segments.
+        {
+            let root = vstack([make_seg("seg-vstack")])
+                .build()
+                .with_style(|s| s.width(400.0).height(100.0));
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout(400.0, 100.0).expect("layout");
+            let b = tree
+                .get_bounds(tree.find_view_by_key("seg-vstack").expect("seg"))
+                .expect("bounds");
+            assert!(
+                b.width < 200.0,
+                "non-full_width track should shrink-wrap in vstack, got width={}",
+                b.width
+            );
+            assert_eq!(b.x, 0.0);
+        }
+
+        // 2. Centered `vstack`: track is horizontally centered rather than pinned left.
+        {
+            let root = vstack([make_seg("seg-vcenter")])
+                .align(AlignItems::Center)
+                .build()
+                .with_style(|s| s.width(400.0).height(100.0));
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout(400.0, 100.0).expect("layout");
+            let b = tree
+                .get_bounds(tree.find_view_by_key("seg-vcenter").expect("seg"))
+                .expect("bounds");
+            let center_x = b.x + b.width * 0.5;
+            assert!(
+                (center_x - 200.0).abs() <= 1.0,
+                "track should center horizontally in centered vstack, got center_x={center_x} (bounds={b:?})"
+            );
+        }
+
+        // 3. `hstack` taller than the control: track is vertically centered with siblings.
+        {
+            let tall_btn = button("Tall")
+                .key("tall-sibling")
+                .theme(&theme)
+                .build()
+                .with_style(|s| s.height(40.0));
+            let root = hstack([make_seg("seg-hstack"), tall_btn])
+                .build()
+                .with_style(|s| s.width(400.0).height(60.0));
+            let mut tree = ViewTree::new(root).expect("tree");
+            tree.compute_layout(400.0, 60.0).expect("layout");
+            let sb = tree
+                .get_bounds(tree.find_view_by_key("seg-hstack").expect("seg"))
+                .expect("seg bounds");
+            let bb = tree
+                .get_bounds(tree.find_view_by_key("tall-sibling").expect("btn"))
+                .expect("btn bounds");
+            let seg_cy = sb.y + sb.height * 0.5;
+            let btn_cy = bb.y + bb.height * 0.5;
+            assert!(
+                (seg_cy - btn_cy).abs() <= 0.5,
+                "track should vertically center in hstack: seg_cy={seg_cy}, btn_cy={btn_cy}"
+            );
+        }
+
+        // 4. `toolbar`: custom segmented control vertically centers inside the bar.
+        {
+            let bar = toolbar(vec![
+                ToolbarItem::custom(make_seg("seg-toolbar")),
+                ToolbarItem::text("Action", || {}),
+            ])
+            .theme(&theme)
+            .build()
+            .with_style(|s| s.width(400.0));
+            let mut tree = ViewTree::new(bar).expect("tree");
+            tree.compute_layout(400.0, 60.0).expect("layout");
+            let bar_b = tree.get_bounds(tree.root().id()).expect("bar bounds");
+            let seg_b = tree
+                .get_bounds(tree.find_view_by_key("seg-toolbar").expect("seg"))
+                .expect("seg bounds");
+            let bar_cy = bar_b.y + bar_b.height * 0.5;
+            let seg_cy = seg_b.y + seg_b.height * 0.5;
+            assert!(
+                (seg_cy - bar_cy).abs() <= 0.5,
+                "track should vertically center in toolbar: seg_cy={seg_cy}, bar_cy={bar_cy} (bar={bar_b:?}, seg={seg_b:?})"
+            );
         }
     }
 }

@@ -131,6 +131,29 @@ pub enum ToolbarItem {
         /// What gives way first. See [`ToolbarItem::priority`].
         priority: ToolbarPriority,
     },
+    /// A mutually exclusive mode or view switcher embedded directly in the bar.
+    ///
+    /// Renders as a compact [`segmented_control`](crate::segmented_control)
+    /// vertically centered in the bar, and folds into a checked submenu inside
+    /// the `⋯` overflow menu when the bar runs out of room.
+    Segmented {
+        /// Accessible group label, and submenu title when folded into `⋯`.
+        label: String,
+        /// Segment labels, in order.
+        options: Vec<String>,
+        /// Optional per-segment icons, parallel to `options`.
+        icons: Vec<Option<IconSource>>,
+        /// Hide visual text labels on segments that have an icon.
+        icon_only: bool,
+        /// Active segment index.
+        selected: Signal<usize>,
+        /// Called with the chosen segment index, beside updating `selected`.
+        on_change: Option<Rc<dyn Fn(usize)>>,
+        /// Whether all segments are disabled.
+        disabled: bool,
+        /// What gives way first. See [`ToolbarItem::priority`].
+        priority: ToolbarPriority,
+    },
     /// A custom view placed in the toolbar.
     Custom(View),
     /// A thin vertical separator line.
@@ -199,6 +222,83 @@ impl ToolbarItem {
             on_change: None,
             priority: ToolbarPriority::Normal,
         }
+    }
+
+    /// Creates a toolbar segmented control that folds into a checked submenu
+    /// when the bar runs out of room.
+    ///
+    /// Chain [`icons`](Self::icons), [`icon_only`](Self::icon_only),
+    /// [`on_change`](Self::on_change), [`disabled`](Self::disabled), or
+    /// [`priority`](Self::priority) to configure it.
+    ///
+    /// ```ignore
+    /// ToolbarItem::segmented("View", ["List", "Grid", "Split"], &view_mode)
+    /// ```
+    pub fn segmented<S: Into<String>>(
+        label: impl Into<String>,
+        options: impl IntoIterator<Item = S>,
+        selected: &Signal<usize>,
+    ) -> Self {
+        Self::Segmented {
+            label: label.into(),
+            options: options.into_iter().map(Into::into).collect(),
+            icons: Vec::new(),
+            icon_only: false,
+            selected: selected.clone(),
+            on_change: None,
+            disabled: false,
+            priority: ToolbarPriority::Normal,
+        }
+    }
+
+    /// Sets per-segment icons on a [`ToolbarItem::Segmented`] item.
+    ///
+    /// Does nothing on any other item.
+    pub fn icons<I, T>(mut self, icons: I) -> Self
+    where
+        I: IntoIterator<Item = T>,
+        T: Into<Option<IconSource>>,
+    {
+        if let Self::Segmented { icons: slots, .. } = &mut self {
+            *slots = icons.into_iter().map(Into::into).collect();
+        }
+        self
+    }
+
+    /// Hides visual text labels on icon-bearing segments of a
+    /// [`ToolbarItem::Segmented`] item, keeping the option strings as
+    /// accessibility labels, downward hover tooltips, and overflow menu items.
+    ///
+    /// Does nothing on any other item.
+    pub fn icon_only(mut self, icon_only: bool) -> Self {
+        if let Self::Segmented {
+            icon_only: flag, ..
+        } = &mut self
+        {
+            *flag = icon_only;
+        }
+        self
+    }
+
+    /// Sets whether an interactive toolbar item is disabled.
+    ///
+    /// Applies to [`Icon`](Self::Icon), [`Text`](Self::Text),
+    /// [`Menu`](Self::Menu), and [`Segmented`](Self::Segmented); does nothing
+    /// on non-interactive items.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        match &mut self {
+            Self::Icon { disabled: d, .. }
+            | Self::Text { disabled: d, .. }
+            | Self::Menu { disabled: d, .. }
+            | Self::Segmented { disabled: d, .. } => *d = disabled,
+            Self::Select { .. }
+            | Self::Label(_)
+            | Self::Title(_)
+            | Self::Custom(_)
+            | Self::Separator
+            | Self::Spacer => {}
+        }
+        self
     }
 
     /// Creates a disabled toolbar icon button.
@@ -272,6 +372,7 @@ impl ToolbarItem {
             }
             Self::Menu { .. }
             | Self::Select { .. }
+            | Self::Segmented { .. }
             | Self::Label(_)
             | Self::Title(_)
             | Self::Custom(_)
@@ -281,12 +382,16 @@ impl ToolbarItem {
         self
     }
 
-    /// Sets what to call when a picker's choice changes, beside the signal.
+    /// Sets what to call when a picker or segmented control's choice changes,
+    /// beside updating its signal.
     ///
     /// Does nothing on any other item.
     pub fn on_change(mut self, handler: impl Fn(usize) + 'static) -> Self {
-        if let Self::Select { on_change, .. } = &mut self {
-            *on_change = Some(Rc::new(handler));
+        match &mut self {
+            Self::Select { on_change, .. } | Self::Segmented { on_change, .. } => {
+                *on_change = Some(Rc::new(handler));
+            }
+            _ => {}
         }
         self
     }
@@ -301,7 +406,8 @@ impl ToolbarItem {
             Self::Icon { priority: p, .. }
             | Self::Text { priority: p, .. }
             | Self::Menu { priority: p, .. }
-            | Self::Select { priority: p, .. } => *p = priority,
+            | Self::Select { priority: p, .. }
+            | Self::Segmented { priority: p, .. } => *p = priority,
             Self::Label(_) | Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {}
         }
         self
@@ -315,7 +421,8 @@ impl ToolbarItem {
             Self::Icon { priority, .. }
             | Self::Text { priority, .. }
             | Self::Menu { priority, .. }
-            | Self::Select { priority, .. } => *priority,
+            | Self::Select { priority, .. }
+            | Self::Segmented { priority, .. } => *priority,
             Self::Label(_) => ToolbarPriority::Low,
             Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {
                 ToolbarPriority::High
@@ -331,6 +438,7 @@ impl ToolbarItem {
             | Self::Text { .. }
             | Self::Menu { .. }
             | Self::Select { .. }
+            | Self::Segmented { .. }
             | Self::Label(_) => true,
             Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => false,
         }
@@ -341,7 +449,11 @@ impl ToolbarItem {
     /// which reads as a command that is broken.
     fn has_menu_form(&self) -> bool {
         match self {
-            Self::Icon { .. } | Self::Text { .. } | Self::Menu { .. } | Self::Select { .. } => true,
+            Self::Icon { .. }
+            | Self::Text { .. }
+            | Self::Menu { .. }
+            | Self::Select { .. }
+            | Self::Segmented { .. } => true,
             Self::Label(_) | Self::Title(_) | Self::Custom(_) | Self::Separator | Self::Spacer => {
                 false
             }
@@ -364,6 +476,7 @@ impl ToolbarItem {
                 *tooltip = Some(text);
             }
             Self::Select { .. }
+            | Self::Segmented { .. }
             | Self::Label(_)
             | Self::Title(_)
             | Self::Custom(_)
@@ -649,6 +762,40 @@ fn menu_form(item: &ToolbarItem) -> Option<MenuEntry> {
                 .collect();
             Some(menu_item(axis.clone()).submenu(rows).into())
         }
+        ToolbarItem::Segmented {
+            label,
+            options,
+            selected,
+            on_change,
+            disabled,
+            ..
+        } => {
+            let current = selected.get();
+            let rows: Vec<MenuEntry> = options
+                .iter()
+                .enumerate()
+                .map(|(index, option)| {
+                    let selected = selected.clone();
+                    let notify = on_change.clone();
+                    menu_item(option.clone())
+                        .disabled(*disabled)
+                        .checked(current == index)
+                        .action(move || {
+                            selected.set(index);
+                            if let Some(handler) = &notify {
+                                handler(index);
+                            }
+                        })
+                        .into()
+                })
+                .collect();
+            Some(
+                menu_item(label.clone())
+                    .disabled(*disabled)
+                    .submenu(rows)
+                    .into(),
+            )
+        }
         ToolbarItem::Separator => Some(MenuEntry::Separator),
         ToolbarItem::Label(_)
         | ToolbarItem::Title(_)
@@ -837,6 +984,32 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                     }
                     picker.build()
                 })
+        }
+        ToolbarItem::Segmented {
+            label,
+            options,
+            icons,
+            icon_only,
+            selected,
+            on_change,
+            disabled,
+            ..
+        } => {
+            let opts: Vec<&str> = options.iter().map(String::as_str).collect();
+            let mut ctrl = crate::widgets::segmented_control(&opts, &selected)
+                .key(super::claim_scoped_key(&format!("tb-seg-{label}"), None))
+                .label(&label)
+                .size(crate::widgets::ControlSize::Small)
+                .disabled(disabled)
+                .icon_only(icon_only)
+                .tooltip_placement(Alignment::Bottom);
+            if !icons.is_empty() {
+                ctrl = ctrl.icons(icons);
+            }
+            if let Some(handler) = on_change {
+                ctrl = ctrl.on_change(move |index| handler(index));
+            }
+            ctrl.build()
         }
         ToolbarItem::Custom(view) => view,
         ToolbarItem::Separator => View::new().style(
@@ -1192,5 +1365,70 @@ mod tests {
             "Paste",
         )])
         .build();
+    }
+
+    #[test]
+    fn segmented_item_centers_vertically_and_folds_into_checked_submenu() {
+        use lumina::{Style, ViewTree};
+        use std::cell::Cell;
+
+        let mode = Signal::new(1usize);
+        let changed = Rc::new(Cell::new(None));
+        let changed_cb = changed.clone();
+
+        let item = ToolbarItem::segmented("View", ["List", "Grid", "Split"], &mode)
+            .icons([
+                IconSource::glyph('L'),
+                IconSource::glyph('G'),
+                IconSource::glyph('S'),
+            ])
+            .on_change(move |idx| changed_cb.set(Some(idx)));
+
+        assert!(item.folds());
+        assert!(item.has_menu_form());
+
+        // Overflow menu form is a submenu titled "View" with active index 1 checked.
+        let Some(MenuEntry::Item(menu_row)) = menu_form(&item) else {
+            panic!("expected submenu item for folded segmented control");
+        };
+        assert_eq!(menu_row.label, "View");
+        let sub = menu_row.submenu.expect("submenu entries");
+        assert_eq!(sub.len(), 3);
+        let checked: Vec<bool> = sub
+            .iter()
+            .map(|e| match e {
+                MenuEntry::Item(i) => i.checked == Some(true),
+                _ => false,
+            })
+            .collect();
+        assert_eq!(checked, vec![false, true, false]);
+
+        // Invoking folded submenu entry 2 updates the signal and calls on_change.
+        if let MenuEntry::Item(entry) = &sub[2] {
+            (entry.action.as_ref().expect("action"))();
+        }
+        assert_eq!(mode.get_untracked(), 2);
+        assert_eq!(changed.get(), Some(2));
+
+        // Rendered inside a toolbar, the segmented control is vertically centered.
+        let root = View::new()
+            .style(Style::new().width(500.0).height(60.0))
+            .child(
+                toolbar(vec![item, ToolbarItem::text("Export", || {})])
+                    .build()
+                    .key("tb-bar"),
+            );
+        let mut tree = ViewTree::new(root).expect("tree");
+        tree.compute_layout(500.0, 60.0).expect("layout");
+        let bar_id = tree.id_for_key("tb-bar").expect("bar keyed");
+        let seg_id = tree.id_for_key("tb-seg-View").expect("seg keyed");
+        let bar_b = tree.get_bounds(bar_id).expect("bar bounds");
+        let seg_b = tree.get_bounds(seg_id).expect("seg bounds");
+        let bar_cy = bar_b.y + bar_b.height * 0.5;
+        let seg_cy = seg_b.y + seg_b.height * 0.5;
+        assert!(
+            (seg_cy - bar_cy).abs() <= 0.5,
+            "segmented toolbar item should center vertically: seg_cy={seg_cy}, bar_cy={bar_cy}"
+        );
     }
 }

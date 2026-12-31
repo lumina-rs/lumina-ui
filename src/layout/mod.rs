@@ -26,8 +26,8 @@
 use std::rc::Rc;
 
 use lumina::{
-    AlignItems, Color, FlexDirection, FontWeight, GridTrack, JustifyContent, RepeatCount, Role,
-    Style, TextOverflow, TrackBound, View,
+    AlignItems, Color, FlexDirection, FlexWrap, FontWeight, GridTrack, JustifyContent, RepeatCount,
+    Role, Style, TextOverflow, TrackBound, View,
 };
 
 use crate::theme::{
@@ -155,6 +155,7 @@ pub struct HStack {
     padding: [Space; 4],
     align: AlignItems,
     justify: JustifyContent,
+    flex_wrap: FlexWrap,
 }
 
 impl HStack {
@@ -166,6 +167,7 @@ impl HStack {
             padding: [Space::None; 4],
             align: AlignItems::Center, // Default to vertical centering for hstack
             justify: JustifyContent::Start,
+            flex_wrap: FlexWrap::NoWrap,
         }
     }
 
@@ -212,12 +214,22 @@ impl HStack {
         self
     }
 
+    /// Sets line wrapping behavior for children (`flex-wrap`).
+    ///
+    /// Use [`FlexWrap::Wrap`] for standard multi-line chip/tag rows or
+    /// [`FlexWrap::Balance`] for balanced line lengths.
+    pub fn wrap(mut self, wrap: FlexWrap) -> Self {
+        self.flex_wrap = wrap;
+        self
+    }
+
     /// Builds the stack as a View.
     pub fn build(self) -> View {
         let [top, right, bottom, left] = self.padding;
         let style = crate::theme::apply_scoped_theme_defaults(
             Style::new()
                 .flex_direction(FlexDirection::Row)
+                .flex_wrap(self.flex_wrap)
                 .gap(self.gap.unwrap_or(Space::Md))
                 .padding_edges(top, right, bottom, left)
                 .align(self.align)
@@ -2491,6 +2503,50 @@ mod tests {
             scoped_view.get_style().inherited_font_features(),
             Some(&lumina::FontFeatures::new()),
             "with_theme to a theme with font_features=None must reset inherited features"
+        );
+    }
+
+    #[test]
+    fn hstack_wrap_wraps_and_balances_children() {
+        let make_row = |wrap: FlexWrap| {
+            let chips: Vec<View> = (0..4)
+                .map(|i| {
+                    View::new()
+                        .key(format!("chip-{i}"))
+                        .style(Style::new().size(60.0, 20.0).flex_shrink(0.0))
+                })
+                .collect();
+            let root = hstack(chips)
+                .gap(Space::None)
+                .wrap(wrap)
+                .build()
+                .with_style(|s| {
+                    s.width(200.0)
+                        .height(100.0)
+                        .align_content(lumina::AlignContent::Start)
+                });
+            let mut tree = lumina::ViewTree::new(root).expect("tree");
+            tree.compute_layout(200.0, 100.0).expect("layout");
+            (0..4)
+                .map(|i| {
+                    let b = tree
+                        .get_bounds(tree.find_view_by_key(&format!("chip-{i}")).expect("chip"))
+                        .expect("bounds");
+                    (b.x, b.y)
+                })
+                .collect::<Vec<_>>()
+        };
+
+        let wrapped = make_row(FlexWrap::Wrap);
+        assert_eq!(
+            wrapped,
+            vec![(0.0, 0.0), (60.0, 0.0), (120.0, 0.0), (0.0, 20.0)]
+        );
+
+        let balanced = make_row(FlexWrap::Balance);
+        assert_eq!(
+            balanced,
+            vec![(0.0, 0.0), (60.0, 0.0), (0.0, 20.0), (60.0, 20.0)]
         );
     }
 }

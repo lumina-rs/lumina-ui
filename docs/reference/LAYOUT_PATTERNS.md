@@ -253,6 +253,30 @@ let pane = View::new()
 
 ---
 
+## Shrink-wrapping in `vstack` without breaking row centering: `Style::width_fit_content`
+
+> **Pattern:** a compact control (like a non-`full_width` `SegmentedControl` or pill bar) that should shrink-wrap its contents inside a default `vstack` (`AlignItems::Stretch`) while still centering vertically inside `toolbar` or `hstack` and horizontally inside `vstack(...).align(AlignItems::Center)`.
+
+### The non-obvious requirement
+
+Do **not** use `.align_self(AlignItems::Start)` to stop a widget from stretching horizontally in a `vstack`. `align_self` always acts on the parent's **cross axis** — horizontal in a column, **vertical** in a row — so `.align_self(AlignItems::Start)` silently overrides `AlignItems::Center` in every `toolbar` and `hstack` and pins the widget to the top edge (and pins it left inside centered `vstack`s).
+
+### The signal you've hit it
+
+A compact control looks right inside a `vstack`, but sits flush against the top edge of a `toolbar` or taller `hstack` next to vertically centered buttons and selects.
+
+### The fix
+
+Use `Style::width_fit_content()` (`Dimension::FitContent`) instead of `align_self(AlignItems::Start)`:
+
+```rust
+Style::new().row().width_fit_content().height(height)
+```
+
+Because `Dimension::FitContent` is not `Auto`, Taffy skips cross-axis stretch under `AlignItems::Stretch` in columns while leaving `align_self` unset so every parent container's alignment (`Center`, `End`, `Stretch`) works naturally.
+
+---
+
 ## Adding to this document
 
 This doc is the home for layout patterns whose surface area is wider than a single widget but narrower than the full architecture. If you discover a layout interaction that's non-obvious from the type signatures and that you had to figure out by experiment, add a section here. Each section should cover:

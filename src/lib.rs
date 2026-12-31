@@ -80,9 +80,9 @@ pub use alignment::Alignment;
 // Re-export lumina's capture-cloning helper macro and Store types at crate root
 // so `lumina-ui`-only apps can write `#[derive(Store)] #[store(crate = lumina_ui)]`.
 pub use lumina::{
-    AndroidSharePayload, Direction, DragOperation, FontFeature, FontFeatures, FontVariation,
-    FontVariations, HapticKind, MacosTitlebarStyle, MacosUtilityWindow, MacosVibrancy,
-    MacosVibrancyMaterial, MacosVibrancyState, MacosWindowChrome, MacosWindowLevel,
+    AndroidSharePayload, Direction, DragOperation, FlexWrap, FontFeature, FontFeatures,
+    FontVariation, FontVariations, HapticKind, MacosTitlebarStyle, MacosUtilityWindow,
+    MacosVibrancy, MacosVibrancyMaterial, MacosVibrancyState, MacosWindowChrome, MacosWindowLevel,
     MobileDocumentPickerConfig, MobilePhotoResult, MobilePickerResult, Notification,
     NotificationError, OptionField, OutboundDragItem, OutboundDragPayload, PathSegment,
     ResolvedDirection, RichClipboardPayload, ShareItem, SpellChecker, SpellRange, Store,
@@ -1532,6 +1532,7 @@ pub mod prelude {
         Effect,
         EventResult,
         Filter, // Box-shadow stacks & layer filters (ButtonSurface)
+        FlexWrap,
         FontFeature,
         FontFeatures,
         FontVariation,
