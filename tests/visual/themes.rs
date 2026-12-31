@@ -963,6 +963,38 @@ fn aqua_widgets() {
         assert_has_gloss(style(tree, tab), inactive_gloss, label);
     }
 
+    // Joined Aqua segmented control: blue gel active segment, silver gel
+    // inactive segments, no recessed trough, capsule outer ends, 1px rims.
+    let seg_theme = theme.segmented_control();
+    let seg_active_gloss = seg_theme
+        .active_gloss
+        .as_ref()
+        .expect("active segmented gloss");
+    let seg_inactive_gloss = seg_theme
+        .inactive_gloss
+        .as_ref()
+        .expect("inactive segmented gloss");
+    let seg_root = keyed(tree, "aqua-seg");
+    assert_eq!(style(tree, seg_root).background, Color::TRANSPARENT);
+    assert!(!style(tree, seg_root).box_shadows().is_empty());
+    let seg_day = keyed(tree, "aqua-seg-0");
+    let seg_week = keyed(tree, "aqua-seg-1");
+    let seg_month = keyed(tree, "aqua-seg-2");
+    assert_has_gloss(style(tree, seg_day), seg_active_gloss, "Day segment");
+    assert_has_gloss(style(tree, seg_week), seg_inactive_gloss, "Week segment");
+    assert_has_gloss(style(tree, seg_month), seg_inactive_gloss, "Month segment");
+    let seg_r = style(tree, seg_day).corner_radii_px()[0];
+    assert!(seg_r >= 15.0, "Aqua segmented outer cap radius {seg_r}");
+    assert_eq!(
+        style(tree, seg_day).corner_radii_px(),
+        [seg_r, 0.0, 0.0, seg_r]
+    );
+    assert_eq!(style(tree, seg_week).corner_radii_px(), [0.0; 4]);
+    assert_eq!(
+        style(tree, seg_month).corner_radii_px(),
+        [0.0, seg_r, seg_r, 0.0]
+    );
+
     // Recessed text field wears field_gloss and crisp (non-pill) corners.
     let field_style = style(tree, keyed(tree, "field"));
     assert_has_gloss(

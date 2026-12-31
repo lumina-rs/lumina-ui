@@ -37,11 +37,12 @@ use super::{
     ElevationStyle, EmberTheme, FocusRingTheme, FrostedTheme, GlassTheme, HighContrastTheme,
     IconButtonMetrics, InteractionFeedback, LabelTheme, ListTheme, MarkdownTheme, MenuBarTheme,
     MenuTheme, MotionProfile, ObsidianTheme, PanelTheme, PopoverTheme, ProgressTheme, RadioTheme,
-    RadiusScale, ScrollOverscroll, ScrollViewTheme, SelectTheme, SeparatorStyle, ShadowLevel,
-    ShadowPreset, ShortcutTheme, SliderTheme, SolsticeTheme, SpacingScale, SplitViewTheme,
-    StatusBarTheme, TableTheme, TabsTheme, TextFieldVariant, TextInputTheme, Theme, ThemeColors,
-    ThemeTiming, ToastTheme, ToggleTheme, ToolbarTheme, TooltipTheme, TypeScale, VistaTheme,
-    Win11Theme, system_font_family, system_monospace_font_family,
+    RadiusScale, ScrollOverscroll, ScrollViewTheme, SegmentedControlTheme, SelectTheme,
+    SeparatorStyle, ShadowLevel, ShadowPreset, ShortcutTheme, SliderTheme, SolsticeTheme,
+    SpacingScale, SplitViewTheme, StatusBarTheme, TableTheme, TabsTheme, TextFieldVariant,
+    TextInputTheme, Theme, ThemeColors, ThemeTiming, ToastTheme, ToggleTheme, ToolbarTheme,
+    TooltipTheme, TypeScale, VistaTheme, Win11Theme, system_font_family,
+    system_monospace_font_family,
 };
 
 // =============================================================================
@@ -902,6 +903,8 @@ pub struct ThemeConfig {
     pub toolbar: ToolbarTheme,
     /// Breadcrumb styling.
     pub breadcrumb: BreadcrumbTheme,
+    /// Segmented control styling.
+    pub segmented_control: SegmentedControlTheme,
     /// Status bar styling.
     pub status_bar: StatusBarTheme,
     /// Tooltip styling.
@@ -984,6 +987,7 @@ impl ThemeConfig {
             badge: theme.badge(),
             toolbar: theme.toolbar(),
             breadcrumb: theme.breadcrumb(),
+            segmented_control: theme.segmented_control(),
             status_bar: theme.status_bar(),
             tooltip: theme.tooltip_theme(),
             popover: theme.popover_theme(),
@@ -1489,6 +1493,21 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         if !is_explicit(explicit, "tabs.active_text") && base.tabs.active_gloss.is_none() {
             cfg.tabs.active_text = Some(accent);
         }
+        if !is_explicit(explicit, "segmented_control.active_gloss")
+            && let Some(ref mut gloss) = cfg.segmented_control.active_gloss
+        {
+            retint_gloss(gloss, accent);
+        }
+        if !is_explicit(explicit, "segmented_control.active_border")
+            && let Some(border) = base.segmented_control.active_border
+        {
+            cfg.segmented_control.active_border = Some(retint_hue(border, accent));
+        }
+        if !is_explicit(explicit, "segmented_control.active_background")
+            && let Some(bg) = base.segmented_control.active_background
+        {
+            cfg.segmented_control.active_background = Some(retint_hue(bg, accent));
+        }
         if !is_explicit(explicit, "toggle.on_color") {
             cfg.toggle.on_color = Some(accent);
         }
@@ -1747,6 +1766,12 @@ fn apply_seed_and_cascade(cfg: &mut ThemeConfig, base: &ThemeConfig, explicit: &
         }
         if !is_explicit(explicit, "tabs.inactive_text") {
             cfg.tabs.inactive_text = Some(sec);
+        }
+        if !is_explicit(explicit, "segmented_control.inactive_text")
+            && base.segmented_control.inactive_text.is_some()
+            && base.segmented_control.inactive_gloss.is_none()
+        {
+            cfg.segmented_control.inactive_text = Some(sec);
         }
         if !is_explicit(explicit, "dialog.body_color") {
             cfg.dialog.body_color = Some(sec);
@@ -2163,6 +2188,10 @@ impl Theme for CustomTheme {
 
     fn breadcrumb(&self) -> BreadcrumbTheme {
         self.config.breadcrumb.clone()
+    }
+
+    fn segmented_control(&self) -> SegmentedControlTheme {
+        self.config.segmented_control.clone()
     }
 
     fn status_bar(&self) -> StatusBarTheme {
@@ -2834,6 +2863,28 @@ ghost_text_color = "$primary"
             retinted_mid.linear_r() > base_mid.linear_r(),
             "Aqua checked gloss should retint toward the custom primary hue"
         );
+        let seg_base = aqua_base.segmented_control();
+        let seg_retinted = aqua.segmented_control();
+        assert_eq!(seg_retinted.style, crate::SegmentedControlStyle::Joined);
+        assert!(
+            color_close(
+                seg_retinted.active_text.unwrap(),
+                seg_base.active_text.unwrap()
+            ),
+            "Aqua glossy segmented control active text must keep dark ink"
+        );
+        let seg_base_mid = seg_base.active_gloss.as_ref().unwrap().fill[3].0;
+        let seg_retinted_mid = seg_retinted.active_gloss.as_ref().unwrap().fill[3].0;
+        assert!(
+            seg_retinted_mid.linear_r() > seg_base_mid.linear_r(),
+            "Aqua segmented control active gloss should retint toward custom primary hue"
+        );
+        let seg_base_rim = seg_base.active_border.unwrap();
+        let seg_retinted_rim = seg_retinted.active_border.unwrap();
+        assert!(
+            seg_retinted_rim.linear_r() > seg_base_rim.linear_r(),
+            "Aqua segmented control active border should retint toward custom primary hue"
+        );
     }
 
     #[test]
@@ -2904,5 +2955,41 @@ salt = 2
             assert_eq!(loaded.monospace_font_family(), "JetBrains Mono");
             assert_eq!(loaded.font_features(), theme.font_features());
         }
+    }
+
+    #[test]
+    fn segmented_control_theme_round_trips_toml() {
+        let toml = r##"
+base = "aqua"
+
+[segmented_control]
+style = "joined"
+padding_horizontal = 12.0
+border_width = 1.0
+divider = [1.0, "#707078"]
+active_border = "#114488"
+"##;
+        let custom = CustomTheme::from_toml(toml).expect("segmented_control TOML parses");
+        let seg = custom.segmented_control();
+        assert_eq!(seg.style, crate::SegmentedControlStyle::Joined);
+        assert_eq!(seg.padding_horizontal, Some(12.0));
+        assert_eq!(seg.border_width, Some(1.0));
+        assert!(seg.active_gloss.is_some());
+        assert!(seg.inactive_gloss.is_some());
+        let (div_w, div_col) = seg.divider.expect("divider parsed");
+        assert_eq!(div_w, 1.0);
+        assert!(color_close(div_col, Color::hex(0x707078)));
+        assert!(color_close(
+            seg.active_border.expect("active_border parsed"),
+            Color::hex(0x114488)
+        ));
+
+        let serialized = custom.config().to_toml().expect("round-trip serialize");
+        let reparsed = CustomTheme::from_toml(&serialized).expect("round-trip parse");
+        assert_eq!(
+            reparsed.segmented_control().style,
+            crate::SegmentedControlStyle::Joined
+        );
+        assert_eq!(reparsed.segmented_control().padding_horizontal, Some(12.0));
     }
 }

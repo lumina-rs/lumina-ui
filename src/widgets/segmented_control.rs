@@ -30,13 +30,14 @@ use std::rc::Rc;
 
 use lumina::{
     AlignItems, ChildAnimation, Color, CursorStyle, EventResult, FontWeight, JustifyContent, Key,
-    KeyEvent, Position, Radius, Role, Signal, Space, Style, StyleOverride, View, ViewTransition,
+    KeyEvent, Position, Radius, Role, Shadow, Signal, Space, Style, StyleOverride, View,
+    ViewTransition,
 };
 
 use crate::alignment::Alignment;
 use crate::theme::{
-    ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, InteractionFeedback,
-    StyledText, Theme, ThemeContext, current_control_size,
+    ControlShape, ControlSize, ControlSizeSet, FocusIndicatorStyle, Gloss, InteractionFeedback,
+    SegmentedControlStyle, StyledText, Theme, ThemeContext, current_control_size,
 };
 use crate::widgets::icon::{IconSource, icon};
 
@@ -46,8 +47,11 @@ use crate::widgets::icon::{IconSource, icon};
 
 #[derive(Debug, Clone)]
 struct SegmentedThemeColors {
+    style: SegmentedControlStyle,
     track_bg: Color,
     track_border: Color,
+    divider_width: f32,
+    divider_color: Color,
     active_bg: Color,
     active_border: Color,
     active_text: Color,
@@ -56,9 +60,16 @@ struct SegmentedThemeColors {
     hover_bg: Color,
     press_bg: Color,
 
+    track_gloss: Option<Gloss>,
+    inactive_gloss: Option<Gloss>,
+    active_gloss: Option<Gloss>,
+    track_shadows: Vec<Shadow>,
+
     height: f32,
     padding_h: f32,
     border_width: f32,
+    track_padding: f32,
+    segment_gap: f32,
     sizes: ControlSizeSet,
 
     control_shape: ControlShape,
@@ -73,30 +84,56 @@ struct SegmentedThemeColors {
 
 impl SegmentedThemeColors {
     fn from_theme(theme: &dyn Theme) -> Self {
+        let seg = theme.segmented_control();
+        seg.debug_validate();
         let colors = theme.colors();
         let button = theme.button();
         let focus = theme.focus_ring();
         let density = theme.density();
-        let track_bg = if colors.surface.alpha() < 1.0 {
+        let default_track_bg = if colors.surface.alpha() < 1.0 {
             theme.text_input().background.unwrap_or(colors.surface)
         } else {
             colors.background
         };
+        let track_border = seg.track_border.unwrap_or(colors.border);
+        let default_border_w = match seg.style {
+            SegmentedControlStyle::Track => button.border_width,
+            SegmentedControlStyle::Joined => 1.0,
+        };
+        let border_width = seg.border_width.unwrap_or(default_border_w);
+        let (divider_width, divider_color) = seg.divider.unwrap_or((border_width, track_border));
+        let track_padding = seg.track_padding.unwrap_or(2.0);
+        let segment_gap = seg.segment_gap.unwrap_or(track_padding);
+        let padding_h = seg
+            .padding_horizontal
+            .unwrap_or_else(|| (button.padding_horizontal * 0.75).round().max(8.0));
 
         Self {
-            track_bg,
-            track_border: colors.border,
-            active_bg: colors.selection,
-            active_border: colors.primary.with_alpha(0.55),
-            active_text: colors.text,
-            inactive_text: colors.text_secondary,
+            style: seg.style,
+            track_bg: seg.track_background.unwrap_or(default_track_bg),
+            track_border,
+            divider_width,
+            divider_color,
+            active_bg: seg.active_background.unwrap_or(colors.selection),
+            active_border: seg
+                .active_border
+                .unwrap_or_else(|| colors.primary.with_alpha(0.55)),
+            active_text: seg.active_text.unwrap_or(colors.text),
+            inactive_text: seg.inactive_text.unwrap_or(colors.text_secondary),
             disabled_text: colors.text_tertiary,
             hover_bg: colors.hover_overlay,
             press_bg: colors.press_overlay,
 
+            track_gloss: seg.track_gloss,
+            inactive_gloss: seg.inactive_gloss,
+            active_gloss: seg.active_gloss,
+            track_shadows: seg.track_shadows,
+
             height: button.height,
-            padding_h: button.padding_horizontal,
-            border_width: button.border_width,
+            padding_h,
+            border_width,
+            track_padding,
+            segment_gap,
             sizes: ControlSizeSet::from_theme(theme, button.text),
 
             control_shape: theme.control_shape(),
@@ -275,12 +312,21 @@ impl SegmentedControl {
         let height = resolved
             .metrics
             .resolve_row_height(tc.height, font, density);
-        let base_pad_h = (tc.padding_h * 0.75).round().max(8.0);
-        let pad_h = resolved.metrics.resolve_padding(base_pad_h, 6.0, density);
+        let is_joined = tc.style == SegmentedControlStyle::Joined;
+        let pad_h = resolved.metrics.resolve_padding(tc.padding_h, 6.0, density);
         let icon_only_pad_h = (pad_h * 0.65).round().max((6.0 * density).round());
         let icon_gap = 6.0 * density;
 
-        let track_pad = (2.0 * density).round();
+        let track_pad = if is_joined {
+            0.0
+        } else {
+            (tc.track_padding * density).round()
+        };
+        let seg_gap = if is_joined {
+            0.0
+        } else {
+            (tc.segment_gap * density).round()
+        };
         let track_radius = tc.control_shape.control_radius(height, height * 0.5);
         let item_radius = match tc.control_shape {
             ControlShape::Rounded { radius } | ControlShape::Squircle { radius } => {
@@ -308,8 +354,13 @@ impl SegmentedControl {
                 }
             });
         let seg_keys: Vec<String> = (0..count).map(|i| format!("{bar_key}-{i}")).collect();
-        let measured_slots = crate::register_slot_bounds(&bar_key, seg_keys.clone());
-        let use_sliding_pill = !self.disabled && active_idx.is_some() && measured_slots.is_some();
+        let measured_slots = if is_joined {
+            None
+        } else {
+            crate::register_slot_bounds(&bar_key, seg_keys.clone())
+        };
+        let use_sliding_pill =
+            !is_joined && !self.disabled && active_idx.is_some() && measured_slots.is_some();
 
         let mut children = Vec::with_capacity(count + usize::from(use_sliding_pill));
         // Tracks the most recent selection across multiple key events before the
@@ -322,20 +373,22 @@ impl SegmentedControl {
             && let Some(&(rel_x, slot_w)) = slots.get(idx)
         {
             let pill_left = (rel_x - tc.border_width).max(0.0);
+            let mut pill_style = Style::new()
+                .position(Position::Absolute)
+                .left(pill_left)
+                .top(track_pad)
+                .bottom(track_pad)
+                .width(slot_w)
+                .border(tc.border_width, tc.active_border)
+                .corner_radius(Radius::Px(item_radius))
+                .pointer_events(false);
+            pill_style = match &tc.active_gloss {
+                Some(gloss) => gloss.scaled(density).apply(pill_style),
+                None => pill_style.background(tc.active_bg),
+            };
             let pill = View::new()
                 .key(format!("{bar_key}::indicator"))
-                .style(
-                    Style::new()
-                        .position(Position::Absolute)
-                        .left(pill_left)
-                        .top(track_pad)
-                        .bottom(track_pad)
-                        .width(slot_w)
-                        .background(tc.active_bg)
-                        .border(tc.border_width, tc.active_border)
-                        .corner_radius(Radius::Px(item_radius))
-                        .pointer_events(false),
-                )
+                .style(pill_style)
                 .animate_layout(true)
                 .animate_width()
                 .a11y_hidden(true);
@@ -349,9 +402,33 @@ impl SegmentedControl {
                 None => i == 0,
             };
 
+            let body_gloss = if is_active && !use_sliding_pill {
+                tc.active_gloss.as_ref().map(|g| {
+                    let g = if self.disabled {
+                        g.with_opacity(0.5)
+                    } else {
+                        g.clone()
+                    };
+                    g.scaled(density)
+                })
+            } else if !is_active {
+                tc.inactive_gloss.as_ref().map(|g| {
+                    let g = if self.disabled {
+                        g.with_opacity(0.5)
+                    } else {
+                        g.clone()
+                    };
+                    g.scaled(density)
+                })
+            } else {
+                None
+            };
+
             let (bg, border_w, border_col, fg) = if self.disabled {
                 let bg = if is_active {
                     tc.active_bg.with_alpha(tc.active_bg.alpha() * 0.5)
+                } else if is_joined {
+                    tc.track_bg.with_alpha(tc.track_bg.alpha() * 0.5)
                 } else {
                     Color::TRANSPARENT
                 };
@@ -362,6 +439,13 @@ impl SegmentedControl {
                     tc.border_width,
                     tc.active_border,
                     tc.active_text,
+                )
+            } else if is_joined {
+                (
+                    tc.track_bg,
+                    tc.border_width,
+                    Color::TRANSPARENT,
+                    tc.inactive_text,
                 )
             } else {
                 (
@@ -386,10 +470,67 @@ impl SegmentedControl {
                 .padding_vh(Space::Px(0.0), Space::Px(seg_pad_h))
                 .row()
                 .align(AlignItems::Center)
-                .justify(JustifyContent::Center)
-                .background(bg)
-                .border(border_w, border_col)
-                .corner_radius(Radius::Px(item_radius));
+                .justify(JustifyContent::Center);
+
+            seg_style = match &body_gloss {
+                Some(gloss) => gloss.apply(seg_style),
+                None => seg_style.background(bg),
+            };
+
+            if is_joined {
+                let r = Radius::Px(track_radius);
+                let z = Radius::Px(0.0);
+                seg_style = if count <= 1 {
+                    seg_style.corner_radius(r)
+                } else if i == 0 {
+                    seg_style.corner_radii_logical(r, z, z, r)
+                } else if i + 1 == count {
+                    seg_style.corner_radii_logical(z, r, r, z)
+                } else {
+                    seg_style.corner_radius(z)
+                };
+
+                // Each interior hairline lives on the following segment's
+                // inline-start edge so every segment keeps invariant horizontal
+                // border widths (zero layout shift on selection) while framing
+                // the active segment on all four sides with no doubled seams.
+                let dim = if self.disabled { 0.5 } else { 1.0 };
+                let seg_rim = if is_active && !self.disabled {
+                    tc.active_border
+                } else {
+                    tc.track_border.with_alpha(tc.track_border.alpha() * dim)
+                };
+                if tc.border_width > 0.0 {
+                    seg_style = seg_style
+                        .border_top(tc.border_width, seg_rim)
+                        .border_bottom(tc.border_width, seg_rim);
+                    if i == 0 {
+                        seg_style = seg_style.border_inline_start(tc.border_width, seg_rim);
+                    }
+                    if i + 1 == count {
+                        seg_style = seg_style.border_inline_end(tc.border_width, seg_rim);
+                    }
+                }
+                if i > 0 {
+                    let join_touches_active =
+                        !self.disabled && (is_active || active_idx == Some(i - 1));
+                    let (join_w, join_col) = if join_touches_active {
+                        (tc.border_width, tc.active_border)
+                    } else {
+                        (
+                            tc.divider_width,
+                            tc.divider_color.with_alpha(tc.divider_color.alpha() * dim),
+                        )
+                    };
+                    if join_w > 0.0 {
+                        seg_style = seg_style.border_inline_start(join_w, join_col);
+                    }
+                }
+            } else {
+                seg_style = seg_style
+                    .border(border_w, border_col)
+                    .corner_radius(Radius::Px(item_radius));
+            }
 
             if seg_icon.is_some() && show_label {
                 seg_style = seg_style.gap(Space::Px(icon_gap));
@@ -467,23 +608,30 @@ impl SegmentedControl {
                 .a11y_disabled(self.disabled);
 
             if !self.disabled {
-                let hover_bg = if is_active {
-                    if use_sliding_pill {
-                        Color::TRANSPARENT
-                    } else {
-                        tc.active_bg
-                    }
+                let hover_override = if body_gloss.is_some() {
+                    StyleOverride::new().brightness(0.05)
                 } else {
-                    tc.hover_bg
+                    let hover_bg = if is_active {
+                        if use_sliding_pill {
+                            Color::TRANSPARENT
+                        } else {
+                            tc.active_bg
+                        }
+                    } else {
+                        tc.hover_bg
+                    };
+                    StyleOverride::new().background(hover_bg)
                 };
-                let (s, pressed) = tc.interaction_feedback.apply_to(
-                    seg,
-                    StyleOverride::new().background(tc.press_bg),
-                    tc.active_text,
-                    None,
-                );
+                let press_override = if body_gloss.is_some() {
+                    StyleOverride::new().brightness(-0.08)
+                } else {
+                    StyleOverride::new().background(tc.press_bg)
+                };
+                let (s, pressed) =
+                    tc.interaction_feedback
+                        .apply_to(seg, press_override, tc.active_text, None);
                 seg = super::focus::focus_on_itself(
-                    s.hover_style(StyleOverride::new().background(hover_bg))
+                    s.hover_style(hover_override)
                         .pressed_style(pressed)
                         .focusable(true)
                         .tab_index(if is_tab_stop { 0 } else { -1 }),
@@ -578,12 +726,34 @@ impl SegmentedControl {
             .height(height)
             .row()
             .align(AlignItems::Center)
-            .gap(Space::Px(track_pad))
+            .gap(Space::Px(seg_gap))
             .padding(Space::Px(track_pad))
-            .background(tc.track_bg)
-            .border(tc.border_width, tc.track_border)
             .corner_radius(Radius::Px(track_radius))
             .flex_shrink(0.0);
+
+        if is_joined {
+            track_style = track_style.background(Color::TRANSPARENT);
+        } else {
+            track_style = match &tc.track_gloss {
+                Some(gloss) => gloss.scaled(density).apply(track_style),
+                None => track_style.background(tc.track_bg),
+            }
+            .border(tc.border_width, tc.track_border);
+        }
+
+        if !self.disabled && !tc.track_shadows.is_empty() {
+            let shadows: Vec<Shadow> = tc
+                .track_shadows
+                .iter()
+                .map(|s| Shadow {
+                    offset: [s.offset[0] * density, s.offset[1] * density],
+                    blur: s.blur * density,
+                    spread: s.spread * density,
+                    ..*s
+                })
+                .collect();
+            track_style = track_style.box_shadow(shadows);
+        }
 
         if self.full_width {
             track_style = track_style.width_percent(100.0);
@@ -1276,5 +1446,140 @@ mod tests {
                 "track should vertically center in toolbar: seg_cy={seg_cy}, bar_cy={bar_cy} (bar={bar_b:?}, seg={seg_b:?})"
             );
         }
+    }
+
+    #[test]
+    fn joined_aqua_capsule_has_no_trough_invariant_widths_and_per_edge_borders() {
+        use crate::theme::AquaTheme;
+
+        let aqua = AquaTheme::new();
+        let seg_theme = aqua.segmented_control();
+        let selected = Signal::new(0usize);
+
+        let build = || {
+            crate::widgets::reset_widget_keys();
+            segmented_control(&["Day", "Week", "Month"], &selected)
+                .key("aqua-seg")
+                .theme(&aqua)
+                .build()
+        };
+
+        let mut tree = ViewTree::new(build()).expect("tree 0");
+        tree.compute_layout(360.0, 60.0).expect("layout 0");
+        crate::apply_measured_sizes(&tree);
+
+        // Even after a measured pass, Joined mode never mounts a sliding pill.
+        tree.set_root(build()).expect("tree 1");
+        tree.compute_layout(360.0, 60.0).expect("layout 1");
+        assert!(
+            tree.find_view_by_key("aqua-seg::indicator").is_none(),
+            "Joined segmented control must not mount a sliding pill over dividers"
+        );
+
+        let root_style = tree.get_style(tree.root().id()).expect("root style");
+        assert_eq!(root_style.background, Color::TRANSPARENT);
+        assert_eq!(root_style.border_edges(), [None; 4]);
+        assert!(!root_style.box_shadows().is_empty());
+
+        let width_of = |t: &ViewTree, k: &str| {
+            t.get_bounds(t.find_view_by_key(k).expect(k))
+                .expect("bounds")
+                .width
+        };
+        fn style_of<'a>(t: &'a ViewTree, k: &str) -> &'a Style {
+            t.get_style(t.find_view_by_key(k).expect(k)).expect("style")
+        }
+        let w0_initial = width_of(&tree, "aqua-seg-0");
+        let w1_initial = width_of(&tree, "aqua-seg-1");
+        let w2_initial = width_of(&tree, "aqua-seg-2");
+
+        // Verify outer capsule ends and square interior joins.
+        let s0 = style_of(&tree, "aqua-seg-0");
+        let s1 = style_of(&tree, "aqua-seg-1");
+        let s2 = style_of(&tree, "aqua-seg-2");
+        let r = s0.corner_radii_px()[0];
+        assert!(r >= 15.0, "expected capsule outer end radius, got {r}");
+        assert_eq!(s0.corner_radii_px(), [r, 0.0, 0.0, r]);
+        assert_eq!(s1.corner_radii_px(), [0.0, 0.0, 0.0, 0.0]);
+        assert_eq!(s2.corner_radii_px(), [0.0, r, r, 0.0]);
+
+        // Active segment 0 is framed in active_border; join 0|1 (on seg 1 start) is
+        // active_border; join 1|2 (on seg 2 start) is the inactive divider.
+        let active_rim = seg_theme.active_border.expect("active_border");
+        let inactive_rim = seg_theme.track_border.expect("track_border");
+        let (_, divider_col) = seg_theme.divider.expect("divider");
+        assert_eq!(
+            s0.border_edges(),
+            [
+                Some((1.0, active_rim)),
+                None,
+                Some((1.0, active_rim)),
+                Some((1.0, active_rim)),
+            ]
+        );
+        assert_eq!(
+            s1.border_edges(),
+            [
+                Some((1.0, inactive_rim)),
+                None,
+                Some((1.0, inactive_rim)),
+                Some((1.0, active_rim)),
+            ]
+        );
+        assert_eq!(
+            s2.border_edges(),
+            [
+                Some((1.0, inactive_rim)),
+                Some((1.0, inactive_rim)),
+                Some((1.0, inactive_rim)),
+                Some((1.0, divider_col)),
+            ]
+        );
+
+        // Clicking segments 1 and 2 via ViewTree updates borders & gloss with 0px width jitter.
+        let seg1_id = tree.find_view_by_key("aqua-seg-1").expect("seg1");
+        assert!(tree.dispatch_click(seg1_id));
+        assert_eq!(selected.get_untracked(), 1);
+        tree.set_root(build()).expect("tree 2");
+        tree.compute_layout(360.0, 60.0).expect("layout 2");
+        assert_eq!(width_of(&tree, "aqua-seg-0"), w0_initial);
+        assert_eq!(width_of(&tree, "aqua-seg-1"), w1_initial);
+        assert_eq!(width_of(&tree, "aqua-seg-2"), w2_initial);
+
+        let s1_active = style_of(&tree, "aqua-seg-1");
+        let s2_after_1 = style_of(&tree, "aqua-seg-2");
+        assert_eq!(s1_active.border_edges()[0], Some((1.0, active_rim)));
+        assert_eq!(s1_active.border_edges()[3], Some((1.0, active_rim)));
+        assert_eq!(
+            s2_after_1.border_edges()[3],
+            Some((1.0, active_rim)),
+            "join 1|2 must switch to active_border when segment 1 is active"
+        );
+
+        // Disabled Joined control drops outer shadow and dims glosses.
+        let disabled_view = segmented_control_static(&["Day", "Week"], Some(0))
+            .key("aqua-dis")
+            .disabled(true)
+            .theme(&aqua)
+            .build();
+        let disabled_tree = ViewTree::new(disabled_view).expect("disabled tree");
+        assert!(
+            disabled_tree
+                .get_style(disabled_tree.root().id())
+                .expect("disabled style")
+                .box_shadows()
+                .is_empty()
+        );
+
+        // Single-segment Joined control rounds all four corners and borders all four edges.
+        let single_view = segmented_control_static(&["Only"], Some(0))
+            .key("aqua-one")
+            .theme(&aqua)
+            .build();
+        let single_tree = ViewTree::new(single_view).expect("single tree");
+        let only = style_of(&single_tree, "aqua-one-0");
+        let r_only = only.corner_radii_px()[0];
+        assert_eq!(only.corner_radii_px(), [r_only; 4]);
+        assert!(only.border_edges().iter().all(Option::is_some));
     }
 }

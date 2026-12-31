@@ -438,6 +438,10 @@ impl Theme for AdaptedTheme {
         self.inner.breadcrumb()
     }
 
+    fn segmented_control(&self) -> SegmentedControlTheme {
+        self.inner.segmented_control()
+    }
+
     fn status_bar(&self) -> StatusBarTheme {
         self.inner.status_bar()
     }
@@ -6805,6 +6809,173 @@ impl Default for BreadcrumbTheme {
     }
 }
 
+/// Visual layout of a [`SegmentedControl`](crate::widgets::SegmentedControl).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(rename_all = "snake_case"))]
+#[non_exhaustive]
+pub enum SegmentedControlStyle {
+    /// Recessed outer track with inset segments and a sliding active pill
+    /// (the default across modern themes).
+    #[default]
+    Track,
+    /// Flush edge-to-edge joined segments forming one continuous capsule or
+    /// rounded bar with shared internal hairlines and no recessed trough.
+    Joined,
+}
+
+/// Segmented control theme configuration.
+///
+/// Leaving every field at its default preserves the recessed-track layout with
+/// a sliding active pill (colors derived from [`ThemeColors`] and height from
+/// [`ButtonTheme`]). Themes with joined, troughless controls — such as classic
+/// Aqua's gel capsule — set [`style`](Self::style) to
+/// [`SegmentedControlStyle::Joined`], provide [`active_gloss`](Self::active_gloss)
+/// and [`inactive_gloss`](Self::inactive_gloss), and define a 1px
+/// [`divider`](Self::divider) between resting segments.
+#[derive(Debug, Clone, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(default))]
+#[non_exhaustive]
+pub struct SegmentedControlTheme {
+    /// Structural layout: recessed track + sliding pill, or flush joined segments.
+    pub style: SegmentedControlStyle,
+    /// Horizontal padding per segment before density scaling (`None` derives
+    /// from `button.padding_horizontal`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub padding_horizontal: Option<f32>,
+    /// Border width in logical pixels (`None` falls back to `button.border_width`
+    /// in [`SegmentedControlStyle::Track`] or `1.0` in
+    /// [`SegmentedControlStyle::Joined`]).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub border_width: Option<f32>,
+    /// Inset padding between the outer track edge and segments in
+    /// [`SegmentedControlStyle::Track`] mode, before density scaling (`None`
+    /// defaults to `2.0`). Ignored in [`SegmentedControlStyle::Joined`] mode.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub track_padding: Option<f32>,
+    /// Gap between adjacent segments in [`SegmentedControlStyle::Track`] mode,
+    /// before density scaling (`None` matches [`track_padding`](Self::track_padding)).
+    /// Ignored in [`SegmentedControlStyle::Joined`] mode.
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub segment_gap: Option<f32>,
+    /// Internal vertical hairline `(width, color)` separating adjacent resting
+    /// segments in [`SegmentedControlStyle::Joined`] mode (`None` falls back to
+    /// [`border_width`](Self::border_width) and [`track_border`](Self::track_border)).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt_width_color"
+        )
+    )]
+    pub divider: Option<(f32, Color)>,
+    /// Flat background color for the outer track container (`None` falls back to
+    /// `text_input.background` on translucent themes, otherwise `colors.background`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub track_background: Option<Color>,
+    /// Outer border color for the track or resting joined segments (`None` falls
+    /// back to `colors.border`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub track_border: Option<Color>,
+    /// Flat background color for the active segment or sliding indicator (`None`
+    /// falls back to `colors.selection`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub active_background: Option<Color>,
+    /// Border color for the active segment or sliding indicator (`None` falls
+    /// back to `colors.primary` at 55% alpha).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub active_border: Option<Color>,
+    /// Text and icon color on the active segment (`None` falls back to `colors.text`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub active_text: Option<Color>,
+    /// Text and icon color on inactive segments (`None` falls back to `colors.text_secondary`).
+    #[cfg_attr(
+        feature = "serde",
+        serde(
+            default,
+            skip_serializing_if = "Option::is_none",
+            with = "config::theme_color::opt"
+        )
+    )]
+    pub inactive_text: Option<Color>,
+    /// Glossy face for the outer track container (`None` = flat
+    /// [`track_background`](Self::track_background)).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub track_gloss: Option<Gloss>,
+    /// Glossy face for inactive segments (`None` = transparent over the track).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub inactive_gloss: Option<Gloss>,
+    /// Glossy face for the active segment or sliding pill (`None` = flat
+    /// [`active_background`](Self::active_background)).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    pub active_gloss: Option<Gloss>,
+    /// Outer shadow stack applied to the control shell (e.g. a unified drop
+    /// shadow beneath a joined capsule).
+    #[cfg_attr(
+        feature = "serde",
+        serde(default, skip_serializing_if = "Vec::is_empty")
+    )]
+    pub track_shadows: Vec<Shadow>,
+}
+
 /// Metrics for small icon buttons (close, clear, disclosure chevrons).
 ///
 /// Used for inline action buttons that display a single glyph rather than text.
@@ -7322,6 +7493,19 @@ impl BreadcrumbTheme {
     }
 }
 
+impl SegmentedControlTheme {
+    pub(crate) fn debug_validate(&self) {
+        assert_non_negative!(
+            self.padding_horizontal.unwrap_or(0.0),
+            self.border_width.unwrap_or(0.0),
+            self.track_padding.unwrap_or(0.0),
+            self.segment_gap.unwrap_or(0.0),
+            self.divider.map_or(0.0, |(w, _)| w),
+        );
+        validate_glosses([&self.track_gloss, &self.inactive_gloss, &self.active_gloss]);
+    }
+}
+
 impl IconButtonMetrics {
     #[allow(dead_code)] // accessed piecemeal, no centralized from_theme yet
     pub(crate) fn debug_validate(&self) {
@@ -7455,6 +7639,11 @@ pub trait Theme {
     /// Get breadcrumb theme configuration.
     fn breadcrumb(&self) -> BreadcrumbTheme {
         BreadcrumbTheme::default()
+    }
+
+    /// Get segmented control theme configuration.
+    fn segmented_control(&self) -> SegmentedControlTheme {
+        SegmentedControlTheme::default()
     }
 
     /// Get status bar theme configuration.
@@ -8041,6 +8230,8 @@ pub struct DefaultTheme {
     pub toolbar: ToolbarTheme,
     /// Breadcrumb navigation configuration.
     pub breadcrumb: BreadcrumbTheme,
+    /// Segmented control widget configuration.
+    pub segmented_control: SegmentedControlTheme,
     /// Status bar widget configuration.
     pub status_bar: StatusBarTheme,
     /// Tooltip widget configuration.
@@ -8316,6 +8507,7 @@ impl DefaultTheme {
             badge: BadgeTheme::default(),
             toolbar: ToolbarTheme::default(),
             breadcrumb: BreadcrumbTheme::default(),
+            segmented_control: SegmentedControlTheme::default(),
             status_bar: StatusBarTheme::default(),
             tooltip: TooltipTheme::default(),
             popover: PopoverTheme::default(),
@@ -8402,6 +8594,10 @@ impl Theme for DefaultTheme {
 
     fn breadcrumb(&self) -> BreadcrumbTheme {
         self.breadcrumb.clone()
+    }
+
+    fn segmented_control(&self) -> SegmentedControlTheme {
+        self.segmented_control.clone()
     }
 
     fn status_bar(&self) -> StatusBarTheme {
@@ -8520,6 +8716,7 @@ impl_config_builders!(
     PopoverTheme,
     ShortcutTheme,
     BreadcrumbTheme,
+    SegmentedControlTheme,
 );
 
 impl_config_builders!(@with_only ButtonSurface, SurfaceHighlight, Gloss);

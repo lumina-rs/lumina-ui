@@ -37,6 +37,7 @@ pub trait Theme {
     fn select(&self) -> &SelectTheme;
     fn scroll_view(&self) -> &ScrollViewTheme;
     fn tabs(&self) -> &TabsTheme;
+    fn segmented_control(&self) -> SegmentedControlTheme; // default: SegmentedControlTheme::default()
     fn toast(&self) -> &ToastTheme;
     fn icon_button(&self) -> &IconButtonMetrics;
     fn markdown(&self) -> MarkdownTheme;                 // default: MarkdownTheme::default()
@@ -230,7 +231,8 @@ point; the widget density-scales the geometry first.
 | `CheckboxTheme` | `unchecked_gloss`, `checked_gloss` |
 | `RadioTheme` | `circle_gloss` |
 | `ListTheme` | `selected_gloss` |
-| `TabsTheme` | `active_gloss` (+ `tab_corner_radii`) |
+| `TabsTheme` | `active_gloss`, `inactive_gloss` (+ `tab_corner_radii`) |
+| `SegmentedControlTheme` | `track_gloss`, `inactive_gloss`, `active_gloss` (+ `style`, `divider`, `track_shadows`) |
 | `ProgressTheme` | `track_gloss`, `fill_gloss` (+ `track_border`) |
 | `ScrollViewTheme` | `track_gloss`, `thumb_gloss`, `thumb_hover_gloss` |
 
@@ -428,6 +430,24 @@ is a `MenuTheme` menu, so this holds only what is the select's own.
 | `indicator_radius` | 1.0 |
 | `border_width` | 1.0 |
 | `text` | `TextTier::Control` |
+
+### SegmentedControlTheme
+
+Serialized under `[segmented_control]` in `ThemeConfig` (`serde` feature). `Option` fields inherit from `ThemeColors` and `ButtonTheme` when `None`.
+
+| Field | Default | Notes |
+|-------|---------|-------|
+| `style` | `SegmentedControlStyle::Track` | `Track` = recessed trough + sliding active pill; `Joined` = flush edge-to-edge segments with outer-end radii and shared 1px internal hairlines (used by `AquaTheme`) |
+| `padding_horizontal` | `None` | Per-segment horizontal padding before density scaling (`None` derives from `button.padding_horizontal`) |
+| `border_width` | `None` | `None` falls back to `button.border_width` (`Track`) or `1.0` (`Joined`) |
+| `track_padding` | `None` | Inset between outer track and segments in `Track` mode (`None` = `2.0`; ignored in `Joined`) |
+| `segment_gap` | `None` | Gap between segments in `Track` mode (`None` = `track_padding`; ignored in `Joined`) |
+| `divider` | `None` | Internal hairline `(width, color)` between resting joined segments (`None` falls back to `border_width` + `track_border`) |
+| `track_background` / `track_border` | `None` | Fall back to `text_input.background` (translucent themes) or `colors.background`, and `colors.border` |
+| `active_background` / `active_border` | `None` | Fall back to `colors.selection` and `colors.primary` @ 55% alpha |
+| `active_text` / `inactive_text` | `None` | Fall back to `colors.text` and `colors.text_secondary` |
+| `track_gloss` / `inactive_gloss` / `active_gloss` | `None` | Optional `Gloss` faces; glossy segments lighten/darken on hover/press via `brightness` |
+| `track_shadows` | `[]` | Unified outer shadow stack on the control shell (e.g. Aqua's capsule drop shadow) |
 
 ### ToastTheme
 

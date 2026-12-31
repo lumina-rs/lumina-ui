@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Dedicated `SegmentedControlTheme` and `SegmentedControlStyle` (`Track` / `Joined`) (`src/theme/mod.rs`, `src/theme/config.rs`, `src/widgets/segmented_control.rs`, `src/lib.rs`):** added `Theme::segmented_control()`, `ThemeConfig::segmented_control` TOML serialization + accent retinting, and `SegmentedControlStyle::Joined` for flush edge-to-edge joined capsules with per-corner outer end radii, invariant-width 1px per-edge rims/dividers, glossy `active_gloss` / `inactive_gloss` / `track_gloss` faces, and unified `track_shadows`.
+
+### Changed
+- **Historically accurate joined gel segmented controls in `AquaTheme` (Blue & Graphite) (`src/theme/aqua.rs`):** dropped the recessed trough in favor of classic Mac OS X Panther/Tiger fused capsule geometry — cylindrical blue (or graphite) gel on the active segment, silver gel on resting segments, 1px shared vertical hairlines framed in the accent rim around the active segment, crisp dark ink, and a unified outer capsule drop shadow.
+
 ## [0.4.3] - 2026-12-30
 
 ### Added

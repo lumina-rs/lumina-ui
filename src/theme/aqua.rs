@@ -32,10 +32,11 @@ use lumina::{Color, Shadow};
 use super::{
     ButtonSurface, ButtonTheme, CheckboxTheme, ControlShape, FocusRingTheme, Gloss,
     HighlightAnchor, IconButtonMetrics, InteractionStates, LabelTheme, ListTheme, MenuBarTheme,
-    MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollViewTheme, SelectTheme,
-    SliderTheme, SpacingScale, SpinnerStyle, SplitViewTheme, SurfaceHighlight, SurfaceLabel,
-    TableTheme, TabsTheme, TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming,
-    ThumbMaterial, ThumbVisuals, ToastTheme, ToggleTheme, TypeRamp, TypeScale,
+    MenuTheme, PanelTheme, ProgressTheme, RadioTheme, RadiusScale, ScrollViewTheme,
+    SegmentedControlStyle, SegmentedControlTheme, SelectTheme, SliderTheme, SpacingScale,
+    SpinnerStyle, SplitViewTheme, SurfaceHighlight, SurfaceLabel, TableTheme, TabsTheme,
+    TextInputTheme, TextTier, Theme, ThemeColors, ThemeTiming, ThumbMaterial, ThumbVisuals,
+    ToastTheme, ToggleTheme, TypeRamp, TypeScale,
 };
 
 /// Aqua theme color palette.
@@ -455,6 +456,20 @@ fn silver_control_gloss(with_drop: bool) -> Gloss {
     .shadows(shadows)
 }
 
+/// Glossy silver/clear Aqua gel without an inset rim, for joined segments whose
+/// outer and dividing rims are drawn as per-edge borders.
+fn silver_rimless_gloss() -> Gloss {
+    Gloss::new(vec![
+        (Color::hex(0xE0E0E5), 0.0),
+        (Color::WHITE, 0.16),
+        (Color::hex(0xF6F6F8), 0.42),
+        (Color::hex(0xE2E2E7), 0.58),
+        (Color::hex(0xEFEFF3), 0.86),
+        (Color::hex(0xFCFCFD), 1.0),
+    ])
+    .shadows(vec![top_crease(Color::rgba(30, 30, 40, 28), 2.0)])
+}
+
 /// Glossy accent Aqua gel (Blue or Graphite) for active/checked controls.
 fn accent_control_gloss(p: &AquaAccentPalette, with_drop: bool) -> Gloss {
     let mut shadows = vec![inset_rim(p.rim), top_crease(p.crease, 2.5)];
@@ -575,6 +590,7 @@ fn aqua_selection_gloss(p: &AquaAccentPalette) -> Gloss {
 #[derive(Debug, Clone)]
 pub struct AquaTheme {
     fields: super::ThemeFields,
+    segmented_control: SegmentedControlTheme,
 }
 
 impl Default for AquaTheme {
@@ -607,6 +623,22 @@ impl AquaTheme {
         let accent_small = accent_control_gloss(&p, true);
         let accent_flush = accent_control_gloss(&p, false);
         let silver_flush = silver_control_gloss(false);
+
+        let segmented_control = SegmentedControlTheme {
+            style: SegmentedControlStyle::Joined,
+            padding_horizontal: Some(14.0),
+            border_width: Some(1.0),
+            track_background: Some(Color::TRANSPARENT),
+            track_border: Some(Color::hex(0x7D7D85)),
+            divider: Some((1.0, Color::hex(0x8C8C94))),
+            active_border: Some(p.rim),
+            active_text: Some(palette::TEXT_PRIMARY),
+            inactive_text: Some(palette::TEXT_PRIMARY),
+            active_gloss: Some(accent_rimless_gloss(&p, 0.0)),
+            inactive_gloss: Some(silver_rimless_gloss()),
+            track_shadows: vec![soft_drop(0.18)],
+            ..Default::default()
+        };
 
         Self {
             fields: super::ThemeFields {
@@ -877,6 +909,7 @@ impl AquaTheme {
                 icon_button: IconButtonMetrics::default(),
                 widget_icons: None,
             },
+            segmented_control,
         }
     }
 
@@ -896,6 +929,10 @@ impl Theme for AquaTheme {
 
     fn selection_magnifier(&self) -> super::MagnifierTheme {
         super::MagnifierTheme::round()
+    }
+
+    fn segmented_control(&self) -> SegmentedControlTheme {
+        self.segmented_control.clone()
     }
 
     /// Aqua push buttons are capsules — half-height corner radius.
@@ -999,6 +1036,7 @@ mod tests {
             theme.progress().debug_validate();
             theme.scroll_view().debug_validate();
             theme.tabs().debug_validate();
+            theme.segmented_control().debug_validate();
             theme.list().debug_validate();
             #[cfg(feature = "overlays")]
             theme.select().debug_validate();
@@ -1037,6 +1075,13 @@ mod tests {
             assert!(theme.toggle().knob_gloss.is_some());
             assert!(theme.tabs().active_gloss.is_some());
             assert!(theme.tabs().inactive_gloss.is_some());
+            let seg = theme.segmented_control();
+            assert_eq!(seg.style, SegmentedControlStyle::Joined);
+            assert!(seg.active_gloss.is_some());
+            assert!(seg.inactive_gloss.is_some());
+            assert!(seg.divider.is_some());
+            assert_eq!(seg.border_width, Some(1.0));
+            assert!(!seg.track_shadows.is_empty());
             assert!(theme.select().trigger_gloss.is_some());
             assert!(theme.select().chevron_cap_gloss.is_some());
             assert!(theme.list().selected_gloss.is_some());

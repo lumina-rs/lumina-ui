@@ -3293,8 +3293,8 @@ fn aqua_widgets_with(
     use lumina_ui::label;
     use lumina_ui::theme::aqua_palette;
     use lumina_ui::widgets::{
-        NumberInputState, number_input, progress_bar, radio_group, scroll_view, select_static,
-        slider, spinner, toggle,
+        NumberInputState, number_input, progress_bar, radio_group, scroll_view,
+        segmented_control_static, select_static, slider, spinner, toggle,
     };
     ThemeContext::set_current(ThemeContext::new(aqua.clone(), alt));
 
@@ -3332,6 +3332,10 @@ fn aqua_widgets_with(
             .gap(Space::Lg)
             .build(),
             tabs_static(&["General", "Appearance", "Advanced"], 0)
+                .theme(&aqua)
+                .build(),
+            segmented_control_static(&["Day", "Week", "Month"], Some(0))
+                .key("aqua-seg")
                 .theme(&aqua)
                 .build(),
             hstack([
