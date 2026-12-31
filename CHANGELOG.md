@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-30
+
 ### Added
 - **First-class `ToolbarItem::segmented(...)` with `⋯` overflow submenu folding (`src/widgets/toolbar.rs`):** embeds a toolbar-sized, vertically centered `SegmentedControl` directly in a `Toolbar` (with `.icons(...)`, `.icon_only(...)`, `.on_change(...)`, `.disabled(...)`, and `.priority(...)`) and automatically folds it into a checked submenu inside the `⋯` overflow menu when the bar narrows, matching `ToolbarItem::select`.
 - **Multi-line wrapping on `HStack` (`HStack::wrap(FlexWrap)` + `FlexWrap` crate-root & `prelude` re-export, `src/layout/mod.rs`, `src/lib.rs`):** forwards `lumina::FlexWrap` (`Wrap`, `WrapReverse`, `Balance`, `BalanceReverse`) directly on `hstack([...]).wrap(...)` for wrapping chip, tag, and filter rows.
