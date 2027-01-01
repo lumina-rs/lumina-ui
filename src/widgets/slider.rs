@@ -238,6 +238,7 @@ pub struct Slider {
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
     theme_data: Option<SliderThemeData>,
     key: Option<String>,
+    label: Option<String>,
 }
 
 impl Slider {
@@ -253,12 +254,19 @@ impl Slider {
             on_change: None,
             theme_data: None,
             key: None,
+            label: None,
         }
     }
 
     /// Overrides the ambient [`ControlSize`] for this slider.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = Some(size);
+        self
+    }
+
+    /// Sets the accessibility label announced to screen readers for this slider.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -655,12 +663,17 @@ impl Slider {
 
         {
             // The position and its range, which is what a platform announces
-            // as a proportion; the slider's name comes from the caption
-            // beside it (`field`, `form().field`) or from the caller.
+            // as a proportion; the slider's name comes from `.label(...)`, the
+            // caption beside it (`field`, `form().field`), or the caller.
             container = container
                 .role(Role::Slider)
                 .a11y_number(current_value as f64, min as f64..=max as f64)
                 .a11y_disabled(disabled);
+            if let Some(ref lbl) = self.label
+                && !lbl.is_empty()
+            {
+                container = container.label(lbl);
+            }
         }
 
         container
@@ -1029,5 +1042,17 @@ mod tests {
         let ovr = thumb_override(&idle, &pressed);
         assert!(ovr.backdrop_blur.is_some());
         assert!((ovr.backdrop_blur.unwrap() - 10.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn slider_label_sets_accessible_name() {
+        let val = Signal::new(50.0_f32);
+        let unnamed = slider(&val).build();
+        assert_eq!(unnamed.a11y().role, Role::Slider);
+        assert_eq!(unnamed.a11y().label, None);
+
+        let named = slider(&val).label("Cutaway X").build();
+        assert_eq!(named.a11y().role, Role::Slider);
+        assert_eq!(named.a11y().label.as_deref(), Some("Cutaway X"));
     }
 }

@@ -794,6 +794,7 @@ pub(crate) enum InlineTokensLayout {
 pub struct TextInput {
     state: TextFieldState,
     placeholder: String,
+    label: Option<String>,
     disabled: bool,
     focused: bool,
     request_focus: bool,
@@ -837,6 +838,7 @@ impl TextInput {
         Self {
             state: state.clone(),
             placeholder: String::new(),
+            label: None,
             disabled: false,
             focused: false,
             request_focus: false,
@@ -878,6 +880,16 @@ impl TextInput {
     /// for the field's text and placeholder.
     pub fn monospace(mut self) -> Self {
         self.use_monospace = true;
+        self
+    }
+
+    /// Sets the accessibility label announced to screen readers for this text
+    /// input.
+    ///
+    /// Attached directly to the `Role::TextField` view even when validation
+    /// wraps the widget with an error drawer.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -2180,13 +2192,18 @@ impl TextInput {
         }
 
         {
-            // The text is the field's *value*; its name comes from the caption
-            // beside it (`field`, `form().field`) or from the caller. A field
-            // that named itself after its own contents had no name at all.
+            // The text is the field's *value*; its name comes from `.label(...)`,
+            // the caption beside it (`field`, `form().field`), or the caller. A
+            // field that named itself after its own contents had no name at all.
             input_view = input_view
                 .role(Role::TextField)
                 .a11y_value(&text)
                 .a11y_disabled(disabled);
+            if let Some(ref lbl) = self.label
+                && !lbl.is_empty()
+            {
+                input_view = input_view.label(lbl);
+            }
             if !placeholder.is_empty() {
                 input_view = input_view.a11y_placeholder(&placeholder);
             }
@@ -3518,5 +3535,25 @@ mod tests {
         click_center(&mut tree, btn_id);
         assert_eq!(state.get(), "");
         assert_eq!(changed.borrow().as_slice(), &[""]);
+    }
+
+    #[test]
+    fn text_input_label_attaches_to_textfield_even_with_validation() {
+        let state = TextFieldState::new("");
+        let unnamed = text_input(&state).build();
+        assert_eq!(unnamed.a11y().role, Role::TextField);
+        assert_eq!(unnamed.a11y().label, None);
+
+        let named = text_input(&state).label("Search commands").build();
+        assert_eq!(named.a11y().role, Role::TextField);
+        assert_eq!(named.a11y().label.as_deref(), Some("Search commands"));
+
+        let validated = text_input(&state)
+            .label("Search commands")
+            .validation(ValidationResult::Error("Required".into()))
+            .build();
+        let inner_field = &validated.child_views()[0];
+        assert_eq!(inner_field.a11y().role, Role::TextField);
+        assert_eq!(inner_field.a11y().label.as_deref(), Some("Search commands"));
     }
 }

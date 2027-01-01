@@ -86,3 +86,146 @@ fn every_field_names_its_own_caption() {
     assert!(names.iter().all(Option::is_some), "both fields are named");
     assert_ne!(names[0], names[1], "each names its own caption");
 }
+
+/// Every form control without an inline caption accepts `.label(...)` directly
+/// on its builder — and attaches that name to the semantic control node even
+/// when validation wraps it with an error drawer. Captionless toggles,
+/// checkboxes, and radio buttons accept `.a11y_label(...)`.
+#[test]
+fn widget_builders_publish_explicit_screen_reader_names() {
+    use lumina_ui::ValidationResult;
+    use lumina_ui::widgets::{
+        NumberInputState, SelectState, ToolbarItem, checkbox, number_input, radio_button,
+        radio_group, select_with_state, tabs, text_area, toggle, toolbar,
+    };
+
+    fn explicit_label_of(view: View, role: Role) -> Option<String> {
+        let mut tree = ViewTree::new(view).expect("builds a tree");
+        tree.compute_layout(600.0, 400.0).expect("layout succeeds");
+        let mut found = None;
+        tree.for_each_view(|v| {
+            if found.is_none() && v.a11y().role == role {
+                found = v.a11y().label.clone();
+            }
+        });
+        found
+    }
+
+    let sel_state = SelectState::new(Some(0));
+    assert_eq!(
+        explicit_label_of(
+            select_with_state(&["Dark", "Light"], &sel_state)
+                .label("Theme")
+                .validation(ValidationResult::Error("Required".into()))
+                .build(),
+            Role::ComboBox,
+        )
+        .as_deref(),
+        Some("Theme"),
+    );
+
+    let tb_sel = Signal::new(Some(0usize));
+    assert_eq!(
+        explicit_label_of(
+            toolbar(vec![ToolbarItem::select("Preset", ["A", "B"], &tb_sel)]).build(),
+            Role::ComboBox,
+        )
+        .as_deref(),
+        Some("Preset"),
+    );
+
+    let slide = Signal::new(0.5_f32);
+    assert_eq!(
+        explicit_label_of(slider(&slide).label("Cutaway X").build(), Role::Slider).as_deref(),
+        Some("Cutaway X"),
+    );
+
+    let num = NumberInputState::new(16.0);
+    assert_eq!(
+        explicit_label_of(
+            number_input(&num)
+                .label("Outer radius")
+                .validation(ValidationResult::Warning("Tight".into()))
+                .build(),
+            Role::TextField,
+        )
+        .as_deref(),
+        Some("Outer radius"),
+    );
+
+    let txt = TextFieldState::new("");
+    assert_eq!(
+        explicit_label_of(
+            text_input(&txt)
+                .label("Filter shortcuts")
+                .validation(ValidationResult::Error("Empty".into()))
+                .build(),
+            Role::TextField,
+        )
+        .as_deref(),
+        Some("Filter shortcuts"),
+    );
+
+    let area = TextFieldState::new("");
+    assert_eq!(
+        explicit_label_of(
+            text_area(&area)
+                .label("Notes")
+                .validation(ValidationResult::Error("Too short".into()))
+                .build(),
+            Role::TextField,
+        )
+        .as_deref(),
+        Some("Notes"),
+    );
+
+    let on = Signal::new(true);
+    assert_eq!(
+        explicit_label_of(
+            toggle(&on, "").a11y_label("Dark appearance").build(),
+            Role::Switch,
+        )
+        .as_deref(),
+        Some("Dark appearance"),
+    );
+
+    assert_eq!(
+        explicit_label_of(
+            checkbox(false, "").a11y_label("Select row").build(),
+            Role::Checkbox,
+        )
+        .as_deref(),
+        Some("Select row"),
+    );
+
+    assert_eq!(
+        explicit_label_of(
+            radio_button("", true).a11y_label("Nanometers").build(),
+            Role::RadioButton,
+        )
+        .as_deref(),
+        Some("Nanometers"),
+    );
+
+    let rg = Signal::new(0usize);
+    assert_eq!(
+        explicit_label_of(
+            radio_group(&["nm", "Å"], &rg)
+                .label("Display units")
+                .build(),
+            Role::Group,
+        )
+        .as_deref(),
+        Some("Display units"),
+    );
+
+    let tab = Signal::new(0usize);
+    assert_eq!(
+        explicit_label_of(
+            tabs(&["DRC", "PMF"], &tab).label("Analysis drawer").build(),
+            Role::TabList,
+        )
+        .as_deref(),
+        Some("Analysis drawer"),
+    );
+}

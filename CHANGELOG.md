@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Accessibility `.label(...)` and `.a11y_label(...)` builders across core form & navigation widgets (`src/widgets/{select,slider,number_input,text_input,text_area,radio,tabs,toggle,checkbox,toolbar}.rs`):**
+  - Added `.label(...)` to `Select`, `Slider`, `NumberInput`, `TextInput`, `TextArea`, `RadioGroup`, and `Tabs` so accessible names attach directly to the semantic control node (`Role::ComboBox`, `Role::Slider`, `Role::TextField`, `Role::Group`, `Role::TabList`) even when validation wraps the widget in an error drawer. On `NumberInput`, setting `.label(...)` also contextualizes its increment/decrement buttons (`"Increase <label>"` / `"Decrease <label>"`).
+  - Added `.a11y_label(...)` to `Toggle`, `Checkbox`, and `RadioButton` so captionless controls paired with a separate leading label (e.g., settings rows) carry a spoken accessible name without rendering duplicate inline text; empty inline captions also omit the empty label child and trailing gap while preserving the minimum target-size floor.
+  - Wired `ToolbarItem::Select` to forward its axis name to the embedded `Select::label(...)` instead of announcing `"Select"`.
 - **Dedicated `SegmentedControlTheme` and `SegmentedControlStyle` (`Track` / `Joined`) (`src/theme/mod.rs`, `src/theme/config.rs`, `src/widgets/segmented_control.rs`, `src/lib.rs`):** added `Theme::segmented_control()`, `ThemeConfig::segmented_control` TOML serialization + accent retinting, and `SegmentedControlStyle::Joined` for flush edge-to-edge joined capsules with per-corner outer end radii, invariant-width 1px per-edge rims/dividers, glossy `active_gloss` / `inactive_gloss` / `track_gloss` faces, and unified `track_shadows`.
 
 ### Changed

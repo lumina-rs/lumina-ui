@@ -977,8 +977,9 @@ fn build_item(item: ToolbarItem, tc: &ToolbarThemeData) -> View {
                 )
                 .child(axis_label)
                 .child({
-                    let mut picker =
-                        crate::widgets::select(&options, &selected, &open).in_toolbar();
+                    let mut picker = crate::widgets::select(&options, &selected, &open)
+                        .label(&axis)
+                        .in_toolbar();
                     if let Some(handler) = on_change {
                         picker = picker.on_change(move |index, _| handler(index));
                     }
@@ -1430,5 +1431,19 @@ mod tests {
             (seg_cy - bar_cy).abs() <= 0.5,
             "segmented toolbar item should center vertically: seg_cy={seg_cy}, bar_cy={bar_cy}"
         );
+    }
+
+    #[test]
+    fn toolbar_select_forwards_axis_name_as_combobox_a11y_label() {
+        fn find_combobox_label(view: &View) -> Option<String> {
+            if view.a11y().role == Role::ComboBox {
+                return view.a11y().label.clone();
+            }
+            view.child_views().iter().find_map(find_combobox_label)
+        }
+
+        let sel = Signal::new(Some(0usize));
+        let bar = toolbar(vec![ToolbarItem::select("Sort", ["Name", "Size"], &sel)]).build();
+        assert_eq!(find_combobox_label(&bar).as_deref(), Some("Sort"));
     }
 }

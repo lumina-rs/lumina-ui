@@ -244,6 +244,7 @@ fn resize_grip(
 pub struct TextArea {
     state: TextFieldState,
     placeholder: String,
+    label: Option<String>,
     disabled: bool,
     focused: bool,
     rows: usize,
@@ -267,6 +268,7 @@ impl TextArea {
         Self {
             state: state.clone(),
             placeholder: String::new(),
+            label: None,
             disabled: false,
             focused: false,
             rows: 4,
@@ -290,6 +292,16 @@ impl TextArea {
     /// for the text area's content and placeholder.
     pub fn monospace(mut self) -> Self {
         self.use_monospace = true;
+        self
+    }
+
+    /// Sets the accessibility label announced to screen readers for this
+    /// multi-line text area.
+    ///
+    /// Attached directly to the `Role::TextField` view even when validation
+    /// wraps the widget with an error drawer.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -1132,6 +1144,11 @@ impl TextArea {
                 .a11y_value(&text)
                 .a11y_multiline(true)
                 .a11y_disabled(disabled);
+            if let Some(ref lbl) = self.label
+                && !lbl.is_empty()
+            {
+                area_view = area_view.label(lbl);
+            }
             if !placeholder.is_empty() {
                 area_view = area_view.a11y_placeholder(&placeholder);
             }
@@ -1860,5 +1877,25 @@ density_step = 1.0
             assert!(state.replace_byte_range(quik.start, quik.end, &replacement));
             assert_eq!(state.get(), format!("Teh {replacement} brwn fox"));
         }
+    }
+
+    #[test]
+    fn text_area_label_attaches_to_textfield_even_with_validation() {
+        let state = TextFieldState::new("");
+        let unnamed = text_area(&state).build();
+        assert_eq!(unnamed.a11y().role, Role::TextField);
+        assert_eq!(unnamed.a11y().label, None);
+
+        let named = text_area(&state).label("Notes").build();
+        assert_eq!(named.a11y().role, Role::TextField);
+        assert_eq!(named.a11y().label.as_deref(), Some("Notes"));
+
+        let validated = text_area(&state)
+            .label("Notes")
+            .validation(ValidationResult::Error("Required".into()))
+            .build();
+        let inner_field = &validated.child_views()[0];
+        assert_eq!(inner_field.a11y().role, Role::TextField);
+        assert_eq!(inner_field.a11y().label.as_deref(), Some("Notes"));
     }
 }

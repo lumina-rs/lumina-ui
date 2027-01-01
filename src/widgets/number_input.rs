@@ -587,6 +587,7 @@ pub struct NumberInput {
     drag_to_scrub: bool,
     width: Option<f32>,
     placeholder: String,
+    label: Option<String>,
     on_change: Option<Box<dyn Fn(f32) + 'static>>,
     on_blur: Option<Box<dyn Fn() + 'static>>,
     validation_override: Option<ValidationResult>,
@@ -616,6 +617,7 @@ impl NumberInput {
             drag_to_scrub: true,
             width: None,
             placeholder: String::new(),
+            label: None,
             on_change: None,
             on_blur: None,
             validation_override: None,
@@ -635,6 +637,17 @@ impl NumberInput {
     /// Sets the stable key for this widget.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the accessibility label announced to screen readers for this
+    /// numeric input (and contextualizes its stepper buttons to
+    /// `"Increase <label>"` / `"Decrease <label>"`).
+    ///
+    /// Attached directly to the `Role::TextField` view even when validation
+    /// wraps the widget with an error drawer.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -909,6 +922,16 @@ impl NumberInput {
             s
         };
 
+        let a11y_label = self.label.as_deref().filter(|s| !s.is_empty());
+        let up_label = match a11y_label {
+            Some(lbl) => format!("Increase {lbl}"),
+            None => "Increase".to_owned(),
+        };
+        let down_label = match a11y_label {
+            Some(lbl) => format!("Decrease {lbl}"),
+            None => "Decrease".to_owned(),
+        };
+
         // Up chevron (increment)
         let up_icon = icon(up_source)
             .size(chevron_size)
@@ -920,7 +943,7 @@ impl NumberInput {
             .child(up_icon)
             .style(make_btn_style(can_increment))
             .role(Role::Button)
-            .label("Increase")
+            .label(up_label)
             .a11y_disabled(!can_increment);
 
         if can_increment {
@@ -946,7 +969,7 @@ impl NumberInput {
             .child(down_icon)
             .style(make_btn_style(can_decrement))
             .role(Role::Button)
-            .label("Decrease")
+            .label(down_label)
             .a11y_disabled(!can_decrement);
 
         if can_decrement {
@@ -1621,6 +1644,9 @@ impl NumberInput {
                 .a11y_value(&display_text)
                 .a11y_number(current as f64, self.min as f64..=self.max as f64)
                 .a11y_disabled(disabled);
+            if let Some(lbl) = a11y_label {
+                input_view = input_view.label(lbl);
+            }
             if let Some(msg) = validation.message() {
                 input_view = input_view.a11y_description(msg);
             }
@@ -2818,5 +2844,45 @@ mod tests {
         state.scrub.set(ScrubPhase::Idle);
         state.sync(5.0);
         approx(state.get_untracked(), 5.0);
+    }
+
+    #[test]
+    fn number_input_label_names_textfield_steppers_and_survives_validation_wrap() {
+        fn collect_button_labels(view: &View, out: &mut Vec<String>) {
+            if view.a11y().role == Role::Button
+                && let Some(lbl) = view.a11y().label.as_deref()
+            {
+                out.push(lbl.to_owned());
+            }
+            for child in view.child_views() {
+                collect_button_labels(child, out);
+            }
+        }
+
+        let state = NumberInputState::new(12.0);
+        let unnamed = number_input(&state).build();
+        assert_eq!(unnamed.a11y().role, Role::TextField);
+        assert_eq!(unnamed.a11y().label, None);
+        let mut default_btns = Vec::new();
+        collect_button_labels(&unnamed, &mut default_btns);
+        assert_eq!(default_btns, vec!["Increase", "Decrease"]);
+
+        let named = number_input(&state).label("Outer radius").build();
+        assert_eq!(named.a11y().role, Role::TextField);
+        assert_eq!(named.a11y().label.as_deref(), Some("Outer radius"));
+        let mut named_btns = Vec::new();
+        collect_button_labels(&named, &mut named_btns);
+        assert_eq!(
+            named_btns,
+            vec!["Increase Outer radius", "Decrease Outer radius"]
+        );
+
+        let validated = number_input(&state)
+            .label("Outer radius")
+            .validation(ValidationResult::Error("Too small".into()))
+            .build();
+        let inner_field = &validated.child_views()[0];
+        assert_eq!(inner_field.a11y().role, Role::TextField);
+        assert_eq!(inner_field.a11y().label.as_deref(), Some("Outer radius"));
     }
 }

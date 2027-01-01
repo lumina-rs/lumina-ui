@@ -127,6 +127,7 @@ pub struct Tabs {
     focused_tab: Option<usize>,
     size: Option<ControlSize>,
     key: Option<String>,
+    label: Option<String>,
     colors: Option<TabsThemeColors>,
 }
 
@@ -142,6 +143,7 @@ impl Tabs {
             focused_tab: None,
             size: None,
             key: None,
+            label: None,
             colors: None,
         }
     }
@@ -149,6 +151,13 @@ impl Tabs {
     /// Sets a stable key prefix for the tab bar, its tabs, and its sliding indicator.
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
+        self
+    }
+
+    /// Sets the accessibility label announced to screen readers for this
+    /// `Role::TabList` container (defaults to `"Tab navigation"`).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -521,6 +530,12 @@ impl Tabs {
         let identity = ViewTransition::identity();
         let motion = ThemeContext::current_theme().motion_profile().transition();
 
+        let tablist_label = self
+            .label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Tab navigation");
+
         View::new()
             .key(bar_key)
             .style(bar_style)
@@ -533,7 +548,7 @@ impl Tabs {
             )
             .children(tab_views)
             .role(Role::TabList)
-            .label("Tab navigation")
+            .label(tablist_label)
     }
 }
 
@@ -870,5 +885,19 @@ mod tests {
         let ind1 = bounds(&tree, "slide-tabs::indicator");
         assert!((ind1.x - tab1.x).abs() < 1.0);
         assert!((ind1.width - tab1.width).abs() < 1.0);
+    }
+
+    #[test]
+    fn tabs_label_overrides_default_tablist_name() {
+        let active = Signal::new(0usize);
+        let default_tabs = tabs(&["DRC", "PMF"], &active).build();
+        assert_eq!(default_tabs.a11y().role, Role::TabList);
+        assert_eq!(default_tabs.a11y().label.as_deref(), Some("Tab navigation"));
+
+        let named = tabs(&["DRC", "PMF"], &active)
+            .label("Analysis drawer")
+            .build();
+        assert_eq!(named.a11y().role, Role::TabList);
+        assert_eq!(named.a11y().label.as_deref(), Some("Analysis drawer"));
     }
 }

@@ -123,6 +123,7 @@ impl RadioThemeColors {
 /// and call `.build()` to produce the `View`.
 pub struct RadioButton {
     label: String,
+    a11y_label: Option<String>,
     selected: bool,
     disabled: bool,
     focused: bool,
@@ -134,12 +135,20 @@ impl RadioButton {
     fn new(label: impl Into<String>, selected: bool) -> Self {
         Self {
             label: label.into(),
+            a11y_label: None,
             selected,
             disabled: false,
             focused: false,
             size: None,
             colors: None,
         }
+    }
+
+    /// Sets an explicit accessibility label announced to screen readers
+    /// without altering the visible inline caption.
+    pub fn a11y_label(mut self, label: impl Into<String>) -> Self {
+        self.a11y_label = Some(label.into());
+        self
     }
 
     /// Overrides the ambient [`ControlSize`] for this radio button.
@@ -173,8 +182,14 @@ impl RadioButton {
             .take()
             .unwrap_or_else(|| RadioThemeColors::from_theme(&*ThemeContext::current_theme()));
         let control_size = self.size.unwrap_or_else(current_control_size);
+        let a11y_label = self
+            .a11y_label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.label);
         build_radio_view(
             &self.label,
+            a11y_label,
             self.selected,
             self.disabled,
             self.focused,
@@ -202,6 +217,7 @@ impl From<RadioButton> for View {
 pub struct RadioGroup {
     options: Vec<String>,
     selected: Signal<usize>,
+    label: Option<String>,
     disabled: bool,
     horizontal: bool,
     size: Option<ControlSize>,
@@ -214,12 +230,20 @@ impl RadioGroup {
         Self {
             options: options.iter().map(|s| (*s).to_string()).collect(),
             selected,
+            label: None,
             disabled: false,
             horizontal: false,
             size: None,
             colors: None,
             on_change: None,
         }
+    }
+
+    /// Sets the accessibility label announced to screen readers for this
+    /// `Role::Group` container (defaults to `"radio group"`).
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
     }
 
     /// Overrides the ambient [`ControlSize`] for this radio group.
@@ -292,6 +316,7 @@ impl RadioGroup {
                 };
                 build_radio_view(
                     label,
+                    label,
                     i == current,
                     self.disabled,
                     false,
@@ -315,11 +340,17 @@ impl RadioGroup {
             group_style = group_style.cursor(CursorStyle::Pointer);
         }
 
+        let group_label = self
+            .label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("radio group");
+
         View::new()
             .style(group_style)
             .children(children)
             .role(Role::Group)
-            .label("radio group")
+            .label(group_label)
     }
 }
 
@@ -337,8 +368,10 @@ impl From<RadioGroup> for View {
 ///
 /// `on_click` is an optional click handler. When provided, it is wired to both
 /// the circle (which has interactive styles) and the container (for label clicks).
+#[allow(clippy::too_many_arguments)]
 fn build_radio_view(
     label: &str,
+    a11y_label: &str,
     selected: bool,
     disabled: bool,
     focused: bool,
@@ -458,17 +491,7 @@ fn build_radio_view(
         circle_view = pointer_with_row(cv, hover_override, pressed_override);
     }
 
-    // Label text
-    let label_color = if disabled {
-        tc.text_disabled
-    } else {
-        tc.text_primary
-    };
-
-    let label_view = View::new()
-        .text(label)
-        .typography(resolved.font)
-        .text_color(label_color);
+    let has_visible_label = !label.is_empty();
 
     // Container row
     // The circle is smaller than a finger. The row is the target, so the
@@ -477,9 +500,11 @@ fn build_radio_view(
     let mut row_style = Style::new()
         .row()
         .align(AlignItems::Center)
-        .gap(Space::Px(label_gap))
         .min_width(tc.min_target)
         .min_height(tc.min_target);
+    if has_visible_label {
+        row_style = row_style.gap(Space::Px(label_gap));
+    }
 
     if !disabled {
         row_style = row_style.cursor(CursorStyle::Pointer);
@@ -496,12 +521,28 @@ fn build_radio_view(
         );
     }
 
+    let mut children = Vec::with_capacity(if has_visible_label { 2 } else { 1 });
+    children.push(circle_view);
+    if has_visible_label {
+        let label_color = if disabled {
+            tc.text_disabled
+        } else {
+            tc.text_primary
+        };
+        children.push(
+            View::new()
+                .text(label)
+                .typography(resolved.font)
+                .text_color(label_color),
+        );
+    }
+
     let mut container = View::new()
         .style(row_style)
         .interaction_group()
-        .children(vec![circle_view, label_view])
+        .children(children)
         .role(Role::RadioButton)
-        .label(label)
+        .label(a11y_label)
         // A radio's selection travels as checked: platforms read it from the
         // toggled property, as they do a checkbox's.
         .a11y_checked(selected)
@@ -894,5 +935,26 @@ mod tests {
             .expect("adwaita radio circle carries selected_style");
         assert_eq!(sel.background, Some(adwaita_palette::ACCENT));
         assert_eq!(sel.border_color, Some(adwaita_palette::ACCENT));
+    }
+
+    #[test]
+    fn radio_group_and_button_support_explicit_a11y_labels() {
+        let sel = Signal::new(0usize);
+        let default_group = radio_group(&["A", "B"], &sel).build();
+        assert_eq!(default_group.a11y().role, Role::Group);
+        assert_eq!(default_group.a11y().label.as_deref(), Some("radio group"));
+
+        let named_group = radio_group(&["A", "B"], &sel).label("Units").build();
+        assert_eq!(named_group.a11y().role, Role::Group);
+        assert_eq!(named_group.a11y().label.as_deref(), Some("Units"));
+
+        let captionless = radio_button("", true).a11y_label("Nanometers").build();
+        assert_eq!(captionless.a11y().role, Role::RadioButton);
+        assert_eq!(captionless.a11y().label.as_deref(), Some("Nanometers"));
+        assert_eq!(
+            captionless.child_views().len(),
+            1,
+            "captionless radio button omits empty label child"
+        );
     }
 }

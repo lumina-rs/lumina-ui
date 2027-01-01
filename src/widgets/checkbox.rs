@@ -118,6 +118,7 @@ impl CheckboxThemeColors {
 pub struct Checkbox {
     checked: bool,
     label: String,
+    a11y_label: Option<String>,
     disabled: bool,
     focused: bool,
     size: Option<ControlSize>,
@@ -129,11 +130,22 @@ impl Checkbox {
         Self {
             checked,
             label: label.into(),
+            a11y_label: None,
             disabled: false,
             focused: false,
             size: None,
             colors: None,
         }
+    }
+
+    /// Sets an explicit accessibility label announced to screen readers
+    /// without altering the visible inline caption.
+    ///
+    /// Use this when the visual caption lives in a separate column (for
+    /// example, a table selection checkbox with `checkbox(checked, "").a11y_label("Select row")`).
+    pub fn a11y_label(mut self, label: impl Into<String>) -> Self {
+        self.a11y_label = Some(label.into());
+        self
     }
 
     /// Overrides the ambient [`ControlSize`] for this checkbox.
@@ -314,17 +326,7 @@ impl Checkbox {
             box_view = pointer_with_row(bv, hover_override, pressed_override);
         }
 
-        // Label text
-        let label_color = if self.disabled {
-            tc.text_disabled
-        } else {
-            tc.text_primary
-        };
-
-        let label_view = View::new()
-            .text(&self.label)
-            .typography(resolved.font)
-            .text_color(label_color);
+        let has_visible_label = !self.label.is_empty();
 
         // Container row
         // The box itself is smaller than a finger. The row is the target, so
@@ -334,9 +336,11 @@ impl Checkbox {
             .row()
             .align(AlignItems::Center)
             .flex_shrink(0.0)
-            .gap(Space::Px(label_gap))
             .min_width(tc.min_target)
             .min_height(tc.min_target);
+        if has_visible_label {
+            row_style = row_style.gap(Space::Px(label_gap));
+        }
 
         if !self.disabled {
             row_style = row_style.cursor(CursorStyle::Pointer);
@@ -353,12 +357,34 @@ impl Checkbox {
             );
         }
 
+        let mut children = Vec::with_capacity(if has_visible_label { 2 } else { 1 });
+        children.push(box_view);
+        if has_visible_label {
+            let label_color = if self.disabled {
+                tc.text_disabled
+            } else {
+                tc.text_primary
+            };
+            children.push(
+                View::new()
+                    .text(&self.label)
+                    .typography(resolved.font)
+                    .text_color(label_color),
+            );
+        }
+
+        let accessible_name = self
+            .a11y_label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.label);
+
         View::new()
             .style(row_style)
             .interaction_group()
-            .children(vec![box_view, label_view])
+            .children(children)
             .role(Role::Checkbox)
-            .label(&self.label)
+            .label(accessible_name)
             .a11y_checked(self.checked)
             .a11y_disabled(self.disabled)
     }
@@ -745,6 +771,23 @@ mod tests {
         assert!(
             actual_r < theme.checkbox().size * theme.density().scale / 2.0,
             "rounded checkbox must not collapse into a circle"
+        );
+    }
+
+    #[test]
+    fn checkbox_a11y_label_names_captionless_checkbox_without_empty_text_child() {
+        let inline = checkbox(true, "Accept terms").build();
+        assert_eq!(inline.a11y().role, Role::Checkbox);
+        assert_eq!(inline.a11y().label.as_deref(), Some("Accept terms"));
+        assert_eq!(inline.child_views().len(), 2);
+
+        let captionless = checkbox(true, "").a11y_label("Select row 1").build();
+        assert_eq!(captionless.a11y().role, Role::Checkbox);
+        assert_eq!(captionless.a11y().label.as_deref(), Some("Select row 1"));
+        assert_eq!(
+            captionless.child_views().len(),
+            1,
+            "captionless checkbox omits empty label child"
         );
     }
 }

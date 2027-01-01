@@ -160,6 +160,7 @@ impl ToggleThemeColors {
 pub struct Toggle {
     enabled: Signal<bool>,
     label: String,
+    a11y_label: Option<String>,
     disabled: bool,
     focused: bool,
     size: Option<ControlSize>,
@@ -172,12 +173,23 @@ impl Toggle {
         Self {
             enabled,
             label: label.into(),
+            a11y_label: None,
             disabled: false,
             focused: false,
             size: None,
             colors: None,
             on_change: None,
         }
+    }
+
+    /// Sets an explicit accessibility label announced to screen readers
+    /// without altering the visible inline caption.
+    ///
+    /// Use this when the visual caption lives in a separate column (for
+    /// example, a settings row with `toggle(&sig, "").a11y_label("Dark mode")`).
+    pub fn a11y_label(mut self, label: impl Into<String>) -> Self {
+        self.a11y_label = Some(label.into());
+        self
     }
 
     /// Overrides the ambient [`ControlSize`] for this toggle.
@@ -405,17 +417,7 @@ impl Toggle {
             track = pointer_with_row(t, hover_override, pressed_override);
         }
 
-        // Label text
-        let label_color = if self.disabled {
-            tc.text_disabled
-        } else {
-            tc.text_primary
-        };
-
-        let label_view = View::new()
-            .text(&self.label)
-            .typography(resolved.font)
-            .text_color(label_color);
+        let has_visible_label = !self.label.is_empty();
 
         // Container row
         // The drawn control is smaller than a finger. The row is the target,
@@ -425,9 +427,11 @@ impl Toggle {
             .row()
             .align(AlignItems::Center)
             .flex_shrink(0.0)
-            .gap(Space::Px(label_gap))
             .min_width(tc.min_target)
             .min_height(tc.min_target);
+        if has_visible_label {
+            row_style = row_style.gap(Space::Px(label_gap));
+        }
 
         if !self.disabled {
             row_style = row_style.cursor(CursorStyle::Pointer);
@@ -444,12 +448,34 @@ impl Toggle {
             );
         }
 
+        let mut children = Vec::with_capacity(if has_visible_label { 2 } else { 1 });
+        children.push(track);
+        if has_visible_label {
+            let label_color = if self.disabled {
+                tc.text_disabled
+            } else {
+                tc.text_primary
+            };
+            children.push(
+                View::new()
+                    .text(&self.label)
+                    .typography(resolved.font)
+                    .text_color(label_color),
+            );
+        }
+
+        let accessible_name = self
+            .a11y_label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.label);
+
         let mut container = View::new()
             .style(row_style)
             .interaction_group()
-            .children(vec![track, label_view])
+            .children(children)
             .role(Role::Switch)
-            .label(&self.label)
+            .label(accessible_name)
             .a11y_checked(enabled)
             .a11y_disabled(self.disabled);
 
@@ -891,6 +917,24 @@ mod tests {
             sel.background,
             theme.toggle().on_knob_color,
             "Ember's on_knob_color should override knob background when toggled on"
+        );
+    }
+
+    #[test]
+    fn toggle_a11y_label_names_captionless_switch_without_empty_text_child() {
+        let on = Signal::new(true);
+        let inline = toggle(&on, "Dark mode").build();
+        assert_eq!(inline.a11y().role, Role::Switch);
+        assert_eq!(inline.a11y().label.as_deref(), Some("Dark mode"));
+        assert_eq!(inline.child_views().len(), 2);
+
+        let captionless = toggle(&on, "").a11y_label("Dark mode").build();
+        assert_eq!(captionless.a11y().role, Role::Switch);
+        assert_eq!(captionless.a11y().label.as_deref(), Some("Dark mode"));
+        assert_eq!(
+            captionless.child_views().len(),
+            1,
+            "captionless toggle omits empty label child"
         );
     }
 }

@@ -322,13 +322,13 @@ Every interactive view needs:
 |---------|------|-------|
 | Modal/dialog container | `Role::Dialog` | Dialog title ("Preferences") |
 | Navigation sidebar | `Role::Navigation` | Purpose ("Settings categories") |
-| Tab/category item | `Role::Tab` | Tab name ("Appearance") |
+| Tab/category item | `Role::Tab` | Tab name ("Appearance"); name the `Role::TabList` with `tabs(...).label(...)` |
 | Tab content area | `Role::TabPanel` | Active tab name |
 | Button | Set by `widgets::button` | Set by button label |
-| Toggle | Set by `widgets::toggle` | Set by toggle label |
-| Text input | Set by `widgets::text_input` | The caption beside it (`field`) or the caller |
+| Toggle / Checkbox / RadioButton | Set by widget | Inline caption, or `.a11y_label(...)` when the visual caption sits in a separate column |
+| Select / Slider / NumberInput / TextInput / TextArea / RadioGroup | Set by widget | `.label(...)` on the builder (reaches the inner control even when validation wraps it), or `field(...)` / `form().field(...)` |
 
-Widgets from `lumina-ui` (button, toggle, text_input, select, etc.) set their own roles and labels. You only need to add them manually for **custom interactive views** — containers with click handlers, category sidebars, custom controls.
+Widgets from `lumina-ui` set their own roles, and controls with inline captions (`button`, `toggle`, `checkbox`, `radio_button`) publish that caption automatically. Controls without an inline caption (`select`, `slider`, `number_input`, `text_input`, `text_area`, `radio_group`, `tabs`) or captionless switches/checkboxes in two-column settings rows MUST pass `.label(...)` or `.a11y_label(...)` (or be wrapped in `field(...)` / `form().field(...)`) so screen readers announce what the control affects rather than `"Select"` or an empty switch. You only need to attach `role()` manually for **custom interactive views** — containers with click handlers, category sidebars, custom controls.
 
 ### A role without its state is half a control
 

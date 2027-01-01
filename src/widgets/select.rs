@@ -409,6 +409,7 @@ pub struct Select {
     on_blur: Option<Box<dyn Fn() + 'static>>,
     validation: Option<ValidationResult>,
     placeholder: String,
+    label: Option<String>,
     disabled: bool,
     focused: bool,
     open: bool,
@@ -479,6 +480,7 @@ impl Select {
                 }
             },
             disabled: false,
+            label: None,
             focused: false,
             open: false,
             trigger_colors: None,
@@ -496,6 +498,17 @@ impl Select {
     /// [`in_status_bar`](Self::in_status_bar) size directly to their bars.
     pub fn size(mut self, size: ControlSize) -> Self {
         self.size = Some(size);
+        self
+    }
+
+    /// Sets the accessibility label announced to screen readers for this
+    /// combo box trigger.
+    ///
+    /// Attached directly to the `Role::ComboBox` trigger even when validation
+    /// wraps the widget with an error drawer. Defaults to `"Select"` when
+    /// unset or empty.
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
         self
     }
 
@@ -650,6 +663,7 @@ impl Select {
             on_blur,
             validation,
             placeholder,
+            label,
             disabled,
             focused,
             open,
@@ -876,10 +890,15 @@ impl Select {
 
         // A trigger that shows the current choice and opens the rest is a
         // combo box; `Menu` is the popup's role, not the trigger's. The choice
-        // is the value, so the name stays free for a caption to replace.
+        // is the value, so the name stays free for a caption or `.label(...)`
+        // to replace.
+        let a11y_label = label
+            .as_deref()
+            .filter(|s| !s.is_empty())
+            .unwrap_or("Select");
         trigger = trigger
             .role(Role::ComboBox)
-            .label("Select")
+            .label(a11y_label)
             .a11y_value(&display_text)
             .a11y_expanded(open)
             // What opens is a menu, so a reader hears a menu is coming
@@ -1643,5 +1662,27 @@ mod tests {
         let items_view =
             select_items_with_state(&[select_option("One"), select_option("Two")], &state).build();
         let _ = items_view.id();
+    }
+
+    #[test]
+    fn select_label_attaches_to_combobox_even_with_validation() {
+        let state = SelectState::new(Some(0));
+        let default_view = select_with_state(&["Dark", "Light"], &state).build();
+        assert_eq!(default_view.a11y().role, Role::ComboBox);
+        assert_eq!(default_view.a11y().label.as_deref(), Some("Select"));
+
+        let labelled = select_with_state(&["Dark", "Light"], &state)
+            .label("Theme")
+            .build();
+        assert_eq!(labelled.a11y().role, Role::ComboBox);
+        assert_eq!(labelled.a11y().label.as_deref(), Some("Theme"));
+
+        let validated = select_with_state(&["Dark", "Light"], &state)
+            .label("Theme")
+            .validation(ValidationResult::Error("Required".into()))
+            .build();
+        let trigger = &validated.child_views()[0];
+        assert_eq!(trigger.a11y().role, Role::ComboBox);
+        assert_eq!(trigger.a11y().label.as_deref(), Some("Theme"));
     }
 }
