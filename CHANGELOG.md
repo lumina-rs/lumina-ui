@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-31
+
 ### Added
 - **Accessibility `.label(...)` and `.a11y_label(...)` builders across core form & navigation widgets (`src/widgets/{select,slider,number_input,text_input,text_area,radio,tabs,toggle,checkbox,toolbar}.rs`):**
   - Added `.label(...)` to `Select`, `Slider`, `NumberInput`, `TextInput`, `TextArea`, `RadioGroup`, and `Tabs` so accessible names attach directly to the semantic control node (`Role::ComboBox`, `Role::Slider`, `Role::TextField`, `Role::Group`, `Role::TabList`) even when validation wraps the widget in an error drawer. On `NumberInput`, setting `.label(...)` also contextualizes its increment/decrement buttons (`"Increase <label>"` / `"Decrease <label>"`).
